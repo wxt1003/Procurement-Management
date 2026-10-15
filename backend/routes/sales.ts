@@ -22,6 +22,7 @@ import {
   updateSalesReturn,
   voidSalesOrder,
 } from '../db'
+import { setMutationMetadata } from '../apiContext'
 import { readOptionalNumber } from '../http'
 import { readSalesOrderFilters } from '../requestFilters'
 import type { RouteAuth, RouteDef } from '../router'
@@ -118,9 +119,12 @@ export const salesRoutes: RouteDef[] = [
   // 红冲影响面最大：整单反转 + 原单永久只读 + 不计入销售统计
   {
     method: 'POST', path: '/api/sales-orders/:id/reverse', auth: REVERSE, versionCheck: false,
-    handler: async ({ body, db, id, user }) => {
+    handler: async ({ body, db, id, req, user }) => {
       const orderId = id()
-      return reverseSalesOrder(db, orderId, (await body()) ?? {}, user.id)
+      const result = reverseSalesOrder(db, orderId, (await body()) ?? {}, user.id)
+      // 红冲删了收款流水的，通知别的客户端刷新每日流水
+      if (result.paymentDates.length) setMutationMetadata(req, { affectedDates: result.paymentDates })
+      return result
     },
   },
   { method: 'GET', path: '/api/sales-orders/:id', auth: 'user', versionCheck: false, handler: ({ db, id }) => getSalesOrder(db, id()) },
@@ -131,7 +135,12 @@ export const salesRoutes: RouteDef[] = [
   // 过账扣库存，要 stock.outbound.create；建单/改草稿不需要
   {
     method: 'POST', path: '/api/sales-orders/:id/post', auth: OUTBOUND_CREATE, versionCheck: false,
-    handler: ({ db, id, user }) => postSalesOrder(db, id(), user.id),
+    handler: ({ db, id, req, user }) => {
+      const result = postSalesOrder(db, id(), user.id)
+      // 带付款过账会写每日流水，通知别的客户端刷新那一天
+      if (result.order.paidAt) setMutationMetadata(req, { affectedDates: [result.order.paidAt.slice(0, 10)] })
+      return result
+    },
   },
   /*
    * 已过账的未付款单补登「已付款」：只改收款登记，不动库存、不写欠款。
@@ -140,7 +149,7 @@ export const salesRoutes: RouteDef[] = [
    */
   {
     method: 'POST', path: '/api/sales-orders/:id/payment', auth: PAYMENT, versionCheck: false,
-    handler: async ({ body, db, id, user }) => {
+    handler: async ({ body, db, id, req, user }) => {
       const orderId = id()
       const order = getSalesOrder(db, orderId)
       assertPermission(
@@ -148,7 +157,10 @@ export const salesRoutes: RouteDef[] = [
         user.id,
         order.docType === 'RETURN' ? PERMISSION_KEYS.STOCK_INBOUND_APPROVE : PERMISSION_KEYS.STOCK_OUTBOUND_CREATE,
       )
-      return markSalesOrderPaid(db, orderId, await body(), user.id)
+      const saved = markSalesOrderPaid(db, orderId, await body(), user.id)
+      // 收款流水记在登记当天（paid_at），不是付款日期
+      if (saved.paidAt) setMutationMetadata(req, { affectedDates: [saved.paidAt.slice(0, 10)] })
+      return saved
     },
   },
   // 只改「更多信息」（业务员、送货）：不动库存和金额，草稿和已过账的单都能改，权限同改草稿

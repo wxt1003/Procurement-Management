@@ -106,6 +106,22 @@ const appToast = useAppToast()
 const { ask, askDiscard } = useSalesConfirm()
 const { canCreateOutbound, canApproveInbound, has } = usePermissions()
 const canReverse = computed(() => has('stock.reverse'))
+/**
+ * 只能红冲当天过账的单（后端同样拦）：红冲会删掉它的收款流水，删往日的流水会让那天的余额对不上真实结余。
+ * 收款流水记在往日的也不行。不能红冲时返回原因，按钮置灰并提示开退货单
+ */
+const reverseBlockReason = computed(() => {
+  const target = order.value
+  if (!target) return ''
+  const today = todayIso()
+  if (target.postedAt.slice(0, 10) !== today) return '只能红冲当天过账的单，这张单不是今天过账的；需要退回请开退货单'
+  // 收款流水记在登记当天（paidAt），不看付款日期
+  const entryDate = target.paymentMethod ? target.paidAt.slice(0, 10) : ''
+  if (entryDate && entryDate !== today) {
+    return `这张单的${target.docType === 'RETURN' ? '退款' : '收款'}记在 ${entryDate} 的每日流水里，不能红冲；需要退回请开退货单`
+  }
+  return ''
+})
 const { warehouses, currentWarehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
 
 const order = ref<SalesOrder | null>(null)
@@ -716,7 +732,7 @@ async function doPost(target: SalesOrder, print = false) {
     } else {
       appToast.success(
         target.docType === 'RETURN' ? '退货已过账，库存已回补' : '已过账出库',
-        `${result.order.orderNo} · ${target.itemCount} 行`, 3000,
+        `${result.order.orderNo} · ${target.itemCount} 行${result.order.paymentMethod ? '，收款已记入每日流水' : ''}`, 3000,
       )
     }
     order.value = await getSalesOrder(target.id)
@@ -770,7 +786,7 @@ async function markPaid(target: SalesOrder, payload: SalesCashierValue & { paidD
     order.value = await markSalesOrderPaid(target.id, payload)
     appToast.success(
       isReturn ? '已登记退款' : '已登记付款',
-      `${target.orderNo} · ${payStatusView(isReturn ? 'RETURN' : 'OUT', payload, target.totalCents).line}`,
+      `${target.orderNo} · ${payStatusView(isReturn ? 'RETURN' : 'OUT', payload, target.totalCents).line}，已记入每日流水`,
       3000,
     )
     launchFireworks(anchor ? { x: anchor.left + anchor.width / 2, y: anchor.top + anchor.height / 2 } : undefined)
@@ -890,6 +906,7 @@ async function doReverse(payload: { reason: string; remark: string }) {
     appToast.success(
       '已红冲',
       `${preview.order.orderNo} → ${result.reversal.orderNo}，库存已${preview.order.docType === 'RETURN' ? '扣回' : '回补'}`
+      + (result.paymentDates?.length ? `，每日流水里的${preview.order.docType === 'RETURN' ? '退款' : '收款'}已删除` : '')
       + (preview.linkedDebts.length ? `。关联的 ${preview.linkedDebts.length} 笔欠款需要你到「地址账本」手工处理` : ''),
       preview.linkedDebts.length ? 8000 : 4000,
     )
@@ -1231,8 +1248,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <!-- 已过账、未红冲的退货单：红冲放在打印左边 -->
             <SplitButton
               v-if="order && posted && order.docType === 'RETURN' && !order.reversedById"
-              size="small" severity="danger" outlined :model="reverseMenuItems" :disabled="!canReverse || warehouseMismatch"
-              :button-props="{ title: canReverse ? '这张退货单开错了 → 红冲。只能整单冲，退回的货从库存扣回，原单从此只读' : '需要「红冲单据」权限' }"
+              size="small" severity="danger" outlined :model="reverseMenuItems" :disabled="!canReverse || warehouseMismatch || Boolean(reverseBlockReason)"
+              :button-props="{ title: !canReverse ? '需要「红冲单据」权限' : reverseBlockReason || '这张退货单开错了 → 红冲。只能整单冲，退回的货从库存扣回，原单从此只读' }"
               :menu-button-props="{ 'aria-label': '更多红冲方式', title: '更多红冲方式' }"
               @click="openReversal()"
             >
@@ -1259,8 +1276,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <span>开销售退货</span>
               </Button>
               <SplitButton
-                size="small" severity="danger" outlined :model="reverseMenuItems" :disabled="!canReverse || warehouseMismatch"
-                :button-props="{ title: canReverse ? '这张单从头到尾就是个错误 → 红冲。只能整单冲，原单从此只读' : '需要「红冲单据」权限' }"
+                size="small" severity="danger" outlined :model="reverseMenuItems" :disabled="!canReverse || warehouseMismatch || Boolean(reverseBlockReason)"
+                :button-props="{ title: !canReverse ? '需要「红冲单据」权限' : reverseBlockReason || '这张单从头到尾就是个错误 → 红冲。只能整单冲，原单从此只读' }"
                 :menu-button-props="{ 'aria-label': '更多红冲方式', title: '更多红冲方式' }"
                 @click="openReversal()"
               >

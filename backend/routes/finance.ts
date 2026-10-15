@@ -134,7 +134,8 @@ export const financeRoutes: RouteDef[] = [
       )
       setMutationMetadata(req, {
         suppressChangeEvent: saved.idempotentReplay === true,
-        affectedDates: [String(data?.date ?? '')].filter(Boolean),
+        // 删了销售单收款流水时，同一张单别的日期的收款流水也会一起删
+        affectedDates: [String(data?.date ?? ''), ...(saved.salesReverted?.dates ?? [])].filter(Boolean),
         accountSyncKeys: Array.isArray(data?.entries)
           ? data.entries.map((entry: { syncKey?: unknown }) => String(entry?.syncKey ?? '')).filter(Boolean)
           : [],
@@ -201,7 +202,7 @@ export const financeRoutes: RouteDef[] = [
       )
       setMutationMetadata(req, {
         suppressChangeEvent: saved.idempotentReplay === true,
-        affectedDates: [saved.date],
+        affectedDates: [saved.date, ...(saved.salesReverted?.dates ?? [])],
         accountSyncKeys: [syncKey].filter(Boolean),
         depositIds: saved.affectedDeposits.map((deposit: { id: number }) => deposit.id),
       })

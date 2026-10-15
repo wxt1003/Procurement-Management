@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import DatePicker from 'primevue/datepicker'
@@ -10,6 +10,7 @@ import PaymentMethodDropdown from './PaymentMethodDropdown.vue'
 import EntryTypeSplitButton from './EntryTypeSplitButton.vue'
 import AccountSubnav from './AccountSubnav.vue'
 import { entryTypeIcon, paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountPresentation'
+import { SALES_PAYMENT_LOCKED_TIP, isSalesPaymentRow } from '../../composables/account/entryRules'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
 import type { TableRow, EntryRow } from '../../composables/useAccountWorkspace'
 
@@ -85,6 +86,19 @@ const {
   backupAndReloadAccount,
   retryAccountSave,
 } = useAccountWorkspace()
+
+/**
+ * 手工录的「销售单」流水和当天自动生成的收款流水同单号：多半是按老习惯又手工记了一遍，提示可能重复。
+ * 只比当天这一页；别的日期的不查（简单提示，不拦）
+ */
+const autoSalesSubjects = computed(() => new Set(
+  tableRows.value
+    .filter(row => !isAddRowEntry(row) && !isPaymentGroupEntry(row) && isSalesPaymentRow(row as EntryRow))
+    .map(row => (row as EntryRow).subject),
+))
+function isDuplicateSalesRow(row: EntryRow) {
+  return row.entryType === '销售单' && !isSalesPaymentRow(row) && autoSalesSubjects.value.has(row.subject)
+}
 
 // ── 300ms Debounce for Ledger Subject Search ──────────────────────────────
 const localSubjectSearch = ref(subjectSearch.value)
@@ -362,7 +376,7 @@ onBeforeUnmount(() => {
             :flow-icon="expenseFlowIcon(data)"
             :flow-class="expenseFlowClass(data)"
             :selected="isEntryCellSelected(data, 'entryType')"
-            :disabled="readOnly"
+            :disabled="readOnly || isSalesPaymentRow(data)"
             @select="selectEntryCell(data, 'entryType')"
             @click-main="handleTypeMainClick(data)"
             @dblclick-main="handleTypeMainDblClick(data, $event)"
@@ -455,6 +469,22 @@ onBeforeUnmount(() => {
                 {{ saleOrderPrefix(data) }}
               </span>
               <span>{{ displayBillSubject(data) }}</span>
+              <span
+                v-if="isSalesPaymentRow(data)"
+                v-tooltip.top="SALES_PAYMENT_LOCKED_TIP"
+                class="sales-payment-lock"
+                :aria-label="SALES_PAYMENT_LOCKED_TIP"
+              >
+                <FluentIcon name="lock" :size="12" />
+              </span>
+              <span
+                v-else-if="isDuplicateSalesRow(data)"
+                v-tooltip.top="'这张单付款后已自动记了一笔收款流水，这条手工记录可能重复记账'"
+                class="sales-payment-dup"
+                aria-label="可能重复记账"
+              >
+                <FluentIcon name="warning" :size="12" />
+              </span>
             </span>
             <template v-else-if="data.entryType === '欠款入账'">
               <FluentIcon name="link" :size="12" />
@@ -485,7 +515,7 @@ onBeforeUnmount(() => {
             :method="data.paymentMethod"
             :options="paymentOptions"
             :selected="isEntryCellSelected(data, 'paymentMethod')"
-            :disabled="readOnly"
+            :disabled="readOnly || isSalesPaymentRow(data)"
             @select="selectEntryCell(data, 'paymentMethod')"
             @change="updateEntryPaymentMethod(data, $event)"
           />

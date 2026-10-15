@@ -253,15 +253,46 @@ router.beforeEach(async (to, _from, next) => {
   }
 
   if (authed && to.path === '/login') {
-    return next({ path: '/purchase' })
+    return next({ path: '/analytics' })
   }
 
   if (to.meta.adminOnly && !isSystemAdmin()) {
-    return next({ path: '/purchase' })
+    return next({ path: '/analytics' })
   }
 
   next()
 })
+
+let prefetchStarted = false
+
+/**
+ * 进主界面后趁空闲把各页面的懒加载 chunk 逐个预取下来。
+ * 不预取的话，首次点导航要现下载 + 解析整页代码，路由会等它完才切过去，看着像卡了一下。
+ * 每次空闲只拉一个，免得一口气解析十几个大页面反过来卡住当前页。
+ */
+export function prefetchRouteComponents() {
+  if (prefetchStarted) return
+  prefetchStarted = true
+
+  const loaders = new Set<() => Promise<unknown>>()
+  for (const record of router.getRoutes()) {
+    if (record.meta.public) continue
+    const comp = record.components?.default
+    // 还没加载过的懒加载组件是 () => import(...)；加载过的会被 vue-router 换成组件对象
+    if (typeof comp === 'function') loaders.add(comp as () => Promise<unknown>)
+  }
+  const queue = [...loaders]
+  const idle = (cb: () => void) =>
+    'requestIdleCallback' in window ? window.requestIdleCallback(cb, { timeout: 2000 }) : setTimeout(cb, 200)
+
+  const next = () => {
+    const load = queue.shift()
+    if (!load) return
+    load().catch(() => {}).finally(() => idle(next))
+  }
+  // 先让当前页把首屏数据跑完再开始
+  setTimeout(() => idle(next), 1500)
+}
 
 import { stopDataSync } from '../services/dataSync'
 

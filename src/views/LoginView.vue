@@ -120,9 +120,9 @@ onMounted(() => {
   }
   // 记住了用户名就直接落到密码框
   document.getElementById(saved ? 'password' : 'username')?.focus()
-  // 进货页（登录后默认落地页）是懒加载的，等登录成功再拉要多等几百毫秒；
+  // 数据分析页（登录后默认落地页）是懒加载的，等登录成功再拉要多等几百毫秒；
   // 趁用户输入账号密码时先拉下来，失败也无妨，跳转时会再拉
-  import('./PurchaseView.vue').catch(() => {})
+  import('./AnalyticsView.vue').catch(() => {})
 })
 
 function handleClose() {

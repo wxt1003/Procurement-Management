@@ -31,7 +31,7 @@ import type { AccountDirection, AccountEntry, AccountEntryDraft, AccountEntrySum
 
 export type { EntryRow, AddRowEntry, PaymentGroupEntry, TableRow, AccountSubView, DepositFormDraft, EntryCellField } from './account/types'
 import type { EntryRow, AddRowEntry, PaymentGroupEntry, TableRow, AccountSubView } from './account/types'
-import { SALES_ORDER_OUT_PREFIX, dateToIso, compactIsoDate, saleOrderPrefix, isBillEntryType, matchFullBillNo, formatBillNoSuffix, isSettlementEntryType, salesSettlementBalance, hasSalesSettlement, salesSettlementBadgeText, salesSettlementTitle, releaseSalesSettlementDeposit, debtLedgerBalanceLabel, isMeaningfulRow, isBlankRow, isIncompleteRow, isAddRowEntry, isPaymentGroupEntry, paymentGroupName, createAccountEntrySyncKey, createCommandId, getPreviousDayIso, mapSavedRows, shouldRetryLineRequest, cloneValue, recoveryStorage } from './account/entryRules'
+import { SALES_ORDER_OUT_PREFIX, isSalesPaymentRow, salesPaymentOrderId, dateToIso, compactIsoDate, saleOrderPrefix, isBillEntryType, matchFullBillNo, formatBillNoSuffix, isSettlementEntryType, salesSettlementBalance, hasSalesSettlement, salesSettlementBadgeText, salesSettlementTitle, releaseSalesSettlementDeposit, debtLedgerBalanceLabel, isMeaningfulRow, isBlankRow, isIncompleteRow, isAddRowEntry, isPaymentGroupEntry, paymentGroupName, createAccountEntrySyncKey, createCommandId, getPreviousDayIso, mapSavedRows, shouldRetryLineRequest, cloneValue, recoveryStorage } from './account/entryRules'
 import { depositSummary, rowDepositId, findDepositRecordForRow, canEditDepositRecord } from './account/depositLink'
 import { formatNumber, formatMoney, formatSignedMoney, formatLedgerAmount, amountClass, debtOrderAmountClass, expenseFlowIcon, expenseFlowClass } from './account/format'
 import { handleAmountFocus, focusInputInRow, handlePaymentEnter, handleEntryTypeEnter } from './account/gridDom'
@@ -347,7 +347,7 @@ function commitBillSubject(row: EntryRow) {
 }
 
 async function updateEntryPaymentMethod(row: EntryRow, paymentMethod: string) {
-  if (readOnly.value || row.paymentMethod === paymentMethod) return
+  if (readOnly.value || row.paymentMethod === paymentMethod || isSalesPaymentRow(row)) return
   if (row.entryType === '定金') {
     void openDepositDialog(row)
     return
@@ -357,7 +357,7 @@ async function updateEntryPaymentMethod(row: EntryRow, paymentMethod: string) {
 }
 
 async function handleEntryTypeChange(row: EntryRow, entryType: AccountEntryType) {
-  if (readOnly.value) return
+  if (readOnly.value || isSalesPaymentRow(row)) return
   const changed = row.entryType !== entryType
   const previousType = row.entryType
   if (changed && entryType === '定金') {
@@ -749,6 +749,16 @@ async function persistDay(date: string, includeEditingRow = false): Promise<void
         )
         accountDatabaseGeneration.value = saved.databaseGeneration
         savedRowsByKey.delete(request.syncKey)
+        // 删的是销售单收款流水：后端已把同一张单的其余收款流水一起删了，本地也拿掉
+        const orderId = salesPaymentOrderId({ syncKey: request.syncKey })
+        if (orderId) {
+          const siblings = new Set([...savedRowsByKey.keys()].filter(key => salesPaymentOrderId({ syncKey: key }) === orderId))
+          siblings.forEach(key => savedRowsByKey.delete(key))
+          suppressAutoSave = true
+          rows.value = rows.value.filter(row => !siblings.has(String(row.syncKey ?? '')))
+          ensureBlankRow()
+          suppressAutoSave = false
+        }
       } else {
         const saved = await reorderAccountEntriesCommand(
           request.date,
@@ -967,6 +977,51 @@ function focusAndFlashRow(row: EntryRow) {
   })
 }
 
+/** 销售单收款流水：删了就是「这笔钱没收到」，单据退回未付款，先说清楚再删 */
+function removeSalesPaymentRow(row: EntryRow) {
+  const targetSyncKey = row.syncKey || null
+  const orderId = salesPaymentOrderId(row)
+  const isReturn = Number(row.amount || 0) < 0
+  const siblingCount = rows.value.filter(item => item.syncKey !== row.syncKey && salesPaymentOrderId(item) === orderId).length
+  destructiveEditSyncKey.value = targetSyncKey
+  confirm.require({
+    message: `这条流水是${isReturn ? '退货单' : '销售单'} ${row.subject} ${isReturn ? '退款' : '付款'}后自动生成的。`
+      + `删除后这张单会退回「${isReturn ? '未退款' : '未付款'}」`
+      + `${siblingCount ? `，同一张单的另外 ${siblingCount} 条收款流水也会一起删除` : ''}，确认删除？`,
+    header: isReturn ? '删除退款流水' : '删除收款流水',
+    rejectLabel: '取消',
+    acceptLabel: '删除',
+    acceptClass: 'p-button-danger',
+    accept: async () => {
+      const currentRow = findRowBySyncKey(targetSyncKey)
+      if (!currentRow) {
+        destructiveEditSyncKey.value = null
+        toast.add({ severity: 'warn', summary: '流水已变化', detail: '目标行已不存在，请刷新后重试。', life: 3500 })
+        return
+      }
+      const previousRows = cloneValue(rows.value)
+      try {
+        removeEntryRowOnly(currentRow)
+        await flushAutoSave(true)
+        toast.add({ severity: 'success', summary: '已删除', detail: `${currentRow.subject} 已退回${isReturn ? '未退款' : '未付款'}`, life: 2500 })
+      } catch (error) {
+        suppressAutoSave = true
+        rows.value = previousRows
+        ensureBlankRow()
+        suppressAutoSave = false
+        toast.add({ severity: 'error', summary: '删除失败', detail: errMsg(error), life: 3500 })
+      } finally {
+        destructiveEditSyncKey.value = null
+        accountSync.refreshIfNeeded()
+      }
+    },
+    reject: () => {
+      destructiveEditSyncKey.value = null
+      accountSync.refreshIfNeeded()
+    },
+  })
+}
+
 function removeEntryRowOnly(row: EntryRow) {
   rows.value = rows.value.filter(item => item.id !== row.id)
   ensureBlankRow()
@@ -975,6 +1030,10 @@ function removeEntryRowOnly(row: EntryRow) {
 
 async function removeRow(row: EntryRow) {
   if (readOnly.value) return
+  if (isSalesPaymentRow(row)) {
+    removeSalesPaymentRow(row)
+    return
+  }
   if (row.entryType !== '定金') {
     if (isSettlementEntryType(row.entryType) && row.settlementDepositId) releaseSalesSettlementDeposit(row)
     removeEntryRowOnly(row)

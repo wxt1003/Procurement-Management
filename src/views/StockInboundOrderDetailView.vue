@@ -296,10 +296,23 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
                   <span class="field-val">{{ order.approvedByName || '系统管理员' }}</span>
                 </div>
                 <div class="meta-field">
-                  <span class="field-lbl">单据备注</span>
-                  <span class="field-val muted">{{ order.remark || '无备注' }}</span>
+                  <span class="field-lbl" title="入库的货来自哪张采购单；调货记录没有单号">来源单号</span>
+                  <span class="field-val source-nos">
+                    <router-link
+                      v-for="po in order.purchaseOrders" :key="po.id"
+                      :to="`/purchase/orders/${po.id}`" class="link-no tnum" title="打开这张采购单"
+                    >{{ po.orderNo }}</router-link>
+                    <span v-if="order.hasDirectRecords" class="muted">调货记录</span>
+                    <span v-if="!order.purchaseOrders.length && !order.hasDirectRecords" class="muted">—</span>
+                  </span>
                 </div>
               </div>
+            </div>
+
+            <!-- 备注可能很长，单独占一整行 -->
+            <div class="meta-field meta-remark">
+              <span class="field-lbl">单据备注</span>
+              <span class="field-val muted">{{ order.remark || '无备注' }}</span>
             </div>
           </section>
 
@@ -607,6 +620,11 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
 }
 .field-val.strong { font-weight: 600; }
 .field-val.muted { color: var(--fui-text-3); }
+.field-val .muted { color: var(--fui-text-3); }
+.source-nos { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.meta-remark { margin-top: 16px; }
+/* 备注保留换行，长文本折行 */
+.meta-remark .field-val { white-space: pre-wrap; word-break: break-word; }
 
 /* 物料明细子表 */
 .items-table-section {

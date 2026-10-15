@@ -52,6 +52,7 @@ import {
   writeOrderFees,
 } from './salesFee'
 import { releaseOrderDeposits } from './salesDeposit'
+import { revertSalesPayments, salesPaymentEntryDates } from './money/salesPaymentEntries'
 import { applyOrderPayments } from './salesPayment'
 import {
   getDefaultWarehouseId,
@@ -499,7 +500,7 @@ export function reverseSalesOrder(
   orderId: number,
   input: SalesReversalInput,
   operatorId?: number,
-): { reversal: SalesOrder; original: SalesOrder } {
+): { reversal: SalesOrder; original: SalesOrder; paymentDates: string[] } {
   const reverse = db.transaction((id: number, data: SalesReversalInput) => {
     const order = getSalesOrder(db, id)
     assertReversableOrder(db, order)
@@ -564,7 +565,11 @@ export function reverseSalesOrder(
     db.prepare('UPDATE sales_orders SET reversed_by_id = ?, updated_at = ? WHERE id = ?')
       .run(reversalId, now, id)
 
-    return { reversalId, orderNo: order.orderNo, docType: order.docType, customerName: order.customerName, reason }
+    // 单据不存在了，收款也不该存在：生成过每日流水的，流水删掉、付款登记清掉。
+    // 没生成过的（这个功能之前登记的老单）不动，那时的收款是手工记的流水
+    const paymentDates = salesPaymentEntryDates(db, id).length ? revertSalesPayments(db, [id], 'reversal').dates : []
+
+    return { reversalId, orderNo: order.orderNo, docType: order.docType, customerName: order.customerName, reason, paymentDates }
   })
 
   // 建冲销单与过账放在同一个事务里：冲退货单是扣库存，严格禁止负库存时过账会被拒，
@@ -581,7 +586,7 @@ export function reverseSalesOrder(
     + `（${escapeHtml(staged.customerName)}），原因：${escapeHtml(staged.reason)}`,
     'other',
   )
-  return { reversal: posted, original: getSalesOrder(db, orderId) }
+  return { reversal: posted, original: getSalesOrder(db, orderId), paymentDates: staged.paymentDates }
 }
 
 /* ── 内部 ─────────────────────────────────────────────────── */
@@ -595,6 +600,20 @@ function assertReversableOrder(db: AppDatabase, order: SalesOrder) {
   }
   if (order.reversedById > 0) {
     throw createValidationError(`这张单已经被 ${order.reversedByNo} 红冲过了，不能重复红冲`)
+  }
+  /* 只能红冲当天过账的单（2026-10-15 用户定）。红冲会删掉它的收款流水，
+     删的是往日的流水，那天各付款方式的余额就和当时核对过的真实结余对不上，事后也查不出原因。
+     不是当天的单开错了，请开退货单。 */
+  const today = nowLocal().slice(0, 10)
+  if (order.postedAt.slice(0, 10) !== today) {
+    throw createValidationError(`只能红冲当天过账的单，这张单是 ${order.postedAt.slice(0, 10) || '更早'} 过账的。需要退回的话请开退货单`)
+  }
+  const pastPaymentDates = salesPaymentEntryDates(db, order.id).filter(date => date !== today)
+  if (pastPaymentDates.length) {
+    throw createValidationError(
+      `这张单的${order.docType === 'RETURN' ? '退款' : '收款'}记在 ${pastPaymentDates.join('、')} 的每日流水里，`
+      + '红冲会删掉往日的流水、改变当天的余额，不能红冲。需要退回的话请开退货单',
+    )
   }
 
   /* 红冲后这个地址不能变成「退的比卖的多」。

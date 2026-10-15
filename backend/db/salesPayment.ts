@@ -11,7 +11,7 @@
  * · `payment_method`：空串 = 未付款；一种方式 = 方式名；多种 = 「组合」
  * · `paid_cents`：各笔之和（实收 / 实退）
  *
- * 只是随单记录，**不写每日流水**（暂不实现）。
+ * 过账（已付款）或补登付款时，按这里的明细同步写每日流水，见 money/salesPaymentEntries.ts。
  */
 import type { SalesOrderPayment } from '../models'
 import { type AppDatabase, createValidationError } from './core'

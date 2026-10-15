@@ -146,6 +146,32 @@ const goods = computed<GoodsMergeGoods[]>(() => {
   return pickedIds.value.map(id => list.find(g => g.id === id)).filter((g): g is GoodsMergeGoods => g != null)
 })
 const previewReady = computed(() => !previewLoading.value && goods.value.length === picked.value.length)
+const goodsById = computed(() => new Map(goods.value.map(g => [g.id, g])))
+
+/* 已选列表的「色号 · 结存 · 库位」：只有 1 个批次直接显示；2 个及以上显示「多个色号」，悬停 tooltip 按同样顺序纵向列出 */
+function escapeHtml(text: unknown) {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;')
+}
+function cellsTooltip(g: GoodsMergeGoods) {
+  // 跨仓库时库位前面带上仓库名，不然同名库位分不清
+  const multiWh = new Set(g.cells.map(cell => cell.warehouseId)).size > 1
+  const rows = g.cells.map(cell => {
+    const loc = [multiWh ? cell.warehouseName : '', cell.location].filter(Boolean).join(' · ') || '—'
+    return `<span class="tt-val">${escapeHtml(colorLabel(cell.colorCode))}</span><span class="tt-val tnum tt-num">${escapeHtml(cell.qty)}</span><span>${escapeHtml(loc)}</span>`
+  }).join('')
+  return {
+    value: `<div class="tt-card"><div class="tt-title">${g.cells.length} 个批次 · 结存 ${escapeHtml(g.qty)}</div>`
+      + `<div class="tt-grid"><span class="tt-head">色号</span><span class="tt-head tt-num">结存</span><span class="tt-head">库位</span>${rows}</div></div>`,
+    escape: false,
+    class: 'rich-tooltip',
+    showDelay: 120,
+  }
+}
 
 interface CheckItem { cls: 'ok' | 'bad' | 'info'; text: string; desc?: string; docs?: Array<{ text: string; route: string }> }
 const checks = computed<{ ok: boolean; items: CheckItem[] }>(() => {
@@ -476,7 +502,7 @@ const STEP_NAMES = ['选择编号', '调整数据', '确认合并'] as const
         </div>
         <div v-if="!picked.length" class="gm-empty-box">在上面的列表里点选至少 2 个要合并的编号</div>
         <table v-else class="gm-tbl gm-boxed">
-          <thead><tr><th>编号</th><th>规格</th><th>品牌</th><th>供货商</th><th>色号 · 结存</th><th class="gm-col-act"></th></tr></thead>
+          <thead><tr><th>编号</th><th>规格</th><th>品牌</th><th>供货商</th><th>色号 · 结存 · 库位</th><th class="gm-col-act">操作</th></tr></thead>
           <tbody>
             <tr v-for="(g, index) in picked" :key="g.id">
               <td class="gm-code">{{ g.code }} <span v-if="index === 0" class="gm-tag is-brand" title="规格与供货商以此编号为准">基准</span></td>
@@ -484,16 +510,23 @@ const STEP_NAMES = ['选择编号', '调整数据', '确认合并'] as const
               <td :class="{ muted: !g.brand }">{{ g.brand || '—' }}</td>
               <td>{{ g.supplierName || '—' }}</td>
               <td>
-                <template v-if="goods.find(x => x.id === g.id)">
-                  <span v-for="cell in goods.find(x => x.id === g.id)!.cells" :key="`${cell.colorCode}-${cell.warehouseId}`" class="gm-cell">
-                    <span class="gm-badge" :class="{ 'is-df': cell.colorCode === 'DF' }">{{ colorLabel(cell.colorCode) }}</span>
-                    <b class="tnum">{{ cell.qty }}</b><span v-if="cell.location" class="muted">({{ cell.location }})</span>
+                <template v-if="goodsById.get(g.id)">
+                  <span v-if="!goodsById.get(g.id)!.cells.length" class="muted">没有结存</span>
+                  <span v-else-if="goodsById.get(g.id)!.cells.length === 1" class="gm-cell">
+                    <span class="gm-badge" :class="{ 'is-df': goodsById.get(g.id)!.cells[0].colorCode === 'DF' }">{{ colorLabel(goodsById.get(g.id)!.cells[0].colorCode) }}</span>
+                    <b class="tnum">{{ goodsById.get(g.id)!.cells[0].qty }}</b><span v-if="goodsById.get(g.id)!.cells[0].location" class="muted">({{ goodsById.get(g.id)!.cells[0].location }})</span>
                   </span>
-                  <span v-if="!goods.find(x => x.id === g.id)!.cells.length" class="muted">没有结存</span>
+                  <span v-else v-tooltip.top="cellsTooltip(goodsById.get(g.id)!)" class="gm-multi">
+                    多个色号<FluentIcon name="error-circle" :size="14" class="gm-multi-ic" />
+                  </span>
                 </template>
                 <span v-else class="muted">…</span>
               </td>
-              <td><Button size="small" severity="secondary" outlined @click="removePick(g.id)">移除</Button></td>
+              <td>
+                <button type="button" class="gm-icon-btn" title="移除" aria-label="移除" @click="removePick(g.id)">
+                  <FluentIcon name="delete" :size="14" />
+                </button>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -782,7 +815,7 @@ const STEP_NAMES = ['选择编号', '调整数据', '确认合并'] as const
 .gm-col-chk { width: 32px; }
 .gm-col-state { width: 150px; }
 .gm-col-batch { width: 56px; }
-.gm-col-act { width: 72px; }
+.gm-col-act { width: 48px; }
 .gm-col-how { width: 300px; }
 .gm-empty-cell { padding: 20px; text-align: center; color: var(--fui-text-3); }
 .gm-pick { cursor: pointer; }
@@ -809,7 +842,17 @@ const STEP_NAMES = ['选择编号', '调整数据', '确认合并'] as const
   font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); font-weight: 600;
 }
 .gm-badge.is-df { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-3); color: var(--fui-text-2); }
-.gm-cell { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; }
+.gm-cell { display: inline-flex; align-items: center; gap: 4px; }
+.gm-multi { display: inline-flex; align-items: center; gap: 4px; color: var(--fui-text-1); cursor: help; }
+.gm-multi-ic { color: var(--fui-warning-fg); }
+/* 只有图标的按钮：平时无边框，悬停才出边框 */
+.gm-icon-btn {
+  width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; border-radius: var(--fui-radius-md); background: transparent;
+  color: var(--fui-text-3); cursor: pointer;
+}
+.gm-icon-btn:hover { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-1); color: var(--fui-danger-fg); }
+.gm-icon-btn:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: 1px; }
 
 .gm-empty-box {
   padding: 16px; border: 1px dashed var(--fui-stroke-1); border-radius: var(--fui-radius-md);

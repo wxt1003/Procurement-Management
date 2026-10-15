@@ -4,7 +4,7 @@
 import { nextTick, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import type { EntryCellField, EntryRow } from './types'
-import { hasEntryCellData } from './entryRules'
+import { hasEntryCellData, isSalesPaymentRow } from './entryRules'
 import { findNextEditableRow, focusInputInRow, openSelectInRow } from './gridDom'
 
 export interface EntryCellsDeps {
@@ -31,8 +31,12 @@ export function createEntryCells(deps: EntryCellsDeps) {
   function isEntryCellEditing(row: EntryRow, field: EntryCellField) {
     return isEntryCellSelected(row, field) && activeEntryCell.value?.editing === true
   }
+  /** 销售单收款流水：除备注外的格子只能选中 */
+  function isLockedCell(row: EntryRow, field: EntryCellField) {
+    return field !== 'remark' && isSalesPaymentRow(row)
+  }
   function shouldShowEntryCellEditor(row: EntryRow, field: EntryCellField) {
-    if (readOnly.value) return false
+    if (readOnly.value || isLockedCell(row, field)) return false
     if (field === 'remark') {
       return isEntryCellEditing(row, field)
     }
@@ -43,11 +47,11 @@ export function createEntryCells(deps: EntryCellsDeps) {
   }
   // 进入编辑不再取消已排的自动保存：否则连续跨行录入时定时器会被反复清掉，永远等不到 800ms
   function markEntryCellEditing(row: EntryRow, field: EntryCellField) {
-    if (readOnly.value) return
+    if (readOnly.value || isLockedCell(row, field)) return
     activeEntryCell.value = { rowId: row.id, field, editing: true }
   }
   function beginEntryCellEdit(row: EntryRow, field: EntryCellField, event?: MouseEvent) {
-    if (readOnly.value) {
+    if (readOnly.value || isLockedCell(row, field)) {
       selectEntryCell(row, field)
       return
     }

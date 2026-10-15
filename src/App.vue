@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount } from 'vue'
+import { computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppTopBar from './components/layout/AppTopBar.vue'
@@ -9,12 +9,15 @@ import SalesConfirmDialog from './components/sales/SalesConfirmDialog.vue'
 import { FbCommandPalette } from './components/frappe'
 import { useCommandPalette } from './composables/useCommandPalette'
 import { useCurrentWarehouse } from './composables/useCurrentWarehouse'
+import { prefetchRouteComponents } from './router'
 
 const { paletteOpen: isPaletteOpen } = useCommandPalette()
 /** 当前门店没有启用的仓库：页面只会显示空表，所以在顶栏下统一说清楚 */
 const { noWarehouse } = useCurrentWarehouse()
 const route = useRoute()
 const isAuthView = computed(() => Boolean(route.meta?.public || route.path === '/login' || route.path === '/setup'))
+// 进了主界面（已登录）才预取各页面代码，登录页阶段不抢带宽
+watch(isAuthView, (auth) => { if (!auth) prefetchRouteComponents() }, { immediate: true })
 
 const cachedViews = [
   'AnalyticsView',

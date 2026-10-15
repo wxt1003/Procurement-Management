@@ -45,6 +45,7 @@ import {
 import { canViewCost } from './permission'
 import { snapshotOrderItemCosts } from './salesCost'
 import { applyOrderPayments, describePayments, getOrderPayments } from './salesPayment'
+import { writeSalesPaymentEntries } from './money/salesPaymentEntries'
 import { recordSalesOrderEvent } from './salesEvents'
 import { buildSalesTimeline, type SalesTimelineEvent } from './salesTimeline'
 import {
@@ -859,6 +860,8 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
     if (String(row.payment_method ?? '') && docType !== 'REVERSAL') {
       db.prepare('UPDATE sales_orders SET paid_date = ?, paid_at = ?, paid_by = ? WHERE id = ?')
         .run(now.slice(0, 10), now, operator, orderId)
+      // 收款同步到每日流水（见 money/salesPaymentEntries.ts）
+      writeSalesPaymentEntries(db, orderId)
     }
 
     writeLog(
@@ -924,6 +927,8 @@ export function markSalesOrderPaid(
     applyOrderPayments(db, orderId, data, { isReturn, required: true })
     db.prepare('UPDATE sales_orders SET paid_date = ?, paid_at = ?, paid_by = ?, updated_at = ? WHERE id = ?')
       .run(paidDate, now, readPositiveNumber(operatorId) ?? 0, now, orderId)
+    // 收款同步到每日流水，记在付款日期那一天
+    writeSalesPaymentEntries(db, orderId)
     const saved = getSalesOrder(db, orderId)
     writeLog(
       db,

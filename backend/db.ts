@@ -5,6 +5,7 @@
  *
  *   core ← security ← log ← settings / seed / observability …
  *   money/deposit ← money/debt ← money/reconcile ← money/account
+ *   money/salesPaymentEntries ← money/account、sales（收银台收款 ↔ 每日流水）
  *   goods ← purchase ← purchaseOrder
  *   migrations ← open（openAppDatabase 编排全部迁移）
  *

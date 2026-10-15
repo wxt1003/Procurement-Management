@@ -18,7 +18,13 @@
     <title>AIO DataCenter</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <!-- 启动占位：等主题和首次路由判定期间显示，Vue 挂载时整块被替换。样式在 src/styles/app-layout.css -->
+      <div class="app-boot" role="status" aria-live="polite">
+        <span class="app-boot-spinner"></span>
+        <span class="app-boot-text">正在启动…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

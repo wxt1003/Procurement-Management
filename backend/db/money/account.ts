@@ -52,6 +52,7 @@ import {
   reconcileLinkedDeposits,
   reconcileSettlementDeposits,
 } from './reconcile'
+import { guardSalesPaymentEntries, revertSalesPayments } from './salesPaymentEntries'
 
 export function getAccountEntriesByDate(db: AppDatabase, date: unknown) {
   const cleanDate = normalizeIsoDate(date)
@@ -423,6 +424,7 @@ export function saveAccountEntriesForDate(
 
     const previousRows = db.prepare('SELECT * FROM account_entries WHERE date = ?')
       .all(cleanDate) as Array<Record<string, unknown>>
+    const revertedOrderIds = guardSalesPaymentEntries(previousRows, normalized)
 
     reconcileLinkedDeposits(db, cleanDate, previousRows, normalized)
     reconcileSettlementDeposits(db, cleanDate, previousRows, normalized)
@@ -431,6 +433,7 @@ export function saveAccountEntriesForDate(
 
     const now = nowLocal()
     applyAccountDayRows(db, cleanDate, previousRows, normalized, now)
+    const salesReverted = revertSalesPayments(db, revertedOrderIds)
     autoLinkAccountDebtEntries(db, cleanDate)
 
     incrementAccountDayRevision(db, cleanDate)
@@ -439,7 +442,7 @@ export function saveAccountEntriesForDate(
     const affectedDepositIds = Array.from(new Set(snapshot.rows.flatMap(row => [row.depositId, row.settlementDepositId])
       .filter((id): id is number => Number.isSafeInteger(id) && Number(id) > 0)))
     const affectedDeposits = affectedDepositIds.map(id => getDepositRecord(db, id))
-    const result = { ...snapshot, affectedDeposits, idempotentReplay: false }
+    const result = { ...snapshot, affectedDeposits, salesReverted, idempotentReplay: false }
     db.prepare(`
       INSERT INTO command_receipts(command_id, command_type, request_hash, result_json, created_at)
       VALUES (?, 'SAVE_ACCOUNT_DAY', ?, ?, ?)
@@ -517,6 +520,8 @@ export function patchAccountEntry(
     desiredEntries.push(submitted as unknown as ReturnType<typeof rowToAccountEntry>)
     desiredEntries.sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0))
     const normalized = normalizeAccountEntriesForDate(cleanDate, desiredEntries)
+    // patch 只动一行，不会删行；这里只为拦下对销售单收款流水的修改
+    guardSalesPaymentEntries(previousRows, normalized)
 
     reconcileLinkedDeposits(db, cleanDate, previousRows, normalized)
     reconcileSettlementDeposits(db, cleanDate, previousRows, normalized)
@@ -590,18 +595,22 @@ export function deleteAccountEntry(
         writeOffAmount: 0,
       }))
     const normalized = normalizeAccountEntriesForDate(cleanDate, desiredEntries)
+    const revertedOrderIds = guardSalesPaymentEntries(previousRows, normalized)
 
     reconcileLinkedDeposits(db, cleanDate, previousRows, normalized)
     reconcileSettlementDeposits(db, cleanDate, previousRows, normalized)
     // 欠款入账只用于生成地址账本待办，不再自动写入 debt_transactions。
     testHooks?.afterReconcile?.()
     applyAccountDayRows(db, cleanDate, previousRows, normalized, nowLocal())
+    // 删的是销售单收款流水：单据退回未付款，同一张单其余的收款流水一起删
+    const salesReverted = revertSalesPayments(db, revertedOrderIds)
     incrementAccountDayRevision(db, cleanDate)
     writeLog(db, `删除流水：<strong>${escapeHtml(cleanDate)}</strong> / ${escapeHtml(cleanSyncKey)}`, 'system')
 
     const result = {
       deletedSyncKey: cleanSyncKey,
       date: cleanDate,
+      salesReverted,
       revision: getAccountEntriesRevision(db, cleanDate),
       databaseGeneration: getDatabaseGeneration(db),
       affectedDeposits: getActiveDepositRecords(db, [

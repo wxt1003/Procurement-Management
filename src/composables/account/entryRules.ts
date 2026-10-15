@@ -12,6 +12,21 @@ export const SALES_ORDER_OUT_PREFIX = 'XSCKD'
 
 export const SALES_ORDER_RETURN_PREFIX = 'XSTHD'
 
+/**
+ * 销售单 / 退货单收银台「已付款」后由后端自动生成的流水，同步标识是 `sales-pay:<单据 id>:<序号>`
+ * （见 backend/db/money/salesPaymentEntries.ts）。除备注外不许改；删掉一条，那张单退回未付款。
+ */
+export const SALES_PAYMENT_LOCKED_TIP = '销售单/退货单付款后自动生成，不允许修改'
+
+export function salesPaymentOrderId(row: { syncKey?: string | null }) {
+  const match = /^sales-pay:(\d+):\d+$/.exec(String(row.syncKey ?? ''))
+  return match ? Number(match[1]) : 0
+}
+
+export function isSalesPaymentRow(row: { syncKey?: string | null }) {
+  return salesPaymentOrderId(row) > 0
+}
+
 export function dateToIso(date: Date) {
   const y = date.getFullYear()
   const m = String(date.getMonth() + 1).padStart(2, '0')

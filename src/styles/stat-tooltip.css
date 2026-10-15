@@ -104,6 +104,22 @@
   word-break: break-word;
 }
 
+/* 多列明细：表头一行 + 每条一行；数量列（表头和数值都加 .tt-num）右对齐 */
+.tt-grid {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  gap: 4px 16px;
+}
+
+.tt-grid .tt-num {
+  text-align: right;
+}
+
+.tt-head {
+  opacity: 0.6;
+  font-size: var(--fui-fs-xs);
+}
+
 .tt-hint {
   opacity: 0.6;
   font-size: var(--fui-fs-xs);

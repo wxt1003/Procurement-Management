@@ -202,6 +202,7 @@ export async function previewSalesReversal(id: number): Promise<SalesReversalPre
 export async function reverseSalesOrder(
   id: number,
   data: ReversalDto,
-): Promise<{ reversal: SalesOrder; original: SalesOrder }> {
-  return apiPost<{ reversal: SalesOrder; original: SalesOrder }>(`/api/sales-orders/${id}/reverse`, data)
+): Promise<{ reversal: SalesOrder; original: SalesOrder; paymentDates: string[] }> {
+  // paymentDates：红冲时删掉的收款流水所在日期（没生成过收款流水为空）
+  return apiPost<{ reversal: SalesOrder; original: SalesOrder; paymentDates: string[] }>(`/api/sales-orders/${id}/reverse`, data)
 }

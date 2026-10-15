@@ -80,3 +80,37 @@
   min-width: 0;
   background: var(--fui-page-bg);
 }
+
+/* ── 启动占位（index.html 里 #app 的初始内容，Vue 挂载即被替换） ──
+   延迟 300ms 再淡入：启动快的时候不闪这一下 */
+.app-boot {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-base);
+  opacity: 0;
+  animation: app-boot-in 0.2s ease 0.3s forwards;
+}
+
+.app-boot-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--fui-stroke-2);
+  border-top-color: var(--fui-brand);
+  border-radius: var(--fui-radius-full);
+  animation: app-boot-spin 0.8s linear infinite;
+}
+
+@keyframes app-boot-in {
+  to { opacity: 1; }
+}
+
+@keyframes app-boot-spin {
+  to { transform: rotate(360deg); }
+}

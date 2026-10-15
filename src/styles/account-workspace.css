@@ -1239,6 +1239,22 @@
   margin-left: 0;
 }
 
+/* 销售单 / 退货单付款后自动生成的流水：科目后的锁图标，悬停说明不能改 */
+.sales-payment-lock {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fui-text-3);
+  cursor: help;
+}
+
+/* 手工录的销售单和自动收款流水同单号：可能重复记账 */
+.sales-payment-dup {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fui-warning-fg);
+  cursor: help;
+}
+
 
 .bill-subject-prefix {
   height: 100%;
