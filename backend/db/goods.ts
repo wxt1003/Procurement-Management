@@ -13,6 +13,7 @@ import {
 import {
   writeLog,
 } from './log'
+import { findPendingDocsForGoods } from './goodsUsage'
 
 export function getGoodsUnits(db: AppDatabase) {
   const rows = db.prepare('SELECT name FROM goods_units ORDER BY name').all() as { name: string }[]
@@ -218,10 +219,42 @@ export function deleteGoods(db: AppDatabase, id: number) {
   const deleteTx = db.transaction((goodsId: number) => {
     const row = db.prepare('SELECT code, spec FROM goods WHERE id = ?').get(goodsId) as { code: string; spec?: string } | undefined
     if (!row) throw createValidationError(`商品不存在（ID:${goodsId}）`)
+    assertGoodsDeletable(db, goodsId, row.code)
     db.prepare('DELETE FROM goods WHERE id = ?').run(goodsId)
     writeLog(db, `删除商品：<strong>${escapeHtml(row.code)}</strong> ${escapeHtml(row.spec ?? '')}`, 'goods')
   })
   deleteTx(id)
+}
+
+/**
+ * 删除商品档案前的保护（2026-10-15）。以前删除零检查：
+ * · 还有库存的删了，库存台账、预警、分析都按档案关联，这批库存会「看不见」；
+ * · 被报价单用过的删不掉，弹的是数据库外键错误。
+ * 现在：有结存不让删，提示先盘点清零或用编号合并；被未完成单据、报价单用着的列出单据。
+ */
+function assertGoodsDeletable(db: AppDatabase, goodsId: number, code: string) {
+  const stock = db.prepare(`
+    SELECT COALESCE(SUM(qty), 0) AS qty, COUNT(*) AS cells FROM stock_balances WHERE goods_id = ? AND qty <> 0
+  `).get(goodsId) as { qty: number; cells: number }
+  if (Number(stock.cells) > 0) {
+    throw createValidationError(
+      `${code} 还有库存（${Math.round(Number(stock.qty) * 10000) / 10000}，${stock.cells} 个批次），不能删除。`
+      + '先用盘点单把库存清零，或者在库存台账用「编号合并工具」把它并到别的编号。',
+    )
+  }
+  const pending = findPendingDocsForGoods(db, [goodsId])
+  if (pending.length > 0) {
+    throw createValidationError(`${code} 还被 ${pending.length} 张未完成单据用着，处理完才能删除：${pending.map(doc => doc.text).join('；')}`)
+  }
+  const quotes = db.prepare(`
+    SELECT DISTINCT q.quote_no FROM quote_items i JOIN quotes q ON q.id = i.quote_id WHERE i.goods_id = ? ORDER BY q.id LIMIT 6
+  `).all(goodsId) as Array<{ quote_no: string }>
+  if (quotes.length > 0) {
+    throw createValidationError(
+      `${code} 被报价单 ${quotes.map(q => q.quote_no).join('、')}${quotes.length >= 6 ? ' 等' : ''} 用过，删除后这些报价单会找不到商品，不能删除。`
+      + '如果是重复录入的编号，请在库存台账用「编号合并工具」并到正确的编号。',
+    )
+  }
 }
 
 export function normalizeGoodsInput(data: GoodsInput, requireCode: boolean) {

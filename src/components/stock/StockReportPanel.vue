@@ -4,7 +4,8 @@
  *
  * 唯一恒等式：期初 + 本期入 − 本期出 = 期末。数量全部由后端从出入库流水现算，不读结存冗余；
  * 本期按来源分列，**红冲单独一列**（冲销单记在红冲那天，可能和原单不在一期）。
- * 「建账」「红冲」两列在当前结果全为 0 时整列不显示——日常期间多半用不到，常驻只占宽度。
+ * 「建账」「红冲」「合并」三列在当前结果全为 0 时整列不显示——日常期间多半用不到，常驻只占宽度。
+ * 「合并」是编号合并转移的库存（转入为正、转出为负，全店合计为 0），不算盘盈亏（2026-10-15）。
  *
  * 金额与销售业务页同一口径：被红冲的原单和冲销单都不计；单据费用分不到编号，不含。
  * 毛利、盘盈亏金额是成本信息，没有看成本权限时后端给 null，这里整列隐藏。
@@ -140,6 +141,7 @@ const totals = computed(() => report.value?.totals ?? null)
 /** 建账 / 红冲两列：当前结果里全为 0 就不显示 */
 const showBuild = computed(() => rows.value.some(row => row.buildQty !== 0))
 const showReversal = computed(() => rows.value.some(row => row.reversalQty !== 0))
+const showMerge = computed(() => rows.value.some(row => (row.mergeQty ?? 0) !== 0))
 const showCost = computed(() => canViewCost.value && totals.value?.grossProfitCents != null)
 
 function qty(value: number) {
@@ -198,13 +200,14 @@ function exportExcel() {
   const headers = [
     '编号', ...(byBatch.value ? ['色号'] : []), '供货商', '品牌', '规格', '单位',
     '期初', ...(showBuild.value ? ['建账'] : []), '采购入', '采购退', '销售出', '销售退', '盘盈亏',
-    ...(showReversal.value ? ['红冲'] : []), '期末', '销售额',
+    ...(showReversal.value ? ['红冲'] : []), ...(showMerge.value ? ['合并'] : []), '期末', '销售额',
     ...(showCost.value ? ['毛利', '盘盈亏金额'] : []),
   ]
   const figures = (f: StockSummaryFigures) => [
     String(f.openingQty), ...(showBuild.value ? [String(f.buildQty)] : []),
     String(f.purchaseInQty), String(f.purchaseReturnQty), String(f.salesOutQty), String(f.salesReturnQty),
-    String(f.adjustQty), ...(showReversal.value ? [String(f.reversalQty)] : []), String(f.closingQty),
+    String(f.adjustQty), ...(showReversal.value ? [String(f.reversalQty)] : []),
+    ...(showMerge.value ? [String(f.mergeQty ?? 0)] : []), String(f.closingQty),
     (f.salesCents / 100).toFixed(2),
     ...(showCost.value ? [((f.grossProfitCents ?? 0) / 100).toFixed(2), ((f.adjustValueCents ?? 0) / 100).toFixed(2)] : []),
   ]
@@ -304,6 +307,7 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
               <th class="num">销售退</th>
               <th class="num" title="日常盘点：盘盈为正、盘亏为负">盘盈亏</th>
               <th v-if="showReversal" class="num" title="本期发生的红冲。冲掉出库单为正（货回库），冲掉入库单为负">红冲</th>
+              <th v-if="showMerge" class="num" title="编号合并转移的库存：合并后的编号转入为正、被合并的编号转出为负。不算盘盈亏">合并</th>
               <th class="num sr-sep" title="截止日的流水合计">期末</th>
               <th class="num sr-sep" title="出库货款 − 退货货款，不含单据费用；被红冲的单不计">销售额</th>
               <th v-if="showCost" class="num" title="按过账时的成本快照；缺成本的行不计入（带 * 的行）">毛利</th>
@@ -335,6 +339,7 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
               <td class="num" :class="tone(row.salesReturnQty, 'in')">{{ qty(row.salesReturnQty) }}</td>
               <td class="num" :class="tone(row.adjustQty)">{{ signedQty(row.adjustQty) }}</td>
               <td v-if="showReversal" class="num" :class="tone(row.reversalQty)">{{ signedQty(row.reversalQty) }}</td>
+              <td v-if="showMerge" class="num" :class="tone(row.mergeQty)">{{ signedQty(row.mergeQty) }}</td>
               <td class="num strong sr-sep" :class="{ 'is-out': row.closingQty < 0 }">{{ qty(row.closingQty) }}</td>
               <td class="num sr-sep" :class="{ muted: row.salesCents === 0 }">{{ row.salesCents === 0 ? '—' : yuan(row.salesCents) }}</td>
               <td
@@ -366,6 +371,7 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
               <td class="num">{{ qty(totals.salesReturnQty) }}</td>
               <td class="num">{{ signedQty(totals.adjustQty) }}</td>
               <td v-if="showReversal" class="num">{{ signedQty(totals.reversalQty) }}</td>
+              <td v-if="showMerge" class="num">{{ signedQty(totals.mergeQty) }}</td>
               <td class="num sr-sep">{{ qty(totals.closingQty) }}</td>
               <td class="num sr-sep">{{ yuan(totals.salesCents) }}</td>
               <td v-if="showCost" class="num" :class="{ 'is-out': (totals.grossProfitCents ?? 0) < 0 }">{{ signedYuan(totals.grossProfitCents) }}</td>

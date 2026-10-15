@@ -15,7 +15,7 @@ function select(value: AccountSubView) {
 </script>
 
 <template>
-  <!-- 造型与用法对齐进货页的 .purchase-tabs：Tab 条本身就是卡片的顶盖，
+  <!-- Tab 条本身就是卡片的顶盖，
        左侧不留内缩，只切换下方的操作栏与列表 -->
   <div class="account-tabs" role="tablist" aria-label="账户子模块切换">
     <button

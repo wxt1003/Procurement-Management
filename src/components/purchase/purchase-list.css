@@ -1,0 +1,36 @@
+/*
+ * 进货记录页两张列表（调货记录 / 采购单）共用的几处样式，配合 stock/stock-page.css 使用。
+ * 各组件用 <style scoped src="./purchase-list.css"> 引入，不污染全局。
+ * 2026-10-15 从全局的 styles/purchase-workspace.css 拆出来（那个文件已删除）。
+ */
+
+/* 卡片头右侧：计数 + 小工具按钮 */
+.pl-head-tools { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+/* 供货商：类型小标签 + 名称 */
+.pl-supplier { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; vertical-align: middle; }
+.pl-supplier-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fui-text-1); font-weight: 500; }
+.supplier-kind {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  height: 20px; padding: 0 6px; box-sizing: border-box;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-full);
+  font-size: var(--fui-fs-xs); font-weight: 600; line-height: 1; white-space: nowrap;
+}
+/* 类型颜色：supplierTypeClass() 按类型名散列到这 11 个类上 */
+.supplier-type-default { background: var(--fui-neutral-bg-4); color: var(--fui-text-3); }
+.supplier-type-0 { background: var(--fui-info-bg); color: var(--fui-info-fg); }
+.supplier-type-1 { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.supplier-type-2 { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.supplier-type-3 { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.supplier-type-4 { background: var(--fui-brand-subtle); color: var(--fui-brand-foreground); }
+.supplier-type-5 { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.supplier-type-6 { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.supplier-type-7 { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.supplier-type-8 { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.supplier-type-9 { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 列表底部「本页合计」：放在分页条左侧 */
+.pl-summary { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.pl-summary strong { color: var(--fui-text-1); font-weight: 600; }

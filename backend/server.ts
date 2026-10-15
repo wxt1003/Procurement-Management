@@ -765,8 +765,15 @@ function getMutationTopics(req: IncomingMessage) {
   // 入库过账会改进货记录的 received_qty / submit_status / stock_status，
   // 进货工作台要跟着刷，所以两个 topic 都发
   if (pathname.startsWith('/api/stock-inbound')) topics.add('purchases')
+  // 销售出库单的定金抵扣存草稿时就占用定金，定金列表要跟着刷
+  if (pathname.startsWith('/api/sales-orders')) topics.add('deposits')
   // 盘点过账会改库存，但过账本身不改商品档案——只刷 stock 即可
   if (pathname.startsWith('/api/goods')) topics.add('goods')
+  // 编号合并：转移库存、删除商品档案、改挂报价单
+  if (pathname.startsWith('/api/goods-merge')) {
+    topics.add('stock')
+    topics.add('quotes')
+  }
   // 规格实体挂在商品档案上，复用 goods topic，不新增 DataSyncTopic
   if (pathname.startsWith('/api/spec-profiles')) topics.add('goods')
   if (pathname.startsWith('/api/suppliers') || pathname.startsWith('/api/supplier-types')) {

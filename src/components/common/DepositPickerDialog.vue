@@ -1,15 +1,32 @@
 <script setup lang="ts">
+/**
+ * 选择待抵扣定金（共用）：欠款台账登记收款时「填入收款」，销售出库单「定金抵扣」时「抵扣到本单」。
+ * 只管展示和选中，载入、搜索过滤、匹配排序都由调用方做好传进来（见 domain/depositMatch.ts）。
+ */
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import type { DepositRecord } from '../../types'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   visible: boolean
   loading: boolean
   search: string
   rows: DepositRecord[]
   selected: DepositRecord | null
-}>()
+  /** 标题下的说明 */
+  subtitle?: string
+  /** 确认按钮文字 */
+  applyLabel?: string
+  /** 返回非空字符串 = 这一行不能选，字符串就是原因（比如定金超过本单金额） */
+  disabledReason?: (row: DepositRecord) => string
+  /** 返回 true 的行标「匹配」 */
+  isMatched?: (row: DepositRecord) => boolean
+}>(), {
+  subtitle: '优先显示与当前账本匹配的定金记录，双击或选中后点击“填入收款”',
+  applyLabel: '填入收款',
+  disabledReason: undefined,
+  isMatched: undefined,
+})
 
 const emit = defineEmits<{
   close: []
@@ -22,7 +39,19 @@ function amountText(value: unknown) {
   return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 }
 
+const reasonOf = (row: DepositRecord) => props.disabledReason?.(row) ?? ''
+const usableCount = () => props.rows.filter(row => !reasonOf(row)).length
+
+function choose(row: DepositRecord) {
+  if (!reasonOf(row)) emit('update:selected', row)
+}
+
+function applyRow(row: DepositRecord) {
+  if (!reasonOf(row)) emit('apply', row)
+}
+
 function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
+  if (reasonOf(row)) return
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault()
     emit('update:selected', row)
@@ -56,9 +85,9 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
         <div class="deposit-picker-title-group">
           <div class="deposit-picker-title">
             <span>选择待抵扣定金</span>
-            <span v-if="props.rows.length" class="deposit-picker-count-badge">{{ props.rows.length }} 笔可用</span>
+            <span v-if="usableCount()" class="deposit-picker-count-badge">{{ usableCount() }} 笔可用</span>
           </div>
-          <div class="deposit-picker-sub">优先显示与当前账本匹配的定金记录，双击或选中后点击“填入收款”</div>
+          <div class="deposit-picker-sub">{{ props.subtitle }}</div>
         </div>
       </div>
     </template>
@@ -106,15 +135,21 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
           role="option"
           tabindex="0"
           :aria-selected="props.selected?.id === row.id"
+          :aria-disabled="Boolean(reasonOf(row))"
+          :title="reasonOf(row) || undefined"
           class="deposit-picker-row"
-          :class="{ selected: props.selected?.id === row.id }"
-          @click="emit('update:selected', row)"
-          @dblclick="emit('apply', row)"
+          :class="{ selected: props.selected?.id === row.id, disabled: Boolean(reasonOf(row)) }"
+          @click="choose(row)"
+          @dblclick="applyRow(row)"
           @keydown="onRowKeydown($event, row)"
         >
           <div class="deposit-picker-order">
             <span class="deposit-order-no">{{ row.orderNo || '无订单号' }}</span>
-            <span class="deposit-tag">订单号</span>
+            <span class="deposit-tags">
+              <span class="deposit-tag">订单号</span>
+              <span v-if="props.isMatched?.(row)" class="deposit-tag is-match">匹配</span>
+            </span>
+            <span v-if="reasonOf(row)" class="deposit-disabled-reason">{{ reasonOf(row) }}</span>
           </div>
 
           <div class="deposit-picker-main">
@@ -159,7 +194,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
           @click="emit('apply')"
         >
           <FluentIcon name="checkmark" :size="14" aria-hidden="true" />
-          <span>填入收款</span>
+          <span>{{ props.applyLabel }}</span>
         </button>
       </div>
     </template>
@@ -185,26 +220,9 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 :global(.deposit-picker-dialog .p-dialog-header),
 :global(.dp-hd) {
   flex: 0 0 auto;
-  padding: 16px 24px 14px;
+  padding: 16px 24px 12px;
   border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
   background-color: var(--fui-neutral-bg-1, #FFFFFF);
-}
-
-:global(.deposit-picker-dialog .p-dialog-header-actions .p-button) {
-  width: 32px;
-  height: 32px;
-  border: 1px solid transparent;
-  border-radius: var(--fui-radius-md, 4px);
-  background: transparent;
-  color: var(--fui-text-3, #616161);
-  box-shadow: none;
-  outline: none;
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-
-:global(.deposit-picker-dialog .p-dialog-header-actions .p-button:hover) {
-  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04)) !important;
-  color: var(--fui-text-1, #242424) !important;
 }
 
 :global(.deposit-picker-dialog .p-dialog-content),
@@ -314,8 +332,8 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 .deposit-search-input {
   width: 100%;
   height: 34px;
-  padding-left: 34px;
-  padding-right: 30px;
+  padding-left: 32px;
+  padding-right: 32px;
   border: 1px solid var(--fui-stroke-1, #D1D1D1);
   border-radius: var(--fui-radius-md, 4px);
   background-color: var(--fui-neutral-bg-1, #FFFFFF);
@@ -350,14 +368,15 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   color: var(--fui-text-1, #242424);
 }
 
-.deposit-search-input:hover {
-  border-color: var(--fui-text-3, #616161) !important;
+/* 多套一层父级压过 PrimeVue InputText 自带的悬停 / 聚焦样式，不用 !important */
+.deposit-picker-search .deposit-search-input:hover {
+  border-color: var(--fui-text-3, #616161);
 }
 
-.deposit-search-input:focus,
-.deposit-search-input:focus-visible {
-  border-color: var(--fui-brand, #0F6CBD) !important;
-  box-shadow: 0 0 0 1px var(--fui-brand, #0F6CBD) !important;
+.deposit-picker-search .deposit-search-input:focus,
+.deposit-picker-search .deposit-search-input:focus-visible {
+  border-color: var(--fui-brand, #0F6CBD);
+  box-shadow: 0 0 0 1px var(--fui-brand, #0F6CBD);
   outline: none;
 }
 
@@ -370,7 +389,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   flex-direction: column;
   min-height: 0;
   gap: 8px;
-  padding: 40px;
+  padding: 32px;
   border: 1px dashed var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-lg, 8px);
   background-color: var(--fui-neutral-bg-1, #FFFFFF);
@@ -432,7 +451,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   grid-template-columns: 140px minmax(0, 1fr) 110px 130px;
   gap: 12px;
   align-items: center;
-  padding: 10px 14px;
+  padding: 10px 12px;
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-lg, 8px);
   background-color: var(--fui-neutral-bg-1, #FFFFFF);
@@ -457,14 +476,14 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 }
 
 .deposit-picker-row:focus-visible {
-  outline: 1px solid var(--fui-stroke-focus-1, #0F6CBD) !important;
+  outline: 1px solid var(--fui-stroke-focus-1, #0F6CBD);
   outline-offset: 2px;
 }
 
 .deposit-picker-order {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -488,7 +507,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   display: inline-flex;
   width: fit-content;
   align-items: center;
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: var(--fui-radius-sm, 2px);
   background-color: var(--fui-brand-subtle, #EBF3FC);
   color: var(--fui-brand, #0F6CBD);
@@ -499,9 +518,25 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
+.deposit-tags { display: inline-flex; gap: 4px; }
+
+.deposit-tag.is-match {
+  background-color: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+  border-color: var(--fui-success-stroke);
+}
+
+/* 不能选的行（比如定金超过本单金额）：整行变淡，原因写在单号下面 */
+.deposit-picker-row.disabled { cursor: not-allowed; }
+.deposit-picker-row.disabled:hover { border-color: var(--fui-stroke-2); background-color: var(--fui-neutral-bg-1); box-shadow: none; }
+.deposit-picker-row.disabled .deposit-order-no,
+.deposit-picker-row.disabled .deposit-address,
+.deposit-picker-row.disabled .deposit-picker-amount { color: var(--fui-text-disabled); }
+.deposit-disabled-reason { color: var(--fui-warning-fg); font-size: var(--fui-fs-xs); }
+
 .deposit-picker-row.selected .deposit-tag {
   background-color: var(--fui-brand, #0F6CBD);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
   border-color: var(--fui-brand, #0F6CBD);
 }
 
@@ -541,7 +576,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 .deposit-picker-meta {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   padding-left: 12px;
   border-left: 1px solid var(--fui-stroke-2, #E0E0E0);
   min-width: 0;
@@ -653,11 +688,11 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   align-items: center;
   gap: 6px;
   height: 32px;
-  padding: 0 18px;
+  padding: 0 16px;
   background-color: var(--fui-brand, #0F6CBD);
   border: 1px solid var(--fui-brand, #0F6CBD);
   border-radius: var(--fui-radius-md, 4px);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
   font-family: inherit;
   font-size: var(--fui-fs-base);
   font-weight: 600;

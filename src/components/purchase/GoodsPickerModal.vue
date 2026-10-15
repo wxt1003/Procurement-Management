@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import Dialog from 'primevue/dialog'
+import Button from 'primevue/button'
 import type { Goods } from '../../types'
 
 const props = defineProps<{
@@ -149,16 +150,15 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
           </select>
         </div>
 
-        <button
+        <Button
           v-if="hasFilters"
-          type="button"
-          class="fb-btn sm"
+          size="small" severity="secondary" text
           title="清除筛选"
           aria-label="清除所有筛选"
           @click="clearFilters"
         >
           <FluentIcon name="filter-dismiss" :size="14" />
-        </button>
+        </Button>
       </div>
 
       <!-- Result count status -->
@@ -215,22 +215,11 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 
     <template #footer>
       <div class="fb-dialog-actions">
-        <button
-          type="button"
-          class="fb-btn"
-          @click="emit('close')"
-        >
-          取消
-        </button>
-        <button
-          type="button"
-          class="fb-btn primary"
-          :disabled="selectedIndex < 0"
-          @click="confirmSelection"
-        >
+        <Button size="small" severity="secondary" outlined @click="emit('close')">取消</Button>
+        <Button size="small" :disabled="selectedIndex < 0" @click="confirmSelection">
           <FluentIcon name="checkmark" :size="14" />
           <span>确认选择</span>
-        </button>
+        </Button>
       </div>
     </template>
   </Dialog>
@@ -355,7 +344,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
 
 .picker-opt.sel .picker-opt-badge {
   background: var(--fui-brand);
-  color: var(--fui-on-brand, #FFFFFF);
+  color: var(--fui-on-brand);
 }
 
 .picker-opt-main {
@@ -407,7 +396,7 @@ const hasFilters = computed(() => supplierFilter.value !== null || specFilter.va
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 30px;
+  padding: 32px;
   color: var(--fui-text-3);
 }
 .picker-empty span { font-size: var(--fui-fs-sm); }

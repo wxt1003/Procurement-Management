@@ -1,4 +1,9 @@
 <script setup lang="ts">
+/**
+ * 采购单页签的四张指标卡：未提货量 / 未提货金额 / 待提完单据 / 未结清金额。
+ * 未提货量是这个页签存在的理由，排第一。
+ * 2026-10-15 改回卡片（用户定），外观照数据分析页的指标卡，颜色收紧到黑字 + 品牌色占比条。
+ */
 import { computed } from 'vue'
 import type { PurchaseOrderStats } from '../../types'
 
@@ -8,6 +13,7 @@ function formatCurrency(value: number | undefined | null) {
   if (value == null) return '0.00'
   return value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
+const yuan = (value: number | undefined | null) => `¥${formatCurrency(value)}`
 
 function formatQty(value: number | undefined | null) {
   return Number(value ?? 0).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
@@ -32,124 +38,60 @@ const paidPercent = computed(() => {
   if (!total) return 0
   return Math.min(100, Math.round(((props.stats?.paidAmount ?? 0) / total) * 100))
 })
+
+const isLong = (text: string) => text.length > 11
 </script>
 
 <template>
-  <div class="fb-kpi-row" role="region" aria-label="采购单统计指标">
-    <!-- Card 1: 未提货量 —— 这个页面存在的理由 -->
-    <div class="fb-kpi-card">
-      <div class="fb-kpi-head">
-        <span>未提货量</span>
-        <FluentIcon name="box" :size="16" style="color: var(--fui-warning-fg)" />
-      </div>
-      <div class="fb-kpi-val-row">
-        <div class="fb-kpi-value" style="color: var(--fui-warning-fg)">
-          {{ formatQty(stats?.pendingQty) }}
-        </div>
-        <span class="fb-kpi-trend info">已提 {{ pickedPercent }}%</span>
-      </div>
-      <div class="fb-kpi-progress">
-        <div
-          class="fb-kpi-progress-bar"
-          role="progressbar"
-          :aria-valuenow="pickedPercent"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-label="已提货比例"
-          :style="{ width: `${pickedPercent}%`, backgroundColor: 'var(--fui-success-fg)' }"
-        ></div>
-      </div>
-      <div class="fb-kpi-footer">
-        <span style="color: var(--fui-warning-fg); font-weight: 600">
-          存 {{ stats?.pendingSupplierCount ?? 0 }} 家供货商处
-        </span>
+  <div class="pk-row" role="region" aria-label="采购单统计指标">
+    <div class="pk-card">
+      <div class="pk-label"><span>未提货量</span><span class="pk-label-note">已提 {{ pickedPercent }}%</span></div>
+      <div class="pk-value">{{ formatQty(stats?.pendingQty) }}</div>
+      <div class="pk-line">
+        <span>存 <strong>{{ stats?.pendingSupplierCount ?? 0 }}</strong> 家供货商处</span>
         <span>开单 {{ formatQty(stats?.totalQty) }} · 已提 {{ formatQty(stats?.pickedQty) }}</span>
       </div>
-    </div>
-
-    <!-- Card 2: 未提货金额 -->
-    <div class="fb-kpi-card">
-      <div class="fb-kpi-head">
-        <span>未提货金额</span>
-        <FluentIcon name="wallet" :size="16" style="color: var(--fui-brand)" />
-      </div>
-      <div class="fb-kpi-val-row">
-        <div class="fb-kpi-value">¥{{ formatCurrency(stats?.pendingAmount) }}</div>
-        <span class="fb-kpi-trend info">按剩余量计</span>
-      </div>
-      <div class="fb-kpi-progress">
-        <div
-          class="fb-kpi-progress-bar"
-          role="progressbar"
-          :aria-valuenow="100 - pickedPercent"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-label="未提货金额比例"
-          :style="{ width: `${Math.max(6, 100 - pickedPercent)}%`, backgroundColor: 'var(--fui-brand)' }"
-        ></div>
-      </div>
-      <div class="fb-kpi-footer">
-        <span style="color: var(--fui-brand); font-weight: 600">开单货款 ¥{{ formatCurrency(stats?.totalAmount) }}</span>
-        <span style="color: var(--fui-text-3)">压在供货商处的货值</span>
+      <div class="pk-bar" role="progressbar" :aria-valuenow="pickedPercent" aria-valuemin="0" aria-valuemax="100" aria-label="已提货比例">
+        <i :style="{ width: `${pickedPercent}%` }" />
       </div>
     </div>
 
-    <!-- Card 3: 待提完单据 -->
-    <div class="fb-kpi-card">
-      <div class="fb-kpi-head">
-        <span>待提完单据</span>
-        <FluentIcon name="clock" :size="16" style="color: var(--fui-warning-fg)" />
+    <div class="pk-card">
+      <div class="pk-label"><span>未提货金额</span><span class="pk-label-note">按剩余量计</span></div>
+      <div class="pk-value" :class="{ 'is-long': isLong(yuan(stats?.pendingAmount)) }">{{ yuan(stats?.pendingAmount) }}</div>
+      <div class="pk-line">
+        <span>开单货款 <strong>{{ yuan(stats?.totalAmount) }}</strong></span>
+        <span>压在供货商处的货值</span>
       </div>
-      <div class="fb-kpi-val-row">
-        <div class="fb-kpi-value">{{ stats?.pendingOrders ?? 0 }}</div>
-        <span class="fb-kpi-trend warning">占比 {{ pendingOrderPercent }}%</span>
-      </div>
-      <div class="fb-kpi-progress">
-        <div
-          class="fb-kpi-progress-bar"
-          role="progressbar"
-          :aria-valuenow="pendingOrderPercent"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-label="待提完单据比例"
-          :style="{ width: `${pendingOrderPercent}%`, backgroundColor: 'var(--fui-warning-fg)' }"
-        ></div>
-      </div>
-      <div class="fb-kpi-footer">
-        <span style="color: var(--fui-warning-fg); font-weight: 600">共 {{ stats?.totalOrders ?? 0 }} 张采购单</span>
-        <span style="color: var(--fui-text-3)">当前筛选范围</span>
+      <div class="pk-bar" role="progressbar" :aria-valuenow="100 - pickedPercent" aria-valuemin="0" aria-valuemax="100" aria-label="未提货比例">
+        <i :style="{ width: `${100 - pickedPercent}%` }" />
       </div>
     </div>
 
-    <!-- Card 4: 未结清金额 -->
-    <div class="fb-kpi-card">
-      <div class="fb-kpi-head">
-        <span>未结清金额</span>
-        <FluentIcon name="payment" :size="16" style="color: var(--fui-danger-fg)" />
+    <div class="pk-card">
+      <div class="pk-label"><span>待提完单据</span><span class="pk-label-note">占 {{ pendingOrderPercent }}%</span></div>
+      <div class="pk-value">{{ stats?.pendingOrders ?? 0 }}<small>张</small></div>
+      <div class="pk-line">
+        <span>共 <strong>{{ stats?.totalOrders ?? 0 }}</strong> 张采购单</span>
+        <span>当前筛选范围</span>
       </div>
-      <div class="fb-kpi-val-row">
-        <div class="fb-kpi-value" style="color: var(--fui-danger-fg)">
-          ¥{{ formatCurrency(stats?.unpaidAmount) }}
-        </div>
-        <span class="fb-kpi-trend danger">已付 {{ paidPercent }}%</span>
+      <div class="pk-bar" role="progressbar" :aria-valuenow="pendingOrderPercent" aria-valuemin="0" aria-valuemax="100" aria-label="待提完单据比例">
+        <i :style="{ width: `${pendingOrderPercent}%` }" />
       </div>
-      <div class="fb-kpi-progress">
-        <div
-          class="fb-kpi-progress-bar"
-          role="progressbar"
-          :aria-valuenow="paidPercent"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-label="已付款比例"
-          :style="{ width: `${paidPercent}%`, backgroundColor: 'var(--fui-success-fg)' }"
-        ></div>
+    </div>
+
+    <div class="pk-card">
+      <div class="pk-label"><span>未结清金额</span><span class="pk-label-note">已付 {{ paidPercent }}%</span></div>
+      <div class="pk-value" :class="{ 'is-long': isLong(yuan(stats?.unpaidAmount)) }">{{ yuan(stats?.unpaidAmount) }}</div>
+      <div class="pk-line">
+        <span>累计已付 <strong>{{ yuan(stats?.paidAmount) }}</strong></span>
+        <span :title="`货款 ${yuan(stats?.totalAmount)} + 费用 ${yuan(stats?.feeAmount)}`">应付 {{ yuan(stats?.payableAmount) }}</span>
       </div>
-      <div class="fb-kpi-footer">
-        <span style="color: var(--fui-danger-fg); font-weight: 600">累计已付 ¥{{ formatCurrency(stats?.paidAmount) }}</span>
-        <span style="color: var(--fui-text-3)" :title="`货款 ¥${formatCurrency(stats?.totalAmount)} + 费用 ¥${formatCurrency(stats?.feeAmount)}`">
-          应付 ¥{{ formatCurrency(stats?.payableAmount) }}
-        </span>
+      <div class="pk-bar" role="progressbar" :aria-valuenow="paidPercent" aria-valuemin="0" aria-valuemax="100" aria-label="已付款比例">
+        <i :style="{ width: `${paidPercent}%` }" />
       </div>
     </div>
   </div>
 </template>
+
+<style scoped src="./purchase-kpi.css"></style>

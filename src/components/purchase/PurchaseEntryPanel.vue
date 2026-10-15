@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
+import Button from 'primevue/button'
 import FbComboboxInput from '../frappe/FbComboboxInput.vue'
 import type { PurchaseRecord } from '../../types'
 import type { PurchaseEntryForm } from '../../domain/purchasePresentation'
@@ -114,76 +115,50 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 
 <template>
   <section
-    class="fb-entry-panel"
+    class="pe-panel"
     :class="{ 'is-editing': !!editingRecord }"
     role="region"
     aria-label="进货快速录入面板"
   >
-    <!-- Header -->
-    <div class="fb-panel-hd">
-      <div class="fb-panel-title">
-        <FluentIcon
-          :name="editingRecord ? 'edit' : 'add'"
-          :size="16"
-          class="fb-panel-icon"
-        />
+    <header class="pe-head">
+      <div class="pe-title">
+        <FluentIcon :name="editingRecord ? 'edit' : 'add'" :size="16" class="pe-title-icon" />
         <template v-if="editingRecord">
-          <span class="edit-title-text">正在编辑记录 <strong class="edit-record-id">#{{ editingRecord.id }}</strong></span>
-          <span class="edit-mode-badge">
-            <FluentIcon name="edit" :size="11" /> 编辑模式
-          </span>
+          <span>正在编辑记录 <strong class="pe-record-id">#{{ editingRecord.id }}</strong></span>
+          <span class="pe-badge">编辑模式</span>
         </template>
         <span v-else>新增进货记录</span>
       </div>
-      <div class="fb-panel-shortcuts">
-        <span><span class="fb-kbd">F1</span> {{ editingRecord ? '更新保存' : '保存提交' }}</span>
-        <span><span class="fb-kbd">F2</span> {{ editingRecord ? '取消编辑' : '清空重置' }}</span>
-        <span><span class="fb-kbd">Enter</span> 字段流转</span>
+      <div class="pe-shortcuts">
+        <span><kbd class="fb-kbd">F1</kbd> {{ editingRecord ? '更新保存' : '保存提交' }}</span>
+        <span><kbd class="fb-kbd">F2</kbd> {{ editingRecord ? '取消编辑' : '清空重置' }}</span>
+        <span><kbd class="fb-kbd">Enter</kbd> 字段流转</span>
       </div>
+    </header>
+
+    <div v-if="editingRecord" class="pe-banner" role="status" aria-live="polite">
+      <FluentIcon name="info" :size="14" class="pe-banner-icon" />
+      <span class="pe-banner-text">
+        当前正在修改单号为 <strong class="tnum">#{{ editingRecord.id }}</strong> 的进货记录（原记录：{{ editingRecord.date }} · {{ editingRecord.supplierName || '未知供货商' }} · {{ editingRecord.code }}）
+      </span>
+      <button type="button" class="pe-banner-cancel" title="放弃本次修改并返回新增录入" @click="emit('reset')">
+        放弃修改 (Esc)
+      </button>
     </div>
 
-    <!-- Editing Status Banner -->
-    <div v-if="editingRecord" class="fb-editing-banner" role="status" aria-live="polite">
-      <div class="fb-editing-banner-left">
-        <FluentIcon name="info" :size="14" class="editing-banner-icon" />
-        <span>
-          当前正在修改单号为 <strong class="tnum">#{{ editingRecord.id }}</strong> 的进货记录（原记录：{{ editingRecord.date }} · {{ editingRecord.supplierName || '未知供货商' }} · {{ editingRecord.code }}）
-        </span>
-      </div>
-      <div class="fb-editing-banner-right">
-        <button
-          type="button"
-          class="fb-editing-banner-cancel"
-          title="放弃本次修改并返回新增录入"
-          @click="emit('reset')"
-        >
-          放弃修改 (Esc)
-        </button>
-      </div>
-    </div>
-
-    <!-- Body -->
-    <div class="fb-entry-body">
-      <!-- 8-Column Input Grid -->
-      <div class="fb-entry-grid">
-        <!-- 1. 进货时间 -->
-        <div class="fb-form-field">
-          <label class="fb-form-label" for="purchase-entry-date">进货时间</label>
-          <input
-            v-model="dateString"
-            id="purchase-entry-date"
-            type="date"
-            class="fb-input"
-          />
+    <div class="pe-body">
+      <div class="pe-grid">
+        <div class="pe-field">
+          <label class="pe-label" for="purchase-entry-date">进货时间</label>
+          <input id="purchase-entry-date" v-model="dateString" type="date" class="pe-input" />
         </div>
 
-        <!-- 2. 商品编号 (回车识别) -->
-        <div class="fb-form-field">
-          <label class="fb-form-label required" for="purchase-entry-code">商品编号 (回车识别)</label>
-          <div class="fb-code-input-box" :class="{ 'is-invalid': codeError }">
+        <div class="pe-field">
+          <label class="pe-label is-required" for="purchase-entry-code">商品编号 (回车识别)</label>
+          <div class="pe-code" :class="{ 'is-invalid': codeError }">
             <input
-              ref="codeInputRef"
               id="purchase-entry-code"
+              ref="codeInputRef"
               v-model="form.code"
               type="text"
               class="tnum"
@@ -191,70 +166,56 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
               placeholder="输入编号 回车识别..."
               @keydown.enter.prevent="emit('codeEnter')"
             />
-            <button
-              type="button"
-              class="fb-code-btn"
-              title="查找已有商品档案"
-              aria-label="查找已有商品档案"
-              @click="emit('lookupCode')"
-            >
+            <button type="button" class="pe-code-btn" title="查找已有商品档案" aria-label="查找已有商品档案" @click="emit('lookupCode')">
               <FluentIcon name="search" :size="14" />
               <span>查找</span>
             </button>
-            <button
-              type="button"
-              class="fb-code-btn add-btn"
-              title="快速新增商品档案"
-              aria-label="快速新增商品档案"
-              @click="emit('quickAddGoods')"
-            >
+            <button type="button" class="pe-code-btn is-add" title="快速新增商品档案" aria-label="快速新增商品档案" @click="emit('quickAddGoods')">
               <FluentIcon name="add" :size="14" />
               <span>新增</span>
             </button>
           </div>
         </div>
 
-        <!-- 3. 色号（批次号，选填）
+        <!-- 色号（批次号，选填）
              放在编号后面：色号是限定某个编号的批次，两者一起看才有意义。
              **不进 Enter 跳转链**（code → 数量 → 单价 → 地址 → 备注）——
              它是选填的，把高频录入流程多卡一次 Enter 不划算；Tab 可以到达。 -->
-        <div class="fb-form-field">
-          <label class="fb-form-label" for="purchase-entry-color">色号 (批次)</label>
+        <div class="pe-field">
+          <label class="pe-label" for="purchase-entry-color">色号 (批次)</label>
           <input
             id="purchase-entry-color"
             v-model="form.colorCode"
             type="text"
-            class="fb-input"
+            class="pe-input"
             placeholder="选填"
             title="同一编号色号不同会有色差，用来分辨批次"
           />
         </div>
 
-        <!-- 4. 数量 (负数退货) -->
-        <div class="fb-form-field">
-          <label class="fb-form-label required" for="purchase-entry-qty">数量 </label>
+        <div class="pe-field">
+          <label class="pe-label is-required" for="purchase-entry-qty">数量</label>
           <input
-            ref="qtyInputRef"
             id="purchase-entry-qty"
+            ref="qtyInputRef"
             v-model.number="form.qty"
             type="number"
             step="1"
-            class="fb-input tnum"
+            class="pe-input tnum"
             placeholder="0"
             @keydown.enter.prevent="focusNextEntryInput('qty')"
           />
         </div>
 
-        <!-- 5. 单价 (¥) -->
-        <div class="fb-form-field">
-          <label class="fb-form-label required" for="purchase-entry-price">单价 (¥)</label>
+        <div class="pe-field">
+          <label class="pe-label is-required" for="purchase-entry-price">单价 (¥)</label>
           <input
-            ref="priceInputRef"
             id="purchase-entry-price"
+            ref="priceInputRef"
             v-model.number="form.price"
             type="number"
             step="0.01"
-            class="fb-input tnum"
+            class="pe-input tnum"
             placeholder="0.00"
             :class="{ 'is-invalid': priceError }"
             :aria-invalid="priceError"
@@ -262,127 +223,250 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
           />
         </div>
 
-        <!-- 6. 小计金额 -->
-        <div class="fb-form-field">
-          <span class="fb-form-label">小计金额</span>
-          <div class="fb-subtotal-val" :style="{ color: isReturn ? 'var(--fui-danger-fg)' : 'var(--fui-text-1)' }">
-            {{ displaySubtotal }}
-          </div>
+        <div class="pe-field">
+          <span class="pe-label">小计金额</span>
+          <div class="pe-subtotal" :class="{ 'is-return': isReturn }">{{ displaySubtotal }}</div>
         </div>
 
-        <!-- 7. 收货仓位 / 地址 (可直接输入，也可下拉选择历史地址) -->
-        <div class="fb-form-field">
-          <label class="fb-form-label" for="purchase-entry-address">收货地址</label>
+        <!-- 收货地址：可直接输入，也可下拉选择历史地址 -->
+        <div class="pe-field">
+          <label class="pe-label" for="purchase-entry-address">收货地址</label>
           <FbComboboxInput
-            ref="addressInputRef"
             id="purchase-entry-address"
-            aria-label="收货地址"
+            ref="addressInputRef"
             v-model="form.address"
+            aria-label="收货地址"
             :options="addressSuggestions"
             placeholder="输入或下拉选择地址..."
             @enter="focusNextEntryInput('address')"
           />
         </div>
 
-        <!-- 8. 备注说明 -->
-        <div class="fb-form-field">
-          <label class="fb-form-label" for="purchase-entry-remark">备注说明</label>
+        <div class="pe-field">
+          <label class="pe-label" for="purchase-entry-remark">备注说明</label>
           <input
-            ref="remarkInputRef"
             id="purchase-entry-remark"
+            ref="remarkInputRef"
             v-model="form.remark"
             type="text"
-            class="fb-input"
+            class="pe-input"
             placeholder="加急、特殊要求等..."
             @keydown.enter.prevent="focusNextEntryInput('remark')"
           />
         </div>
       </div>
 
-      <!-- Footer Row: Recognition Chips + Action Buttons -->
-      <div class="fb-entry-footer-row">
-        <!-- Material Recognition Feedback Bar -->
-        <div class="fb-recognition-bar" role="status" aria-live="polite">
-          <div class="fb-recognition-tag">
+      <!-- 底部：识别结果 + 保存 / 清空 -->
+      <div class="pe-foot">
+        <div class="pe-recognition" role="status" aria-live="polite">
+          <span class="pe-recognition-tag">
             <FluentIcon name="sparkle" :size="14" />
             <span>匹配信息</span>
+          </span>
+
+          <div v-if="hasAutofill && form.supplierName" class="pe-chips">
+            <span class="pe-chip" :class="{ 'is-invalid': supplierError }" title="识别供货商">
+              <FluentIcon name="building-shop" :size="14" />
+              <span class="pe-chip-label">供货商:</span>
+              <strong>{{ form.supplierName }}</strong>
+            </span>
+            <span v-if="form.spec" class="pe-chip" :class="{ 'is-invalid': specError }" title="识别规格型号">
+              <FluentIcon name="ruler" :size="14" />
+              <span class="pe-chip-label">规格:</span>
+              <strong>{{ formatSpec(form.spec, form.specUnit) }}</strong>
+            </span>
+            <span v-if="form.unit" class="pe-chip" :class="{ 'is-invalid': unitError }" title="识别单位">
+              <FluentIcon name="box" :size="14" />
+              <span class="pe-chip-label">单位:</span>
+              <strong>{{ form.unit }}</strong>
+            </span>
+            <span
+              v-if="conversion"
+              class="pe-chip"
+              :class="{ 'is-inexact': !conversion.exact }"
+              :title="conversion.exact
+                ? '按规格换算，仅供核对，不参与金额计算'
+                : `除不尽：可能是换算录错了，也可能是厂家允许不足一整${conversion.baseUnit}`"
+            >
+              <FluentIcon name="ruler" :size="14" />
+              <span class="pe-chip-label">换算:</span>
+              <strong>{{ conversion.boxText }}</strong>
+              <span v-if="conversion.weightText" class="pe-chip-label">{{ conversion.weightText }}</span>
+            </span>
           </div>
 
-          <!-- Matched State -->
-          <template v-if="hasAutofill && form.supplierName">
-            <div class="fb-recognition-chips">
-              <span class="fb-chip supplier" :class="{ 'is-invalid': supplierError }" title="识别供货商">
-                <FluentIcon name="building-shop" :size="14" />
-                <span class="chip-label">供货商:</span>
-                <strong>{{ form.supplierName }}</strong>
-              </span>
-              <span v-if="form.spec" class="fb-chip spec" :class="{ 'is-invalid': specError }" title="识别规格型号">
-                <FluentIcon name="ruler" :size="14" />
-                <span class="chip-label">规格:</span>
-                <strong>{{ formatSpec(form.spec, form.specUnit) }}</strong>
-              </span>
-              <span v-if="form.unit" class="fb-chip unit" :class="{ 'is-invalid': unitError }" title="识别单位">
-                <FluentIcon name="box" :size="14" />
-                <span class="chip-label">单位:</span>
-                <strong>{{ form.unit }}</strong>
-              </span>
-              <span
-                v-if="conversion"
-                class="fb-chip conversion"
-                :class="{ 'is-inexact': !conversion.exact }"
-                :title="conversion.exact
-                  ? '按规格换算，仅供核对，不参与金额计算'
-                  : `除不尽：可能是换算录错了，也可能是厂家允许不足一整${conversion.baseUnit}`"
-              >
-                <FluentIcon name="ruler" :size="14" />
-                <span class="chip-label">换算:</span>
-                <strong>{{ conversion.boxText }}</strong>
-                <span v-if="conversion.weightText" class="chip-weight">{{ conversion.weightText }}</span>
-              </span>
-            </div>
-          </template>
+          <span v-else-if="goodsLookupMiss" class="pe-miss">
+            <FluentIcon name="warning" :size="14" />
+            <span>未匹配到商品编号「<strong class="tnum">{{ form.code.trim() }}</strong>」，可点击“新增”录入档案</span>
+          </span>
 
-          <!-- Miss State -->
-          <template v-else-if="goodsLookupMiss">
-            <div class="fb-recognition-miss">
-              <FluentIcon name="warning" :size="14" />
-              <span>未匹配到商品编号「<strong class="tnum">{{ form.code.trim() }}</strong>」，可点击“新增”录入档案</span>
-            </div>
-          </template>
-
-          <!-- Idle State -->
-          <template v-else>
-            <div class="fb-recognition-idle">
-              <FluentIcon name="info" :size="14" />
-              <span>输入商品编号后回车（Enter），系统将即时核验商品档案并自动带出供货商与参考单价</span>
-            </div>
-          </template>
+          <span v-else class="pe-idle">
+            <FluentIcon name="info" :size="14" />
+            <span>输入商品编号后回车（Enter），系统将即时核验商品档案并自动带出供货商与参考单价</span>
+          </span>
         </div>
 
-        <!-- Action Buttons -->
-        <div class="fb-entry-actions">
-          <button
-            type="button"
-            class="fb-btn"
-            :class="{ 'edit-cancel-btn': !!editingRecord }"
+        <div class="pe-actions">
+          <Button
+            size="small" severity="secondary" outlined
             :title="editingRecord ? '取消编辑并恢复新增 (快捷键 F2 或 Esc)' : '清空录入表单 (快捷键 F2)'"
             @click="emit('reset')"
           >
             <FluentIcon :name="editingRecord ? 'dismiss' : 'sync'" :size="14" />
-            {{ editingRecord ? '取消编辑 (F2)' : '清空 (F2)' }}
-          </button>
-          <button
-            type="button"
-            class="fb-btn primary"
-            :class="{ 'edit-save-btn': !!editingRecord }"
+            <span>{{ editingRecord ? '取消编辑 (F2)' : '清空 (F2)' }}</span>
+          </Button>
+          <Button
+            size="small"
             :title="editingRecord ? '更新进货记录 (快捷键 F1)' : '保存进货记录 (快捷键 F1)'"
             @click="emit('save')"
           >
             <FluentIcon :name="editingRecord ? 'checkmark-circle' : 'save'" :size="14" />
-            {{ editingRecord ? '更新进货记录 (F1)' : '保存进货记录 (F1)' }}
-          </button>
+            <span>{{ editingRecord ? '更新进货记录 (F1)' : '保存进货记录 (F1)' }}</span>
+          </Button>
         </div>
       </div>
     </div>
   </section>
 </template>
+
+<style scoped>
+/* 常驻录入卡：和下面的列表卡片同一套外观（描边、无阴影），不随页面伸缩 */
+.pe-panel {
+  flex: none;
+  display: flex; flex-direction: column;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background-color: var(--fui-neutral-bg-1);
+  transition: border-color 150ms ease;
+}
+/* 编辑态：品牌色描边 + 浅蓝表头，和新增态一眼区分 */
+.pe-panel.is-editing { border-color: var(--fui-brand); }
+
+.pe-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg) var(--fui-radius-lg) 0 0;
+  background-color: var(--fui-neutral-bg-2);
+}
+.pe-panel.is-editing .pe-head { background-color: var(--fui-info-bg); border-bottom-color: var(--fui-info-stroke); }
+.pe-title { display: flex; align-items: center; gap: 6px; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.pe-title-icon { color: var(--fui-brand); }
+.pe-record-id { font-family: var(--fui-font-number); color: var(--fui-brand); }
+.pe-badge {
+  margin-left: 6px; padding: 0 8px; line-height: 18px;
+  border: 1px solid var(--fui-info-stroke); border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-1); color: var(--fui-info-fg);
+  font-size: var(--fui-fs-xs); font-weight: 600;
+}
+.pe-shortcuts { display: flex; align-items: center; gap: 10px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; }
+
+.pe-banner {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--fui-info-stroke);
+  background: var(--fui-info-bg);
+  font-size: var(--fui-fs-sm); color: var(--fui-info-fg);
+}
+.pe-banner-icon { flex-shrink: 0; }
+.pe-banner-text { flex: 1; min-width: 0; }
+.pe-banner-cancel {
+  flex-shrink: 0; padding: 0; border: none; background: transparent;
+  color: var(--fui-brand); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer;
+}
+.pe-banner-cancel:hover { color: var(--fui-danger-fg); }
+
+.pe-body { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; }
+
+/* 日期 / 编号 / 色号 / 数量 / 单价 / 小计 / 地址 / 备注 */
+.pe-grid {
+  display: grid;
+  grid-template-columns: 124px minmax(240px, 1.3fr) 96px 88px 88px 100px minmax(170px, 1.2fr) minmax(130px, 1fr);
+  gap: 8px;
+  align-items: end;
+}
+.pe-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pe-label { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-2); white-space: nowrap; }
+.pe-label.is-required::after { content: ' *'; color: var(--fui-danger-fg); }
+
+.pe-input {
+  width: 100%; height: 32px; padding: 0 8px; box-sizing: border-box;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
+  font-family: inherit; font-size: var(--fui-fs-base); outline: none;
+}
+.pe-input.tnum { font-family: var(--fui-font-number); }
+.pe-input:hover { border-color: var(--fui-text-3); }
+.pe-input:focus { border-color: var(--fui-stroke-focus-1); }
+.pe-input.is-invalid { border-color: var(--fui-danger-fg); }
+.pe-input::placeholder { color: var(--fui-text-3); }
+
+/* 编号框：输入 + 「查找」「新增」两个嵌在框里的按钮 */
+.pe-code {
+  display: flex; height: 32px; overflow: hidden; box-sizing: border-box;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-1);
+}
+.pe-code:hover { border-color: var(--fui-text-3); }
+.pe-code:focus-within { border-color: var(--fui-stroke-focus-1); }
+.pe-code.is-invalid { border-color: var(--fui-danger-fg); }
+.pe-code input {
+  flex: 1; min-width: 0; padding: 0 8px;
+  border: 0; outline: 0; background: transparent; color: var(--fui-text-1);
+  font-family: var(--fui-font-number); font-size: var(--fui-fs-base); font-weight: 600;
+}
+.pe-code input::placeholder { color: var(--fui-text-3); font-family: var(--fui-font-base); font-weight: 400; }
+.pe-code-btn {
+  display: flex; align-items: center; gap: 2px; padding: 0 8px;
+  border: 0; border-left: 1px solid var(--fui-stroke-subtle); outline: 0;
+  background: var(--fui-neutral-bg-2); color: var(--fui-text-2);
+  font: inherit; font-size: var(--fui-fs-sm); font-weight: 500; white-space: nowrap; cursor: pointer;
+}
+.pe-code-btn:hover,
+.pe-code-btn:focus-visible { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.pe-code-btn.is-add { color: var(--fui-brand); font-weight: 600; }
+.pe-code-btn.is-add:hover,
+.pe-code-btn.is-add:focus-visible { background: var(--fui-brand-subtle); color: var(--fui-brand-hover); }
+
+.pe-subtotal {
+  height: 32px; line-height: 30px; padding: 0 8px; box-sizing: border-box; text-align: right;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2); color: var(--fui-text-1);
+  font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-size: var(--fui-fs-base); font-weight: 600;
+}
+.pe-subtotal.is-return { color: var(--fui-danger-fg); }
+
+.pe-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding-top: 8px; border-top: 1px solid var(--fui-stroke-subtle);
+}
+.pe-recognition { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pe-recognition-tag { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-brand); white-space: nowrap; }
+.pe-chips { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pe-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+  border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-full);
+  background-color: var(--fui-brand-subtle); color: var(--fui-brand-foreground);
+  font-size: var(--fui-fs-sm); line-height: 18px; font-weight: 500; white-space: nowrap;
+}
+.pe-chip strong { font-weight: 600; color: var(--fui-text-1); }
+.pe-chip-label { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.pe-chip.is-invalid { border-color: var(--fui-danger-stroke); background-color: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.pe-chip.is-inexact { border-color: var(--fui-warning-stroke); background-color: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.pe-miss {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+  border: 1px solid var(--fui-warning-stroke); border-radius: var(--fui-radius-full);
+  background-color: var(--fui-warning-bg); color: var(--fui-warning-fg);
+  font-size: var(--fui-fs-sm); font-weight: 500;
+}
+.pe-idle { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.pe-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
+
+@media (max-width: 1280px) {
+  .pe-grid { grid-template-columns: 124px 1fr 96px 88px 88px 100px 1fr; }
+}
+@media (max-width: 1024px) {
+  .pe-grid { grid-template-columns: 1fr 1fr; }
+  .pe-shortcuts { display: none; }
+}
+</style>

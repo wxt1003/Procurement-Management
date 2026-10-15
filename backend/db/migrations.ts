@@ -12,6 +12,7 @@ import {
   CREATE_API_INDEXES_SQL,
   CREATE_DEBT_TRANSACTIONS_TABLE_SQL,
   CREATE_DEPOSIT_RECORDS_TABLE_SQL,
+  CREATE_STOCK_MOVEMENTS_TABLE_SQL,
   CURRENT_SCHEMA_VERSION,
 } from '../schema'
 import {
@@ -947,5 +948,27 @@ export function upgradeSalesOrderEventsTable(db: AppDatabase) {
       DROP TABLE sales_order_events;
       ALTER TABLE sales_order_events_v2 RENAME TO sales_order_events;
     `)
+  })()
+}
+
+/**
+ * 库存流水加了「合并调出 / 合并调入」两种类型（2026-10-15 编号合并）。类型写在表的 CHECK 里，
+ * SQLite 改不了约束，只能建新表 → 照抄数据 → 换名。打开库时库文件已经备份过（schema 版本升了）。
+ * 没有别的表外键引用 stock_movements，直接换表不影响外键；索引由 open.ts 随后的 indexesSql 重建。
+ */
+export function upgradeStockMovementTypes(db: AppDatabase) {
+  if (!tableExists(db, 'stock_movements')) return
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'stock_movements'")
+    .get() as { sql?: string } | undefined
+  if (!row?.sql || row.sql.includes("'MERGE_IN'")) return
+  const columns = tableColumns(db, 'stock_movements')
+  db.transaction(() => {
+    db.exec('DROP TABLE IF EXISTS stock_movements_v2')
+    db.exec(migrationTableSql(CREATE_STOCK_MOVEMENTS_TABLE_SQL, 'stock_movements', 'stock_movements_v2'))
+    const keep = [...tableColumns(db, 'stock_movements_v2')].filter(column => columns.has(column))
+    const list = keep.map(column => `"${column}"`).join(', ')
+    db.exec(`INSERT INTO stock_movements_v2 (${list}) SELECT ${list} FROM stock_movements`)
+    db.exec('DROP TABLE stock_movements')
+    db.exec('ALTER TABLE stock_movements_v2 RENAME TO stock_movements')
   })()
 }

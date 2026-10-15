@@ -48,6 +48,8 @@ export interface StockSummaryFigures {
   adjustQty: number
   /** 红冲，带符号：冲掉出库单为正（货回库）、冲掉入库单为负 */
   reversalQty: number
+  /** 编号合并转入（正）/ 转出（负）。不算盘盈亏，全店合计为 0 */
+  mergeQty: number
   closingQty: number
   /** 销售净额（出库货款 − 退货货款，不含单据费用），整数分 */
   salesCents: number
@@ -111,6 +113,7 @@ export function getStockSummaryReport(db: AppDatabase, filters: StockSummaryFilt
           WHEN m.type = 'PURCHASE_RETURN_OUT' THEN 'purchase_return'
           WHEN m.type = 'SALES_OUT' THEN 'sales_out'
           WHEN m.type = 'SALES_RETURN_IN' THEN 'sales_return'
+          WHEN m.type IN ('MERGE_IN', 'MERGE_OUT') THEN 'merge'
           ELSE 'adjust'
         END AS cat
       FROM stock_movements m
@@ -132,6 +135,7 @@ export function getStockSummaryReport(db: AppDatabase, filters: StockSummaryFilt
       SUM(CASE WHEN in_period AND cat = 'sales_return' THEN qty ELSE 0 END) AS sales_return,
       SUM(CASE WHEN in_period AND cat = 'adjust' THEN qty ELSE 0 END) AS adjust,
       SUM(CASE WHEN in_period AND cat = 'reversal' THEN qty ELSE 0 END) AS reversal,
+      SUM(CASE WHEN in_period AND cat = 'merge' THEN qty ELSE 0 END) AS merge_qty,
       SUM(qty) AS closing,
       SUM(in_period) AS period_moves,
       SUM(CASE WHEN in_period AND cat = 'adjust' THEN qty * cost_cents ELSE 0 END) AS adjust_value,
@@ -168,6 +172,18 @@ export function getStockSummaryReport(db: AppDatabase, filters: StockSummaryFilt
       WHERE g.id IN (SELECT value FROM json_each(?))
     `).all(JSON.stringify(goodsIds)) as Record<string, unknown>[]
     for (const info of infoRows) goodsInfo.set(Number(info.id), info)
+    // 档案已删除的（编号合并后删掉的被合并编号）：编号、规格、单位取流水上的快照
+    const missing = goodsIds.filter(id => !goodsInfo.has(id))
+    if (missing.length > 0) {
+      const snapshots = db.prepare(`
+        SELECT m.goods_id AS id, m.code, m.spec, m.unit
+        FROM stock_movements m
+        WHERE m.id IN (
+          SELECT MAX(id) FROM stock_movements WHERE goods_id IN (SELECT value FROM json_each(?)) GROUP BY goods_id
+        )
+      `).all(JSON.stringify(missing)) as Record<string, unknown>[]
+      for (const snap of snapshots) goodsInfo.set(Number(snap.id), { ...snap, brand: '', spec_id: 0, supplier_name: '' })
+    }
   }
 
   const showCost = canViewCost(db)
@@ -202,6 +218,7 @@ export function getStockSummaryReport(db: AppDatabase, filters: StockSummaryFilt
       salesReturnQty: roundQty(Number(q.sales_return ?? 0)),
       adjustQty: roundQty(Number(q.adjust ?? 0)),
       reversalQty: roundQty(Number(q.reversal ?? 0)),
+      mergeQty: roundQty(Number(q.merge_qty ?? 0)),
       closingQty: closing,
       salesCents: Number(amount?.sales ?? 0),
       grossProfitCents: showCost ? Number(amount?.profit ?? 0) : null,
@@ -220,7 +237,7 @@ export function getStockSummaryReport(db: AppDatabase, filters: StockSummaryFilt
 
 const QTY_FIELDS = [
   'openingQty', 'buildQty', 'purchaseInQty', 'purchaseReturnQty', 'salesOutQty',
-  'salesReturnQty', 'adjustQty', 'reversalQty', 'closingQty',
+  'salesReturnQty', 'adjustQty', 'reversalQty', 'mergeQty', 'closingQty',
 ] as const
 
 /**
@@ -230,7 +247,7 @@ const QTY_FIELDS = [
 function sumFigures(rows: StockSummaryRow[], showCost: boolean): StockSummaryFigures {
   const totals: StockSummaryFigures = {
     openingQty: 0, buildQty: 0, purchaseInQty: 0, purchaseReturnQty: 0, salesOutQty: 0,
-    salesReturnQty: 0, adjustQty: 0, reversalQty: 0, closingQty: 0,
+    salesReturnQty: 0, adjustQty: 0, reversalQty: 0, mergeQty: 0, closingQty: 0,
     salesCents: 0,
     grossProfitCents: showCost ? 0 : null,
     costMissingLines: 0,

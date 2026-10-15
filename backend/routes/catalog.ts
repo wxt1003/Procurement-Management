@@ -5,6 +5,10 @@ import {
   addSupplierType,
   correctPurchaseOrderPayAmount,
   createGoods,
+  getGoodsMergeCandidates,
+  getGoodsMergeHistory,
+  mergeGoods,
+  previewGoodsMerge,
   createPurchase,
   createPurchaseOrder,
   createPurchasePickupBatch,
@@ -184,6 +188,24 @@ export const catalogRoutes: RouteDef[] = [
     },
   },
   { method: 'DELETE', path: '/api/goods/:id', auth: 'user', handler: ({ db, id }) => { deleteGoods(db, id()) } },
+
+  /* ── 编号合并（库存台账「编号合并工具」，只有管理员）── */
+  {
+    method: 'GET', path: '/api/goods-merge/candidates', auth: 'admin',
+    handler: ({ db, query }) => getGoodsMergeCandidates(db, query('search')),
+  },
+  {
+    method: 'GET', path: '/api/goods-merge/preview', auth: 'admin',
+    handler: ({ db, query }) => previewGoodsMerge(db, String(query('ids') ?? '').split(',').filter(Boolean)),
+  },
+  {
+    method: 'GET', path: '/api/goods-merge/history', auth: 'admin',
+    handler: ({ db, query }) => getGoodsMergeHistory(db, { search: query('search'), page: query('page'), pageSize: query('pageSize') }),
+  },
+  {
+    method: 'POST', path: '/api/goods-merge', auth: 'admin',
+    handler: async ({ body, db, user }) => mergeGoods(db, await body(), user.id),
+  },
   { method: 'GET', path: '/api/goods-units', auth: 'user', handler: ({ db }) => getGoodsUnits(db) },
   { method: 'POST', path: '/api/goods-units', auth: 'user', handler: async ({ body, db }) => addGoodsUnit(db, (await body())?.name) },
   { method: 'DELETE', path: '/api/goods-units/*name', auth: 'user', handler: ({ db, params }) => { deleteGoodsUnit(db, params.name) } },

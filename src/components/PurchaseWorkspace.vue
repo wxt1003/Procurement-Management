@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, onActivated, onDeactivated, nextTick, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, onActivated, onDeactivated, nextTick, ref, watch } from 'vue'
 import { useToast } from 'primevue/usetoast'
+import Button from 'primevue/button'
 import { useRoute, useRouter } from 'vue-router'
 import type { ToastMessageOptions } from 'primevue/toast'
 import PurchaseSummaryMetrics from './purchase/PurchaseSummaryMetrics.vue'
@@ -11,6 +12,7 @@ import PurchaseFilterPanel from './purchase/PurchaseFilterPanel.vue'
 import PurchaseCopyDialog from './purchase/PurchaseCopyDialog.vue'
 import PurchaseEntryPanel from './purchase/PurchaseEntryPanel.vue'
 import PurchaseRecordsTable from './purchase/PurchaseRecordsTable.vue'
+import PageTabs, { type PageTab } from './layout/PageTabs.vue'
 import { getSuppliers } from '../services/supplierService'
 import { getPurchaseRecord } from '../services/purchaseService'
 import { getPaymentMethods } from '../services/settingsService'
@@ -51,14 +53,8 @@ const {
   loading,
   filters,
   suppliers,
-  selectedSupplier,
-  supplierSuggestions,
   totalQty,
   totalSub,
-  totalPages,
-  searchSupplierFilter,
-  onFilterSupplierSelect,
-  onFilterSupplierClear,
   buildRecordFilters,
   loadRecords,
   applyFilters,
@@ -215,6 +211,14 @@ const { removeRecord } = usePurchaseRecordActions({
 // 直发型（现有进货记录）和备货型是两种业务，共用同一张表但视图完全分开。
 type PurchaseTab = 'direct' | 'orders'
 const PURCHASE_TAB_STORAGE_KEY = 'purchase.activeTab'
+const PURCHASE_TABS: PageTab<PurchaseTab>[] = [
+  { value: 'direct', label: '调货记录' },
+  { value: 'orders', label: '采购单' },
+]
+const TAB_DESC: Record<PurchaseTab, string> = {
+  direct: '随到随录的调货，审核入库后计入库存',
+  orders: '一次向供货商开单多个编号，货存在供货商处分批提回',
+}
 
 function loadSavedTab(): PurchaseTab {
   try {
@@ -271,6 +275,16 @@ function openOrderDoc(order: PurchaseOrder) {
 }
 function createOrder() {
   void router.push('/purchase/orders/new')
+}
+
+/* 页头「导出 Excel」：调货记录页签导出调货记录（勾选了就只导已选），采购单页签导出采购单明细 */
+const exportBusy = computed(() => (activeTab.value === 'direct' ? exporting.value : orderExporting.value))
+const exportTitle = computed(() => (activeTab.value === 'direct'
+  ? (selected.value.length ? `导出已勾选的 ${selected.value.length} 条调货记录` : '按当前筛选导出调货记录')
+  : '按当前筛选导出已开单采购单的明细，草稿不导出'))
+function exportCurrentTab() {
+  if (activeTab.value === 'direct') void exportExcel()
+  else void exportOrderItems()
 }
 
 async function onPurchaseShortcut(e: KeyboardEvent) {
@@ -411,17 +425,35 @@ onBeforeUnmount(disablePurchaseShortcut)
 </script>
 
 <template>
-  <div class="purchase-page" role="main" aria-label="进货管理工作台">
-    <!-- 顶部指标随 Tab 切换口径：直发看进货额/付款，备货看未提货量 -->
-    <PurchaseSummaryMetrics
-      v-if="activeTab === 'direct'"
-      :stats="stats"
-      :records="records"
-      :filters="filters"
-    />
+  <div class="sk-page is-scroll" role="main" aria-label="进货管理工作台">
+    <!-- ── 1. 标题 + 动作：导出跟着当前页签导出对应列表；新建采购单两个页签下都在 ── -->
+    <header class="sk-bar" role="region" aria-label="进货管理">
+      <div class="sk-heading">
+        <div class="sk-title"><h1>进货管理</h1></div>
+        <p class="sk-desc">{{ TAB_DESC[activeTab] }}</p>
+      </div>
+      <div class="sk-spacer" />
+      <div class="sk-actions">
+        <Button
+          size="small" severity="secondary" outlined
+          :disabled="exportBusy || (activeTab === 'direct' && total === 0)" :aria-busy="exportBusy"
+          :title="exportTitle" @click="exportCurrentTab"
+        >
+          <FluentIcon :name="exportBusy ? 'sync' : 'document-table'" :size="14" :class="{ spin: exportBusy }" />
+          <span>导出 Excel</span>
+        </Button>
+        <Button size="small" title="一次向供货商开单多个编号，货可分批提取" @click="createOrder">
+          <FluentIcon name="add" :size="14" />
+          <span>新建采购单</span>
+        </Button>
+      </div>
+    </header>
+
+    <!-- 指标卡随页签换口径：直发看进货额 / 付款，备货看未提货量 -->
+    <PurchaseSummaryMetrics v-if="activeTab === 'direct'" :stats="stats" :records="records" :filters="filters" />
     <PurchaseOrderMetrics v-else :stats="orderStats" />
 
-    <!-- 录入区常驻：直发单行录入是高频动作，备货走「新建采购单」单据页 -->
+    <!-- 录入区常驻：直发单行录入是高频动作，两个页签下都在；备货走「新建采购单」单据页 -->
     <PurchaseEntryPanel
       ref="entryPanel"
       :describe-conversion="describeRow"
@@ -445,48 +477,17 @@ onBeforeUnmount(disablePurchaseShortcut)
       @reset="resetForm"
     />
 
-    <section class="purchase-list-workspace" aria-label="进货记录筛选与列表">
-      <!-- Tab 只切换下面的筛选器与列表，上方指标与录入区常驻 -->
-      <div class="purchase-tabs" role="tablist" aria-label="进货业务类型">
-        <button
-          type="button"
-          role="tab"
-          class="purchase-tab"
-          :class="{ active: activeTab === 'direct' }"
-          :aria-selected="activeTab === 'direct'"
-          @click="activeTab = 'direct'"
-        >
-          <FluentIcon name="box" :size="15" />
-          <span>调货记录</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="purchase-tab"
-          :class="{ active: activeTab === 'orders' }"
-          :aria-selected="activeTab === 'orders'"
-          @click="activeTab = 'orders'"
-        >
-          <FluentIcon name="receipt" :size="15" />
-          <span>采购单</span>
-        </button>
-      </div>
+    <!-- ── 2. 页签 + 过滤栏 + 表格：页签只切换下面的筛选和列表，上面的指标、录入区常驻 ── -->
+    <div class="pw-tabs">
+      <PageTabs v-model="activeTab" :tabs="PURCHASE_TABS" aria-label="进货业务类型" />
+    </div>
 
-      <template v-if="activeTab === 'direct'">
+    <template v-if="activeTab === 'direct'">
       <PurchaseFilterPanel
-        v-model:selected-supplier="selectedSupplier"
         :filters="filters"
         :suppliers="suppliers"
-        :supplier-suggestions="supplierSuggestions"
-        :selected-count="selected.length"
-        :exporting="exporting"
-        :total="total"
-        @search-supplier="searchSupplierFilter"
-        @select-supplier="onFilterSupplierSelect"
-        @clear-supplier="onFilterSupplierClear"
         @apply="applyFilters"
         @reset="resetFilters"
-        @export="exportExcel"
       />
 
       <PurchaseRecordsTable
@@ -496,10 +497,8 @@ onBeforeUnmount(disablePurchaseShortcut)
         :total="total"
         :page="page"
         :page-size="pageSize"
-        :total-pages="totalPages"
         :total-qty="totalQty"
         :total-sub="totalSub"
-        :filters="filters"
         :format-spec-display="formatSpecDisplay"
         :describe-conversion="describeRow"
         :format-signed-number="formatSignedNumber"
@@ -510,42 +509,33 @@ onBeforeUnmount(disablePurchaseShortcut)
         @remove="removeRecord"
         @page="onPageChange"
         @page-size="onPageSizeChange"
-        @filter-inbound="val => { filters.submitStatus = val; applyFilters(); }"
-        @filter-pay="val => { filters.payStatus = val; applyFilters(); }"
-        @filter-qty-direction="val => { filters.qtyDirection = val; applyFilters(); }"
         @copy-selected="() => openPurchaseCopyDialog()"
         @refresh="loadRecords(true)"
       />
-      </template>
+    </template>
 
-      <template v-else>
-        <PurchaseOrderFilterPanel
-          :filters="orderFilters"
-          :suppliers="suppliers"
-          :total="orderTotal"
-          :exporting="orderExporting"
-          @apply="applyOrderFilters"
-          @reset="resetOrderFilters"
-          @create="createOrder"
-          @export="exportOrderItems"
-        />
+    <template v-else>
+      <PurchaseOrderFilterPanel
+        :filters="orderFilters"
+        :suppliers="suppliers"
+        @apply="applyOrderFilters"
+        @reset="resetOrderFilters"
+        @filter-state="setOrderStateFilter"
+      />
 
-        <PurchaseOrderTable
-          :orders="orders"
-          :loading="ordersLoading"
-          :total="orderTotal"
-          :page="orderPage"
-          :page-size="orderPageSize"
-          :filters="orderFilters"
-          @open="openOrderDoc"
-          @page="onOrderPageChange"
-          @page-size="onOrderPageSizeChange"
-          @filter-state="setOrderStateFilter"
-          @filter-pay="value => { orderFilters.payStatus = value; applyOrderFilters(); }"
-          @refresh="loadOrders(true)"
-        />
-      </template>
-    </section>
+      <PurchaseOrderTable
+        :orders="orders"
+        :loading="ordersLoading"
+        :total="orderTotal"
+        :page="orderPage"
+        :page-size="orderPageSize"
+        :filters="orderFilters"
+        @open="openOrderDoc"
+        @page="onOrderPageChange"
+        @page-size="onOrderPageSizeChange"
+        @refresh="loadOrders(true)"
+      />
+    </template>
   </div>
 
   <PurchaseCopyDialog
@@ -597,6 +587,10 @@ onBeforeUnmount(disablePurchaseShortcut)
   />
 </template>
 
-<style src="../styles/purchase-workspace.css"></style>
-
-
+<style scoped src="./stock/stock-page.css"></style>
+<style scoped>
+/* 录入卡常驻在上面，列表卡片至少留出 10 行左右的高度，屏幕矮时整页滚动 */
+.sk-page > .sk-card { min-height: 480px; }
+/* 页签条：下划线压在这条分隔线上，紧贴下面的过滤栏 */
+.pw-tabs { flex: none; margin-bottom: -4px; border-bottom: 1px solid var(--fui-stroke-2); }
+</style>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 库存管理：「库存台账」+「盘点单」+「进销存汇总」+「库存预警」四个页签。原型见 specs/002-inventory/prototypes/m1-stock.html（v3），
+ * 库存管理：「库存台账」+「盘点单」+「进销存汇总」+「库存预警」+「合并记录」（仅管理员）五个页签。原型见 specs/002-inventory/prototypes/m1-stock.html（v3），
  * 进销存汇总见 m6-reports.html，库存预警见 stock-alerts.html。
  *
  * 库存台账：结存按 (编号 × 色号 × 仓库) 一格，**按编号分组、按编号分页**——
@@ -42,6 +42,9 @@ import StockCountPanel from '../components/stock/StockCountPanel.vue'
 import StockReportPanel from '../components/stock/StockReportPanel.vue'
 import StockAlertPanel from '../components/stock/StockAlertPanel.vue'
 import StockLocationCell from '../components/stock/StockLocationCell.vue'
+import GoodsMergeDialog from '../components/stock/GoodsMergeDialog.vue'
+import GoodsMergeHistoryPanel from '../components/stock/GoodsMergeHistoryPanel.vue'
+import { isSystemAdmin } from '../services/authSession'
 import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import { getStockAlerts, getStockBalances, getStockBalancesPaged, getStockStats, setBatchDisabled } from '../services/stockService'
 import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
@@ -73,7 +76,8 @@ const { describeRow } = useSpecProfiles()
  * 盘点单页的「返回列表」都靠它回到盘点单页签。
  * 盘点单第一次切过去才挂载、才请求，之后 v-show 保住分页和筛选。
  */
-const tab = useRouteTab('/stock', ['balances', 'counts', 'report', 'alerts'] as const, 'balances')
+type StockTab = 'balances' | 'counts' | 'report' | 'alerts' | 'merges'
+const tab = useRouteTab('/stock', ['balances', 'counts', 'report', 'alerts', 'merges'] as const, 'balances')
 const countsMounted = ref(tab.value === 'counts')
 const reportMounted = ref(tab.value === 'report')
 watch(tab, value => {
@@ -84,11 +88,13 @@ const countLoss = ref(0)
 /** 全部草稿数（不是本页）：页签徽标与盘点单页签的指标都用它 */
 const draftCount = ref(0)
 
-const tabs = computed<PageTab<'balances' | 'counts' | 'report' | 'alerts'>[]>(() => [
+const tabs = computed<PageTab<StockTab>[]>(() => [
   { value: 'balances', label: '库存台账' },
   { value: 'counts', label: '盘点单', count: draftCount.value, tone: 'warn' },
   { value: 'report', label: '进销存汇总' },
   { value: 'alerts', label: '库存预警', count: alerts.value?.badgeCount ?? 0, tone: 'warn' },
+  /* 合并记录（2026-10-15）：和编号合并工具一样只给管理员 */
+  ...(isAdmin ? [{ value: 'merges' as const, label: '合并记录' }] : []),
 ])
 
 /* ── 库存预警：数据在这里取，页签角标和页头指标都用它 ── */
@@ -128,6 +134,17 @@ const alertStaleValueText = computed(() => {
 function newCount() {
   void router.push('/stock/counts/new')
 }
+
+/* 编号合并工具（2026-10-15）：同一个货录成了几个编号时合成一个，只有管理员能用（后端同样拦） */
+const isAdmin = isSystemAdmin()
+const mergeVisible = ref(false)
+const historyPanel = ref<InstanceType<typeof GoodsMergeHistoryPanel> | null>(null)
+function onGoodsMerged() {
+  void loadAll(true)
+  void historyPanel.value?.reload({ silent: true })
+}
+/* 非管理员拿到 ?tab=merges 的地址：退回库存台账 */
+if (!isAdmin && tab.value === 'merges') tab.value = 'balances'
 
 /* ── 进销存汇总页签的页头指标：数据归 StockReportPanel，这里只显示它报上来的合计 ── */
 const reportTotals = ref<StockSummaryFigures | null>(null)
@@ -494,6 +511,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           <p v-if="tab === 'balances'" class="sk-desc">点编号或结存数查看出入库流水</p>
           <p v-else-if="tab === 'counts'" class="sk-desc">期初建账与日常盘盈盘亏 · 过账后直接影响库存</p>
           <p v-else-if="tab === 'report'" class="sk-desc">期初 + 本期入 − 本期出 = 期末 · 全部从出入库流水现算</p>
+          <p v-else-if="tab === 'merges'" class="sk-desc">每次编号合并的记录 · 被合并编号、转移的批次和操作人</p>
           <p v-else class="sk-desc">负库存、呆滞、{{ dfLabel }} 占比、低库存 · 规则在右侧</p>
         </div>
 
@@ -564,7 +582,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
             </div>
           </template>
         </div>
-        <div v-else class="sk-chips">
+        <div v-else-if="tab === 'balances'" class="sk-chips">
           <div class="sk-chip">
             <span class="sk-chip-label">在库编号</span>
             <span class="sk-chip-value">{{ stats.activeGoodsCount }}</span>
@@ -616,6 +634,13 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
             <Button size="small" severity="secondary" outlined @click="router.push('/stock/ledger')">
               <FluentIcon name="history" :size="14" />
               <span>全部流水</span>
+            </Button>
+            <Button
+              v-if="isAdmin" size="small" severity="secondary" outlined
+              title="同一个货录成了几个编号时，合并成一个（仅管理员）" @click="mergeVisible = true"
+            >
+              <FluentIcon name="arrow-swap" :size="14" />
+              <span>编号合并工具</span>
             </Button>
           </template>
           <Button
@@ -907,6 +932,11 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
       v-if="reportMounted" v-show="tab === 'report'"
       @totals="reportTotals = $event"
     />
+
+    <!-- ── 合并记录（仅管理员）── -->
+    <GoodsMergeHistoryPanel v-if="isAdmin && tab === 'merges'" ref="historyPanel" />
+
+    <GoodsMergeDialog :visible="mergeVisible" @close="mergeVisible = false" @merged="onGoodsMerged" />
 
     <!-- ── 库存预警 ── -->
     <StockAlertPanel

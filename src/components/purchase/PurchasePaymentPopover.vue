@@ -241,7 +241,7 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 9px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 
@@ -277,7 +277,7 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-lg);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .pp-due-label {
@@ -289,7 +289,7 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
 .pp-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .pp-label {
@@ -387,14 +387,14 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  padding-top: 9px;
+  padding-top: 8px;
   border-top: 1px solid var(--fui-stroke-2);
 }
 
 .pp-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 30px;
   padding: 0 12px;
   border: 1px solid var(--fui-stroke-1);
@@ -420,7 +420,7 @@ const canSubmit = computed(() => !props.saving && props.amount != null && !!prop
 /* 超额时主按钮转警示色：文案已经写明「仍按 ¥X 付款」，颜色再提示一次 */
 .pp-btn.is-primary.is-warn {
   background: var(--fui-warning-fg);
-  color: #fff;
+  color: var(--fui-on-brand);
 }
 
 .pp-btn:disabled { opacity: .5; cursor: not-allowed; }

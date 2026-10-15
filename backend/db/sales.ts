@@ -53,6 +53,13 @@ import {
   type SalesOrderFee,
 } from './salesFee'
 import {
+  SALES_DEPOSIT_FEE_NAME,
+  assertOrderDepositsHeld,
+  orderDepositIds,
+  releaseOrderDeposits,
+  syncOrderDeposits,
+} from './salesDeposit'
+import {
   getDefaultWarehouseId,
   getStockBalanceQty,
   normalizeColorCode,
@@ -688,7 +695,8 @@ export function createSalesOrder(db: AppDatabase, input: SalesOrderInput): Sales
     const orderId = Number(result.lastInsertRowid)
     writeMoreInfo(db, orderId, normalizeMoreInfo(db, data))
     replaceItems(db, orderId, data.items)
-    replaceOrderFees(db, orderId, data.fees)
+    replaceOrderFees(db, orderId, data.fees, { allowDeposit: true })
+    syncOrderDeposits(db, orderId, [])
     recalcTotals(db, orderId)
     applyOrderPayments(db, orderId, data, { isReturn: false })
     return getSalesOrder(db, orderId)
@@ -715,7 +723,9 @@ export function updateSalesOrder(db: AppDatabase, id: number, input: SalesOrderI
     )
     writeMoreInfo(db, orderId, normalizeMoreInfo(db, data, before))
     if (data.items !== undefined) replaceItems(db, orderId, data.items)
-    replaceOrderFees(db, orderId, data.fees)
+    const depositsBefore = orderDepositIds(db, orderId)
+    replaceOrderFees(db, orderId, data.fees, { allowDeposit: true })
+    syncOrderDeposits(db, orderId, depositsBefore)
     recalcTotals(db, orderId)
     applyOrderPayments(db, orderId, data, { isReturn: false })
     return getSalesOrder(db, orderId)
@@ -743,6 +753,8 @@ export function updateSalesOrderMoreInfo(db: AppDatabase, id: number, input: Sal
 export function deleteSalesOrder(db: AppDatabase, id: number) {
   const remove = db.transaction((orderId: number) => {
     const row = requireDraft(db, orderId, '删除')
+    // 草稿占着的定金放回「待抵扣」，费用行随单据级联删掉
+    releaseOrderDeposits(db, orderId)
     db.prepare('DELETE FROM sales_orders WHERE id = ?').run(orderId)
     writeLog(db, `删除销售单草稿：<strong>${escapeHtml(String(row.order_no ?? `#${orderId}`))}</strong>`, 'other')
   })
@@ -792,6 +804,7 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
     const items = db.prepare('SELECT * FROM sales_order_items WHERE order_id = ? ORDER BY id')
       .all(orderId) as Record<string, unknown>[]
     if (items.length === 0) throw createValidationError('单据没有明细，无法过账')
+    assertOrderDepositsHeld(db, orderId)
     if (docType === 'RETURN') assertReturnWithinLedger(db, row, items)
 
     const warehouseId = Number(row.warehouse_id)
@@ -928,6 +941,7 @@ export function markSalesOrderPaid(
 export function voidSalesOrder(db: AppDatabase, id: number, operatorId?: number): SalesOrder {
   const voidTx = db.transaction((orderId: number) => {
     const row = requireDraft(db, orderId, '作废')
+    releaseOrderDeposits(db, orderId)
     const orderNo = String(row.order_no ?? '') || buildVoidNo(db, row)
     db.prepare("UPDATE sales_orders SET status = 'VOID', order_no = ?, updated_at = ? WHERE id = ?")
       .run(orderNo, nowLocal(), orderId)
@@ -1301,7 +1315,12 @@ export function recalcTotals(db: AppDatabase, orderId: number) {
     .get(orderId) as { cents: number }
   const feeCents = Math.trunc(Number(fee.cents ?? 0))
   const totalCents = Math.trunc(Number(row.amount ?? 0)) + feeCents
-  if (totalCents < 0) throw createValidationError('加上单据费用后金额合计成了负数，请检查费用金额')
+  if (totalCents < 0) {
+    const hasDeposit = Boolean(db.prepare('SELECT 1 FROM sales_order_fees WHERE order_id = ? AND deposit_id IS NOT NULL').get(orderId))
+    throw createValidationError(hasDeposit
+      ? `${SALES_DEPOSIT_FEE_NAME}超过了本单金额：定金只能整笔抵扣，请换一笔定金或先在「定金管理」里处理`
+      : '加上单据费用后金额合计成了负数，请检查费用金额')
+  }
   db.prepare('UPDATE sales_orders SET total_cents = ?, fee_cents = ?, total_qty = ?, updated_at = ? WHERE id = ?')
     .run(totalCents, feeCents, roundQty(Number(row.qty ?? 0)), nowLocal(), orderId)
 }

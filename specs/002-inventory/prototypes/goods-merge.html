@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>编号合并工具 · demo v1</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   库存台账 · 编号合并工具 demo v1（2026-10-15）
+   同一个货录成了几个编号（A1S / A1B / A1C），把它们合并成一个。
+   样本取自 procurement.db 的真实库存（只读）；「未完成单据」「已发出的报价单」是演示数据。
+   ═══════════════════════════════════════════════════════════════════════ */
+.stage { max-width: 1180px; margin: 0 auto; padding: 16px 20px 48px; }
+
+/* 背景：库存台账页头（简化） */
+.bg-bar {
+  display: flex; align-items: center; gap: 16px; padding: 10px 20px;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg) var(--fui-radius-lg) 0 0;
+}
+.bg-bar h2 { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; }
+.bg-bar p { margin: 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.bg-bar .sp { flex: 1; }
+.bg-body {
+  height: 260px; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--fui-stroke-2); border-top: 0; border-radius: 0 0 var(--fui-radius-lg) var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-3); font-size: var(--fui-fs-sm);
+}
+
+/* 按钮 */
+.btn {
+  height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); cursor: pointer;
+}
+.btn:hover:not(:disabled) { background: var(--fui-neutral-hover); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.primary { border-color: var(--fui-brand); background: var(--fui-brand); color: var(--fui-on-brand); }
+.btn.primary:hover:not(:disabled) { background: var(--fui-brand-hover); }
+.btn.sm { height: 28px; font-size: var(--fui-fs-sm); }
+
+/* 弹窗 */
+.mask { position: fixed; inset: 0; z-index: 100; display: none; align-items: flex-start; justify-content: center; padding-top: 48px; background: rgba(0, 0, 0, .32); }
+.mask.open { display: flex; }
+.dlg {
+  width: 880px; max-width: calc(100vw - 32px); max-height: calc(100vh - 96px);
+  display: flex; flex-direction: column;
+  border-radius: var(--fui-radius-lg); background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-dialog);
+}
+.dlg-head { display: flex; align-items: center; gap: 16px; padding: 14px 20px 12px; border-bottom: 1px solid var(--fui-stroke-2); }
+.dlg-head h3 { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; }
+.dlg-x { margin-left: auto; width: 28px; height: 28px; border: none; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-3); font-size: var(--fui-fs-lg); cursor: pointer; }
+.dlg-x:hover { background: var(--fui-neutral-hover); }
+.steps { display: flex; align-items: center; gap: 8px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.step { display: inline-flex; align-items: center; gap: 6px; }
+.step i {
+  width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; font-style: normal;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-full); font-family: var(--fui-font-number); font-size: var(--fui-fs-xs);
+}
+.step.on { color: var(--fui-text-1); font-weight: 600; }
+.step.on i { border-color: var(--fui-brand); background: var(--fui-brand); color: var(--fui-on-brand); }
+.step.done i { border-color: var(--fui-brand); color: var(--fui-brand); }
+.step-sep { width: 24px; height: 1px; background: var(--fui-stroke-2); }
+.dlg-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
+.dlg-foot { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--fui-stroke-2); }
+.dlg-foot .sp { flex: 1; }
+.dlg-foot .msg { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+
+.sec-title { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.sec-title small { font-weight: 400; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+
+/* 第 1 步：搜索 + 候选列表 */
+.search {
+  width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; outline: none;
+}
+.search:focus { border-color: var(--fui-stroke-focus-1); }
+.list { margin-top: 8px; max-height: 232px; overflow-y: auto; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); }
+.tbl { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-base); }
+.tbl th {
+  position: sticky; top: 0; z-index: 1; padding: 6px 10px; text-align: left; white-space: nowrap;
+  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-3); font-size: var(--fui-fs-xs); font-weight: 600;
+}
+.tbl td { padding: 6px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); white-space: nowrap; }
+.tbl tr:last-child td { border-bottom: none; }
+.tbl .num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.tbl .code { font-family: var(--fui-font-number); font-weight: 600; }
+.tbl .muted { color: var(--fui-text-3); }
+.list tr.pick { cursor: pointer; }
+.list tr.pick:hover td { background: var(--fui-neutral-hover); }
+.list tr.is-sel td { background: var(--fui-brand-subtle); }
+.list tr.is-off td { color: var(--fui-text-disabled); cursor: not-allowed; }
+.list tr.is-off .code { color: var(--fui-text-disabled); }
+.list input { width: 14px; height: 14px; margin: 0; accent-color: var(--fui-brand); }
+.tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--fui-radius-full); font-size: var(--fui-fs-xs); font-weight: 500; }
+.tag.ok { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.tag.off { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+.tag.brand { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.tag.warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+
+/* 校验清单 */
+.checks { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-2); }
+.chk { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fui-fs-base); }
+.chk .ic { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--fui-radius-full); font-size: var(--fui-fs-xs); font-weight: 600; }
+.chk.ok .ic { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.chk.bad .ic { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.chk.info .ic { background: var(--fui-info-bg); color: var(--fui-info-fg); }
+.chk .t { flex: 1; }
+.chk .d { display: block; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.chk.bad .t > b { color: var(--fui-danger-fg); }
+.doc-list { margin: 4px 0 0; padding-left: 18px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+.doc-list a { color: var(--fui-brand); }
+
+/* 第 2 步 */
+.target { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.opt {
+  height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); cursor: pointer; font-size: var(--fui-fs-base);
+}
+.opt input { margin: 0; accent-color: var(--fui-brand); }
+.opt.on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); }
+.opt .code { font-family: var(--fui-font-number); font-weight: 600; }
+.opt-input { width: 140px; height: 24px; padding: 0 6px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-sm); font: inherit; font-family: var(--fui-font-number); }
+.hint { margin-top: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.hint b { color: var(--fui-text-1); }
+
+.bgrp { border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); overflow: hidden; }
+.bgrp + .bgrp { margin-top: 8px; }
+.bgrp-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-sm); }
+.badge {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--fui-radius-md);
+  border: 1px solid var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand);
+  font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); font-weight: 600;
+}
+.badge.df { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+.bgrp-head .res { margin-left: auto; color: var(--fui-text-2); }
+.bgrp-head .res b { font-family: var(--fui-font-number); color: var(--fui-text-1); }
+.bgrp .tbl td { vertical-align: middle; }
+.how { display: inline-flex; align-items: center; gap: 12px; font-size: var(--fui-fs-sm); }
+.how label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.how input[type=radio] { margin: 0; accent-color: var(--fui-brand); }
+.how .newc { width: 88px; height: 26px; padding: 0 6px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-sm); font: inherit; font-family: var(--fui-font-number); }
+.how .newc.bad { border-color: var(--fui-danger-fg); }
+.err { color: var(--fui-danger-fg); font-size: var(--fui-fs-xs); }
+.keep { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+
+/* 第 3 步 */
+.summary { display: grid; grid-template-columns: 96px 1fr; gap: 6px 12px; font-size: var(--fui-fs-base); }
+.summary dt { color: var(--fui-text-3); }
+.summary dd { margin: 0; }
+.will { margin: 0; padding-left: 18px; line-height: 1.9; font-size: var(--fui-fs-base); }
+.danger-box { padding: 10px 14px; border: 1px solid var(--fui-warning-stroke); border-radius: var(--fui-radius-md); background: var(--fui-warning-bg); font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+.danger-box label { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--fui-text-1); font-weight: 600; cursor: pointer; }
+.finish { padding: 32px 0; text-align: center; color: var(--fui-text-2); }
+.finish b { display: block; margin-bottom: 6px; font-size: var(--fui-fs-md); color: var(--fui-success-fg); }
+
+.notes { max-width: 980px; margin: 0 auto; padding: 8px 20px 48px; }
+.notes h3 { margin: 20px 0 8px; font-size: var(--fui-fs-md); color: var(--fui-text-1); }
+.notes table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); }
+.notes th, .notes td { padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); text-align: left; vertical-align: top; }
+.notes th { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); font-weight: 500; }
+.notes ol, .notes ul { margin: 6px 0; padding-left: 20px; line-height: 1.8; font-size: var(--fui-fs-base); }
+</style>
+</head>
+<body>
+<div class="pt-bar">
+  <h1>库存台账 · 编号合并工具</h1>
+  <span class="pt-milestone">demo v1 · 待确认</span>
+  <span class="pt-spacer"></span>
+  <a href="index.html">← 原型目录</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+<div class="pt-tabs">
+  <button class="pt-tab active" data-screen="s-demo" data-scene="conflict">① 品牌为空 + 色号冲突（TF715…）</button>
+  <button class="pt-tab" data-screen="s-demo" data-scene="df">② 多打了一个 T（F612F015MBS）</button>
+  <button class="pt-tab" data-screen="s-demo" data-scene="block">③ 有未完成单据被拦（84300 / 84301）</button>
+  <button class="pt-tab" data-screen="s-demo" data-scene="free">④ 自己挑</button>
+  <button class="pt-tab" data-screen="s-notes">⑤ 设计说明 / 待定</button>
+</div>
+
+<div class="pt-screen active" id="s-demo">
+  <div class="stage">
+    <div class="pt-note" id="scene-note"></div>
+    <div class="bg-bar">
+      <div>
+        <h2>库存管理</h2>
+        <p>点编号或结存数查看出入库流水</p>
+      </div>
+      <span class="sp"></span>
+      <button class="btn sm">导出 Excel</button>
+      <button class="btn sm">全部流水</button>
+      <button class="btn sm" id="open-merge" title="仅管理员可见">编号合并工具</button>
+      <button class="btn sm primary">新建盘点单</button>
+    </div>
+    <div class="bg-body">（库存台账列表，略）· 点右上角「编号合并工具」打开弹窗</div>
+  </div>
+</div>
+
+<div class="pt-screen" id="s-notes">
+  <div class="notes">
+    <h3>已定（2026-10-15 用户定）</h3>
+    <table>
+      <tr><th style="width:160px">事项</th><th>决定</th></tr>
+      <tr><td>合并条件</td><td>规格、供货商必须相同；品牌要么相同，要么被合并的那个为空（不能出现两个不同的品牌）。</td></tr>
+      <tr><td>历史数据</td><td><b>转移库存、保留历史</b>：被合并编号的每个「色号 × 仓库」记一笔<b>合并调出</b>，目标编号记一笔<b>合并调入</b>（带原批次的加权平均成本）。过去的进货、销售、流水原样不动。</td></tr>
+      <tr><td>被合并的档案</td><td><b>直接删除</b>。各价位售价以保留的那条为准。以后再录 A1B 会被当成新编号。</td></tr>
+      <tr><td>未完成单据</td><td><b>先拦下，处理完再合并</b>：待审核的进货记录、未提完的采购单、销售单草稿、盘点单草稿、报价单草稿。已发出的报价单只把关联改到保留的编号，单上印的编号不变。</td></tr>
+      <tr><td>色号相同</td><td>让用户选「数量合并」（单价加权平均）还是「改为新色号」。</td></tr>
+      <tr><td>权限</td><td>只有管理员。</td></tr>
+      <tr><td>界面</td><td>弹窗「编号合并工具」：① 选编号并校验 → ② 调整合并后的数据（新编号名称、色号、库存）→ ③ 确认。</td></tr>
+      <tr><td>商品资料页删除</td><td>顺手加保护：还有库存的不让删（提示先盘点清零或用编号合并）；被未完成单据 / 报价单用着的给中文提示列出单据。</td></tr>
+    </table>
+
+    <h3>demo 里的处理方式（请确认）</h3>
+    <ol>
+      <li><b>保留哪条档案</b>：合并后编号选了哪个，就保留那条档案（售价、规格换算绑定、备注都用它的），其余删除。选「自定义编号」时保留有品牌的那条再改名；品牌都一样就保留第一个选中的。保留的档案品牌为空、被合并的有品牌时，品牌补成那个品牌。</li>
+      <li><b>色号冲突按批次判断，不按仓库</b>：成本是「编号 × 色号」的属性、不分仓库，所以只要两个编号有相同色号就算冲突（即使在不同仓库）。选「改为新色号」时整个色号所有仓库一起改，库位、禁用状态跟着带过去。</li>
+      <li><b>新色号不能和保留编号已有的色号重复</b>（重复就等于数量合并，请选那一项）；也不能和别的被合并编号改出来的色号重复。</li>
+      <li><b>合并后的单价</b>按系统现有口径算：目标批次所有历史入库 + 本次合并调入（数量 = 被合并批次的现结存，单价 = 它的加权平均成本），Σ(数量×单价) ÷ Σ数量。<br>
+        例：TF715F062DB 色号 2 历史入库 110 片 @¥68.50，TF715070 色号 2 现结存 8 片 @¥40.30 → 合并后 (110×68.50 + 8×40.30) ÷ 118 = <b>¥66.59</b>。<br>
+        这和「按现结存加权」(85×68.50 + 8×40.30) ÷ 93 = ¥66.07 不一样：系统的批次成本一直是按全部历史入库加权的，这里沿用。</li>
+      <li><b>合并调出 / 调入</b>是新的流水类型，在出入库流水里显示为「合并调出 / 合并调入」，备注写对方编号；进销存汇总里不算盘盈亏，不影响毛利。合并日期 = 当天。</li>
+      <li><b>负库存</b>的批次也照样转过去（调出负数 = 调入负数），不拦。</li>
+      <li><b>被合并编号的历史流水</b>：档案删了以后台账里看不到它；在保留编号的流水页里点「合并调入」那一笔可以跳过去看它的历史。</li>
+    </ol>
+
+    <h3>待定</h3>
+    <ol>
+      <li>合并后要不要在出入库流水 / 商品资料里留一个「合并记录」列表（谁、哪天、把哪些编号合到了哪个）？demo 里只记操作日志。</li>
+      <li>自定义的新编号如果和库里别的商品编号重名（同供货商），要拦吗？demo 里拦下：「供货商 X 已有编号 Y」。</li>
+    </ol>
+  </div>
+</div>
+
+<!-- ── 弹窗 ── -->
+<div class="mask" id="mask">
+  <div class="dlg" role="dialog" aria-label="编号合并工具">
+    <div class="dlg-head">
+      <h3>编号合并工具</h3>
+      <div class="steps" id="steps"></div>
+      <button class="dlg-x" id="close" aria-label="关闭">×</button>
+    </div>
+    <div class="dlg-body" id="body"></div>
+    <div class="dlg-foot" id="foot"></div>
+  </div>
+</div>
+
+<script>
+/* ── 样本：procurement.db 里全部有结存的商品（只读取） ── */
+const GOODS = [
+  [3161,'18563','君悦','800*800','君悦',230],[3155,'21568','','600*1200','君悦',100],[3158,'48006','路易多拉','400*800','大竹华亿陶',394],
+  [3156,'48200','路易多拉','400*800','大竹华亿陶',399],[2914,'612A63S','','600*1200','广达',4],[3021,'715LMS01','','750*1500','陶壹馬',7],
+  [3157,'84300','路易多拉','400*800','大竹华亿陶',388],[3159,'84301','路易多拉','400*800','大竹华亿陶',140],[3129,'84D03','','400*800','尚品',70],
+  [2908,'F612F015MBS','特地','600*1200','特地',15],[3091,'KNB612104','','600*1200','玩觅',24],[2889,'M1208','','600*1200','陶壹馬',84],
+  [3062,'NT612Y03','','600*1200','御官窑',79],[3150,'SG1533','','150*150','造物社陶瓷',120],[2374,'SP4476G-10','','400*400','尚品',17],
+  [2859,'T612R015-9','','600*1200','特地',105],[2882,'TF612F015MBS','','600*1200','特地',72],[2970,'TF715070','','750*1500','特地',8],
+  [3052,'TF715F062DB','特地','750*1500','特地',133],[3053,'TF918F011DBS','特地','900*1800','特地',12],[3096,'TG6282','陶壹馬','600*600','陶壹馬',68],
+].map(([id, code, brand, spec, supplier, qty]) => ({ id, code, brand, spec, supplier, qty }))
+
+/* 批次明细：色号、仓库、结存、库位、加权平均成本（分），iq / ic = 历史入库数量 / 金额（分）。其余商品给一个通用批次 */
+const CELLS = {
+  2970: [{ color: '2', wh: '渝北仓库', qty: 8, loc: 'A4', avg: 4030, iq: 88, ic: 354640 }],
+  3052: [{ color: '2', wh: '渝北仓库', qty: 85, loc: 'A5', avg: 6850, iq: 110, ic: 753500 }, { color: 'DF', wh: '渝北仓库', qty: 48, loc: '', avg: 7734, iq: 48, ic: 371232 }],
+  2908: [{ color: 'DF', wh: '渝北仓库', qty: 15, loc: '', avg: 4980, iq: 15, ic: 74700 }],
+  2882: [{ color: '12', wh: '渝北仓库', qty: 18, loc: 'A3', avg: 4455, iq: 18, ic: 80190 }, { color: 'DF', wh: '渝北仓库', qty: 54, loc: '', avg: 4980, iq: 54, ic: 268920 }],
+  3157: [{ color: 'X2', wh: '渝北仓库', qty: 150, loc: 'B4', avg: 460, iq: 310, ic: 142600 }, { color: '4', wh: '渝北仓库', qty: 40, loc: 'A6', avg: 460, iq: 40, ic: 18400 },
+         { color: '5', wh: '渝北仓库', qty: 100, loc: 'A6', avg: 485, iq: 100, ic: 48500 }, { color: '3', wh: '渝北仓库', qty: 98, loc: '', avg: 577, iq: 98, ic: 56554 }],
+  3159: [{ color: '5', wh: '渝北仓库', qty: 140, loc: 'B4', avg: 460, iq: 140, ic: 64400 }],
+}
+const cellsOf = g => CELLS[g.id] ?? [{ color: 'DF', wh: '渝北仓库', qty: g.qty, loc: '', avg: null, iq: 0, ic: 0 }]
+
+/* 演示数据：未完成单据 / 已发出的报价单（真实库里没有，为了演示拦截和改挂） */
+const PENDING = {
+  3157: ['待审核的进货记录 · 2026-10-14 · 84300 色号 6 · 120 片'],
+  3159: ['报价单草稿 BJ-20261012-03 · 城东工地'],
+}
+const QUOTES = { 2970: 1 }
+
+const SCENES = {
+  conflict: { pick: [3052, 2970], note: '<strong>场景 ①</strong>：TF715070 的品牌是空的、TF715F062DB 是「特地」，规格 750*1500、供货商「特地」都一样，可以合并。两个编号都有<b>色号 2</b>，第 2 步要选是数量合并还是改成新色号。TF715070 被 1 张已发出的报价单用过（演示数据），合并后改挂。' },
+  df: { pick: [2908, 2882], note: '<strong>场景 ②</strong>：TF612F015MBS 很像是 F612F015MBS 前面多打了一个 T。两个都有 <b>DF</b>（没指定色号的混池），色号 12 只有 TF612F015MBS 有、直接带过去。' },
+  block: { pick: [3157, 3159], note: '<strong>场景 ③</strong>：条件都满足，但两个编号都还有未完成单据（演示数据），第 1 步就拦下，列出单据让先处理。' },
+  free: { pick: [], note: '<strong>场景 ④</strong>：自己从列表里挑。先选的那个决定规格和供货商，规格或供货商不同的会灰掉并写明原因。' },
+}
+
+/* ── 状态 ── */
+const S = { step: 1, picked: [], q: '', target: null, customCode: '', useCustom: false, choices: {}, ack: false, done: false }
+const $ = id => document.getElementById(id)
+const yuan = c => c == null ? '—' : `¥${(c / 100).toFixed(2)}`
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
+const gById = id => GOODS.find(g => g.id === id)
+const picked = () => S.picked.map(gById)
+const badge = c => `<span class="badge ${c === 'DF' ? 'df' : ''}">${esc(c)}</span>`
+
+function reasonOff(g) {
+  const base = picked()[0]
+  if (!base || S.picked.includes(g.id)) return ''
+  if (g.spec !== base.spec) return `规格不同（${g.spec}）`
+  if (g.supplier !== base.supplier) return `供货商不同（${g.supplier}）`
+  const brands = new Set(picked().map(p => p.brand).filter(Boolean))
+  if (g.brand && brands.size && !brands.has(g.brand)) return `品牌不同（${g.brand}）`
+  return ''
+}
+
+function checks() {
+  const list = picked()
+  if (list.length < 2) return { ok: false, items: [] }
+  const items = []
+  const specs = new Set(list.map(g => g.spec)), sups = new Set(list.map(g => g.supplier))
+  const brands = [...new Set(list.map(g => g.brand).filter(Boolean))]
+  items.push(specs.size === 1 ? { cls: 'ok', t: `规格一致：<b>${esc(list[0].spec)}</b>` } : { cls: 'bad', t: '<b>规格不一致</b>' })
+  items.push(sups.size === 1 ? { cls: 'ok', t: `供货商一致：<b>${esc(list[0].supplier)}</b>` } : { cls: 'bad', t: '<b>供货商不一致</b>' })
+  if (brands.length > 1) items.push({ cls: 'bad', t: `<b>品牌不一致</b>：${brands.map(esc).join('、')}`, d: '品牌只能相同，或者被合并的品牌为空' })
+  else {
+    const empty = list.filter(g => !g.brand).map(g => g.code)
+    items.push({ cls: 'ok', t: brands.length ? `品牌：<b>${esc(brands[0])}</b>` : '品牌：都为空',
+      d: brands.length && empty.length ? `${empty.join('、')} 品牌为空，合并后用「${brands[0]}」` : '' })
+  }
+  const pend = list.flatMap(g => (PENDING[g.id] ?? []).map(text => `${g.code}：${text}`))
+  items.push(pend.length
+    ? { cls: 'bad', t: `<b>有 ${pend.length} 张未完成单据</b>，处理完（审核 / 过账 / 删除）才能合并`, docs: pend }
+    : { cls: 'ok', t: '没有未完成单据', d: '待审核进货、未提完采购单、销售单 / 盘点单 / 报价单草稿都没有引用这些编号' })
+  const quotes = list.reduce((n, g) => n + (QUOTES[g.id] ?? 0), 0)
+  if (quotes) items.push({ cls: 'info', t: `${quotes} 张已发出的报价单用过被合并的编号`, d: '合并后关联改到保留的编号，单上印的编号不变' })
+  return { ok: items.every(i => i.cls !== 'bad'), items }
+}
+
+/* 保留哪条档案、合并后编号 */
+function keepGoods() {
+  const list = picked()
+  if (!S.useCustom) return gById(S.target) ?? list[0]
+  return list.find(g => g.brand) ?? list[0]
+}
+const finalCode = () => (S.useCustom ? S.customCode.trim() : keepGoods().code)
+const finalBrand = () => picked().map(g => g.brand).find(Boolean) ?? ''
+
+/* 批次：按色号归组，保留编号的批次在前 */
+function batchGroups() {
+  const keep = keepGoods()
+  const map = new Map()
+  for (const g of [keep, ...picked().filter(p => p.id !== keep.id)]) {
+    for (const c of cellsOf(g)) {
+      if (!map.has(c.color)) map.set(c.color, [])
+      map.get(c.color).push({ ...c, goods: g, isKeep: g.id === keep.id })
+    }
+  }
+  return [...map.entries()].map(([color, rows]) => ({ color, rows, conflict: new Set(rows.map(r => r.goods.id)).size > 1 }))
+}
+const choiceKey = (color, goodsId) => `${color}|${goodsId}`
+function choiceOf(color, goodsId) {
+  return S.choices[choiceKey(color, goodsId)] ?? (S.choices[choiceKey(color, goodsId)] = { mode: 'merge', code: '' })
+}
+
+/* 合并结果：色号 → 结存 / 单价 / 库位 */
+function result() {
+  const out = new Map()
+  const add = (color, row, viaMerge) => {
+    if (!out.has(color)) out.set(color, { color, qty: 0, iq: 0, ic: 0, loc: '', from: [] })
+    const r = out.get(color)
+    r.qty += row.qty
+    if (viaMerge) { if (row.avg != null) { r.iq += row.qty; r.ic += row.qty * row.avg } }
+    else { r.iq += row.iq; r.ic += row.ic }
+    if (!r.loc && row.loc) r.loc = row.loc
+    r.from.push(`${row.goods.code} ${row.qty}`)
+  }
+  for (const grp of batchGroups()) {
+    for (const row of grp.rows) {
+      if (row.isKeep) { add(grp.color, row, false); continue }
+      const ch = grp.conflict ? choiceOf(grp.color, row.goods.id) : { mode: 'merge' }
+      const color = ch.mode === 'new' ? (ch.code.trim() || '（未填）') : grp.color
+      // 被合并编号的批次：合并调入数量 = 现结存，单价 = 它的加权平均成本
+      add(color, row, true)
+    }
+  }
+  return [...out.values()].map(r => ({ ...r, avg: r.iq > 0 ? r.ic / r.iq : null }))
+}
+
+function newColorErrors() {
+  const errs = {}
+  const keepColors = new Set(cellsOf(keepGoods()).map(c => c.color))
+  const used = new Map()
+  for (const grp of batchGroups()) {
+    if (!grp.conflict) continue
+    for (const row of grp.rows) {
+      if (row.isKeep) continue
+      const ch = choiceOf(grp.color, row.goods.id)
+      if (ch.mode !== 'new') continue
+      const code = ch.code.trim().toUpperCase()
+      const key = choiceKey(grp.color, row.goods.id)
+      const allColors = new Set(batchGroups().map(g => g.color.toUpperCase()))
+      if (!code) errs[key] = '请填写新色号'
+      else if (keepColors.has(code) || allColors.has(code)) errs[key] = `色号 ${code} 已存在，相同色号请选「数量合并」`
+      else if (used.has(code)) errs[key] = `和 ${used.get(code)} 改的新色号重复`
+      else used.set(code, row.goods.code)
+    }
+  }
+  return errs
+}
+function codeError() {
+  if (!S.useCustom) return ''
+  const code = S.customCode.trim()
+  if (!code) return '请填写新编号'
+  const clash = GOODS.find(g => g.code.toUpperCase() === code.toUpperCase() && !S.picked.includes(g.id) && g.supplier === picked()[0].supplier)
+  return clash ? `供货商「${clash.supplier}」已有编号 ${clash.code}，不能重名` : ''
+}
+
+/* ── 渲染 ── */
+function render() {
+  const names = ['选择编号', '调整数据', '确认合并']
+  $('steps').innerHTML = names.map((n, i) => `${i ? '<span class="step-sep"></span>' : ''}<span class="step ${S.step === i + 1 ? 'on' : S.step > i + 1 ? 'done' : ''}"><i>${S.step > i + 1 ? '✓' : i + 1}</i>${n}</span>`).join('')
+  if (S.done) return renderDone()
+  ;[renderStep1, renderStep2, renderStep3][S.step - 1]()
+}
+
+function renderStep1() {
+  const q = S.q.trim().toLowerCase()
+  const rows = GOODS.filter(g => !q || [g.code, g.brand, g.spec, g.supplier].join(' ').toLowerCase().includes(q))
+  const ck = checks()
+  $('body').innerHTML = `
+    <div>
+      <p class="sec-title">选择要合并的编号 <small>至少 2 个 · 先选的那个决定规格和供货商</small></p>
+      <input class="search" id="q" placeholder="输入编号 / 品牌 / 规格 / 供货商筛选" value="${esc(S.q)}">
+      <div class="list"><table class="tbl">
+        <thead><tr><th style="width:32px"></th><th>编号</th><th>品牌</th><th>规格</th><th>供货商</th><th class="num">结存</th><th></th></tr></thead>
+        <tbody>${rows.map(g => {
+          const sel = S.picked.includes(g.id), off = reasonOff(g)
+          return `<tr class="pick ${sel ? 'is-sel' : ''} ${off ? 'is-off' : ''}" data-id="${g.id}" ${off ? `title="${esc(off)}"` : ''}>
+            <td><input type="checkbox" ${sel ? 'checked' : ''} ${off ? 'disabled' : ''}></td>
+            <td class="code">${esc(g.code)}</td><td class="${g.brand ? '' : 'muted'}">${esc(g.brand || '—')}</td>
+            <td>${esc(g.spec)}</td><td>${esc(g.supplier)}</td><td class="num">${g.qty}</td>
+            <td>${off ? `<span class="tag off">${esc(off)}</span>` : (S.picked.length && !sel ? '<span class="tag ok">可合并</span>' : '')}</td></tr>`
+        }).join('') || '<tr><td colspan="7" class="muted" style="text-align:center;padding:16px">没有匹配的编号</td></tr>'}</tbody>
+      </table></div>
+    </div>
+    <div>
+      <p class="sec-title">已选 ${S.picked.length} 个编号</p>
+      ${S.picked.length ? `<table class="tbl" style="border:1px solid var(--fui-stroke-2);border-radius:var(--fui-radius-md)">
+        <thead><tr><th>编号</th><th>品牌</th><th>规格</th><th>供货商</th><th>色号 · 结存</th><th></th></tr></thead>
+        <tbody>${picked().map(g => `<tr><td class="code">${esc(g.code)}</td><td class="${g.brand ? '' : 'muted'}">${esc(g.brand || '—')}</td><td>${esc(g.spec)}</td><td>${esc(g.supplier)}</td>
+          <td>${cellsOf(g).map(c => `${badge(c.color)} ${c.qty}`).join('　')}</td>
+          <td><button class="btn sm" data-remove="${g.id}">移除</button></td></tr>`).join('')}</tbody></table>` : '<div class="hint">在上面的列表里点选。</div>'}
+    </div>
+    ${ck.items.length ? `<div><p class="sec-title">合并条件</p><div class="checks">${ck.items.map(i => `
+      <div class="chk ${i.cls}"><span class="ic">${i.cls === 'ok' ? '✓' : i.cls === 'bad' ? '!' : 'i'}</span>
+        <span class="t">${i.t}${i.d ? `<span class="d">${esc(i.d)}</span>` : ''}${i.docs ? `<ul class="doc-list">${i.docs.map(d => `<li>${esc(d)} <a href="#">去处理</a></li>`).join('')}</ul>` : ''}</span></div>`).join('')}</div></div>` : ''}
+  `
+  $('foot').innerHTML = `<span class="msg">${S.picked.length < 2 ? '至少选 2 个编号' : ck.ok ? '条件满足' : '有条件不满足，不能合并'}</span><span class="sp"></span>
+    <button class="btn" data-act="close">取消</button><button class="btn primary" data-act="next" ${S.picked.length >= 2 && ck.ok ? '' : 'disabled'}>下一步</button>`
+  const input = $('q')
+  input.oninput = () => { S.q = input.value; const pos = input.selectionStart; renderStep1(); $('q').focus(); $('q').setSelectionRange(pos, pos) }
+}
+
+function renderStep2() {
+  const list = picked()
+  if (!S.picked.includes(S.target)) S.target = (list.find(g => g.brand) ?? list[0]).id
+  const keep = keepGoods(), others = list.filter(g => g.id !== keep.id)
+  const errs = newColorErrors(), cErr = codeError()
+  const groups = batchGroups(), res = new Map(result().map(r => [r.color, r]))
+  $('body').innerHTML = `
+    <div>
+      <p class="sec-title">合并后的编号</p>
+      <div class="target">
+        ${list.map(g => `<label class="opt ${!S.useCustom && S.target === g.id ? 'on' : ''}"><input type="radio" name="tg" value="${g.id}" ${!S.useCustom && S.target === g.id ? 'checked' : ''}><span class="code">${esc(g.code)}</span></label>`).join('')}
+        <label class="opt ${S.useCustom ? 'on' : ''}"><input type="radio" name="tg" value="custom" ${S.useCustom ? 'checked' : ''}>自定义 <input class="opt-input" id="custom" placeholder="新编号" value="${esc(S.customCode)}"></label>
+      </div>
+      ${cErr ? `<div class="err" style="margin-top:6px">${esc(cErr)}</div>` : ''}
+      <div class="hint">保留 <b>${esc(keep.code)}</b> 的商品档案（售价、规格换算、备注）${S.useCustom && finalCode() ? `并改名为 <b>${esc(finalCode())}</b>` : ''}；${others.map(g => `<b>${esc(g.code)}</b>`).join('、')} 的库存转进来后档案删除。
+        合并后：${esc(finalBrand() || '品牌为空')} · ${esc(keep.spec)} · ${esc(keep.supplier)}</div>
+    </div>
+    <div>
+      <p class="sec-title">批次（色号）<small>色号相同的要选：数量合并（单价加权平均），还是改成新色号</small></p>
+      ${groups.map(grp => {
+        const r = res.get(grp.color)
+        return `<div class="bgrp">
+          <div class="bgrp-head">${badge(grp.color)} ${grp.conflict ? '<span class="tag warn">色号相同</span>' : `<span class="keep">只有 ${esc(grp.rows[0].goods.code)} 有，直接带过去</span>`}
+            ${r ? `<span class="res">合并后 ${badge(grp.color)} 结存 <b>${r.qty}</b> 片 · 单价 <b>${yuan(r.avg)}</b></span>` : `<span class="res">都改成了新色号</span>`}</div>
+          <table class="tbl"><thead><tr><th>来源编号</th><th>仓库</th><th>库位</th><th class="num">结存</th><th class="num">单价</th><th>处理</th></tr></thead><tbody>
+          ${grp.rows.map(row => {
+            const key = choiceKey(grp.color, row.goods.id)
+            let how = '<span class="keep">保留</span>'
+            if (!row.isKeep && grp.conflict) {
+              const ch = choiceOf(grp.color, row.goods.id)
+              how = `<span class="how">
+                <label><input type="radio" name="h-${key}" value="merge" data-key="${key}" ${ch.mode === 'merge' ? 'checked' : ''}>数量合并</label>
+                <label><input type="radio" name="h-${key}" value="new" data-key="${key}" ${ch.mode === 'new' ? 'checked' : ''}>改为新色号</label>
+                ${ch.mode === 'new' ? `<input class="newc ${errs[key] ? 'bad' : ''}" data-color="${key}" placeholder="新色号" value="${esc(ch.code)}">` : ''}
+              </span>${errs[key] ? `<div class="err">${esc(errs[key])}</div>` : ''}`
+            } else if (!row.isKeep) how = '<span class="keep">转入</span>'
+            return `<tr><td class="code">${esc(row.goods.code)}${row.isKeep ? ' <span class="tag brand">保留</span>' : ''}</td><td>${esc(row.wh)}</td><td class="${row.loc ? '' : 'muted'}">${esc(row.loc || '—')}</td>
+              <td class="num">${row.qty}</td><td class="num">${yuan(row.avg)}</td><td>${how}</td></tr>`
+          }).join('')}</tbody></table></div>`
+      }).join('')}
+    </div>
+    <div>
+      <p class="sec-title">合并后的库存 <small>预览</small></p>
+      <table class="tbl" style="border:1px solid var(--fui-stroke-2)">
+        <thead><tr><th>编号</th><th>色号</th><th>仓库</th><th>库位</th><th class="num">结存</th><th class="num">单价（加权平均）</th><th>来自</th></tr></thead>
+        <tbody>${result().map(r => `<tr><td class="code">${esc(finalCode() || '—')}</td><td>${badge(r.color)}</td><td>渝北仓库</td><td class="${r.loc ? '' : 'muted'}">${esc(r.loc || '—')}</td>
+          <td class="num">${r.qty}</td><td class="num">${yuan(r.avg)}</td><td class="muted">${esc(r.from.join(' + '))}</td></tr>`).join('')}</tbody>
+      </table>
+    </div>
+  `
+  const blocked = Object.keys(errs).length > 0 || !!cErr
+  $('foot').innerHTML = `<span class="msg">${blocked ? '有内容需要修改' : ''}</span><span class="sp"></span>
+    <button class="btn" data-act="prev">上一步</button><button class="btn primary" data-act="next" ${blocked ? 'disabled' : ''}>下一步</button>`
+  document.querySelectorAll('input[name=tg]').forEach(el => el.onchange = () => {
+    S.useCustom = el.value === 'custom'
+    if (!S.useCustom) S.target = Number(el.value)
+    S.choices = {}
+    renderStep2()
+  })
+  const custom = $('custom')
+  custom.onfocus = () => { if (!S.useCustom) { S.useCustom = true; renderStep2(); $('custom').focus() } }
+  custom.oninput = () => { S.customCode = custom.value; const p = custom.selectionStart; renderStep2(); const el = $('custom'); el.focus(); el.setSelectionRange(p, p) }
+  document.querySelectorAll('.how input[type=radio]').forEach(el => el.onchange = () => {
+    const [color, gid] = el.dataset.key.split('|'); choiceOf(color, Number(gid)).mode = el.value; renderStep2()
+  })
+  document.querySelectorAll('.newc').forEach(el => el.oninput = () => {
+    const [color, gid] = el.dataset.color.split('|'); choiceOf(color, Number(gid)).code = el.value.toUpperCase()
+    const k = el.dataset.color, p = el.selectionStart; renderStep2()
+    const again = document.querySelector(`.newc[data-color="${CSS.escape(k)}"]`); again.focus(); again.setSelectionRange(p, p)
+  })
+}
+
+function renderStep3() {
+  const keep = keepGoods(), others = picked().filter(g => g.id !== keep.id)
+  const moved = others.flatMap(g => cellsOf(g))
+  const renamed = []
+  for (const grp of batchGroups()) for (const row of grp.rows) {
+    if (row.isKeep || !grp.conflict) continue
+    const ch = choiceOf(grp.color, row.goods.id)
+    if (ch.mode === 'new') renamed.push(`${row.goods.code} 的色号 ${grp.color} → ${ch.code.trim()}`)
+  }
+  const quotes = others.reduce((n, g) => n + (QUOTES[g.id] ?? 0), 0)
+  $('body').innerHTML = `
+    <div>
+      <p class="sec-title">合并后</p>
+      <dl class="summary">
+        <dt>编号</dt><dd><b class="code">${esc(finalCode())}</b>${S.useCustom ? `（${esc(keep.code)} 改名）` : ''}</dd>
+        <dt>品牌 / 规格</dt><dd>${esc(finalBrand() || '—')} · ${esc(keep.spec)}</dd>
+        <dt>供货商</dt><dd>${esc(keep.supplier)}</dd>
+        <dt>批次</dt><dd>${result().map(r => `${badge(r.color)} ${r.qty} 片 · ${yuan(r.avg)}`).join('　')}</dd>
+      </dl>
+    </div>
+    <div>
+      <p class="sec-title">将会</p>
+      <ul class="will">
+        <li>今天记 <b>${moved.length}</b> 笔「合并调出」（${others.map(g => esc(g.code)).join('、')}）和 <b>${moved.length}</b> 笔「合并调入」（${esc(finalCode())}），带原批次的成本</li>
+        ${renamed.length ? `<li>改色号：${renamed.map(esc).join('；')}，库位跟着带过去</li>` : ''}
+        ${S.useCustom ? `<li>商品档案 ${esc(keep.code)} 改名为 <b>${esc(finalCode())}</b></li>` : ''}
+        ${finalBrand() && !keep.brand ? `<li>商品档案 ${esc(keep.code)} 的品牌补成「${esc(finalBrand())}」</li>` : ''}
+        <li>删除商品档案：${others.map(g => `<b>${esc(g.code)}</b>`).join('、')}（各价位售价以 ${esc(finalCode())} 的为准）</li>
+        ${quotes ? `<li>${quotes} 张已发出的报价单改挂到 ${esc(finalCode())}，单上印的编号不变</li>` : ''}
+        <li>过去的进货记录、销售单、出入库流水保持原编号不变</li>
+      </ul>
+    </div>
+    <div class="danger-box">合并后<b>不能撤销</b>：被合并的档案会被删除，库存已经转到 ${esc(finalCode())}。
+      <br><label><input type="checkbox" id="ack" ${S.ack ? 'checked' : ''}> 我已核对以上内容</label></div>
+  `
+  $('foot').innerHTML = `<span class="sp"></span><button class="btn" data-act="prev">上一步</button><button class="btn primary" data-act="merge" ${S.ack ? '' : 'disabled'}>确认合并</button>`
+  $('ack').onchange = e => { S.ack = e.target.checked; renderStep3() }
+}
+
+function renderDone() {
+  $('body').innerHTML = `<div class="finish"><b>✓ 已合并为 ${esc(finalCode())}</b>库存台账已刷新；出入库流水里可以看到这次的合并调出 / 调入。</div>`
+  $('foot').innerHTML = '<span class="sp"></span><button class="btn primary" data-act="close">完成</button>'
+}
+
+/* ── 交互 ── */
+$('body').addEventListener('click', e => {
+  const rm = e.target.closest('[data-remove]')
+  if (rm) { S.picked = S.picked.filter(id => id !== Number(rm.dataset.remove)); render(); return }
+  const tr = e.target.closest('tr.pick')
+  if (tr && !tr.classList.contains('is-off')) {
+    const id = Number(tr.dataset.id)
+    S.picked = S.picked.includes(id) ? S.picked.filter(x => x !== id) : [...S.picked, id]
+    render()
+  }
+})
+$('foot').addEventListener('click', e => {
+  const act = e.target.closest('[data-act]')?.dataset.act
+  if (act === 'close') close()
+  else if (act === 'next') { S.step++; S.ack = false; render() }
+  else if (act === 'prev') { S.step--; S.ack = false; render() }
+  else if (act === 'merge') { S.done = true; render() }
+})
+function open(scene) {
+  Object.assign(S, { step: 1, picked: [...(SCENES[scene]?.pick ?? [])], q: '', target: null, customCode: '', useCustom: false, choices: {}, ack: false, done: false })
+  $('mask').classList.add('open')
+  render()
+}
+function close() { $('mask').classList.remove('open') }
+$('close').onclick = close
+document.addEventListener('keydown', e => { if (e.key === 'Escape') close() })
+
+let scene = 'conflict'
+$('open-merge').onclick = () => open(scene)
+document.querySelectorAll('.pt-tab').forEach(tab => tab.addEventListener('click', () => {
+  document.querySelectorAll('.pt-tab').forEach(t => t.classList.toggle('active', t === tab))
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === tab.dataset.screen))
+  if (tab.dataset.scene) { scene = tab.dataset.scene; $('scene-note').innerHTML = SCENES[scene].note; open(scene) } else close()
+}))
+$('scene-note').innerHTML = SCENES[scene].note
+const qs = new URLSearchParams(location.search)
+if (qs.get('s')) document.querySelector(`.pt-tab[data-scene="${qs.get('s')}"]`)?.click()
+if (qs.get('step')) { S.step = Number(qs.get('step')); render() }
+</script>
+</body>
+</html>

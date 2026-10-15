@@ -644,6 +644,9 @@ export type StockMovementType =
   | 'PURCHASE_RETURN_OUT'
   | 'COUNT_ADJUST'
   | 'MANUAL_ADJUST'
+  /** 编号合并：被合并编号转出 / 保留编号转入（2026-10-15） */
+  | 'MERGE_OUT'
+  | 'MERGE_IN'
 
 export interface Warehouse {
   id: number
@@ -704,6 +707,14 @@ export interface StockMovement {
   /** 来源单据号；手工调整等无来源的流水为空串 */
   sourceOrderNo: string
   sourceOrderId: number
+  /**
+   * 编号合并的另一头（合并调入 / 调出才有，其余为 0 / 空串）：
+   * 合并调入 → 从哪个编号、哪个色号转来的；合并调出 → 转到了哪个编号、哪个色号。
+   * 被合并编号的档案已删除，靠它从保留编号的流水跳回去看被合并编号的历史
+   */
+  mergeOtherGoodsId: number
+  mergeOtherCode: string
+  mergeOtherColor: string
 }
 
 export interface StockMovementSummary {
@@ -843,6 +854,8 @@ export interface StockSummaryFigures {
   adjustQty: number
   /** 红冲，带符号 */
   reversalQty: number
+  /** 编号合并转入（正）/ 转出（负）。不算盘盈亏，全店合计为 0 */
+  mergeQty: number
   closingQty: number
   /** 销售净额（出库 − 退货，不含单据费用），整数分 */
   salesCents: number
@@ -1509,6 +1522,12 @@ export interface SalesOrder extends SalesMoreInfo {
 export interface SalesOrderFee {
   name: string
   amountCents: number
+  /** 定金抵扣行（出库单）：抵扣的是哪笔定金，金额 = −定金金额。普通费用没有 */
+  depositId?: number | null
+  /** 定金抵扣行：定金的订单号，后端读单时带出 */
+  depositOrderNo?: string
+  /** 定金抵扣行：定金登记的地址 */
+  depositAddress?: string
 }
 
 export interface SalesOrderFilters {
@@ -2064,4 +2083,100 @@ export interface QuoteCompanyInfo {
   contact: string
   address: string
   footerContact: string
+}
+
+/* ── 编号合并（库存台账「编号合并工具」，2026-10-15）── */
+export interface GoodsMergeCandidate {
+  id: number
+  code: string
+  brand: string
+  spec: string
+  unit: string
+  supplierId: number
+  supplierName: string
+  /** 各仓库结存合计 */
+  qty: number
+  /** 有结存的批次数（色号 × 仓库） */
+  batches: number
+}
+
+export interface GoodsMergeCell {
+  colorCode: string
+  warehouseId: number
+  warehouseName: string
+  qty: number
+  location: string
+  disabled: boolean
+  /** 批次加权平均入库单位成本（分）；没有带成本的入库时为 null */
+  avgCostCents: number | null
+  /** 批次全部带成本入库的数量 / 金额（分） */
+  inboundQty: number
+  inboundCostCents: number
+}
+
+export interface GoodsMergeGoods extends GoodsMergeCandidate {
+  cells: GoodsMergeCell[]
+  /** 已发出的报价单张数，合并时改挂到保留编号 */
+  issuedQuotes: number
+}
+
+export interface GoodsPendingDoc {
+  goodsId: number
+  text: string
+  route: string
+}
+
+export interface GoodsMergePreview {
+  goods: GoodsMergeGoods[]
+  pending: GoodsPendingDoc[]
+}
+
+export interface GoodsMergeChoice {
+  goodsId: number
+  colorCode: string
+  mode: 'merge' | 'new'
+  newColor?: string
+}
+
+export interface GoodsMergeInput {
+  goodsIds: number[]
+  targetId: number
+  newCode?: string
+  choices: GoodsMergeChoice[]
+}
+
+export interface GoodsMergeResult {
+  mergeId: number
+  targetId: number
+  code: string
+  movedCells: number
+}
+
+/** 合并记录里的一个批次转移 */
+export interface GoodsMergeHistoryLine {
+  fromCode: string
+  fromColor: string
+  toColor: string
+  warehouseName: string
+  qty: number
+  /** 合并调入记的单位成本（分），0 = 没有成本 */
+  costCents: number
+}
+
+/** 「库存管理 › 合并记录」的一行 = 一次合并 */
+export interface GoodsMergeHistoryRow {
+  id: number
+  createdAt: string
+  /** 保留档案还在时可点进流水；之后又被合并掉了就是 0 */
+  targetGoodsId: number
+  targetCode: string
+  /** 自定义了新编号时，保留档案原来的编号 */
+  oldCode: string
+  merged: Array<{ id: number; code: string; brand: string }>
+  spec: string
+  unit: string
+  supplierName: string
+  operatorName: string
+  totalQty: number
+  lines: GoodsMergeHistoryLine[]
 }

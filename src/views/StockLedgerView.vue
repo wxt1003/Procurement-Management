@@ -46,6 +46,8 @@ const MOVEMENT_LABELS: Record<StockMovementType, string> = {
   PURCHASE_RETURN_OUT: '采购退货',
   COUNT_ADJUST: '盘点调整',
   MANUAL_ADJUST: '手工调整',
+  MERGE_OUT: '合并调出',
+  MERGE_IN: '合并调入',
 }
 
 const MOVEMENT_TONE: Record<StockMovementType, string> = {
@@ -56,6 +58,8 @@ const MOVEMENT_TONE: Record<StockMovementType, string> = {
   PURCHASE_RETURN_OUT: 'info',
   COUNT_ADJUST: 'pending',
   MANUAL_ADJUST: 'pending',
+  MERGE_OUT: 'draft',
+  MERGE_IN: 'draft',
 }
 
 const COUNT_SOURCE_TYPE = 'stock_count_item'
@@ -294,6 +298,11 @@ function openSource(row: StockMovement) {
   }
 }
 
+/** 编号合并：跳到另一头编号的流水（被合并编号档案已删，流水还在） */
+function openMergeOther(row: StockMovement) {
+  applyQuery({ goodsId: row.mergeOtherGoodsId, code: row.mergeOtherCode, colorCode: row.mergeOtherColor })
+}
+
 function goBack() {
   if (window.history.state?.back) router.back()
   else void router.push('/stock')
@@ -427,6 +436,12 @@ function goBack() {
                   type="button" class="sk-link tnum" title="打开盘点单"
                   @click="openSource(row)"
                 >{{ row.sourceOrderNo }}</button>
+                <button
+                  v-else-if="row.mergeOtherGoodsId > 0"
+                  type="button" class="sk-link tnum"
+                  :title="row.type === 'MERGE_IN' ? '查看被合并编号的流水' : '查看合并后编号的流水'"
+                  @click="openMergeOther(row)"
+                >{{ row.type === 'MERGE_IN' ? '来自' : '并入' }} {{ row.mergeOtherCode }}</button>
                 <span v-else-if="row.sourceOrderNo" class="tnum">{{ row.sourceOrderNo }}</span>
                 <span v-else class="muted">—</span>
               </td>

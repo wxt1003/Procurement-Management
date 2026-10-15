@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261013
+export const CURRENT_SCHEMA_VERSION = 20261015
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -210,6 +210,45 @@ export const CREATE_AUTH_TABLES_SQL = `    ${CREATE_ORGANIZATIONS_TABLE_SQL}
 
 /** 账号库里的表名。门店库里出现同名表（老的合一库）要先挪开，否则会遮住账号库 */
 export const AUTH_TABLE_NAMES = ['organizations', 'users', 'user_sessions', 'user_permissions'] as const
+
+/**
+ * 库存流水表单独成常量：加流水类型要改 CHECK，SQLite 改不了约束只能重建表
+ * （migrations.ts upgradeStockMovementTypes 用它建新表）。
+ */
+export const CREATE_STOCK_MOVEMENTS_TABLE_SQL = `
+    CREATE TABLE IF NOT EXISTS stock_movements (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      date           TEXT    NOT NULL,
+      type           TEXT    NOT NULL,
+      goods_id       INTEGER NOT NULL,
+      code           TEXT    NOT NULL DEFAULT '',
+      spec           TEXT    NOT NULL DEFAULT '',
+      color_code     TEXT    NOT NULL DEFAULT 'DF',
+      unit           TEXT    NOT NULL DEFAULT '',
+      warehouse_id   INTEGER NOT NULL DEFAULT 1,
+      -- 入为正、出为负。一个字段不拆两列：结存就是 SUM(qty)，不用管方向。
+      qty            REAL    NOT NULL DEFAULT 0,
+      -- 成本从第一天就落库（整数分，遵守全链路整数分底线）。M6 算毛利时
+      -- 不用回填历史流水——现在加是零成本，那时候补要动所有已写的接口。
+      cost_cents     INTEGER NOT NULL DEFAULT 0,
+      source_type    TEXT    NOT NULL DEFAULT '',
+      -- 指向来源单据的**明细行**而不是单头：一张单有多行，挂单头没法做行级幂等。
+      source_line_id INTEGER NOT NULL DEFAULT 0,
+      operator_id    INTEGER NOT NULL DEFAULT 0,
+      remark         TEXT    NOT NULL DEFAULT '',
+      created_at     TEXT    NOT NULL,
+      FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+      CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+      CHECK (TRIM(color_code) <> ''),
+      CHECK (qty <> 0),
+      CHECK (typeof(cost_cents) = 'integer'),
+      CHECK (type IN (
+        'OPENING', 'PURCHASE_IN', 'SALES_OUT', 'SALES_RETURN_IN',
+        'PURCHASE_RETURN_OUT', 'COUNT_ADJUST', 'MANUAL_ADJUST',
+        'MERGE_OUT', 'MERGE_IN'
+      ))
+    );
+`
 
 export const CREATE_BUSINESS_TABLES_SQL = `
     -- sort_order 决定全系统各处下拉/胶囊的显示顺序，也决定新记录的默认付款方式。
@@ -456,36 +495,43 @@ export const CREATE_BUSINESS_TABLES_SQL = `
     -- code / spec / unit 是下单当时的快照，不 JOIN 商品表现取——商品档案会改，
     -- 改了不该让历史流水跟着变。同理数量只存录入单位，换算放展示层
     -- （goods_spec_profiles 的规则会变，变了历史库存不能跟着漂）。
-    CREATE TABLE IF NOT EXISTS stock_movements (
+    ${CREATE_STOCK_MOVEMENTS_TABLE_SQL}
+
+    -- 编号合并（2026-10-15）：同一个货录成了几个编号时合成一个。一次合并一行，
+    -- 被合并编号每个有结存的「色号 × 仓库」一行明细，对应一笔合并调出 + 一笔合并调入
+    -- （stock_movements.source_type = goods_merge_out / goods_merge_in，source_line_id = 明细 id）。
+    -- 编号、色号都是合并当时的快照：被合并的商品档案合并后就删了。
+    CREATE TABLE IF NOT EXISTS goods_merges (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      target_goods_id INTEGER NOT NULL,
+      -- 合并后的编号；自定义了新编号时 old_code 是保留档案原来的编号
+      target_code     TEXT    NOT NULL,
+      old_code        TEXT    NOT NULL DEFAULT '',
+      -- 被合并的编号，JSON 数组 [{ id, code, brand }]
+      merged_json     TEXT    NOT NULL DEFAULT '[]',
+      operator_id     INTEGER NOT NULL DEFAULT 0,
+      -- 「合并记录」页签显示用的快照：保留档案以后再被合并 / 改名，记录照样看得懂
+      operator_name   TEXT    NOT NULL DEFAULT '',
+      spec            TEXT    NOT NULL DEFAULT '',
+      unit            TEXT    NOT NULL DEFAULT '',
+      supplier_name   TEXT    NOT NULL DEFAULT '',
+      created_at      TEXT    NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS goods_merge_lines (
       id             INTEGER PRIMARY KEY AUTOINCREMENT,
-      date           TEXT    NOT NULL,
-      type           TEXT    NOT NULL,
-      goods_id       INTEGER NOT NULL,
-      code           TEXT    NOT NULL DEFAULT '',
-      spec           TEXT    NOT NULL DEFAULT '',
-      color_code     TEXT    NOT NULL DEFAULT 'DF',
-      unit           TEXT    NOT NULL DEFAULT '',
-      warehouse_id   INTEGER NOT NULL DEFAULT 1,
-      -- 入为正、出为负。一个字段不拆两列：结存就是 SUM(qty)，不用管方向。
-      qty            REAL    NOT NULL DEFAULT 0,
-      -- 成本从第一天就落库（整数分，遵守全链路整数分底线）。M6 算毛利时
-      -- 不用回填历史流水——现在加是零成本，那时候补要动所有已写的接口。
+      merge_id       INTEGER NOT NULL,
+      from_goods_id  INTEGER NOT NULL,
+      from_code      TEXT    NOT NULL,
+      from_color     TEXT    NOT NULL,
+      to_color       TEXT    NOT NULL,
+      warehouse_id   INTEGER NOT NULL,
+      qty            REAL    NOT NULL,
+      -- 被合并批次合并时的加权平均入库单位成本（分），合并调入按它记成本；没有成本时 0
       cost_cents     INTEGER NOT NULL DEFAULT 0,
-      source_type    TEXT    NOT NULL DEFAULT '',
-      -- 指向来源单据的**明细行**而不是单头：一张单有多行，挂单头没法做行级幂等。
-      source_line_id INTEGER NOT NULL DEFAULT 0,
-      operator_id    INTEGER NOT NULL DEFAULT 0,
-      remark         TEXT    NOT NULL DEFAULT '',
-      created_at     TEXT    NOT NULL,
-      FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
-      CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
-      CHECK (TRIM(color_code) <> ''),
+      FOREIGN KEY (merge_id) REFERENCES goods_merges(id) ON DELETE CASCADE,
       CHECK (qty <> 0),
-      CHECK (typeof(cost_cents) = 'integer'),
-      CHECK (type IN (
-        'OPENING', 'PURCHASE_IN', 'SALES_OUT', 'SALES_RETURN_IN',
-        'PURCHASE_RETURN_OUT', 'COUNT_ADJUST', 'MANUAL_ADJUST'
-      ))
+      CHECK (typeof(cost_cents) = 'integer')
     );
 
     -- 结存冗余：过账后按 (goods_id, color_code, warehouse_id) 重算并回写。
@@ -1227,6 +1273,14 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   // 期初建账的单位成本（元，2026-10-11）：从旧系统迁移库存时带上进价，过账写进 OPENING 流水并参与加权平均。
   // NULL = 没填，过账时照旧取批次均价 / 商品档案进价；日常盘点（ROUTINE）不用这一列
   { table: 'stock_count_items', column: 'cost_price', definition: 'REAL' },
+  // 定金抵扣（2026-10-15）：费用行挂着哪笔定金，见 db/salesDeposit.ts。NULL = 普通费用。
+  // 红冲后原单的行仍留着它作历史记录，所以不加唯一索引，占用关系按单据状态判断
+  { table: 'sales_order_fees', column: 'deposit_id', definition: 'INTEGER REFERENCES deposit_records(id)' },
+  // 合并记录页签（2026-10-15）：操作人、规格、单位、供货商快照
+  { table: 'goods_merges', column: 'operator_name', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'goods_merges', column: 'spec', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'goods_merges', column: 'unit', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'goods_merges', column: 'supplier_name', definition: "TEXT NOT NULL DEFAULT ''" },
 ]
 
 export const COLUMN_MIGRATIONS: ColumnMigration[] = [...AUTH_COLUMN_MIGRATIONS, ...BUSINESS_COLUMN_MIGRATIONS]
@@ -1361,6 +1415,7 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
     CREATE INDEX IF NOT EXISTS idx_sales_items_order ON sales_order_items(order_id, id);
     CREATE INDEX IF NOT EXISTS idx_sales_fees_order ON sales_order_fees(order_id, sort_order);
     CREATE INDEX IF NOT EXISTS idx_sales_fees_name ON sales_order_fees(name);
+    CREATE INDEX IF NOT EXISTS idx_sales_fees_deposit ON sales_order_fees(deposit_id) WHERE deposit_id IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_sales_payments_order ON sales_order_payments(order_id, seq);
     CREATE INDEX IF NOT EXISTS idx_sales_payments_method ON sales_order_payments(method);
     CREATE INDEX IF NOT EXISTS idx_sales_events_order ON sales_order_events(order_id, id);

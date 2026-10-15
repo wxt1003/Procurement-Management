@@ -77,6 +77,7 @@ try {
     total: 2,
     accountSettlement: 0,
     debtTransaction: 0,
+    salesOrder: 0,
     crossModule: 1,
     untraceable: 1,
   })

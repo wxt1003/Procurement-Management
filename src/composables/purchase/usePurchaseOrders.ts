@@ -37,7 +37,7 @@ export function usePurchaseOrders({ formatDate, showToast }: Options) {
   const stats = ref<PurchaseOrderStats | null>(null)
   const total = ref(0)
   const page = ref(1)
-  const pageSize = ref(20)
+  const pageSize = ref(25)
   const loading = ref(false)
   const ordersLoaded = ref(false)
 

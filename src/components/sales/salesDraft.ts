@@ -93,10 +93,25 @@ export interface SalesColorChoice<V> {
 export interface SalesFeeDraft {
   name: string
   amount: string
+  /** 定金抵扣行：抵扣哪笔定金。金额跟着定金走、不能手改 */
+  depositId?: number | null
+  /** 定金抵扣行：定金的订单号，标在名称后面 */
+  depositOrderNo?: string
+  /** 定金抵扣行：定金登记的地址，跟订单号一起标在名称后面 */
+  depositAddress?: string
 }
 
+/** 内置的费用名，和后端 db/salesDeposit.ts 的 SALES_DEPOSIT_FEE_NAME 一致；不在「单据费用名称」字典里 */
+export const SALES_DEPOSIT_FEE_NAME = '定金抵扣'
+
 export function feeDraftFrom(fee: SalesOrderFee): SalesFeeDraft {
-  return { name: fee.name, amount: (fee.amountCents / 100).toFixed(2) }
+  const draft: SalesFeeDraft = { name: fee.name, amount: (fee.amountCents / 100).toFixed(2) }
+  if (fee.depositId) {
+    draft.depositId = fee.depositId
+    draft.depositOrderNo = fee.depositOrderNo ?? ''
+    draft.depositAddress = fee.depositAddress ?? ''
+  }
+  return draft
 }
 
 /** 金额（分）。空、格式不对、为 0 都返回 NaN——都不能提交 */
@@ -122,11 +137,15 @@ export function feeErrors(fees: SalesFeeDraft[]): string[] {
   fees.forEach((fee, index) => {
     const label = fee.name || `第 ${index + 1} 行费用`
     if (!fee.name) list.push(`第 ${index + 1} 行费用没有选名称`)
-    if (!Number.isFinite(feeCentsOf(fee))) list.push(`「${label}」的金额要填一个不为 0 的数`)
+    // depositId === null：选了「定金抵扣」还没挑定金（采购单的字典里碰巧有同名费用时 depositId 是 undefined，不算）
+    if (fee.depositId === null) list.push(`第 ${index + 1} 行定金抵扣还没有选定金`)
+    else if (!Number.isFinite(feeCentsOf(fee))) list.push(`「${label}」的金额要填一个不为 0 的数`)
   })
   return list
 }
 
 export function toFeeDtos(fees: SalesFeeDraft[]): SalesOrderFee[] {
-  return fees.map(fee => ({ name: fee.name, amountCents: feeCentsOf(fee) }))
+  return fees.map(fee => (fee.depositId
+    ? { name: fee.name, amountCents: feeCentsOf(fee), depositId: fee.depositId }
+    : { name: fee.name, amountCents: feeCentsOf(fee) }))
 }

@@ -8,6 +8,7 @@
  */
 import { computed, nextTick, ref } from 'vue'
 import Popover from 'primevue/popover'
+import Button from 'primevue/button'
 import { useSalesConversion } from '../../composables/useSalesConversion'
 import { num, type PurchaseDraftItem } from './purchaseDraft'
 
@@ -105,10 +106,10 @@ function confirm() {
       <div class="pk-foot">
         <span class="pk-err">{{ error }}</span>
         <span class="pk-acts">
-          <button type="button" class="fb-btn" :disabled="saving" @click="hide">取消</button>
-          <button type="button" class="fb-btn primary" :disabled="saving || !!error || !(entered > 0) || !date" @click="confirm">
+          <Button size="small" severity="secondary" outlined :disabled="saving" @click="hide">取消</Button>
+          <Button size="small" :disabled="saving || !!error || !(entered > 0) || !date" @click="confirm">
             确认 <span class="pk-kbd">Enter</span>
-          </button>
+          </Button>
         </span>
       </div>
     </div>

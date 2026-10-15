@@ -281,7 +281,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     supplierErr.value = false
     goodsLookupMiss.value = false
     if (typeof window !== 'undefined') {
-      const panelEl = document.querySelector('.fb-entry-panel')
+      const panelEl = document.querySelector('.pe-panel')
       panelEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
     }
     setTimeout(() => {

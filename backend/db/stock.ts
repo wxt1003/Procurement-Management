@@ -377,6 +377,14 @@ export interface StockMovement {
   /** 来源单据号；手工调整等无来源的流水为空串 */
   sourceOrderNo: string
   sourceOrderId: number
+  /**
+   * 编号合并的另一头（合并调入 / 调出才有，其余为 0 / 空串）：
+   * 合并调入 → 从哪个编号、哪个色号转来的；合并调出 → 转到了哪个编号、哪个色号。
+   * 被合并编号的档案已删除，靠它从保留编号的流水跳回去看被合并编号的历史
+   */
+  mergeOtherGoodsId: number
+  mergeOtherCode: string
+  mergeOtherColor: string
 }
 
 export interface StockMovementSummary {
@@ -466,7 +474,10 @@ export function getStockMovements(db: AppDatabase, filters: StockMovementFilters
     )
     SELECT m.*, w.name AS warehouse_name, u.display_name AS operator_name,
       COALESCE(so.order_no, io.order_no, co.order_no, '') AS source_order_no,
-      COALESCE(so.id, io.id, co.id, 0) AS source_order_id
+      COALESCE(so.id, io.id, co.id, 0) AS source_order_id,
+      CASE WHEN m.type = 'MERGE_IN' THEN gl.from_goods_id WHEN m.type = 'MERGE_OUT' THEN gm.target_goods_id ELSE 0 END AS merge_other_goods_id,
+      CASE WHEN m.type = 'MERGE_IN' THEN gl.from_code WHEN m.type = 'MERGE_OUT' THEN gm.target_code ELSE '' END AS merge_other_code,
+      CASE WHEN m.type = 'MERGE_IN' THEN gl.from_color WHEN m.type = 'MERGE_OUT' THEN gl.to_color ELSE '' END AS merge_other_color
     FROM scoped m
     LEFT JOIN warehouses w ON w.id = m.warehouse_id
     LEFT JOIN users u ON u.id = m.operator_id
@@ -476,6 +487,8 @@ export function getStockMovements(db: AppDatabase, filters: StockMovementFilters
     LEFT JOIN stock_inbound_orders io ON io.id = ii.order_id
     LEFT JOIN stock_count_items ci ON m.source_type = '${COUNT_ITEM_SOURCE}' AND ci.id = m.source_line_id
     LEFT JOIN stock_count_orders co ON co.id = ci.order_id
+    LEFT JOIN goods_merge_lines gl ON m.source_type IN ('goods_merge_in', 'goods_merge_out') AND gl.id = m.source_line_id
+    LEFT JOIN goods_merges gm ON gm.id = gl.merge_id
     WHERE ${restSql}
     ORDER BY m.date ${direction}, m.id ${direction}`
   const countSql = `
@@ -536,6 +549,9 @@ function rowToStockMovement(row: Record<string, unknown>): StockMovement {
     balanceAfter: Number(row.balance_after ?? 0),
     sourceOrderNo: String(row.source_order_no ?? ''),
     sourceOrderId: Number(row.source_order_id ?? 0),
+    mergeOtherGoodsId: Number(row.merge_other_goods_id ?? 0),
+    mergeOtherCode: String(row.merge_other_code ?? ''),
+    mergeOtherColor: String(row.merge_other_color ?? ''),
   }
 }
 

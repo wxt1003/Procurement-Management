@@ -1,0 +1,49 @@
+/*
+ * 进货管理页的四张指标卡（调货记录 / 采购单两组共用），2026-10-15。
+ * 外观照数据分析页的 .an-kpi：白底描边卡片、灰色标签、黑色大数字、底下一两行灰色说明。
+ * 颜色收紧：数字一律黑色，进度条只用品牌色一种，不再按「警示 / 危险 / 成功」各上一种颜色。
+ * 各组件用 <style scoped src="./purchase-kpi.css"> 引入。
+ */
+.pk-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; flex: none; }
+/* 定高：两个页签的四张卡片高度一致，切页签不跳（供货商排行三行最高，按它定） */
+.pk-card {
+  min-width: 0; height: 124px; box-sizing: border-box; overflow: hidden; padding: 12px 16px;
+  display: flex; flex-direction: column;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
+  background-color: var(--fui-neutral-bg-1);
+}
+.pk-label { flex: none; line-height: 18px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.pk-label-note { font-size: var(--fui-fs-xs); }
+.pk-value {
+  margin-top: 6px; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums;
+  font-size: var(--fui-fs-display); font-weight: 600; line-height: 32px;
+  color: var(--fui-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pk-value small { margin-left: 2px; font-size: var(--fui-fs-sm); font-weight: 400; color: var(--fui-text-3); }
+/* 金额写全，七位数以上换小一号字，窄卡片也放得下 */
+.pk-value.is-long { font-size: var(--fui-fs-xl); }
+.pk-line {
+  margin-top: 4px; display: flex; justify-content: space-between; gap: 8px;
+  font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; overflow: hidden;
+}
+.pk-line > span { overflow: hidden; text-overflow: ellipsis; }
+.pk-line strong { font-weight: 600; color: var(--fui-text-2); }
+
+/* 占比条：中性底槽 + 品牌色 */
+/* 贴卡片底边：说明行有一行还是两行，条子都在同一高度 */
+.pk-bar { margin-top: auto; flex: none; height: 4px; overflow: hidden; border-radius: var(--fui-radius-full); background-color: var(--fui-neutral-bg-4); }
+.pk-bar > i { display: block; height: 100%; border-radius: var(--fui-radius-full); background-color: var(--fui-brand); }
+
+/* 供货商排行：名次 + 名称 + 金额，下面一条细条 */
+.pk-rank { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.pk-rank-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; column-gap: 6px; row-gap: 2px; font-size: var(--fui-fs-sm); line-height: 16px; }
+.pk-rank-no { font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); color: var(--fui-text-3); text-align: center; }
+.pk-rank-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fui-text-1); }
+.pk-rank-amount { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; color: var(--fui-text-2); }
+.pk-rank-track { grid-column: 2 / 4; height: 3px; overflow: hidden; border-radius: var(--fui-radius-full); background-color: var(--fui-neutral-bg-4); }
+.pk-rank-track > i { display: block; height: 100%; border-radius: var(--fui-radius-full); background-color: var(--fui-brand); }
+.pk-rank-empty { margin-top: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+
+@media (max-width: 1100px) {
+  .pk-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

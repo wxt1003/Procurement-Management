@@ -51,6 +51,7 @@ import {
   replaceOrderFees,
   writeOrderFees,
 } from './salesFee'
+import { releaseOrderDeposits } from './salesDeposit'
 import { applyOrderPayments } from './salesPayment'
 import {
   getDefaultWarehouseId,
@@ -548,8 +549,9 @@ export function reverseSalesOrder(
       )
     }
 
-    // 费用也整单照抄，冲销单的合计才和原单对得上
+    // 费用也整单照抄，冲销单的合计才和原单对得上；定金抵扣只抄金额，那笔定金放回「待抵扣」
     writeOrderFees(db, reversalId, order.fees ?? [])
+    releaseOrderDeposits(db, id)
     // 成本快照照抄原单（source_item_id 指向原单明细行）；红冲单不计入毛利，留着对账用
     db.prepare(`
       UPDATE sales_order_items

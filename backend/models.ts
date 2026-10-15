@@ -38,6 +38,9 @@ export type StockMovementType =
   | 'PURCHASE_RETURN_OUT'
   | 'COUNT_ADJUST'
   | 'MANUAL_ADJUST'
+  /** 编号合并：被合并编号转出 / 保留编号转入（2026-10-15） */
+  | 'MERGE_OUT'
+  | 'MERGE_IN'
 
 export interface StockBalanceFilters {
   /** 编号模糊匹配 */

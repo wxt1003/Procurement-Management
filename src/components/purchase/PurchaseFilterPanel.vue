@@ -1,269 +1,109 @@
 <script setup lang="ts">
-import { computed, ref, onBeforeUnmount } from 'vue'
-import DatePicker from 'primevue/datepicker'
-import FbSearchSelect from '../frappe/FbSearchSelect.vue'
-import { supplierTypeLabel, type PurchaseFilterState } from '../../domain/purchasePresentation'
-import type { Supplier } from '../../types'
+/**
+ * 调货记录的过滤栏（列表页模板 .sk-fbar，2026-10-15）：
+ * 左边日期范围 + 已选条件的标签 +「＋ 添加筛选」，右边搜索框。
+ * 原来表格工具栏上的三组分段快选（进货 / 退货、入库状态、付款状态）并进「添加筛选」。
+ * 供货商上百个，单独用可搜索的 SupplierFilter，不进「添加筛选」。导出按钮在页头。
+ */
+import { computed } from 'vue'
+import SearchBox from '../common/SearchBox.vue'
+import DateRangeFilter from '../common/DateRangeFilter.vue'
+import FilterMenu, { type FilterMenuField } from '../common/FilterMenu.vue'
+import FilterTag from '../common/FilterTag.vue'
+import SupplierFilter from '../common/SupplierFilter.vue'
+import { dateToIso, isoToDate } from '../../utils/date'
+import type { PurchaseFilterState } from '../../domain/purchasePresentation'
+import type { QtyDirection, Supplier } from '../../types'
 
 const props = withDefaults(defineProps<{
   filters: PurchaseFilterState
-  selectedSupplier: Supplier | null
-  supplierSuggestions?: Supplier[]
   suppliers?: Supplier[]
-  selectedCount: number
-  exporting: boolean
-  total: number
 }>(), {
-  supplierSuggestions: () => [],
   suppliers: () => [],
 })
 
 const emit = defineEmits<{
-  'update:selectedSupplier': [value: Supplier | null]
-  searchSupplier: [event: { query: string }]
-  selectSupplier: [event: { value: Supplier }]
-  clearSupplier: []
   apply: []
   reset: []
-  export: []
 }>()
 
-let searchTimer: ReturnType<typeof setTimeout> | null = null
+const isReturnView = computed(() => props.filters.qtyDirection === 'out')
 
-function onSearchInput() {
-  if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    emit('apply')
-  }, 300)
-}
+const DIRECTION_OPTIONS = [{ label: '进货', value: 'in' }, { label: '退货', value: 'out' }]
+const inboundOptions = computed(() => [
+  { label: '待审核', value: '1' },
+  { label: isReturnView.value ? '已退货' : '已入库', value: '2' },
+])
+const payOptions = computed(() => isReturnView.value
+  ? [{ label: '待退款', value: '0' }, { label: '已退款', value: '1' }]
+  : [{ label: '待付款', value: '0' }, { label: '已付款', value: '1' }])
 
-function onSearchEnter() {
-  if (searchTimer) clearTimeout(searchTimer)
+const optionLabel = (options: { label: string; value: string }[], value: unknown) =>
+  value == null ? '' : options.find(option => option.value === String(value))?.label ?? ''
+
+const directionLabel = computed(() => optionLabel(DIRECTION_OPTIONS, props.filters.qtyDirection))
+const inboundLabel = computed(() => optionLabel(inboundOptions.value, props.filters.submitStatus))
+const payLabel = computed(() => optionLabel(payOptions.value, props.filters.payStatus))
+
+const filterFields = computed<FilterMenuField[]>(() => [
+  { key: 'direction', label: '进货 / 退货', options: DIRECTION_OPTIONS, value: props.filters.qtyDirection ?? undefined },
+  { key: 'inbound', label: '入库状态', options: inboundOptions.value, value: props.filters.submitStatus == null ? undefined : String(props.filters.submitStatus) },
+  { key: 'pay', label: isReturnView.value ? '退款状态' : '付款状态', options: payOptions.value, value: props.filters.payStatus == null ? undefined : String(props.filters.payStatus) },
+])
+
+function onPickFilter(key: string, value: string) {
+  if (key === 'direction') props.filters.qtyDirection = value as QtyDirection
+  else if (key === 'inbound') props.filters.submitStatus = Number(value) as 1 | 2
+  else if (key === 'pay') props.filters.payStatus = Number(value) as 0 | 1
   emit('apply')
 }
 
-onBeforeUnmount(() => {
-  if (searchTimer) clearTimeout(searchTimer)
-})
-
-const datePreset = ref<'ALL' | 'today' | '7d' | 'month' | '30d' | 'custom'>('ALL')
-
-const effectiveSuppliers = computed(() => {
-  if (props.suppliers && props.suppliers.length > 0) return props.suppliers
-  return props.supplierSuggestions || []
-})
-
-const supplierOptions = computed(() => {
-  return [
-    { label: '全部供货商 (不限)', value: null, subtext: '' },
-    ...effectiveSuppliers.value.map(sup => ({
-      label: sup.name,
-      value: sup.id,
-      subtext: sup.type ? supplierTypeLabel(sup.type) : (sup.phone || ''),
-    })),
-  ]
-})
-
-/**
- * 手动选/清日期 = 脱离快捷预设，并立刻重查（和原来 input 的写回时机一致）。
- * 起止先后由两个 DatePicker 的 min-date / max-date 互相钳住，这里不用再纠正。
- */
-function onDateRangeChange() {
-  datePreset.value = 'custom'
+function setSupplier(id: number | null) {
+  props.filters.supplierId = id
   emit('apply')
 }
 
-function handleDatePreset(preset: 'ALL' | 'today' | '7d' | 'month' | '30d') {
-  datePreset.value = preset
-  const now = new Date()
-
-  if (preset === 'today') {
-    props.filters.dateFrom = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-    props.filters.dateTo = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  } else if (preset === '7d') {
-    props.filters.dateFrom = new Date(now.getTime() - 6 * 86400000)
-    props.filters.dateTo = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  } else if (preset === 'month') {
-    props.filters.dateFrom = new Date(now.getFullYear(), now.getMonth(), 1)
-    props.filters.dateTo = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  } else if (preset === '30d') {
-    props.filters.dateFrom = new Date(now.getTime() - 29 * 86400000)
-    props.filters.dateTo = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  } else if (preset === 'ALL') {
-    props.filters.dateFrom = null
-    props.filters.dateTo = null
-  }
+function clearFilter(key: 'qtyDirection' | 'submitStatus' | 'payStatus') {
+  props.filters[key] = null
   emit('apply')
 }
 
-function onSupplierSelect(val: any) {
-  if (val == null || val === '' || val === 'ALL') {
-    props.filters.supplierId = null
-    emit('clearSupplier')
-  } else {
-    const supId = Number(val)
-    props.filters.supplierId = isNaN(supId) ? null : supId
-    const found = effectiveSuppliers.value.find(s => s.id === supId)
-    if (found) {
-      emit('selectSupplier', { value: found })
-    } else {
-      emit('apply')
-    }
-  }
+const dateFrom = computed(() => props.filters.dateFrom ? dateToIso(props.filters.dateFrom) : undefined)
+const dateTo = computed(() => props.filters.dateTo ? dateToIso(props.filters.dateTo) : undefined)
+function setDateRange(range: { from?: string; to?: string }) {
+  props.filters.dateFrom = range.from ? isoToDate(range.from) : null
+  props.filters.dateTo = range.to ? isoToDate(range.to) : null
+  emit('apply')
 }
 
-function handleResetAll() {
-  if (searchTimer) clearTimeout(searchTimer)
-  datePreset.value = 'ALL'
-  emit('reset')
-}
+const hasFilters = computed(() => Boolean(
+  props.filters.dateFrom || props.filters.dateTo || props.filters.search.trim()
+  || props.filters.supplierId != null || props.filters.qtyDirection != null
+  || props.filters.submitStatus != null || props.filters.payStatus != null,
+))
 </script>
 
 <template>
-  <div class="fb-filter-panel">
-    <div class="fb-filter-row">
-      <!-- 发生时间 -->
-      <div class="fb-filter-item date-range-box">
-        <DatePicker
-          v-model="filters.dateFrom"
-          input-id="purchase-filter-date-from"
-          date-format="yy-mm-dd"
-          placeholder="开始日期"
-          show-icon
-          icon-display="input"
-          show-clear
-          class="fui-datepicker"
-          aria-label="开始日期"
-          :max-date="filters.dateTo || undefined"
-          @date-select="onDateRangeChange"
-          @clear="onDateRangeChange"
-        />
-        <span class="range-separator" aria-hidden="true">至</span>
-        <DatePicker
-          v-model="filters.dateTo"
-          input-id="purchase-filter-date-to"
-          date-format="yy-mm-dd"
-          placeholder="结束日期"
-          show-icon
-          icon-display="input"
-          show-clear
-          class="fui-datepicker"
-          aria-label="结束日期"
-          :min-date="filters.dateFrom || undefined"
-          @date-select="onDateRangeChange"
-          @clear="onDateRangeChange"
-        />
-      </div>
-
-      <!-- 快捷时间预设分段微标签 -->
-      <div class="fb-segment-group" role="radiogroup" aria-label="快捷时间筛选">
-        <button
-          type="button"
-          role="radio"
-          :aria-checked="datePreset === 'ALL'"
-          class="fb-segment-btn"
-          :class="{ active: datePreset === 'ALL' }"
-          @click="handleDatePreset('ALL')"
-        >
-          全部
-        </button>
-        <button
-          type="button"
-          role="radio"
-          :aria-checked="datePreset === 'today'"
-          class="fb-segment-btn"
-          :class="{ active: datePreset === 'today' }"
-          @click="handleDatePreset('today')"
-        >
-          今日
-        </button>
-        <button
-          type="button"
-          role="radio"
-          :aria-checked="datePreset === '7d'"
-          class="fb-segment-btn"
-          :class="{ active: datePreset === '7d' }"
-          @click="handleDatePreset('7d')"
-        >
-          近7天
-        </button>
-        <button
-          type="button"
-          role="radio"
-          :aria-checked="datePreset === 'month'"
-          class="fb-segment-btn"
-          :class="{ active: datePreset === 'month' }"
-          @click="handleDatePreset('month')"
-        >
-          本月
-        </button>
-        <button
-          type="button"
-          role="radio"
-          :aria-checked="datePreset === '30d'"
-          class="fb-segment-btn"
-          :class="{ active: datePreset === '30d' }"
-          @click="handleDatePreset('30d')"
-        >
-          近30天
-        </button>
-      </div>
-
-      <div class="fb-toolbar-divider"></div>
-
-      <!-- 供货商筛选 (可搜可填下拉框) -->
-      <div class="fb-filter-item" style="min-width: 200px">
-        <div style="flex: 1; min-width: 180px">
-          <FbSearchSelect
-            id="purchase-filter-supplier"
-            :model-value="filters.supplierId"
-            :options="supplierOptions"
-            placeholder="全部供货商 (不限)"
-            search-placeholder="输入名称快速过滤供货商..."
-            aria-label="供货商筛选"
-            :clearable="true"
-            :allow-custom="false"
-            @update:model-value="onSupplierSelect"
-          />
-        </div>
-      </div>
-
-      <!-- 综合关键字搜索 -->
-      <div class="fb-filter-item" style="flex: 1; min-width: 240px; max-width: 380px">
-        <input
-          v-model="filters.search"
-          id="purchase-filter-search"
-          type="text"
-          class="fb-input"
-          aria-label="搜索进货记录"
-          style="width: 100%"
-          placeholder="搜索编号 / 规格 / 地址 / 备注..."
-          @input="onSearchInput"
-          @keydown.enter.prevent="onSearchEnter"
-        />
-      </div>
-
-      <!-- 过滤操作与导出 -->
-      <div class="fb-filter-actions">
-        <button
-          type="button"
-          class="fb-btn"
-          title="重置所有筛选条件"
-          @click="handleResetAll"
-        >
-          <FluentIcon name="filter-dismiss" :size="14" /> 清除筛选
-        </button>
-        <button
-          type="button"
-          class="fb-btn"
-          :disabled="exporting || total === 0"
-          :aria-busy="exporting"
-          @click="emit('export')"
-        >
-          <FluentIcon :name="exporting ? 'sync' : 'document-table'" :size="14" :class="{ spin: exporting }" />
-          <span>{{ selectedCount ? `导出已选(${selectedCount})` : '导出 Excel' }}</span>
-        </button>
-      </div>
+  <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
+    <div class="sk-fgroup">
+      <DateRangeFilter label="调货日期" :from="dateFrom" :to="dateTo" @change="setDateRange" />
+      <SupplierFilter :suppliers="suppliers" :model-value="filters.supplierId" recent-key="purchase.recentSuppliers" @update:model-value="setSupplier" />
+      <FilterTag v-if="filters.qtyDirection" label="类型" :value="directionLabel" @clear="clearFilter('qtyDirection')" />
+      <FilterTag v-if="filters.submitStatus != null" label="入库" :value="inboundLabel" @clear="clearFilter('submitStatus')" />
+      <FilterTag v-if="filters.payStatus != null" :label="isReturnView ? '退款' : '付款'" :value="payLabel" @clear="clearFilter('payStatus')" />
+      <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+      <button v-if="hasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="emit('reset')">
+        <FluentIcon name="filter-dismiss" :size="13" />
+        <span>清除筛选</span>
+      </button>
+    </div>
+    <div class="sk-fgroup sk-fgroup-search">
+      <SearchBox
+        v-model="filters.search" placeholder="搜索编号 / 规格 / 地址 / 备注"
+        :debounce="300" @search="emit('apply')"
+      />
     </div>
   </div>
 </template>
+
+<style scoped src="../stock/stock-page.css"></style>

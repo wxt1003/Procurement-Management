@@ -92,11 +92,6 @@
     "color": 14,
     "font-weight": 2
   },
-  "src/components/debt/LedgerDepositPickerDialog.vue": {
-    "spacing": 9,
-    "important": 6,
-    "color": 2
-  },
   "src/components/debt/LedgerDetailOverview.vue": {
     "spacing": 19,
     "color": 8,
@@ -145,12 +140,6 @@
     "color": 1,
     "spacing": 1
   },
-  "src/components/goods/GoodsFormModal.vue": {
-    "spacing": 12,
-    "font-weight": 5,
-    "color": 4,
-    "radius": 2
-  },
   "src/components/layout/AppSidebar.vue": {
     "color": 36,
     "spacing": 7,
@@ -184,19 +173,11 @@
     "color": 9,
     "legacy-token": 1
   },
-  "src/components/purchase/GoodsPickerModal.vue": {
-    "spacing": 1
-  },
   "src/components/purchase/PurchaseDetailDrawer.vue": {
     "spacing": 10,
     "font-size": 1,
     "font-weight": 1,
     "important": 2
-  },
-  "src/components/purchase/PurchasePaymentPopover.vue": {
-    "spacing": 4,
-    "font-weight": 1,
-    "color": 1
   },
   "src/components/quote/QuotePrintSheet.vue": {
     "color": 9,
@@ -318,10 +299,6 @@
   "src/styles/ledger-shared.css": {
     "spacing": 1,
     "important": 4
-  },
-  "src/styles/purchase-workspace.css": {
-    "important": 20,
-    "color": 6
   },
   "src/styles/shared-widgets.css": {
     "important": 13

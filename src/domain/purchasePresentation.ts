@@ -59,7 +59,7 @@ const SUPPLIER_TYPE_COLORS = [
   { background: '#ffedd5', color: '#c2410c' },
 ]
 
-// Supplier type CSS class mapping (colors defined in purchase-workspace.css)
+// Supplier type CSS class mapping (colors defined in components/purchase/purchase-list.css)
 const SUPPLIER_TYPE_CLASSES = [
   'supplier-type-0', 'supplier-type-1', 'supplier-type-2',
   'supplier-type-3', 'supplier-type-4', 'supplier-type-5',

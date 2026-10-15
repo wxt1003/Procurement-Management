@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>编号合并工具 · demo v2</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   Fluent Tokens 兜底变量（确保脱离外部 CSS 时也能正常显示）
+   ═══════════════════════════════════════════════════════════════════════ */
+:root {
+  --fui-neutral-bg-1: #ffffff;
+  --fui-neutral-bg-2: #fafafa;
+  --fui-neutral-bg-3: #f0f0f0;
+  --fui-neutral-hover: #f5f5f5;
+  --fui-text-1: #242424;
+  --fui-text-2: #424242;
+  --fui-text-3: #707070;
+  --fui-text-disabled: #bdbdbd;
+  --fui-stroke-1: #d1d1d1;
+  --fui-stroke-2: #e5e5e5;
+  --fui-stroke-subtle: #f0f0f0;
+  --fui-stroke-focus-1: #0f6cbd;
+  --fui-brand: #0f6cbd;
+  --fui-brand-hover: #115ea3;
+  --fui-brand-subtle: #ebf3fc;
+  --fui-brand-border: #b4d6fa;
+  --fui-on-brand: #ffffff;
+  --fui-success-bg: #f1faf1;
+  --fui-success-fg: #107c10;
+  --fui-success-stroke: #9fd89f;
+  --fui-warning-bg: #fff9f5;
+  --fui-warning-fg: #bc4b09;
+  --fui-warning-stroke: #fdcfb4;
+  --fui-danger-bg: #fdf3f4;
+  --fui-danger-fg: #c50f1f;
+  --fui-danger-stroke: #eeacb2;
+  --fui-info-bg: #f0f6ff;
+  --fui-info-fg: #0f6cbd;
+  --fui-radius-sm: 4px;
+  --fui-radius-md: 6px;
+  --fui-radius-lg: 8px;
+  --fui-radius-full: 999px;
+  --fui-fs-xs: 12px;
+  --fui-fs-sm: 13px;
+  --fui-fs-base: 14px;
+  --fui-fs-md: 15px;
+  --fui-fs-lg: 16px;
+  --fui-font-number: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, monospace;
+  --fui-shadow-dialog: 0 12px 36px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+html.dark {
+  --fui-neutral-bg-1: #202020;
+  --fui-neutral-bg-2: #292929;
+  --fui-neutral-bg-3: #333333;
+  --fui-neutral-hover: #2d2d2d;
+  --fui-text-1: #f5f5f5;
+  --fui-text-2: #d6d6d6;
+  --fui-text-3: #999999;
+  --fui-text-disabled: #5c5c5c;
+  --fui-stroke-1: #474747;
+  --fui-stroke-2: #383838;
+  --fui-stroke-subtle: #2e2e2e;
+  --fui-stroke-focus-1: #479ef5;
+  --fui-brand: #2886de;
+  --fui-brand-hover: #479ef5;
+  --fui-brand-subtle: #132a42;
+  --fui-brand-border: #1e466e;
+  --fui-on-brand: #ffffff;
+  --fui-success-bg: #132a15;
+  --fui-success-fg: #54b054;
+  --fui-success-stroke: #245226;
+  --fui-warning-bg: #2e1d10;
+  --fui-warning-fg: #f8965d;
+  --fui-warning-stroke: #5c381f;
+  --fui-danger-bg: #2e1518;
+  --fui-danger-fg: #f1707b;
+  --fui-danger-stroke: #5c282e;
+  --fui-info-bg: #132438;
+  --fui-info-fg: #62abf5;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-1);
+  font-size: var(--fui-fs-base);
+}
+
+.pt-bar {
+  display: flex; align-items: center; gap: 12px; padding: 10px 20px;
+  background: var(--fui-neutral-bg-1); border-bottom: 1px solid var(--fui-stroke-2);
+}
+.pt-bar h1 { margin: 0; font-size: var(--fui-fs-md); font-weight: 600; }
+.pt-milestone { font-size: var(--fui-fs-xs); padding: 2px 8px; border-radius: var(--fui-radius-full); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 500; }
+.pt-spacer { flex: 1; }
+.pt-bar a { font-size: var(--fui-fs-sm); color: var(--fui-text-2); text-decoration: none; }
+.pt-bar a:hover { color: var(--fui-brand); }
+.pt-tabs {
+  display: flex; gap: 4px; padding: 8px 20px 0;
+  background: var(--fui-neutral-bg-1); border-bottom: 1px solid var(--fui-stroke-2); overflow-x: auto;
+}
+.pt-tab {
+  padding: 8px 14px; border: none; border-bottom: 2px solid transparent;
+  background: transparent; color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm);
+  cursor: pointer; white-space: nowrap;
+}
+.pt-tab:hover { color: var(--fui-text-1); background: var(--fui-neutral-hover); border-radius: var(--fui-radius-md) var(--fui-radius-md) 0 0; }
+.pt-tab.active { color: var(--fui-brand); border-bottom-color: var(--fui-brand); font-weight: 600; }
+.pt-screen { display: none; }
+.pt-screen.active { display: block; }
+.pt-note {
+  margin-bottom: 14px; padding: 10px 14px; border-radius: var(--fui-radius-md);
+  background: var(--fui-info-bg); border: 1px solid var(--fui-brand-border);
+  font-size: var(--fui-fs-sm); line-height: 1.6; color: var(--fui-text-1);
+}
+
+.stage { max-width: 1180px; margin: 0 auto; padding: 16px 20px 48px; }
+.bg-bar {
+  display: flex; align-items: center; gap: 16px; padding: 12px 20px;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg) var(--fui-radius-lg) 0 0;
+}
+.bg-bar h2 { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; }
+.bg-bar p { margin: 2px 0 0; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.bg-bar .sp { flex: 1; }
+.bg-body {
+  height: 280px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  border: 1px solid var(--fui-stroke-2); border-top: 0; border-radius: 0 0 var(--fui-radius-lg) var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-3); font-size: var(--fui-fs-sm);
+}
+
+.btn {
+  height: 32px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base);
+  cursor: pointer; user-select: none;
+}
+.btn:hover:not(:disabled) { background: var(--fui-neutral-hover); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { border-color: var(--fui-brand); background: var(--fui-brand); color: var(--fui-on-brand); font-weight: 500; }
+.btn.primary:hover:not(:disabled) { background: var(--fui-brand-hover); }
+.btn.danger { border-color: var(--fui-danger-fg); background: var(--fui-danger-fg); color: #fff; font-weight: 500; }
+.btn.danger:hover:not(:disabled) { opacity: 0.9; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--fui-text-2); }
+.btn.ghost:hover:not(:disabled) { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.btn.sm { height: 26px; padding: 0 8px; font-size: var(--fui-fs-xs); }
+
+.mask {
+  position: fixed; inset: 0; z-index: 100; display: none; align-items: flex-start; justify-content: center;
+  padding: 36px 16px; background: rgba(0, 0, 0, .38);
+}
+.mask.open { display: flex; }
+
+.dlg {
+  width: 900px; max-width: 100%; max-height: calc(100vh - 72px);
+  display: flex; flex-direction: column;
+  border-radius: var(--fui-radius-lg); background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2); box-shadow: var(--fui-shadow-dialog);
+}
+.dlg-head {
+  display: flex; align-items: center; gap: 16px; padding: 14px 20px;
+  border-bottom: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1);
+  border-radius: var(--fui-radius-lg) var(--fui-radius-lg) 0 0;
+}
+.dlg-head h3 { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; }
+.dlg-x {
+  margin-left: auto; width: 28px; height: 28px; border: none; border-radius: var(--fui-radius-md);
+  background: transparent; color: var(--fui-text-3); font-size: 18px; line-height: 1; cursor: pointer;
+}
+.dlg-x:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+
+.steps { display: flex; align-items: center; gap: 8px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); margin-left: 8px; }
+.step { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--fui-radius-md); }
+.step i {
+  width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; font-style: normal;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-full); font-family: var(--fui-font-number); font-size: var(--fui-fs-xs);
+}
+.step.on { color: var(--fui-brand); font-weight: 600; background: var(--fui-brand-subtle); }
+.step.on i { border-color: var(--fui-brand); background: var(--fui-brand); color: var(--fui-on-brand); }
+.step.done { color: var(--fui-text-2); cursor: pointer; }
+.step.done:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.step.done i { border-color: var(--fui-brand); color: var(--fui-brand); background: var(--fui-brand-subtle); font-weight: 600; }
+.step-sep { width: 20px; height: 1px; background: var(--fui-stroke-2); }
+
+.dlg-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 18px; }
+.dlg-foot {
+  display: flex; align-items: center; gap: 8px; padding: 12px 20px;
+  border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2);
+  border-radius: 0 0 var(--fui-radius-lg) var(--fui-radius-lg);
+}
+.dlg-foot .sp { flex: 1; }
+.dlg-foot .msg { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.dlg-foot .msg.err-msg { color: var(--fui-danger-fg); font-weight: 500; }
+.dlg-foot .msg.ok-msg { color: var(--fui-success-fg); }
+
+.sec-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; gap: 8px; }
+.sec-title { margin: 0; display: flex; align-items: center; gap: 8px; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.sec-title small { font-weight: 400; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+
+.toolbar { display: flex; align-items: center; gap: 12px; }
+.search-wrap { position: relative; flex: 1; display: flex; align-items: center; }
+.search {
+  width: 100%; height: 32px; padding: 0 28px 0 10px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-sm); outline: none;
+}
+.search:focus { border-color: var(--fui-stroke-focus-1); }
+.search-clear {
+  position: absolute; right: 6px; width: 20px; height: 20px; border: none; border-radius: var(--fui-radius-full);
+  background: transparent; color: var(--fui-text-3); cursor: pointer; display: none; align-items: center; justify-content: center; font-size: 14px;
+}
+.search-clear:hover { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+.filter-toggle {
+  display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-xs); color: var(--fui-text-2);
+  cursor: pointer; user-select: none; white-space: nowrap;
+}
+.filter-toggle input { margin: 0; accent-color: var(--fui-brand); }
+
+.list { margin-top: 8px; max-height: 224px; overflow-y: auto; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); }
+.tbl { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); }
+.tbl th {
+  position: sticky; top: 0; z-index: 2; padding: 7px 10px; text-align: left; white-space: nowrap;
+  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-3); font-size: var(--fui-fs-xs); font-weight: 600;
+}
+.tbl td { padding: 7px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); white-space: nowrap; }
+.tbl tr:last-child td { border-bottom: none; }
+.tbl .num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.tbl .code { font-family: var(--fui-font-number); font-weight: 600; font-size: var(--fui-fs-base); }
+.tbl .muted { color: var(--fui-text-3); }
+.list tr.pick { cursor: pointer; }
+.list tr.pick:hover td { background: var(--fui-neutral-hover); }
+.list tr.is-sel td { background: var(--fui-brand-subtle); }
+.list tr.is-off td { color: var(--fui-text-disabled); cursor: not-allowed; background: var(--fui-neutral-bg-2); opacity: 0.72; }
+.list tr.is-off .code { color: var(--fui-text-disabled); }
+.list input[type=checkbox] { width: 14px; height: 14px; margin: 0; accent-color: var(--fui-brand); cursor: inherit; vertical-align: middle; }
+
+.tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--fui-radius-full); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.tag.ok { background: var(--fui-success-bg); color: var(--fui-success-fg); border: 1px solid var(--fui-success-stroke); }
+.tag.off { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+.tag.brand { background: var(--fui-brand-subtle); color: var(--fui-brand); border: 1px solid var(--fui-brand-border); }
+.tag.warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border: 1px solid var(--fui-warning-stroke); }
+
+.empty-box {
+  padding: 16px; border: 1px dashed var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2); color: var(--fui-text-3); font-size: var(--fui-fs-sm); text-align: center;
+}
+
+.checks { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-2); }
+.chk { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fui-fs-sm); line-height: 1.5; }
+.chk .ic { flex: none; width: 18px; height: 18px; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--fui-radius-full); font-size: var(--fui-fs-xs); font-weight: 700; }
+.chk.ok .ic { background: var(--fui-success-bg); color: var(--fui-success-fg); border: 1px solid var(--fui-success-stroke); }
+.chk.bad .ic { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border: 1px solid var(--fui-danger-stroke); }
+.chk.info .ic { background: var(--fui-info-bg); color: var(--fui-info-fg); border: 1px solid var(--fui-brand-border); }
+.chk .t { flex: 1; }
+.chk .d { display: block; font-size: var(--fui-fs-xs); color: var(--fui-text-3); margin-top: 2px; }
+.chk.bad .t > b { color: var(--fui-danger-fg); }
+.doc-list { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.doc-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 5px 10px; border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-danger-stroke); font-size: var(--fui-fs-xs);
+}
+
+.target-grid { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.opt-card {
+  flex: 1; min-width: 170px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
+  cursor: pointer; position: relative;
+}
+.opt-card:hover { border-color: var(--fui-brand-border); background: var(--fui-neutral-hover); }
+.opt-card.on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); box-shadow: inset 0 0 0 1px var(--fui-brand); }
+.opt-card-top { display: flex; align-items: center; gap: 6px; }
+.opt-card input[type=radio] { margin: 0; accent-color: var(--fui-brand); }
+.opt-card .code { font-family: var(--fui-font-number); font-weight: 600; font-size: var(--fui-fs-base); }
+.opt-card-sub { padding-left: 20px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); display: flex; align-items: center; gap: 6px; }
+.opt-input {
+  width: 140px; height: 24px; padding: 0 6px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-sm);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-family: var(--fui-font-number); font-size: var(--fui-fs-sm); outline: none;
+}
+.opt-input:focus { border-color: var(--fui-brand); }
+
+.keep-picker {
+  margin-top: 8px; padding: 8px 12px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-2);
+  border: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-xs); display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.keep-picker label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-weight: 500; color: var(--fui-text-1); }
+.keep-picker input { margin: 0; accent-color: var(--fui-brand); }
+
+.hint-bar {
+  margin-top: 8px; padding: 8px 12px; border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2); border-left: 3px solid var(--fui-brand);
+  font-size: var(--fui-fs-xs); color: var(--fui-text-2); line-height: 1.6;
+}
+.hint-bar b { color: var(--fui-text-1); }
+
+.bgrp { border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); overflow: hidden; background: var(--fui-neutral-bg-1); }
+.bgrp.has-conflict { border-color: var(--fui-warning-stroke); }
+.bgrp + .bgrp { margin-top: 10px; }
+.bgrp-head {
+  display: flex; align-items: center; gap: 8px; padding: 7px 12px;
+  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-xs);
+}
+.bgrp.has-conflict .bgrp-head { background: var(--fui-warning-bg); border-bottom-color: var(--fui-warning-stroke); }
+.badge {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: var(--fui-radius-sm);
+  border: 1px solid var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand);
+  font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); font-weight: 600;
+}
+.badge.df { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-3); color: var(--fui-text-2); }
+.bgrp-head .res { margin-left: auto; color: var(--fui-text-2); }
+.bgrp-head .res b { font-family: var(--fui-font-number); color: var(--fui-text-1); }
+.bgrp .tbl td { vertical-align: middle; }
+
+.how { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fui-fs-xs); flex-wrap: wrap; }
+.how label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; padding: 2px 6px; border-radius: var(--fui-radius-sm); }
+.how label:hover { background: var(--fui-neutral-hover); }
+.how input[type=radio] { margin: 0; accent-color: var(--fui-brand); }
+.how .newc {
+  width: 96px; height: 26px; padding: 0 6px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-sm);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); outline: none;
+}
+.how .newc:focus { border-color: var(--fui-brand); }
+.how .newc.bad { border-color: var(--fui-danger-fg); background: var(--fui-danger-bg); }
+.err { color: var(--fui-danger-fg); font-size: var(--fui-fs-xs); margin-top: 3px; }
+.keep { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.formula-tip { border-bottom: 1px dashed var(--fui-text-3); cursor: help; }
+
+.flow-board {
+  display: grid; grid-template-columns: 1fr 40px 1.2fr; align-items: center; gap: 12px;
+  padding: 14px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-2);
+}
+.flow-col { display: flex; flex-direction: column; gap: 8px; }
+.flow-card {
+  padding: 10px 12px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-xs);
+}
+.flow-card.del { border-left: 3px solid var(--fui-danger-fg); opacity: 0.85; }
+.flow-card.final { border: 1px solid var(--fui-brand); border-left: 4px solid var(--fui-brand); background: var(--fui-brand-subtle); padding: 12px 14px; }
+.flow-arrow { text-align: center; font-size: 20px; color: var(--fui-brand); font-weight: bold; }
+
+.will { margin: 0; padding-left: 18px; line-height: 1.9; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+.will b { color: var(--fui-text-1); }
+.danger-box {
+  padding: 12px 16px; border: 1px solid var(--fui-warning-stroke); border-radius: var(--fui-radius-md);
+  background: var(--fui-warning-bg); font-size: var(--fui-fs-sm); color: var(--fui-text-2);
+}
+.danger-box label { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--fui-text-1); font-weight: 600; cursor: pointer; user-select: none; }
+.danger-box input { width: 15px; height: 15px; margin: 0; accent-color: var(--fui-danger-fg); }
+
+.finish { padding: 36px 20px; text-align: center; color: var(--fui-text-2); }
+.finish-icon {
+  width: 48px; height: 48px; margin: 0 auto 12px; border-radius: var(--fui-radius-full);
+  background: var(--fui-success-bg); color: var(--fui-success-fg); border: 1px solid var(--fui-success-stroke);
+  display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: bold;
+}
+.finish b { display: block; margin-bottom: 6px; font-size: var(--fui-fs-lg); color: var(--fui-text-1); }
+
+.notes { max-width: 980px; margin: 0 auto; padding: 8px 20px 48px; }
+.notes h3 { margin: 20px 0 8px; font-size: var(--fui-fs-md); color: var(--fui-text-1); }
+.notes table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); }
+.notes th, .notes td { padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); text-align: left; vertical-align: top; }
+.notes th { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); font-weight: 500; }
+.notes ol, .notes ul { margin: 6px 0; padding-left: 20px; line-height: 1.8; font-size: var(--fui-fs-base); }
+</style>
+</head>
+<body>
+<div class="pt-bar">
+  <h1>库存台账 · 编号合并工具</h1>
+  <span class="pt-milestone">demo v2 · 交互与样式优化版</span>
+  <span class="pt-spacer"></span>
+  <a href="index.html">← 原型目录</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+<div class="pt-tabs" id="pt-tabs">
+  <button type="button" class="pt-tab active" data-screen="s-demo" data-scene="conflict">① 品牌为空 + 色号冲突（TF715…）</button>
+  <button type="button" class="pt-tab" data-screen="s-demo" data-scene="df">② 多打了一个 T（F612F015MBS）</button>
+  <button type="button" class="pt-tab" data-screen="s-demo" data-scene="block">③ 有未完成单据被拦（84300 / 84301）</button>
+  <button type="button" class="pt-tab" data-screen="s-demo" data-scene="free">④ 自己挑</button>
+  <button type="button" class="pt-tab" data-screen="s-notes">⑤ 设计说明 / 待定</button>
+</div>
+
+<div class="pt-screen active" id="s-demo">
+  <div class="stage">
+    <div class="pt-note" id="scene-note"></div>
+    <div class="bg-bar">
+      <div>
+        <h2>库存管理</h2>
+        <p>点编号或结存数查看出入库流水</p>
+      </div>
+      <span class="sp"></span>
+      <button type="button" class="btn sm">导出 Excel</button>
+      <button type="button" class="btn sm">全部流水</button>
+      <button type="button" class="btn sm" id="open-merge" title="仅管理员可见">编号合并工具</button>
+      <button type="button" class="btn sm primary">新建盘点单</button>
+    </div>
+    <div class="bg-body">
+      <span>（库存台账列表，略）</span>
+      <button type="button" class="btn primary" id="open-merge-center">打开「编号合并工具」弹窗</button>
+    </div>
+  </div>
+</div>
+
+<div class="pt-screen" id="s-notes">
+  <div class="notes">
+    <h3>已定（2026-10-15 用户定）</h3>
+    <table>
+      <tr><th style="width:160px">事项</th><th>决定</th></tr>
+      <tr><td>合并条件</td><td>规格、供货商必须相同；品牌要么相同，要么被合并的那个为空（不能出现两个不同的品牌）。</td></tr>
+      <tr><td>历史数据</td><td><b>转移库存、保留历史</b>：被合并编号的每个「色号 × 仓库」记一笔<b>合并调出</b>，目标编号记一笔<b>合并调入</b>（带原批次的加权平均成本）。过去的进货、销售、流水原样不动。</td></tr>
+      <tr><td>被合并的档案</td><td><b>直接删除</b>。各价位售价以保留的那条为准。以后再录 A1B 会被当成新编号。</td></tr>
+      <tr><td>未完成单据</td><td><b>先拦下，处理完再合并</b>：待审核的进货记录、未提完的采购单、销售单草稿、盘点单草稿、报价单草稿。已发出的报价单只把关联改到保留的编号，单上印的编号不变。</td></tr>
+      <tr><td>色号相同</td><td>让用户选「数量合并」（单价加权平均）还是「改为新色号」。</td></tr>
+      <tr><td>权限</td><td>只有管理员。</td></tr>
+      <tr><td>界面</td><td>弹窗「编号合并工具」：① 选编号并校验 → ② 调整合并后的数据（新编号名称、色号、库存）→ ③ 确认。</td></tr>
+      <tr><td>商品资料页删除</td><td>顺手加保护：还有库存的不让删（提示先盘点清零或用编号合并）；被未完成单据 / 报价单用着的给中文提示列出单据。</td></tr>
+    </table>
+
+    <h3>demo 里的处理方式（请确认）</h3>
+    <ol>
+      <li><b>保留哪条档案</b>：合并后编号选了哪个，就保留那条档案（售价、规格换算绑定、备注都用它的），其余删除。选「自定义编号」时支持手动指定保留哪条原档案（默认选有品牌的那条）。保留的档案品牌为空、被合并的有品牌时，品牌自动补齐。</li>
+      <li><b>色号冲突按批次判断，不按仓库</b>：成本是「编号 × 色号」的属性、不分仓库，所以只要两个编号有相同色号就算冲突（即使在不同仓库）。选「改为新色号」时整个色号所有仓库一起改，库位、禁用状态跟着带过去。</li>
+      <li><b>新色号不能和保留编号已有的色号重复</b>（重复就等于数量合并，请选那一项）；也不能和别的被合并编号改出来的色号重复。</li>
+      <li><b>合并后的单价</b>按系统现有口径算：目标批次所有历史入库 + 本次合并调入（数量 = 被合并批次的现结存，单价 = 它的加权平均成本），Σ(数量×单价) ÷ Σ数量。<br>
+        例：TF715F062DB 色号 2 历史入库 110 片 @¥68.50，TF715070 色号 2 现结存 8 片 @¥40.30 → 合并后 (110×68.50 + 8×40.30) ÷ 118 = <b>¥66.59</b>。<br>
+        这和「按现结存加权」(85×68.50 + 8×40.30) ÷ 93 = ¥66.07 不一样：系统的批次成本一直是按全部历史入库加权的，这里沿用（在第 2 步预览表鼠标悬停单价可看推导算式）。</li>
+      <li><b>合并调出 / 调入</b>是新的流水类型，在出入库流水里显示为「合并调出 / 合并调入」，备注写对方编号；进销存汇总里不算盘盈亏，不影响毛利。合并日期 = 当天。</li>
+      <li><b>负库存</b>的批次也照样转过去（调出负数 = 调入负数），不拦。</li>
+      <li><b>被合并编号的历史流水</b>：档案删了以后台账里看不到它；在保留编号的流水页里点「合并调入」那一笔可以跳过去看它的历史。</li>
+    </ol>
+
+    <h3>待定</h3>
+    <ol>
+      <li>合并后要不要在出入库流水 / 商品资料里留一个「合并记录」列表（谁、哪天、把哪些编号合到了哪个）？demo 里只记操作日志。</li>
+      <li>自定义的新编号如果和库里别的商品编号重名（同供货商），要拦吗？demo 里拦下：「供货商 X 已有编号 Y」。</li>
+    </ol>
+  </div>
+</div>
+
+<!-- ── 弹窗 ── -->
+<div class="mask" id="mask">
+  <div class="dlg" role="dialog" aria-label="编号合并工具">
+    <div class="dlg-head">
+      <h3>编号合并工具</h3>
+      <div class="steps" id="steps"></div>
+      <button type="button" class="dlg-x" id="close-btn" aria-label="关闭">×</button>
+    </div>
+    <div class="dlg-body" id="body"></div>
+    <div class="dlg-foot" id="foot"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  /* ── 样本数据 ── */
+  const GOODS = [
+    [3161,'18563','君悦','800*800','君悦',230],[3155,'21568','','600*1200','君悦',100],[3158,'48006','路易多拉','400*800','大竹华亿陶',394],
+    [3156,'48200','路易多拉','400*800','大竹华亿陶',399],[2914,'612A63S','','600*1200','广达',4],[3021,'715LMS01','','750*1500','陶壹馬',7],
+    [3157,'84300','路易多拉','400*800','大竹华亿陶',388],[3159,'84301','路易多拉','400*800','大竹华亿陶',140],[3129,'84D03','','400*800','尚品',70],
+    [2908,'F612F015MBS','特地','600*1200','特地',15],[3091,'KNB612104','','600*1200','玩觅',24],[2889,'M1208','','600*1200','陶壹馬',84],
+    [3062,'NT612Y03','','600*1200','御官窑',79],[3150,'SG1533','','150*150','造物社陶瓷',120],[2374,'SP4476G-10','','400*400','尚品',17],
+    [2859,'T612R015-9','','600*1200','特地',105],[2882,'TF612F015MBS','','600*1200','特地',72],[2970,'TF715070','','750*1500','特地',8],
+    [3052,'TF715F062DB','特地','750*1500','特地',133],[3053,'TF918F011DBS','特地','900*1800','特地',12],[3096,'TG6282','陶壹馬','600*600','陶壹馬',68],
+  ].map(([id, code, brand, spec, supplier, qty]) => ({ id, code, brand, spec, supplier, qty }));
+
+  const CELLS = {
+    2970: [{ color: '2', wh: '渝北仓库', qty: 8, loc: 'A4', avg: 4030, iq: 88, ic: 354640 }],
+    3052: [{ color: '2', wh: '渝北仓库', qty: 85, loc: 'A5', avg: 6850, iq: 110, ic: 753500 }, { color: 'DF', wh: '渝北仓库', qty: 48, loc: '', avg: 7734, iq: 48, ic: 371232 }],
+    2908: [{ color: 'DF', wh: '渝北仓库', qty: 15, loc: '', avg: 4980, iq: 15, ic: 74700 }],
+    2882: [{ color: '12', wh: '渝北仓库', qty: 18, loc: 'A3', avg: 4455, iq: 18, ic: 80190 }, { color: 'DF', wh: '渝北仓库', qty: 54, loc: '', avg: 4980, iq: 54, ic: 268920 }],
+    3157: [{ color: 'X2', wh: '渝北仓库', qty: 150, loc: 'B4', avg: 460, iq: 310, ic: 142600 }, { color: '4', wh: '渝北仓库', qty: 40, loc: 'A6', avg: 460, iq: 40, ic: 18400 },
+           { color: '5', wh: '渝北仓库', qty: 100, loc: 'A6', avg: 485, iq: 100, ic: 48500 }, { color: '3', wh: '渝北仓库', qty: 98, loc: '', avg: 577, iq: 98, ic: 56554 }],
+    3159: [{ color: '5', wh: '渝北仓库', qty: 140, loc: 'B4', avg: 460, iq: 140, ic: 64400 }],
+  };
+
+  function cellsOf(g) {
+    return CELLS[g.id] || [{ color: 'DF', wh: '渝北仓库', qty: g.qty, loc: '', avg: null, iq: 0, ic: 0 }];
+  }
+
+  const INITIAL_PENDING = {
+    3157: ['待审核的进货记录 · 2026-10-14 · 84300 色号 6 · 120 片'],
+    3159: ['报价单草稿 BJ-20261012-03 · 城东工地'],
+  };
+  let PENDING = {};
+  const QUOTES = { 2970: 1 };
+
+  const SCENES = {
+    conflict: {
+      pick: [3052, 2970],
+      note: '<strong>场景 ①</strong>：TF715070 的品牌是空的、TF715F062DB 是「特地」，规格 750*1500、供货商「特地」都一样，可以合并。两个编号都有<b>色号 2</b>（分别在 A5、A4 库位），第 2 步要选是数量合并还是改成新色号。TF715070 被 1 张已发出的报价单用过，合并后改挂。'
+    },
+    df: {
+      pick: [2908, 2882],
+      note: '<strong>场景 ②</strong>：TF612F015MBS 很像是 F612F015MBS 前面多打了一个 T。两个都有 <b>DF</b>（没指定色号的混池），色号 12 只有 TF612F015MBS 有、直接带过去。'
+    },
+    block: {
+      pick: [3157, 3159],
+      note: '<strong>场景 ③</strong>：条件都满足，但两个编号都还有未完成单据，第 1 步先拦下。你可以点击列表里的<b>「模拟处理完」</b>按钮体验解除拦截后继续合并的完整闭环。'
+    },
+    free: {
+      pick: [],
+      note: '<strong>场景 ④</strong>：自己从列表里挑。先选的那个作为<b>基准</b>决定规格和供货商，开启右上角「仅看可合并项」可以快速过滤掉不兼容的商品。'
+    },
+  };
+
+  const S = {
+    step: 1,
+    picked: [],
+    q: '',
+    onlyCompat: false,
+    target: null,
+    customCode: '',
+    useCustom: false,
+    choices: {},
+    ack: false,
+    done: false
+  };
+
+  let currentScene = 'conflict';
+  const $ = id => document.getElementById(id);
+  const yuan = c => (c == null ? '—' : '¥' + (c / 100).toFixed(2));
+  const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const gById = id => GOODS.find(g => g.id === id);
+  const picked = () => S.picked.map(gById).filter(Boolean);
+  const badge = c => '<span class="badge ' + (c === 'DF' ? 'df' : '') + '">' + esc(c) + '</span>';
+
+  function reasonOff(g) {
+    const list = picked();
+    const base = list[0];
+    if (!base || S.picked.includes(g.id)) return '';
+    if (g.spec !== base.spec) return '规格不同（' + g.spec + '）';
+    if (g.supplier !== base.supplier) return '供货商不同（' + g.supplier + '）';
+    const brands = new Set(list.map(p => p.brand).filter(Boolean));
+    if (g.brand && brands.size && !brands.has(g.brand)) return '品牌不同（' + g.brand + '）';
+    return '';
+  }
+
+  function checks() {
+    const list = picked();
+    if (list.length < 2) return { ok: false, items: [] };
+    const items = [];
+    const specs = new Set(list.map(g => g.spec));
+    const sups = new Set(list.map(g => g.supplier));
+    const brands = [...new Set(list.map(g => g.brand).filter(Boolean))];
+
+    items.push(specs.size === 1 ? { cls: 'ok', t: '规格一致：<b>' + esc(list[0].spec) + '</b>' } : { cls: 'bad', t: '<b>规格不一致</b>' });
+    items.push(sups.size === 1 ? { cls: 'ok', t: '供货商一致：<b>' + esc(list[0].supplier) + '</b>' } : { cls: 'bad', t: '<b>供货商不一致</b>' });
+
+    if (brands.length > 1) {
+      items.push({ cls: 'bad', t: '<b>品牌不一致</b>：' + brands.map(esc).join('、'), d: '品牌只能相同，或者被合并的品牌为空' });
+    } else {
+      const empty = list.filter(g => !g.brand).map(g => g.code);
+      items.push({
+        cls: 'ok',
+        t: brands.length ? '品牌：<b>' + esc(brands[0]) + '</b>' : '品牌：都为空',
+        d: brands.length && empty.length ? empty.join('、') + ' 品牌为空，合并后自动补为「' + brands[0] + '」' : ''
+      });
+    }
+
+    const pend = [];
+    list.forEach(g => {
+      (PENDING[g.id] || []).forEach((text, idx) => {
+        pend.push({ gid: g.id, idx: idx, text: g.code + '：' + text });
+      });
+    });
+
+    items.push(pend.length
+      ? { cls: 'bad', t: '<b>有 ' + pend.length + ' 张未完成单据</b>，处理完（审核 / 过账 / 删除）才能合并', docs: pend }
+      : { cls: 'ok', t: '没有未完成单据', d: '待审核进货、未提完采购单、销售单 / 盘点单 / 报价单草稿都没有引用这些编号' });
+
+    const quotes = list.reduce((n, g) => n + (QUOTES[g.id] || 0), 0);
+    if (quotes) {
+      items.push({ cls: 'info', t: quotes + ' 张已发出的报价单用过被合并的编号', d: '合并后关联改到保留的编号，单上印的编号不变' });
+    }
+    return { ok: items.every(i => i.cls !== 'bad'), items };
+  }
+
+  function keepGoods() {
+    const list = picked();
+    if (!S.picked.includes(S.target)) {
+      const withBrand = list.find(g => g.brand);
+      S.target = (withBrand || list[0]) ? (withBrand || list[0]).id : null;
+    }
+    return gById(S.target) || list[0];
+  }
+
+  function finalCode() {
+    return S.useCustom ? S.customCode.trim() : keepGoods().code;
+  }
+
+  function finalBrand() {
+    const found = picked().find(g => g.brand);
+    return found ? found.brand : '';
+  }
+
+  function batchGroups() {
+    const keep = keepGoods();
+    const map = new Map();
+    const ordered = [keep].concat(picked().filter(p => p.id !== keep.id));
+    ordered.forEach(g => {
+      cellsOf(g).forEach(c => {
+        if (!map.has(c.color)) map.set(c.color, []);
+        map.get(c.color).push(Object.assign({}, c, { goods: g, isKeep: g.id === keep.id }));
+      });
+    });
+    const out = [];
+    map.forEach((rows, color) => {
+      const gids = new Set(rows.map(r => r.goods.id));
+      out.push({ color, rows, conflict: gids.size > 1 });
+    });
+    return out;
+  }
+
+  function choiceKey(color, goodsId) {
+    return color + '__' + goodsId;
+  }
+
+  function choiceOf(color, goodsId) {
+    const k = choiceKey(color, goodsId);
+    if (!S.choices[k]) S.choices[k] = { mode: 'merge', code: '' };
+    return S.choices[k];
+  }
+
+  function result() {
+    const out = new Map();
+    function add(color, row, viaMerge) {
+      if (!out.has(color)) out.set(color, { color, qty: 0, iq: 0, ic: 0, locs: [], from: [], formulaParts: [] });
+      const r = out.get(color);
+      r.qty += row.qty;
+      if (viaMerge) {
+        if (row.avg != null) {
+          r.iq += row.qty;
+          r.ic += row.qty * row.avg;
+          r.formulaParts.push(row.goods.code + '现结存 ' + row.qty + '片×' + yuan(row.avg));
+        }
+      } else {
+        r.iq += row.iq;
+        r.ic += row.ic;
+        if (row.avg != null) r.formulaParts.push(row.goods.code + '历史入库 ' + row.iq + '片×' + yuan(row.avg));
+      }
+      if (row.loc && !r.locs.includes(row.loc)) r.locs.push(row.loc);
+      r.from.push(row.goods.code + ' (' + row.qty + '片)');
+    }
+
+    batchGroups().forEach(grp => {
+      grp.rows.forEach(row => {
+        if (row.isKeep) {
+          add(grp.color, row, false);
+          return;
+        }
+        const ch = grp.conflict ? choiceOf(grp.color, row.goods.id) : { mode: 'merge' };
+        const color = ch.mode === 'new' ? (ch.code.trim() || '（未填）') : grp.color;
+        add(color, row, true);
+      });
+    });
+
+    const list = [];
+    out.forEach(r => {
+      const avg = r.iq > 0 ? r.ic / r.iq : null;
+      const formula = r.formulaParts.length > 1
+        ? '加权平均算式：(' + r.formulaParts.join(' + ') + ') ÷ 总计入库 ' + r.iq + '片 = ' + yuan(avg)
+        : (r.formulaParts[0] ? '延续原批次加权成本：' + r.formulaParts[0] : '');
+      list.push(Object.assign({}, r, { loc: r.locs.join(' / '), avg, formula }));
+    });
+    return list;
+  }
+
+  function newColorErrors() {
+    const errs = {};
+    const keepColors = new Set(cellsOf(keepGoods()).map(c => c.color.toUpperCase()));
+    const allOrigColors = new Set(batchGroups().map(g => g.color.toUpperCase()));
+    const used = new Map();
+
+    batchGroups().forEach(grp => {
+      if (!grp.conflict) return;
+      grp.rows.forEach(row => {
+        if (row.isKeep) return;
+        const ch = choiceOf(grp.color, row.goods.id);
+        if (ch.mode !== 'new') return;
+        const code = ch.code.trim().toUpperCase();
+        const key = choiceKey(grp.color, row.goods.id);
+        if (!code) errs[key] = '请填写新色号';
+        else if (keepColors.has(code) || allOrigColors.has(code)) errs[key] = '色号 ' + code + ' 已存在，相同色号请选「数量合并」';
+        else if (used.has(code)) errs[key] = '和 ' + used.get(code) + ' 改的新色号重复';
+        else used.set(code, row.goods.code);
+      });
+    });
+    return errs;
+  }
+
+  function codeError() {
+    if (!S.useCustom) return '';
+    const code = S.customCode.trim();
+    if (!code) return '请填写自定义新编号';
+    const baseSup = picked()[0].supplier;
+    const clash = GOODS.find(g => g.code.toUpperCase() === code.toUpperCase() && !S.picked.includes(g.id) && g.supplier === baseSup);
+    return clash ? '供货商「' + clash.supplier + '」已有编号 ' + clash.code + '，不能重名' : '';
+  }
+
+  /* ── 渲染控制 ── */
+  function renderStepsHeader() {
+    const names = ['选择编号', '调整数据', '确认合并'];
+    $('steps').innerHTML = names.map((n, i) => {
+      const stepNum = i + 1;
+      const cls = S.done ? 'done' : (S.step === stepNum ? 'on' : S.step > stepNum ? 'done' : '');
+      const canJump = !S.done && S.step > stepNum;
+      const jumpAttr = canJump ? ' data-jump="' + stepNum + '" title="点击返回第 ' + stepNum + ' 步"' : '';
+      const iconTxt = (S.step > stepNum || S.done) ? '✓' : stepNum;
+      return (i ? '<span class="step-sep"></span>' : '') +
+        '<span class="step ' + cls + '"' + jumpAttr + '><i>' + iconTxt + '</i>' + n + '</span>';
+    }).join('');
+  }
+
+  function render() {
+    renderStepsHeader();
+    if (S.done) {
+      renderDone();
+      return;
+    }
+    if (S.step === 1) renderStep1();
+    else if (S.step === 2) renderStep2();
+    else if (S.step === 3) renderStep3();
+  }
+
+  function buildCandidateRowsHtml() {
+    const q = S.q.trim().toLowerCase();
+    const rows = GOODS.filter(g => {
+      if (q && [g.code, g.brand, g.spec, g.supplier].join(' ').toLowerCase().indexOf(q) === -1) return false;
+      if (S.onlyCompat && S.picked.length > 0 && reasonOff(g)) return false;
+      return true;
+    });
+    if (!rows.length) {
+      return '<tr><td colspan="7" class="muted" style="text-align:center;padding:20px">没有匹配的编号</td></tr>';
+    }
+    return rows.map(g => {
+      const sel = S.picked.includes(g.id);
+      const off = reasonOff(g);
+      const isBase = S.picked[0] === g.id;
+      const trCls = 'pick ' + (sel ? 'is-sel ' : '') + (off ? 'is-off' : '');
+      const statusHtml = off
+        ? '<span class="tag off">' + esc(off) + '</span>'
+        : (S.picked.length && !sel ? '<span class="tag ok">可合并</span>' : '');
+      return '<tr class="' + trCls + '" data-id="' + g.id + '"' + (off ? ' title="' + esc(off) + '"' : '') + '>' +
+        '<td><input type="checkbox"' + (sel ? ' checked' : '') + (off ? ' disabled' : '') + '></td>' +
+        '<td class="code">' + esc(g.code) + (isBase ? ' <span class="tag brand">基准</span>' : '') + '</td>' +
+        '<td class="' + (g.brand ? '' : 'muted') + '">' + esc(g.brand || '—') + '</td>' +
+        '<td>' + esc(g.spec) + '</td>' +
+        '<td>' + esc(g.supplier) + '</td>' +
+        '<td class="num">' + g.qty + '</td>' +
+        '<td>' + statusHtml + '</td></tr>';
+    }).join('');
+  }
+
+  function renderStep1() {
+    const ck = checks();
+    const pickedList = picked();
+
+    let pickedTableHtml = '<div class="empty-box">请在上方表格中点选至少 2 个需要合并的商品编号</div>';
+    if (pickedList.length > 0) {
+      const pRows = pickedList.map((g, idx) => {
+        const cellBadges = cellsOf(g).map(c => badge(c.color) + ' <b>' + c.qty + '</b>' + (c.loc ? '<span class="muted">(' + esc(c.loc) + ')</span>' : '')).join(' ');
+        return '<tr>' +
+          '<td class="code">' + esc(g.code) + (idx === 0 ? ' <span class="tag brand" title="规格与供货商以此编号为准">基准</span>' : '') + '</td>' +
+          '<td class="' + (g.brand ? '' : 'muted') + '">' + esc(g.brand || '—') + '</td>' +
+          '<td>' + esc(g.spec) + '</td>' +
+          '<td>' + esc(g.supplier) + '</td>' +
+          '<td>' + cellBadges + '</td>' +
+          '<td><button type="button" class="btn sm" data-remove="' + g.id + '">移除</button></td></tr>';
+      }).join('');
+      pickedTableHtml = '<table class="tbl" style="border:1px solid var(--fui-stroke-2);border-radius:var(--fui-radius-md);overflow:hidden">' +
+        '<thead><tr><th>编号</th><th>品牌</th><th>规格</th><th>供货商</th><th>色号 · 结存明细</th><th style="width:68px"></th></tr></thead>' +
+        '<tbody>' + pRows + '</tbody></table>';
+    }
+
+    let checksHtml = '';
+    if (ck.items.length > 0) {
+      const cItems = ck.items.map(i => {
+        const icChar = i.cls === 'ok' ? '✓' : (i.cls === 'bad' ? '!' : 'i');
+        const dHtml = i.d ? '<span class="d">' + esc(i.d) + '</span>' : '';
+        let docsHtml = '';
+        if (i.docs) {
+          docsHtml = '<ul class="doc-list">' + i.docs.map(d =>
+            '<li><span>' + esc(d.text) + '</span><button type="button" class="btn sm" data-resolve-gid="' + d.gid + '" data-resolve-idx="' + d.idx + '">模拟处理完</button></li>'
+          ).join('') + '</ul>';
+        }
+        return '<div class="chk ' + i.cls + '"><span class="ic">' + icChar + '</span><span class="t">' + i.t + dHtml + docsHtml + '</span></div>';
+      }).join('');
+      checksHtml = '<div><p class="sec-title" style="margin-bottom:8px">合并条件校验</p><div class="checks">' + cItems + '</div></div>';
+    }
+
+    $('body').innerHTML =
+      '<div>' +
+        '<div class="sec-head">' +
+          '<p class="sec-title">选择要合并的编号 <small>至少 2 个 · 第 1 个选中的作为基准（决定规格和供货商）</small></p>' +
+          (S.picked.length ? '<label class="filter-toggle"><input type="checkbox" id="toggle-compat"' + (S.onlyCompat ? ' checked' : '') + '>仅看可合并项</label>' : '') +
+        '</div>' +
+        '<div class="toolbar">' +
+          '<div class="search-wrap">' +
+            '<input class="search" id="q" placeholder="搜索编号 / 品牌 / 规格 / 供货商…" value="' + esc(S.q) + '">' +
+            '<button type="button" class="search-clear" id="q-clear" style="display:' + (S.q ? 'inline-flex' : 'none') + '" title="清空搜索">×</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="list" id="cand-list"><table class="tbl">' +
+          '<thead><tr><th style="width:32px"></th><th>编号</th><th>品牌</th><th>规格</th><th>供货商</th><th class="num">结存</th><th style="width:140px">状态</th></tr></thead>' +
+          '<tbody id="cand-tbody">' + buildCandidateRowsHtml() + '</tbody>' +
+        '</table></div>' +
+      '</div>' +
+      '<div>' +
+        '<div class="sec-head">' +
+          '<p class="sec-title">已选 ' + S.picked.length + ' 个编号</p>' +
+          (S.picked.length > 0 ? '<button type="button" class="btn sm ghost" id="clear-picked">清空已选</button>' : '') +
+        '</div>' +
+        pickedTableHtml +
+      '</div>' +
+      checksHtml;
+
+    const msgCls = S.picked.length < 2 ? '' : (ck.ok ? 'ok-msg' : 'err-msg');
+    const msgTxt = S.picked.length < 2 ? '请至少选择 2 个编号' : (ck.ok ? '✓ 所有合并条件已满足' : '存在未满足的条件，暂不可合并');
+    const canNext = S.picked.length >= 2 && ck.ok;
+
+    $('foot').innerHTML =
+      '<span class="msg ' + msgCls + '">' + msgTxt + '</span><span class="sp"></span>' +
+      '<button type="button" class="btn" data-act="close">取消</button>' +
+      '<button type="button" class="btn primary" data-act="next"' + (canNext ? '' : ' disabled') + '>下一步：调整数据</button>';
+
+    const input = $('q');
+    const clearBtn = $('q-clear');
+    input.oninput = () => {
+      S.q = input.value;
+      clearBtn.style.display = S.q ? 'inline-flex' : 'none';
+      $('cand-tbody').innerHTML = buildCandidateRowsHtml();
+    };
+    clearBtn.onclick = () => {
+      S.q = '';
+      input.value = '';
+      clearBtn.style.display = 'none';
+      $('cand-tbody').innerHTML = buildCandidateRowsHtml();
+      input.focus();
+    };
+    const compatToggle = $('toggle-compat');
+    if (compatToggle) {
+      compatToggle.onchange = e => {
+        S.onlyCompat = e.target.checked;
+        $('cand-tbody').innerHTML = buildCandidateRowsHtml();
+      };
+    }
+    const clearPicked = $('clear-picked');
+    if (clearPicked) {
+      clearPicked.onclick = () => {
+        S.picked = [];
+        S.onlyCompat = false;
+        renderStep1();
+      };
+    }
+  }
+
+  function buildPreviewTableHtml() {
+    const code = finalCode() || '（待输入）';
+    return result().map(r => {
+      const multiLoc = r.locs.length > 1;
+      return '<tr>' +
+        '<td class="code">' + esc(code) + '</td>' +
+        '<td>' + badge(r.color) + '</td>' +
+        '<td>渝北仓库</td>' +
+        '<td class="' + (r.loc ? '' : 'muted') + '">' + esc(r.loc || '—') + (multiLoc ? ' <span class="tag warn" title="原批次分布在不同库位，合并后建议实地整理并统一修改库位">多库位</span>' : '') + '</td>' +
+        '<td class="num"><b>' + r.qty + '</b></td>' +
+        '<td class="num"><span class="' + (r.formula ? 'formula-tip' : '') + '" title="' + esc(r.formula) + '">' + yuan(r.avg) + '</span></td>' +
+        '<td class="muted">' + esc(r.from.join(' + ')) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function updateStep2DynamicParts() {
+    const keep = keepGoods();
+    const others = picked().filter(g => g.id !== keep.id);
+    const errs = newColorErrors();
+    const cErr = codeError();
+    const resMap = new Map(result().map(r => [r.color, r]));
+
+    const cErrEl = $('code-err-box');
+    if (cErrEl) {
+      cErrEl.textContent = cErr;
+      cErrEl.style.display = cErr ? 'block' : 'none';
+    }
+    const hintEl = $('target-hint-bar');
+    if (hintEl) {
+      hintEl.innerHTML = '保留 <b>' + esc(keep.code) + '</b> 的商品档案（各价位售价、规格换算、备注均以它为准）' +
+        (S.useCustom && finalCode() ? '，并将编号改名为 <b>' + esc(finalCode()) + '</b>' : '') +
+        '；其余编号（' + others.map(g => '<b>' + esc(g.code) + '</b>').join('、') + '）的库存转入后档案删除。<br>' +
+        '合并后属性：品牌 <b>' + esc(finalBrand() || '为空') + '</b> · 规格 <b>' + esc(keep.spec) + '</b> · 供货商 <b>' + esc(keep.supplier) + '</b>';
+    }
+
+    batchGroups().forEach(grp => {
+      const headRes = document.getElementById('grp-res-' + grp.color);
+      if (headRes) {
+        const r = resMap.get(grp.color);
+        headRes.innerHTML = r
+          ? '合并后 ' + badge(grp.color) + ' 结存 <b>' + r.qty + '</b> 片 · 加权单价 <b>' + yuan(r.avg) + '</b>'
+          : '<span class="muted">原色号已全部改名</span>';
+      }
+      grp.rows.forEach(row => {
+        if (row.isKeep || !grp.conflict) return;
+        const key = choiceKey(grp.color, row.goods.id);
+        const inp = document.getElementById('newc-' + key);
+        const errBox = document.getElementById('err-' + key);
+        if (inp) inp.classList.toggle('bad', !!errs[key]);
+        if (errBox) {
+          errBox.textContent = errs[key] || '';
+          errBox.style.display = errs[key] ? 'block' : 'none';
+        }
+      });
+    });
+
+    const previewTbody = $('preview-tbody');
+    if (previewTbody) previewTbody.innerHTML = buildPreviewTableHtml();
+
+    const blocked = Object.keys(errs).length > 0 || !!cErr;
+    const footMsg = $('step2-foot-msg');
+    const nextBtn = $('step2-next-btn');
+    if (footMsg) {
+      footMsg.textContent = blocked ? '请先修正标红的编号或色号冲突项' : '鼠标悬停在预览表的「单价」上可查看加权平均计算公式';
+      footMsg.className = 'msg ' + (blocked ? 'err-msg' : '');
+    }
+    if (nextBtn) nextBtn.disabled = blocked;
+  }
+
+  function renderStep2() {
+    const list = picked();
+    keepGoods();
+    const errs = newColorErrors();
+    const cErr = codeError();
+    const groups = batchGroups();
+    const res = new Map(result().map(r => [r.color, r]));
+
+    const targetCardsHtml = list.map(g => {
+      const isOn = !S.useCustom && S.target === g.id;
+      return '<label class="opt-card ' + (isOn ? 'on' : '') + '">' +
+        '<div class="opt-card-top">' +
+          '<input type="radio" name="tg" value="' + g.id + '"' + (isOn ? ' checked' : '') + '>' +
+          '<span class="code">' + esc(g.code) + '</span>' +
+          (isOn ? '<span class="tag brand" style="margin-left:auto">保留档案</span>' : '') +
+        '</div>' +
+        '<div class="opt-card-sub"><span>品牌：' + esc(g.brand || '空') + '</span> · <span>现结存 ' + g.qty + ' 片</span></div>' +
+      '</label>';
+    }).join('');
+
+    const keepPickerHtml = S.useCustom
+      ? '<div class="keep-picker"><span class="muted">自定义编号时，以哪个原编号的商品档案（售价/换算/备注）为准？</span>' +
+        list.map(g => '<label><input type="radio" name="keep-base" value="' + g.id + '"' + (S.target === g.id ? ' checked' : '') + '>' + esc(g.code) + (g.brand ? '（' + esc(g.brand) + '）' : '') + '</label>').join('') +
+        '</div>'
+      : '';
+
+    const groupsHtml = groups.map(grp => {
+      const r = res.get(grp.color);
+      const rowsHtml = grp.rows.map(row => {
+        const key = choiceKey(grp.color, row.goods.id);
+        let how = '<span class="keep">保留原批次</span>';
+        if (!row.isKeep && grp.conflict) {
+          const ch = choiceOf(grp.color, row.goods.id);
+          how = '<div class="how">' +
+            '<label><input type="radio" name="h-' + key + '" value="merge" data-color="' + esc(grp.color) + '" data-gid="' + row.goods.id + '"' + (ch.mode === 'merge' ? ' checked' : '') + '>数量合并</label>' +
+            '<label><input type="radio" name="h-' + key + '" value="new" data-color="' + esc(grp.color) + '" data-gid="' + row.goods.id + '"' + (ch.mode === 'new' ? ' checked' : '') + '>改为新色号</label>' +
+            (ch.mode === 'new' ? '<input class="newc ' + (errs[key] ? 'bad' : '') + '" id="newc-' + key + '" data-color="' + esc(grp.color) + '" data-gid="' + row.goods.id + '" placeholder="输入新色号" value="' + esc(ch.code) + '">' : '') +
+            '</div><div class="err" id="err-' + key + '" style="display:' + (errs[key] ? 'block' : 'none') + '">' + esc(errs[key] || '') + '</div>';
+        } else if (!row.isKeep) {
+          how = '<span class="keep">直接转入目标编号</span>';
+        }
+        return '<tr>' +
+          '<td class="code">' + esc(row.goods.code) + (row.isKeep ? ' <span class="tag brand">保留</span>' : '') + '</td>' +
+          '<td>' + esc(row.wh) + '</td>' +
+          '<td class="' + (row.loc ? '' : 'muted') + '">' + esc(row.loc || '—') + '</td>' +
+          '<td class="num">' + row.qty + '</td>' +
+          '<td class="num">' + yuan(row.avg) + '</td>' +
+          '<td>' + how + '</td></tr>';
+      }).join('');
+
+      return '<div class="bgrp ' + (grp.conflict ? 'has-conflict' : '') + '">' +
+        '<div class="bgrp-head">' +
+          badge(grp.color) +
+          (grp.conflict ? ' <span class="tag warn">色号相同 · 需选择处理方式</span>' : ' <span class="keep">仅 ' + esc(grp.rows[0].goods.code) + ' 含有此色号，直接保留/转入</span>') +
+          '<span class="res" id="grp-res-' + grp.color + '">' + (r ? '合并后 ' + badge(grp.color) + ' 结存 <b>' + r.qty + '</b> 片 · 加权单价 <b>' + yuan(r.avg) + '</b>' : '<span class="muted">原色号已全部改名</span>') + '</span>' +
+        '</div>' +
+        '<table class="tbl"><thead><tr><th>来源编号</th><th>仓库</th><th>库位</th><th class="num">现结存</th><th class="num">原加权单价</th><th style="width:310px">处理方式</th></tr></thead>' +
+        '<tbody>' + rowsHtml + '</tbody></table></div>';
+    }).join('');
+
+    $('body').innerHTML =
+      '<div>' +
+        '<p class="sec-title" style="margin-bottom:8px">1. 选择合并后的目标编号</p>' +
+        '<div class="target-grid">' +
+          targetCardsHtml +
+          '<label class="opt-card ' + (S.useCustom ? 'on' : '') + '">' +
+            '<div class="opt-card-top">' +
+              '<input type="radio" name="tg" value="custom"' + (S.useCustom ? ' checked' : '') + '>' +
+              '<span>自定义新编号</span>' +
+              '<input class="opt-input" id="custom" placeholder="输入新编号" value="' + esc(S.customCode) + '">' +
+            '</div>' +
+            '<div class="opt-card-sub">将保留的原档案改名为此新编号</div>' +
+          '</label>' +
+        '</div>' +
+        keepPickerHtml +
+        '<div class="err" id="code-err-box" style="margin-top:6px;display:' + (cErr ? 'block' : 'none') + '">' + esc(cErr) + '</div>' +
+        '<div class="hint-bar" id="target-hint-bar"></div>' +
+      '</div>' +
+      '<div>' +
+        '<div class="sec-head"><p class="sec-title">2. 批次（色号）处理 <small>相同色号可选择「数量合并（单价加权平均）」或「改为新色号」</small></p></div>' +
+        groupsHtml +
+      '</div>' +
+      '<div>' +
+        '<p class="sec-title" style="margin-bottom:8px">3. 合并后的库存预览 <small>实时计算（鼠标悬停单价可看算式）</small></p>' +
+        '<table class="tbl" style="border:1px solid var(--fui-stroke-2);border-radius:var(--fui-radius-md);overflow:hidden">' +
+          '<thead><tr><th>合并后编号</th><th>色号</th><th>仓库</th><th>库位</th><th class="num">合并后结存</th><th class="num">单价（加权平均）</th><th>库存来源构成</th></tr></thead>' +
+          '<tbody id="preview-tbody">' + buildPreviewTableHtml() + '</tbody>' +
+        '</table>' +
+      '</div>';
+
+    $('foot').innerHTML =
+      '<span class="msg" id="step2-foot-msg"></span><span class="sp"></span>' +
+      '<button type="button" class="btn" data-act="prev">上一步</button>' +
+      '<button type="button" class="btn primary" id="step2-next-btn" data-act="next">下一步：核对确认</button>';
+
+    updateStep2DynamicParts();
+
+    document.querySelectorAll('input[name=tg]').forEach(el => {
+      el.onchange = () => {
+        S.useCustom = el.value === 'custom';
+        if (!S.useCustom) S.target = Number(el.value);
+        S.choices = {};
+        renderStep2();
+        if (S.useCustom && $('custom')) $('custom').focus();
+      };
+    });
+    document.querySelectorAll('input[name=keep-base]').forEach(el => {
+      el.onchange = () => {
+        S.target = Number(el.value);
+        S.choices = {};
+        renderStep2();
+      };
+    });
+    const custom = $('custom');
+    if (custom) {
+      custom.onfocus = () => {
+        if (!S.useCustom) {
+          S.useCustom = true;
+          renderStep2();
+          if ($('custom')) $('custom').focus();
+        }
+      };
+      custom.oninput = () => {
+        S.customCode = custom.value;
+        updateStep2DynamicParts();
+      };
+    }
+    document.querySelectorAll('.how input[type=radio]').forEach(el => {
+      el.onchange = () => {
+        const color = el.dataset.color;
+        const gid = Number(el.dataset.gid);
+        choiceOf(color, gid).mode = el.value;
+        renderStep2();
+        if (el.value === 'new') {
+          const inp = document.getElementById('newc-' + choiceKey(color, gid));
+          if (inp) inp.focus();
+        }
+      };
+    });
+    document.querySelectorAll('.newc').forEach(el => {
+      el.oninput = () => {
+        const color = el.dataset.color;
+        const gid = Number(el.dataset.gid);
+        const pos = el.selectionStart;
+        el.value = el.value.toUpperCase();
+        el.setSelectionRange(pos, pos);
+        choiceOf(color, gid).code = el.value;
+        updateStep2DynamicParts();
+      };
+    });
+  }
+
+  function renderStep3() {
+    const keep = keepGoods();
+    const others = picked().filter(g => g.id !== keep.id);
+    const moved = others.flatMap(g => cellsOf(g));
+    const renamed = [];
+    batchGroups().forEach(grp => {
+      grp.rows.forEach(row => {
+        if (row.isKeep || !grp.conflict) return;
+        const ch = choiceOf(grp.color, row.goods.id);
+        if (ch.mode === 'new') renamed.push(row.goods.code + ' 的色号 ' + grp.color + ' → ' + ch.code.trim());
+      });
+    });
+    const quotes = others.reduce((n, g) => n + (QUOTES[g.id] || 0), 0);
+    const resList = result();
+    const multiLocColors = resList.filter(r => r.locs.length > 1).map(r => r.color + ' (' + r.loc + ')');
+
+    $('body').innerHTML =
+      '<div>' +
+        '<p class="sec-title" style="margin-bottom:8px">合并变更总览</p>' +
+        '<div class="flow-board">' +
+          '<div class="flow-col">' +
+            '<div class="flow-card">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center"><span class="code">' + esc(keep.code) + '</span><span class="tag brand">主档案保留</span></div>' +
+              '<div class="muted" style="margin-top:4px">原结存 ' + keep.qty + ' 片 · 售价与规格换算以此为准</div>' +
+            '</div>' +
+            others.map(g =>
+              '<div class="flow-card del">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center"><span class="code" style="text-decoration:line-through">' + esc(g.code) + '</span><span class="tag off">转出后删除档案</span></div>' +
+                '<div class="muted" style="margin-top:4px">调出结存 ' + g.qty + ' 片（共 ' + cellsOf(g).length + ' 个批次）</div>' +
+              '</div>'
+            ).join('') +
+          '</div>' +
+          '<div class="flow-arrow">→</div>' +
+          '<div class="flow-card final">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">' +
+              '<span class="code" style="font-size:var(--fui-fs-lg)">' + esc(finalCode()) + '</span>' +
+              '<span class="tag ok">合并后最终编号</span>' +
+            '</div>' +
+            '<div style="font-size:var(--fui-fs-xs);color:var(--fui-text-2);line-height:1.7">' +
+              '<div>品牌 / 规格：<b>' + esc(finalBrand() || '—') + '</b> · <b>' + esc(keep.spec) + '</b></div>' +
+              '<div>供货商：<b>' + esc(keep.supplier) + '</b></div>' +
+              '<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--fui-brand-border)">' +
+                '合并后批次（总计 <b>' + resList.reduce((s, r) => s + r.qty, 0) + '</b> 片）：<br>' +
+                resList.map(r => '<span style="display:inline-block;margin:3px 8px 0 0">' + badge(r.color) + ' <b>' + r.qty + '</b>片 @' + yuan(r.avg) + '</span>').join('') +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div>' +
+        '<p class="sec-title" style="margin-bottom:6px">执行合并将会产生以下操作</p>' +
+        '<ul class="will">' +
+          '<li>自动生成今日流水：记 <b>' + moved.length + '</b> 笔「合并调出」（' + others.map(g => esc(g.code)).join('、') + '）和 <b>' + moved.length + '</b> 笔「合并调入」（<b>' + esc(finalCode()) + '</b>），附带原批次加权成本，不影响毛利与盘盈亏</li>' +
+          (renamed.length ? '<li>批次色号改名：<b>' + renamed.map(esc).join('；') + '</b>，原库位同步带入</li>' : '') +
+          (multiLocColors.length ? '<li>多库位提醒：色号 <b>' + esc(multiLocColors.join('、')) + '</b> 合并前分布在不同库位，合并后建议去商品资料页统一核对库位</li>' : '') +
+          (S.useCustom ? '<li>商品档案改名：原 <b>' + esc(keep.code) + '</b> 改名为 <b>' + esc(finalCode()) + '</b></li>' : '') +
+          (finalBrand() && !keep.brand ? '<li>自动补全品牌：商品档案 <b>' + esc(keep.code) + '</b> 的品牌补全为「<b>' + esc(finalBrand()) + '</b>」</li>' : '') +
+          '<li>删除冗余商品档案：' + others.map(g => '<b>' + esc(g.code) + '</b>').join('、') + '（各价位售价以保留档案为准）</li>' +
+          (quotes ? '<li>关联单据改挂：<b>' + quotes + '</b> 张已发出的报价单自动改挂到 <b>' + esc(finalCode()) + '</b>，单据打印编号保持原样</li>' : '') +
+          '<li>历史进货记录、销售单、过往出入库流水全部保留原编号不变，可在流水中点击穿透溯源</li>' +
+        '</ul>' +
+      '</div>' +
+      '<div class="danger-box">' +
+        '<div>⚠️ <b>注意：合并操作执行后无法一键撤销</b>。被合并的商品档案将被删除，库存实时并入 <b>' + esc(finalCode()) + '</b>。</div>' +
+        '<label><input type="checkbox" id="ack"' + (S.ack ? ' checked' : '') + '> 我已核对以上合并编号、色号及单价信息无误，确认执行合并</label>' +
+      '</div>';
+
+    $('foot').innerHTML =
+      '<span class="sp"></span>' +
+      '<button type="button" class="btn" data-act="prev">上一步</button>' +
+      '<button type="button" class="btn danger" id="confirm-merge-btn" data-act="merge"' + (S.ack ? '' : ' disabled') + '>确认执行合并</button>';
+
+    $('ack').onchange = e => {
+      S.ack = e.target.checked;
+      $('confirm-merge-btn').disabled = !S.ack;
+    };
+  }
+
+  function renderDone() {
+    const resList = result();
+    $('body').innerHTML =
+      '<div class="finish">' +
+        '<div class="finish-icon">✓</div>' +
+        '<b>已成功合并为 ' + esc(finalCode()) + '</b>' +
+        '<div>共合并 ' + S.picked.length + ' 个商品编号，当前总结存 <b>' + resList.reduce((s, r) => s + r.qty, 0) + '</b> 片（' + resList.length + ' 个色号批次）。</div>' +
+        '<div class="muted" style="margin-top:6px;font-size:var(--fui-fs-xs)">库存台账已同步刷新；可在「全部流水」中查看本次生成的合并调出 / 合并调入记录。</div>' +
+      '</div>';
+    $('foot').innerHTML = '<span class="sp"></span><button type="button" class="btn primary" data-act="close">完成并关闭</button>';
+  }
+
+  /* ── 事件绑定与弹窗开关（避免使用 window.open 同名函数） ── */
+  function resetPendingData() {
+    PENDING = JSON.parse(JSON.stringify(INITIAL_PENDING));
+  }
+
+  function openDialog(sceneName) {
+    resetPendingData();
+    const preset = SCENES[sceneName] ? SCENES[sceneName].pick : [];
+    Object.assign(S, {
+      step: 1,
+      picked: preset.slice(),
+      q: '',
+      onlyCompat: false,
+      target: null,
+      customCode: '',
+      useCustom: false,
+      choices: {},
+      ack: false,
+      done: false
+    });
+    $('mask').classList.add('open');
+    render();
+  }
+
+  function closeDialog() {
+    $('mask').classList.remove('open');
+  }
+
+  $('steps').addEventListener('click', e => {
+    const jump = e.target.closest('[data-jump]');
+    if (jump) {
+      S.step = Number(jump.dataset.jump);
+      S.ack = false;
+      render();
+    }
+  });
+
+  $('body').addEventListener('click', e => {
+    const resolveBtn = e.target.closest('[data-resolve-gid]');
+    if (resolveBtn) {
+      const gid = Number(resolveBtn.dataset.resolveGid);
+      const idx = Number(resolveBtn.dataset.resolveIdx);
+      if (PENDING[gid]) {
+        PENDING[gid].splice(idx, 1);
+        renderStep1();
+      }
+      return;
+    }
+    const rm = e.target.closest('[data-remove]');
+    if (rm) {
+      const rmId = Number(rm.dataset.remove);
+      S.picked = S.picked.filter(id => id !== rmId);
+      if (!S.picked.length) S.onlyCompat = false;
+      renderStep1();
+      return;
+    }
+    const tr = e.target.closest('tr.pick');
+    if (tr && !tr.classList.contains('is-off')) {
+      const id = Number(tr.dataset.id);
+      const scrollTop = $('cand-list') ? $('cand-list').scrollTop : 0;
+      S.picked = S.picked.includes(id) ? S.picked.filter(x => x !== id) : S.picked.concat([id]);
+      if (!S.picked.length) S.onlyCompat = false;
+      renderStep1();
+      if ($('cand-list')) $('cand-list').scrollTop = scrollTop;
+    }
+  });
+
+  $('foot').addEventListener('click', e => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn || btn.disabled) return;
+    const act = btn.dataset.act;
+    if (act === 'close') closeDialog();
+    else if (act === 'next') { S.step++; S.ack = false; render(); }
+    else if (act === 'prev') { S.step--; S.ack = false; render(); }
+    else if (act === 'merge') { S.done = true; render(); }
+  });
+
+  $('close-btn').onclick = closeDialog;
+  $('open-merge').onclick = () => openDialog(currentScene);
+  $('open-merge-center').onclick = () => openDialog(currentScene);
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeDialog();
+  });
+
+  document.querySelectorAll('.pt-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.pt-tab').forEach(t => t.classList.toggle('active', t === tab));
+      document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === tab.dataset.screen));
+      if (tab.dataset.scene) {
+        currentScene = tab.dataset.scene;
+        $('scene-note').innerHTML = SCENES[currentScene].note;
+        openDialog(currentScene);
+      } else {
+        closeDialog();
+      }
+    });
+  });
+
+  // 初始化默认场景
+  $('scene-note').innerHTML = SCENES[currentScene].note;
+  openDialog(currentScene);
+})();
+</script>
+</body>
+</html>

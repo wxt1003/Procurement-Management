@@ -9,7 +9,7 @@
  *   只能登记提货、付款、作废（后端同样拦）。开错了作废重开；已入库的走采购退货或红冲。
  * · 提货在本页登记：明细行提货图标 → 行内浮层（只提一个编号）；页头「登记提货」→ 弹窗勾选（一车多个编号）。
  *   「提货记录」页签按提货日期分组。有没保存的修改时先保存再提货。
- * · 付款按整张采购单结算，侧栏「登记付款」沿用 PurchaseOrderPaymentDialog（里面能更正已付）。
+ * · 付款按整张采购单结算，侧栏「登记付款」弹出收款浮层 PurchaseOrderPayPopover（版式同销售收银台，里面能更正已付）。
  * · 整单费用名称只能从「设置 → 系统字段管理 → 采购单费用名称」选。
  * · 已开单的不删除，只能「作废」（2026-10-12）：有货入库、已付款的不能作废，要先把已付更正为 0。
  *   作废后单号后面挂「已作废」，整张单只读，明细和提货记录按作废时的样子留档。草稿仍是直接删除。
@@ -23,7 +23,7 @@ import PurchaseOrderItemsEditor from '../components/purchase/PurchaseOrderItemsE
 import PurchasePickupPopover from '../components/purchase/PurchasePickupPopover.vue'
 import PurchasePickupDialog from '../components/purchase/PurchasePickupDialog.vue'
 import PurchasePickupRecords from '../components/purchase/PurchasePickupRecords.vue'
-import PurchaseOrderPaymentDialog from '../components/purchase/PurchaseOrderPaymentDialog.vue'
+import PurchaseOrderPayPopover from '../components/purchase/PurchaseOrderPayPopover.vue'
 import GoodsFormModal from '../components/goods/GoodsFormModal.vue'
 import {
   draftFromItem, draftTotals, feeDraftFromPurchase, itemErrors, mergeDuplicateRows, toItemDraft, toPurchaseFeeDrafts,
@@ -444,18 +444,21 @@ function undoPickup(pickup: PurchasePickup) {
 }
 
 /* ── 付款 ── */
-const paymentTarget = ref<PurchaseOrderDetail | null>(null)
+const payPopover = ref<InstanceType<typeof PurchaseOrderPayPopover> | null>(null)
+/** 收款浮层开着：Ctrl+S 不抢 */
+const paymentOpen = ref(false)
 const paymentSaving = ref(false)
-function openPayment() {
+function openPayment(event: Event) {
   if (!order.value || blockedByWarehouse()) return
-  paymentTarget.value = order.value
+  paymentOpen.value = true
+  payPopover.value?.show(event, event.currentTarget as HTMLElement)
 }
 async function runPayment(action: () => Promise<PurchaseOrderDetail>, failTitle: string) {
   paymentSaving.value = true
   try {
     const detail = await action()
     absorb(detail)
-    paymentTarget.value = null
+    payPopover.value?.hide()
     appToast.success(detail.payStatus === 1 ? '本单已结清' : '付款已记录', `累计已付 ${yuan(detail.payAmount)}`, 2500)
   } catch (err) {
     appToast.error(failTitle, err)
@@ -506,7 +509,7 @@ async function reloadGoodsMeta() {
 /* ── 快捷键、刷新 ── */
 function onKeydown(event: KeyboardEvent) {
   if (!((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's')) return
-  if (pickDialogVisible.value || paymentTarget.value || quickAddVisible.value) return
+  if (pickDialogVisible.value || paymentOpen.value || quickAddVisible.value) return
   event.preventDefault()
   // 已开单、已作废的单不能改，没有可保存的
   if (contentLocked.value) return
@@ -794,9 +797,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       :items="items" :saving="busy" :default-date="pickDefaults.date" :default-remark="pickDefaults.remark"
       @confirm="confirmBatchPickup" @close="pickDialogVisible = false"
     />
-    <PurchaseOrderPaymentDialog
-      :target="paymentTarget" :methods="paymentMethods" :saving="paymentSaving"
-      @close="paymentTarget = null" @confirm="confirmPayment" @correct="confirmPayCorrection"
+    <PurchaseOrderPayPopover
+      ref="payPopover" :target="order" :methods="paymentMethods" :saving="paymentSaving"
+      @close="paymentOpen = false" @confirm="confirmPayment" @correct="confirmPayCorrection"
     />
     <GoodsFormModal
       :visible="quickAddVisible" :editing="quickAddPrefill" :suppliers="suppliers"

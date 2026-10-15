@@ -53,6 +53,7 @@ import {
   migrateSupplierTypeValues,
   seedAccountDayRevisions,
   upgradeSalesOrderEventsTable,
+  upgradeStockMovementTypes,
 } from './migrations'
 import { seedPurchaseFeeNames } from './purchaseFee'
 import {
@@ -245,6 +246,7 @@ export function runApiMigrations(
   backfillSalesItemCosts(db)
   backfillVoidOrderNos(db)
   upgradeSalesOrderEventsTable(db)
+  upgradeStockMovementTypes(db)
   releaseRejectedPurchaseRecords(db)
   migrateSpecProfileUnits(db)
   assertDebtDepositUniqueness(db)

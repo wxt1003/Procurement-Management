@@ -8,6 +8,7 @@
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
+import Button from 'primevue/button'
 import { useSalesConversion } from '../../composables/useSalesConversion'
 import { num, type PurchaseDraftItem } from './purchaseDraft'
 import type { PurchasePickupBatchDraft } from '../../types'
@@ -178,11 +179,8 @@ function confirm() {
           </span>
           <span v-else class="pd-nums">还没勾选编号</span>
           <span class="pd-acts">
-            <button type="button" class="fb-btn" :disabled="saving" @click="emit('close')">取消</button>
-            <button type="button" class="fb-btn primary" :disabled="!canConfirm" @click="confirm">
-              <FluentIcon v-if="saving" name="sync" :size="14" class="spin" />
-              确认提货
-            </button>
+            <Button size="small" severity="secondary" outlined :disabled="saving" @click="emit('close')">取消</Button>
+            <Button size="small" :disabled="!canConfirm" :loading="saving" @click="confirm">确认提货</Button>
           </span>
         </div>
       </div>

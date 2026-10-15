@@ -2,7 +2,7 @@
 import LedgerPrintSheets from './LedgerPrintSheets.vue'
 import QuickCustomerDialog from '../customer/QuickCustomerDialog.vue'
 import DebtTxFormModal from './DebtTxFormModal.vue'
-import LedgerDepositPickerDialog from './LedgerDepositPickerDialog.vue'
+import DepositPickerDialog from '../common/DepositPickerDialog.vue'
 import LedgerReminderIgnoreDialog from './LedgerReminderIgnoreDialog.vue'
 import LedgerReviewDialog from './LedgerReviewDialog.vue'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
@@ -78,7 +78,7 @@ const {
                    :active-reminder-key="activePaymentReminder?.syncKey ?? null"
                    @save="onSaveTx" @close="closeTxModal"
                    @open-deposit-picker="handleOpenDepositPicker" />
-  <LedgerDepositPickerDialog
+  <DepositPickerDialog
     :visible="depositPickerVisible"
     v-model:search="depositSearch"
     v-model:selected="selectedDeposit"

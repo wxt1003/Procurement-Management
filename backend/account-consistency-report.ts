@@ -72,6 +72,8 @@ export interface AccountConsistencyReport {
       total: number
       accountSettlement: number
       debtTransaction: number
+      /** 销售出库单的定金抵扣行（db/salesDeposit.ts） */
+      salesOrder: number
       crossModule: number
       untraceable: number
     }
@@ -324,6 +326,13 @@ function inspectDeductedDepositTraceability(db: AppDatabase) {
     WHERE deposit_id = ? AND COALESCE(deleted_at, '') = ''
     ORDER BY date, id
   `)
+  // 销售单的定金抵扣（2026-10-15）：占用方 = 草稿或已过账、未红冲的单。老库还没有这一列时不算
+  const hasSalesDepositColumn = (db.pragma('table_info(sales_order_fees)') as Array<{ name: string }>)
+    .some(column => column.name === 'deposit_id')
+  const salesOrderOwners = hasSalesDepositColumn ? db.prepare(`
+    SELECT o.id FROM sales_order_fees f JOIN sales_orders o ON o.id = f.order_id
+    WHERE f.deposit_id = ? AND o.status IN ('DRAFT', 'POSTED') AND o.reversed_by_id = 0
+  `) : null
   const legacyDebtCandidates = db.prepare(`
     SELECT id, ledger_id, type, amount_cents, date, order_no, method, deposit_order_no,
            source_type, source_key, remark, created_at
@@ -338,6 +347,7 @@ function inspectDeductedDepositTraceability(db: AppDatabase) {
     total: deposits.length,
     accountSettlement: 0,
     debtTransaction: 0,
+    salesOrder: 0,
     crossModule: 0,
     untraceable: 0,
   }
@@ -345,8 +355,15 @@ function inspectDeductedDepositTraceability(db: AppDatabase) {
     const depositId = Number(row.id)
     const authoritativeSettlementEntries = settlementEntries.all(depositId) as AuditRow[]
     const authoritativeDebtTransactions = debtTransactions.all(depositId) as AuditRow[]
-    if (authoritativeSettlementEntries.length > 0 && authoritativeDebtTransactions.length > 0) {
+    const salesOwnerCount = salesOrderOwners ? salesOrderOwners.all(depositId).length : 0
+    const ownerKinds = [authoritativeSettlementEntries.length, authoritativeDebtTransactions.length, salesOwnerCount]
+      .filter(count => count > 0).length
+    if (ownerKinds > 1 || salesOwnerCount > 1) {
       traceability.crossModule += 1
+      continue
+    }
+    if (salesOwnerCount > 0) {
+      traceability.salesOrder += 1
       continue
     }
     if (authoritativeSettlementEntries.length > 0) {
@@ -464,7 +481,7 @@ export function formatAccountConsistencyReportMarkdown(report: AccountConsistenc
     `- 确定性问题：${report.summary.deterministicIssueCount}`,
     `- 待人工核验的已抵扣定金：${report.summary.untraceableDeductedDepositCount}`,
     `- 人工核验分类：有旧欠款候选 ${report.summary.manualReviewBreakdown.withLegacyDebtCandidates}；无抵扣候选证据 ${report.summary.manualReviewBreakdown.withoutLegacyDebtCandidates}。`,
-    `- 已抵扣定金追溯汇总：总计 ${report.summary.deductedDepositTraceability.total}；账户结算 ${report.summary.deductedDepositTraceability.accountSettlement}；欠款交易 ${report.summary.deductedDepositTraceability.debtTransaction}；跨模块重复 ${report.summary.deductedDepositTraceability.crossModule}；无权威关联 ${report.summary.deductedDepositTraceability.untraceable}。`,
+    `- 已抵扣定金追溯汇总：总计 ${report.summary.deductedDepositTraceability.total}；账户结算 ${report.summary.deductedDepositTraceability.accountSettlement}；欠款交易 ${report.summary.deductedDepositTraceability.debtTransaction}；销售单 ${report.summary.deductedDepositTraceability.salesOrder}；跨模块重复 ${report.summary.deductedDepositTraceability.crossModule}；无权威关联 ${report.summary.deductedDepositTraceability.untraceable}。`,
     '',
     '## 一致性计数',
     '',

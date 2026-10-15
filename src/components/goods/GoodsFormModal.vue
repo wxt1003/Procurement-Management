@@ -790,7 +790,7 @@ function onUpdateVisible(v: boolean) {
 .g-spec-profile-icon { flex-shrink: 0; }
 .g-spec-profile-text { color: var(--fui-text-1, #242424); font-weight: 500; }
 .g-spec-profile-tag {
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: 999px;
   background: var(--fui-neutral-bg-5, #F0F0F0);
   color: var(--fui-text-2, #424242);
@@ -814,7 +814,7 @@ function onUpdateVisible(v: boolean) {
 
 .g-title {
   font-size: var(--fui-fs-lg);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 22px;
   color: var(--fui-text-1, #242424);
 }
@@ -860,7 +860,7 @@ function onUpdateVisible(v: boolean) {
 
 .g-label {
   font-size: var(--fui-fs-sm);
-  font-weight: 550;
+  font-weight: 500;
   color: var(--fui-text-2, #424242);
   line-height: 1;
 }
@@ -879,7 +879,7 @@ function onUpdateVisible(v: boolean) {
 .g-label-action {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   padding: 0;
   border: 0;
   background: none;
@@ -896,7 +896,7 @@ function onUpdateVisible(v: boolean) {
 .g-label-lock {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   color: var(--fui-text-3, #616161);
   font-size: var(--fui-fs-xs);
   font-weight: 500;
@@ -926,7 +926,7 @@ function onUpdateVisible(v: boolean) {
 .g-fold-head:hover .g-fold-title,
 .g-fold-head:hover .g-fold-chevron { color: var(--fui-brand, #0F6CBD); }
 .g-fold-chevron { flex-shrink: 0; color: var(--fui-text-3, #616161); }
-.g-fold-title { font-size: var(--fui-fs-sm); font-weight: 550; line-height: 1; }
+.g-fold-title { font-size: var(--fui-fs-sm); font-weight: 500; line-height: 1; }
 .g-fold-count {
   margin-left: auto;
   flex-shrink: 0;
@@ -981,7 +981,7 @@ function onUpdateVisible(v: boolean) {
 }
 .g-tier-hint {
   display: block;
-  margin-top: 5px;
+  margin-top: 4px;
   font-size: var(--fui-fs-xs);
   line-height: 1.6;
   color: var(--fui-text-3, #616161);
@@ -989,19 +989,19 @@ function onUpdateVisible(v: boolean) {
 
 .g-req {
   color: var(--fui-danger-fg, #BC1010);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .g-err {
   font-size: var(--fui-fs-xs);
   color: var(--fui-danger-fg, #BC1010);
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
 .g-hint {
   font-size: var(--fui-fs-xs);
   color: var(--fui-text-3, #616161);
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
 .g-input { width: 100%; }
@@ -1062,8 +1062,8 @@ function onUpdateVisible(v: boolean) {
 .g-dim-seg button.active {
   background: var(--fui-neutral-bg-1, #FFFFFF);
   color: var(--fui-brand, #0F6CBD);
-  font-weight: 650;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--fui-stroke-2);
 }
 
 /* 规格已有换算资料时这里只是展示：保留分段控件的样子（值一眼可见），但不接受点击 */
@@ -1085,7 +1085,7 @@ function onUpdateVisible(v: boolean) {
 
 /* Spec Autocomplete options */
 .g-spec-opt {
-  display: flex; align-items: center; gap: 7px;
+  display: flex; align-items: center; gap: 8px;
   width: 100%; min-width: 0;
 }
 .g-spec-opt-ico { color: var(--fui-text-3); flex-shrink: 0; }
@@ -1096,7 +1096,7 @@ function onUpdateVisible(v: boolean) {
 }
 .g-spec-opt-del {
   width: 18px; height: 18px;
-  border: none; border-radius: 3px;
+  border: none; border-radius: var(--fui-radius-md);
   background: transparent; color: var(--fui-text-3);
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer; opacity: 0;
@@ -1122,7 +1122,7 @@ function onUpdateVisible(v: boolean) {
 
 .g-unit-chip {
   height: 28px;
-  padding: 0 6px 0 9px;
+  padding: 0 6px 0 10px;
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-neutral-bg-2, #FAFAFA);
@@ -1157,7 +1157,7 @@ function onUpdateVisible(v: boolean) {
 .g-unit-add {
   border-style: dashed;
   color: var(--fui-text-3, #616161);
-  padding: 0 9px;
+  padding: 0 10px;
 }
 .g-unit-add:hover {
   color: var(--fui-brand, #0F6CBD);
@@ -1194,7 +1194,7 @@ function onUpdateVisible(v: boolean) {
 .g-unit-confirm {
   gap: 6px;
   cursor: default;
-  padding: 0 6px 0 9px;
+  padding: 0 6px 0 10px;
   border-color: var(--fui-danger-fg, #BC1010);
   background: var(--fui-danger-bg, #FDF3F4);
   color: var(--fui-danger-fg, #BC1010);
@@ -1203,15 +1203,15 @@ function onUpdateVisible(v: boolean) {
 .g-confirm-yes,
 .g-confirm-no {
   height: 20px;
-  padding: 0 7px;
+  padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--fui-radius-md);
   font: inherit; font-size: var(--fui-fs-xs); font-weight: 600;
   cursor: pointer;
 }
 .g-confirm-yes {
   background: var(--fui-danger-fg, #BC1010);
-  color: #fff;
+  color: var(--fui-on-brand);
 }
 .g-confirm-no {
   background: transparent;
@@ -1219,11 +1219,11 @@ function onUpdateVisible(v: boolean) {
   color: var(--fui-text-2, #424242);
   font-weight: 500;
 }
-.g-confirm-no:hover { background: rgba(0, 0, 0, .05); }
+.g-confirm-no:hover { background: var(--fui-neutral-hover); }
 
 .g-unit-add-row {
   display: flex; align-items: center; gap: 6px;
-  margin-top: 5px;
+  margin-top: 4px;
 }
 
 .g-inline-input {
@@ -1263,7 +1263,7 @@ function onUpdateVisible(v: boolean) {
 .g-pill-primary {
   background: var(--fui-brand, #0F6CBD);
   border-color: var(--fui-brand, #0F6CBD);
-  color: #fff;
+  color: var(--fui-on-brand);
 }
 .g-pill-primary:hover {
   background: var(--fui-brand-hover, #115EA3);

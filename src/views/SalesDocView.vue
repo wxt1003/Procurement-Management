@@ -81,6 +81,7 @@ import type {
   Customer,
   Ledger,
   SalesCashierValue,
+  SalesOrderFee,
   SalesOrder,
   SalesLedgerOption,
   SalesReversalPreview,
@@ -549,6 +550,16 @@ const draftTotals = computed(() => {
   }
 })
 
+/** 费用里的「定金抵扣」：本单货款决定最多能抵多少，地址、收货人、电话给定金列表排序（见 SalesDepositPicker） */
+const depositOptions = computed(() => ({
+  goodsCents: draftTotals.value.goodsCents,
+  match: {
+    address: isWalkIn.value ? form.address : (selectedLedger.value?.address ?? ''),
+    recipient: form.recipient,
+    phone: form.recipientPhone,
+  },
+}))
+
 /** 超出可用库存的行。拦不拦由负库存策略决定：禁止 → 不能过账；警告 → 过账后转负；关闭 → 不管 */
 const overLines = computed(() => (editable.value && policy.value !== 'OFF')
   ? items.value.filter(item => item.qty > item.availableQty)
@@ -906,7 +917,8 @@ async function copyAsDraft(source: SalesOrder) {
       ...toMoreInfoDto(moreInfoOf(source)),
       payments: (source.payments ?? []).map(payment => ({ ...payment })),
       roundOffCents: source.roundOffCents ?? 0,
-      fees: source.fees ?? [],
+      // 定金抵扣不跟着复制：那笔定金已经被原单占用了，新单要用定金得重新选
+      fees: (source.fees ?? []).filter(fee => !fee.depositId),
     }
     const draft = source.docType === 'RETURN'
       ? await createSalesReturn({
@@ -1037,6 +1049,10 @@ function yuan(cents: number) {
 /** 费用带正负号：「+¥50.00」/「−¥20.00」 */
 function signedYuan(cents: number) {
   return cents > 0 ? `+${yuan(cents)}` : yuan(cents)
+}
+/** 定金抵扣行名称后面的说明：订单号 · 地址 */
+function depositLabel(fee: SalesOrderFee) {
+  return [fee.depositOrderNo, fee.depositAddress].filter(Boolean).join(' · ')
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -1414,7 +1430,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
               <div>
                 <div class="sd-t-row"><span>货款</span><span class="val">{{ yuan(draftTotals.goodsCents) }}</span></div>
-                <SalesFeeEditor v-model="fees" doc-type="OUT" />
+                <SalesFeeEditor v-model="fees" doc-type="OUT" :deposit="depositOptions" />
                 <div class="sd-t-row is-grand">
                   <span>金额合计</span>
                   <span class="val" :class="{ 'is-err-text': draftTotals.cents < 0 }">{{ yuan(draftTotals.cents) }}</span>
@@ -1616,7 +1632,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   <span class="val">{{ order.docType === 'RETURN' ? '−' : '' }}{{ yuan(order.totalCents - order.feeCents) }}</span>
                 </div>
                 <div v-for="(fee, index) in order.fees ?? []" :key="index" class="sd-t-row">
-                  <span>{{ fee.name }}</span><span class="val">{{ signedYuan(fee.amountCents) }}</span>
+                  <span class="sd-fee-name">
+                    {{ fee.name }}
+                    <span v-if="fee.depositOrderNo" class="muted sd-fee-deposit" :title="`抵扣定金 ${depositLabel(fee)}`">{{ depositLabel(fee) }}</span>
+                  </span>
+                  <span class="val">{{ signedYuan(fee.amountCents) }}</span>
                 </div>
                 <div class="sd-t-row is-grand">
                   <span>{{ order.docType === 'OUT' ? (order.reversedById ? '金额合计（已红冲）' : '金额合计') : order.docType === 'RETURN' ? '退款合计' : '冲销金额' }}</span>
@@ -1687,6 +1707,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 <style scoped>
 /* 四联针式版式只当打印 / 导出的数据源，屏幕上不显示 */
 .sd-dot-source { display: none; }
+.sd-fee-name { min-width: 0; margin-right: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-fee-deposit { margin-left: 4px; font-size: var(--fui-fs-xs); }
 .sd-select { width: 100%; }
 .sd-actions :deep(.p-button) { gap: 6px; }
 .sd-actions .sd-kbd { margin-left: 2px; }
