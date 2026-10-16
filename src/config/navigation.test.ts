@@ -4,30 +4,30 @@ import { NAV_SECTIONS, resolveNavLocation, visibleNavSections } from './navigati
 const labels = (path: string, title?: string) => resolveNavLocation(path, title).crumbs.map(c => c.label)
 
 // 一级页面：分组 > 页面
-assert.deepEqual(labels('/purchase', '进货记录'), ['核心业务', '进货管理'])
-assert.deepEqual(labels('/debt/ledger', '地址账本'), ['财务往来', '地址账本'])
+assert.deepEqual(labels('/purchase', '进货记录'), ['采购与库存', '进货管理'])
+assert.deepEqual(labels('/debt/ledger', '地址账本'), ['资金往来', '地址账本'])
 assert.deepEqual(labels('/settings', '系统设置'), ['系统', '参数设置'])
 assert.equal(resolveNavLocation('/purchase').icon, 'receipt')
 
-// 进销存单独一组；盘点单并进了「库存管理」，不再单独占一个入口
-assert.deepEqual(labels('/stock-inbound', '采购入库'), ['进销存', '采购入库'])
-assert.deepEqual(labels('/stock', '库存管理'), ['进销存', '库存管理'])
+// 采购与库存按业务顺序排；盘点单并进了「库存管理」，不再单独占一个入口
+assert.deepEqual(labels('/stock-inbound', '采购入库'), ['采购与库存', '采购入库'])
+assert.deepEqual(labels('/stock', '库存管理'), ['采购与库存', '库存管理'])
 // 库存的子页面挂在「库存管理」下
-assert.deepEqual(labels('/stock/ledger', '出入库流水'), ['进销存', '库存管理', '出入库流水'])
-assert.deepEqual(labels('/stock/counts/12', '盘点单'), ['进销存', '库存管理', '盘点单'])
+assert.deepEqual(labels('/stock/ledger', '出入库流水'), ['采购与库存', '库存管理', '出入库流水'])
+assert.deepEqual(labels('/stock/counts/12', '盘点单'), ['采购与库存', '库存管理', '盘点单'])
 assert.deepEqual(
-  NAV_SECTIONS.find(s => s.title === '进销存')?.items.map(i => i.path),
-  ['/stock-inbound', '/sales-orders', '/stock'],
+  NAV_SECTIONS.find(s => s.title === '采购与库存')?.items.map(i => i.path),
+  ['/purchase', '/stock-inbound', '/stock'],
 )
 
 // 子页面：挂在最长前缀匹配的页面下，父级可点回去，末级取路由标题
 const newQuote = resolveNavLocation('/quote/new', '新建报价单')
 assert.deepEqual(newQuote.crumbs, [
-  { label: '核心业务' },
+  { label: '销售与报价' },
   { label: '客户报价', path: '/quote' },
   { label: '新建报价单' },
 ])
-assert.deepEqual(labels('/debt/customer/12', '客户账本'), ['财务往来', '客户档案', '客户账本'])
+assert.deepEqual(labels('/debt/customer/12', '客户账本'), ['资金往来', '客户档案', '客户账本'])
 
 // 前缀要按路径段匹配，/debt/ledger 不能被 /debt/ledgerX 之类误命中
 assert.deepEqual(labels('/purchasex', '别的页面'), ['别的页面'])

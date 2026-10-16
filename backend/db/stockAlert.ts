@@ -184,6 +184,17 @@ export function getStockAlerts(db: AppDatabase, warehouseId?: number): StockAler
   /* ── 低库存 ── */
   const whBalance = wh ? ' AND b.warehouse_id = ?' : ''
   const whMovement = wh ? ' AND warehouse_id = ?' : ''
+  /*
+   * 只走过调货的编号不算：本仓库有调货记录（直发型，order_id 为空）、且没有任何采购单明细。
+   * MIN(order_id IS NULL) 全部是调货记录时为 1，混着采购单明细时为 0
+   */
+  const excludeDirect = rules.lowStockExcludeDirect
+    ? `
+        AND g.id NOT IN (
+          SELECT goods_id FROM purchase_records WHERE goods_id > 0${whMovement}
+          GROUP BY goods_id HAVING MIN(order_id IS NULL) = 1
+        )`
+    : ''
   const lowStock: LowStockAlert[] = rules.lowStockEnabled
     ? (db.prepare(`
       SELECT g.id, g.code, g.spec, g.unit, s.last_sale,
@@ -194,10 +205,11 @@ export function getStockAlerts(db: AppDatabase, warehouseId?: number): StockAler
       ) s
       JOIN goods g ON g.id = s.goods_id
       WHERE s.last_sale >= ?
-        AND COALESCE((SELECT SUM(b.qty) FROM stock_balances b WHERE b.goods_id = g.id${whBalance}), 0) < ?
+        AND COALESCE((SELECT SUM(b.qty) FROM stock_balances b WHERE b.goods_id = g.id${whBalance}), 0) < ?${excludeDirect}
       ORDER BY qty, g.code
     `).all(
       ...whParams, ...whParams, shiftIsoDate(today, -rules.lowStockSalesDays), ...whParams, rules.lowStockQty,
+      ...(rules.lowStockExcludeDirect ? whParams : []),
     ) as Record<string, unknown>[]).map(row => ({
       goodsId: Number(row.id),
       code: String(row.code ?? ''),

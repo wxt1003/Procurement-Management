@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
-import InputText from 'primevue/inputtext'
 import Menu from 'primevue/menu'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import FilterBar from '../common/FilterBar.vue'
+import SegFilter from '../common/SegFilter.vue'
+import SearchBox from '../common/SearchBox.vue'
 import LedgerPaymentReminderPanel from './LedgerPaymentReminderPanel.vue'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
 import { TYPE_OPTIONS } from '../../composables/useLedgerFilters'
 import type { IconName } from '../common/icons'
+import type { CustomerType, LedgerStatus } from '../../types'
 
 const {
   filters,
@@ -21,47 +24,36 @@ function toggleMoreMenu(event: Event) {
 function openQuickLedger() {
   quickLedgerVisible.value = true
 }
+
+/* 过滤栏（FilterBar，2026-10-16 全站统一）：默认看「记账中」，偏离默认才出「清除筛选」 */
+const STATUS_OPTIONS: Array<{ label: string; value: LedgerStatus | '' }> = [
+  { label: '记账中', value: 'ACTIVE' },
+  { label: '已归档', value: 'ARCHIVED' },
+  { label: '全部', value: '' },
+]
+const hasFilters = computed(() => Boolean(filters.value.search || filters.value.type || filters.value.status !== 'ACTIVE'))
+function clearFilters() {
+  filters.value.search = ''
+  filters.value.type = ''
+  filters.value.status = 'ACTIVE'
+}
 </script>
 
 <template>
   <div class="ledger-toolbar-row">
-    <section class="ledger-filter-card">
-      <div class="pv-filter">
-        <span class="ledger-search-wrap" :class="{ 'has-value': Boolean(filters.search) }">
-          <FluentIcon name="search" :size="14" class="ledger-search-icon" aria-hidden="true" />
-          <InputText v-model="filters.search" placeholder="搜索地址、客户或电话..." class="ledger-search" />
-          <button
-            v-if="filters.search"
-            type="button"
-            class="ledger-search-reset"
-            title="清空搜索"
-            aria-label="清空搜索"
-            @click="filters.search = ''"
-          >
-            <FluentIcon name="dismiss" :size="12" />
-          </button>
-        </span>
-
-        <div class="filter-segments">
-          <div class="status-segment" role="radiogroup" aria-label="账本状态">
-            <button type="button" role="radio" :aria-checked="filters.status === 'ACTIVE'" :class="{ active: filters.status === 'ACTIVE' }" @click="filters.status = 'ACTIVE'">记账中</button>
-            <button type="button" role="radio" :aria-checked="filters.status === 'ARCHIVED'" :class="{ active: filters.status === 'ARCHIVED' }" @click="filters.status = 'ARCHIVED'">已归档</button>
-            <button type="button" role="radio" :aria-checked="filters.status === ''" :class="{ active: filters.status === '' }" @click="filters.status = ''">全部</button>
-          </div>
-          <div class="filter-segment type-segment" role="radiogroup" aria-label="客户类型">
-            <button
-              v-for="option in TYPE_OPTIONS"
-              :key="option.value || 'all'"
-              type="button"
-              role="radio"
-              :aria-checked="filters.type === option.value"
-              :class="{ active: filters.type === option.value }"
-              @click="filters.type = option.value"
-            >{{ option.label }}</button>
-          </div>
-        </div>
-      </div>
-    </section>
+    <FilterBar class="ledger-fbar" aria-label="账本筛选" clear-title="回到「记账中」、全部类型" :clearable="hasFilters" @clear="clearFilters">
+      <SegFilter
+        :model-value="filters.status" :options="STATUS_OPTIONS" label="账本状态"
+        @update:model-value="value => (filters.status = value as LedgerStatus | '')"
+      />
+      <SegFilter
+        :model-value="filters.type" :options="TYPE_OPTIONS" label="客户类型"
+        @update:model-value="value => (filters.type = value as CustomerType | '')"
+      />
+      <template #search>
+        <SearchBox v-model="filters.search" placeholder="搜索地址、客户或电话..." />
+      </template>
+    </FilterBar>
 
     <section class="ledger-actions-card">
       <div class="ledger-page-actions">
@@ -91,12 +83,8 @@ function openQuickLedger() {
 /* Toolbar / filter */
 /* 工具栏不做成卡片，控件直接落在画布上（2026-09-08 全局统一） */
 .ledger-toolbar-row { display: flex; align-items: center; gap: 8px; padding: 0; flex-shrink: 0; }
-.ledger-filter-card,
-.ledger-actions-card {
-  display: flex; align-items: center; gap: 10px;
-}
-.ledger-filter-card { flex: 1; min-width: 0; }
-.ledger-actions-card { flex-shrink: 0; }
+.ledger-fbar { flex: 1; min-width: 0; }
+.ledger-actions-card { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .ledger-page-actions { display: flex; align-items: center; gap: 8px; }
 /* 把「流水待办」这个通知类入口和右边的主操作分开，免得读成第四个动作按钮 */
 .ledger-actions-divider {
@@ -127,116 +115,6 @@ function openQuickLedger() {
   background: var(--fui-brand-border) !important;
   border-color: var(--fui-brand-pressed, #0F548C) !important;
 }
-.pv-filter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  height: auto;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  overflow: visible;
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-
-.status-segment,
-.filter-segment {
-  display: inline-flex;
-  flex-shrink: 0;
-  padding: 2px;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-segmented-bg, var(--fui-page-bg));
-}
-
-.filter-segments {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 0 0 auto;
-}
-
-.status-segment button,
-.filter-segment button {
-  height: 28px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--fui-radius-sm, 2px);
-  background: transparent;
-  color: var(--fui-text-3, #616161);
-  font-family: inherit;
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all .15s ease;
-}
-.status-segment button:hover,
-.filter-segment button:hover { background: var(--fui-neutral-hover, rgba(0, 0, 0, .04)); color: var(--fui-text-1, #242424); }
-.status-segment button.active,
-.filter-segment button.active { background: var(--fui-neutral-bg-1, #FFFFFF); color: var(--fui-brand, #0F6CBD); box-shadow: var(--fui-shadow-card); font-weight: 600; }
-.type-segment button { min-width: 44px; padding: 0 10px; }
-/* 分段控件外壳只有 2px 内边距，焦点环用 1px offset 才不会顶出容器边框 */
-.status-segment button:focus-visible,
-.filter-segment button:focus-visible { outline-offset: 1px; }
-
-.ledger-search-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  flex: 0 1 300px;
-  min-width: 160px;
-}
-
-.ledger-search-wrap .ledger-search-icon {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 1;
-  color: var(--fui-text-3, #616161);
-  font-size: var(--fui-fs-md);
-  pointer-events: none;
-  transition: color 0.12s ease;
-}
-
-.ledger-search-wrap:focus-within .ledger-search-icon {
-  color: var(--fui-brand, #0F6CBD);
-}
-
-:deep(.ledger-search) {
-  width: 100%;
-  height: 34px;
-  padding-left: 32px;
-  padding-right: 30px;
-}
-.ledger-search-reset {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--fui-radius-circular, 9999px);
-  background: transparent;
-  color: var(--fui-text-3, #707070);
-  cursor: pointer;
-  transition: all .12s ease;
-}
-.ledger-search-reset:hover {
-  background: var(--fui-neutral-bg-5, #E1DFDD);
-  color: var(--fui-text-1, #242424);
-}
-
 @media (max-width: 820px) {
   .ledger-toolbar-row { flex-direction: column; }
   .ledger-actions-card { width: 100%; }

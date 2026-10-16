@@ -278,6 +278,7 @@ POST_ROUTES = {
     "/api/prep/update": lambda db, body: prep.update_prep(db, body.get("gids") or [], body.get("fields") or {}),
     "/api/prep/merge": lambda db, body: prep.merge_prep(db, body.get("gids") or [], body.get("code")),
     "/api/prep/unmerge": lambda db, body: prep.unmerge_prep(db, body.get("gids") or []),
+    "/api/prep/rename-supplier": lambda db, body: prep.rename_supplier(db, body.get("names") or [], body.get("target")),
 }
 
 
@@ -313,6 +314,8 @@ class Handler(BaseHTTPRequestHandler):
                     data = prep.list_prep(self.db, q, self.app)
                 elif url.path == "/api/prep/dicts":
                     data = prep.dicts(self.app)
+                elif url.path == "/api/prep/suppliers":
+                    data = prep.supplier_names(self.db, self.app)
                 elif url.path == "/api/prep/suggest":
                     data = prep.suggest_groups(self.db)
                 elif url.path.startswith("/api/goods/"):

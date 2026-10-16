@@ -206,7 +206,6 @@ function adjustmentText(value: number) {
 .report-footer strong { color: #b91c1c; font-size: 7px; }
 
 @media print {
-  @page { size: A4 landscape; margin: 9mm; }
   :global(body.salary-summary-printing),
   :global(body.salary-summary-printing #app),
   :global(body.salary-summary-printing .attendance-page) {

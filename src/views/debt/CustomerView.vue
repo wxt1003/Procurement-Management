@@ -1,12 +1,11 @@
 <script setup lang="ts">
-/* ─── 客户往来管理（重设计 1B：表格优先 · 账龄看板） ────────────────────────
-   相较旧版三栏主从，1B 把版面判断权交给账龄：顶部四张分档卡既是看板也是
-   筛选器，中部整页可排序表格（账龄 / 待收欠款两列可排序），客户详情改为
-   右侧抽屉按需浮出。
+/* ─── 客户往来管理（表格优先 · 账龄看板） ────────────────────────────────
+   版式见 specs/002-inventory/prototypes/customer-view-v1.html。
+   顶部四张账龄分档卡既是看板也是筛选器；「待收客户」统计与工具栏的「仅看欠款客户」
+   是同一个开关；搜索除了客户姓名 / 电话，还能按工地地址、收货人、收货电话找到客户
+   （命中账本时行内标出匹配的工地）。客户详情在右侧抽屉里，抽屉内可上下切换客户。
 
-   配色不引入设计稿的 modernist 主题，全部走 fluent-tokens.css 的 --fui-*
-   语义层 —— 本文件因此不再自带一整套 --fui-* 定义（该文件顶部注释所说的
-   「逐个 workspace 摘除」，这次连本页一起摘掉了）。 */
+   配色全部走 fluent-tokens.css 的 --fui-* 语义层。 */
 
 import { computed, ref, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -14,9 +13,9 @@ import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import Button from 'primevue/button'
 import Menu from 'primevue/menu'
-import ToggleSwitch from 'primevue/toggleswitch'
 import {
   getCustomers,
+  getLedgers,
   setCustomerActive,
   getLedgersByCustomer,
   getLedgerTransactions,
@@ -24,7 +23,11 @@ import {
 import QuickCustomerDialog from '../../components/customer/QuickCustomerDialog.vue'
 import CustomerDetailDrawer from '../../components/debt/CustomerDetailDrawer.vue'
 import SearchBox from '../../components/common/SearchBox.vue'
+import FilterBar from '../../components/common/FilterBar.vue'
+import SegFilter from '../../components/common/SegFilter.vue'
+import FilterToggle from '../../components/common/FilterToggle.vue'
 import Pagination from '../../components/layout/Pagination.vue'
+import { copyTextToClipboard } from '../../utils/clipboard'
 import { errMsg } from '../../utils/errors'
 import { moneyToCents, sumMoney } from '../../utils/money'
 import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
@@ -52,6 +55,8 @@ const confirm = useConfirm()
 
 // ── 客户列表核心状态 ─────────────────────────────────────────────────────────
 const customers = ref<Customer[]>([])
+// 全部送货账本：只用来按工地地址 / 收货人检索客户
+const allLedgers = ref<Ledger[]>([])
 const loading = ref(false)
 const customersLoaded = ref(false)
 
@@ -62,10 +67,12 @@ const filters = ref<{
   type: CustomerType | ''
   search: string
   bucket: AgingBucketKey | ''
+  onlyDebt: boolean
 }>({
   type: '',
   search: '',
   bucket: '',
+  onlyDebt: false,
 })
 
 const sortKey = ref<SortKey>('debt')
@@ -80,9 +87,11 @@ const selectedCustomerLedgers = ref<Ledger[]>([])
 const selectedCustomerTransactions = ref<DebtTransaction[]>([])
 const dossierLoading = ref(false)
 const dossierRefreshing = ref(false)
+const drawerRef = ref<InstanceType<typeof CustomerDetailDrawer> | null>(null)
+// 从行菜单点「打印往来对账单」：抽屉数据到齐后再弹打印预览
+let printAfterLoad = false
 
-/* 类型筛选做成分段控件（与账本工具条 .type-segment 同一套），
-   数量不再拼进 label，单独作为小字挂在文案右侧，避免选项宽度随数据跳动。 */
+/* 类型筛选做成分段控件，数量单独作为小字挂在文案右侧，避免选项宽度随数据跳动。 */
 const TYPE_OPTIONS = computed(() => [
   { label: '全部', value: '' as const, count: customers.value.length },
   { label: '公司', value: 'COMPANY' as const, count: typeCount.value.COMPANY },
@@ -118,7 +127,8 @@ const bucketStats = computed(() => {
       ...bucket,
       count: hit.length,
       amount,
-      // 条形按「占待收总额的比例」而非客户数，一位大额陈欠比五位小额更该显眼
+      // 占待收总额的比例：条形与百分比都按金额而非人数，一位大额陈欠比五位小额更该显眼
+      pct: total > 0 ? `${((amount / total) * 100).toFixed(1)}%` : '0%',
       width: barWidth(amount, total),
     }
   })
@@ -130,17 +140,44 @@ const maxDays = computed(() =>
   Math.max(0, ...debtors.value.map((d) => Math.min(d.days ?? 0, AGING_BAR_CAP_DAYS))),
 )
 
+// ── 按工地地址 / 收货人检索 ─────────────────────────────────────────────────
+const ledgersByCustomer = computed(() => {
+  const map = new Map<number, Ledger[]>()
+  for (const l of allLedgers.value) {
+    const list = map.get(l.customerId)
+    if (list) list.push(l)
+    else map.set(l.customerId, [l])
+  }
+  return map
+})
+
+const searchQuery = computed(() => filters.value.search.trim().toLowerCase())
+
+function directHit(c: Customer, q: string) {
+  return c.name.toLowerCase().includes(q) || (c.phone || '').includes(q)
+}
+
+function matchedLedger(c: Customer, q: string): Ledger | null {
+  if (!q) return null
+  return ledgersByCustomer.value.get(c.id)?.find((l) =>
+    l.address.toLowerCase().includes(q)
+    || (l.recipient || '').toLowerCase().includes(q)
+    || (l.recipientPhone || '').includes(q),
+  ) ?? null
+}
+
 // ── 过滤、排序与分页 ─────────────────────────────────────────────────────────
 const filtered = computed(() => {
-  const q = filters.value.search.trim().toLowerCase()
+  const q = searchQuery.value
   const rows = customers.value.filter((c) => {
     if (filters.value.type && c.type !== filters.value.type) return false
+    if (filters.value.onlyDebt && moneyToCents(c.totalDebt) <= 0) return false
     if (filters.value.bucket) {
       const bucket = bucketOf(c.totalDebt, daysSince(c.debtSince))
       if (bucket?.key !== filters.value.bucket) return false
     }
     if (!q) return true
-    return c.name.toLowerCase().includes(q) || (c.phone || '').includes(q)
+    return directHit(c, q) || !!matchedLedger(c, q)
   })
 
   const dir = sortDir.value === 'desc' ? 1 : -1
@@ -161,6 +198,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / 
 
 const pagedRows = computed(() => {
   const start = (page.value - 1) * pageSize.value
+  const q = searchQuery.value
   return filtered.value.slice(start, start + pageSize.value).map((c, i) => {
     const days = daysSince(c.debtSince)
     return {
@@ -171,12 +209,25 @@ const pagedRows = computed(() => {
       chip: agingChip(c.totalDebt, days),
       ageWidth: barWidth(Math.min(days ?? 0, AGING_BAR_CAP_DAYS), maxDays.value),
       debtWidth: barWidth(c.totalDebt, maxDebt.value),
+      // 姓名 / 电话没命中、是靠工地或收货人找到的，行内标出是哪个工地
+      matched: q && !directHit(c, q) ? matchedLedger(c, q) : null,
     }
   })
 })
 
+// 抽屉里的上一位 / 下一位：按当前筛选与排序后的整张列表走，不受分页限制
+const selectedIndex = computed(() =>
+  selectedCustomer.value ? filtered.value.findIndex((c) => c.id === selectedCustomer.value!.id) : -1,
+)
+const prevCustomer = computed(() => (selectedIndex.value > 0 ? filtered.value[selectedIndex.value - 1] : null))
+const nextCustomer = computed(() =>
+  selectedIndex.value !== -1 && selectedIndex.value < filtered.value.length - 1
+    ? filtered.value[selectedIndex.value + 1]
+    : null,
+)
+
 const hasActiveFilter = computed(
-  () => !!(filters.value.bucket || filters.value.type || filters.value.search.trim()),
+  () => !!(filters.value.bucket || filters.value.type || filters.value.onlyDebt || filters.value.search.trim()),
 )
 
 const activeFilterText = computed(() => {
@@ -185,6 +236,7 @@ const activeFilterText = computed(() => {
     parts.push(AGING_BUCKETS.find((b) => b.key === filters.value.bucket)?.label ?? '')
   }
   if (filters.value.type) parts.push(typeLabel(filters.value.type))
+  if (filters.value.onlyDebt) parts.push('仅欠款')
   const q = filters.value.search.trim()
   if (q) parts.push(`“${q}”`)
   return parts.filter(Boolean).join(' / ')
@@ -194,10 +246,15 @@ function clearFilters() {
   filters.value.bucket = ''
   filters.value.type = ''
   filters.value.search = ''
+  filters.value.onlyDebt = false
 }
 
 function toggleBucket(key: AgingBucketKey) {
   filters.value.bucket = filters.value.bucket === key ? '' : key
+}
+
+function toggleOnlyDebt() {
+  filters.value.onlyDebt = !filters.value.onlyDebt
 }
 
 function toggleSort(key: SortKey) {
@@ -224,7 +281,12 @@ async function load(silent = false) {
   const showLoading = !silent || !customersLoaded.value
   if (showLoading) loading.value = true
   try {
-    customers.value = await getCustomers({ includeInactive: showInactive.value })
+    const [customerList, ledgerList] = await Promise.all([
+      getCustomers({ includeInactive: showInactive.value }),
+      getLedgers(),
+    ])
+    customers.value = customerList
+    allLedgers.value = ledgerList
     customersLoaded.value = true
 
     // 抽屉开着时同步最新数据；客户若已不在列表里（改为不活跃、被过滤掉）则关闭抽屉
@@ -243,9 +305,11 @@ async function loadCustomerDetails(customer: Customer, silent = false) {
 
   try {
     const ledgers = await getLedgersByCustomer(customer.id)
+    const allTxArrays = await Promise.all(ledgers.map((l) => getLedgerTransactions(l.id)))
+    // 加载途中已切到别的客户：丢掉这份结果，免得把上一位的流水填进新客户的抽屉
+    if (selectedCustomer.value?.id !== customer.id) return
     selectedCustomerLedgers.value = ledgers
 
-    const allTxArrays = await Promise.all(ledgers.map((l) => getLedgerTransactions(l.id)))
     const flattened = allTxArrays.flat()
 
     // 按交易日期降序；同日再按 id 降序，保证同一天多笔的先后稳定
@@ -257,28 +321,54 @@ async function loadCustomerDetails(customer: Customer, silent = false) {
     })
 
     selectedCustomerTransactions.value = flattened
+    if (silent) toast.add({ severity: 'success', summary: '已同步最新账本流水', life: 1600 })
+    if (printAfterLoad) {
+      printAfterLoad = false
+      drawerRef.value?.openPrintDialog()
+    }
   } catch (error) {
     console.error('加载客户详细账务失败:', error)
     toast.add({ severity: 'error', summary: '加载客户账务失败', detail: errMsg(error), life: 3500 })
   } finally {
-    dossierLoading.value = false
-    dossierRefreshing.value = false
+    if (selectedCustomer.value?.id === customer.id) {
+      dossierLoading.value = false
+      dossierRefreshing.value = false
+    }
   }
 }
 
 function openCustomer(customer: Customer) {
+  printAfterLoad = false
   selectedCustomer.value = customer
   selectedCustomerLedgers.value = []
   selectedCustomerTransactions.value = []
+  dossierRefreshing.value = false
   loadCustomerDetails(customer)
 }
 
 function closeDrawer() {
+  printAfterLoad = false
   selectedCustomer.value = null
 }
 
 function reloadCurrentCustomerDetails() {
   if (selectedCustomer.value) loadCustomerDetails(selectedCustomer.value, true)
+}
+
+// 抽屉里切换到上一位 / 下一位：翻过当前页时表格也跟着翻页，选中行始终可见
+function navigateCustomer(customer: Customer) {
+  const index = filtered.value.findIndex((c) => c.id === customer.id)
+  if (index !== -1) page.value = Math.floor(index / pageSize.value) + 1
+  openCustomer(customer)
+}
+
+async function copyRowPhone(phone: string) {
+  try {
+    await copyTextToClipboard(phone)
+    toast.add({ severity: 'success', summary: '已复制客户电话', detail: phone, life: 1600 })
+  } catch (error) {
+    toast.add({ severity: 'error', summary: '复制失败', detail: errMsg(error), life: 2400 })
+  }
 }
 
 // ── 新建客户只走快速建档弹窗；编辑资料、加送货地址才进详细建档页 ──────────────────────
@@ -355,10 +445,19 @@ function confirmSetCustomerInactive(c: Customer) {
 
 const customerActionItems = computed<IconMenuItem[]>(() => [
   {
-    label: '编辑资料',
+    label: '编辑客户资料',
     icon: 'edit',
     command: () => {
       if (actionCustomer.value) openProfilePage(actionCustomer.value)
+    },
+  },
+  {
+    label: '打印往来对账单',
+    icon: 'print',
+    command: () => {
+      if (!actionCustomer.value) return
+      openCustomer(actionCustomer.value)
+      printAfterLoad = true
     },
   },
   {
@@ -370,7 +469,7 @@ const customerActionItems = computed<IconMenuItem[]>(() => [
   },
   { separator: true },
   {
-    label: actionCustomer.value?.status === 'INACTIVE' ? '恢复活跃客户' : '设为不活跃客户',
+    label: actionCustomer.value?.status === 'INACTIVE' ? '恢复为活跃客户' : '设为不活跃客户',
     icon: actionCustomer.value?.status === 'INACTIVE' ? 'person-available' : 'person-delete',
     command: () => {
       if (!actionCustomer.value) return
@@ -450,7 +549,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
     <header class="page-bar" role="region" aria-label="客户往来指标概览">
       <div class="page-heading">
         <h1>客户往来管理</h1>
-        <p class="heading-desc">统一管理客户档案、送货账本及往来款项流水</p>
+        <p class="heading-desc">统一管理客户档案、工地送货账本及往来款项流水</p>
       </div>
 
       <div class="stat-chips">
@@ -461,11 +560,18 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
         <div class="stat-divider"></div>
 
-        <div class="stat-chip is-secondary" title="仍有待收余额的活跃客户">
+        <button
+          type="button"
+          class="stat-chip is-secondary is-clickable"
+          :class="{ 'is-active': filters.onlyDebt }"
+          :aria-pressed="filters.onlyDebt"
+          title="点击快速过滤有欠款的客户"
+          @click="toggleOnlyDebt"
+        >
           <span class="stat-label">待收客户</span>
           <span class="stat-value tnum">{{ debtCustomerCount }}</span>
           <span class="stat-label">位</span>
-        </div>
+        </button>
 
         <div class="stat-chip is-secondary" title="档案库中的客户总数">
           <span class="stat-label">客户总数</span>
@@ -474,7 +580,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
         </div>
 
         <div class="stat-chip is-secondary" title="记账中的送货地址账本数">
-          <span class="stat-label">活跃账本</span>
+          <span class="stat-label">送货工地账本</span>
           <span class="stat-value tnum">{{ activeLedgerCount }}</span>
           <span class="stat-label">个</span>
         </div>
@@ -504,6 +610,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
           <span class="aging-dot"></span>
           <span class="aging-label">{{ bk.label }}</span>
           <span class="aging-name">{{ bk.name }}</span>
+          <span class="aging-pct tnum">{{ bk.pct }}</span>
         </span>
         <span class="aging-card-body">
           <span class="aging-amount tnum">{{ fmtAmount(bk.amount) }}</span>
@@ -515,41 +622,22 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
       </button>
     </div>
 
-    <!-- ── 3. 检索工具条 ── -->
-    <div class="customer-filters">
-      <div class="customer-filters-search">
-        <SearchBox v-model="filters.search" placeholder="搜索客户姓名或电话…" />
-      </div>
-
-      <div class="type-segment" role="radiogroup" aria-label="客户类型筛选">
-        <button
-          v-for="opt in TYPE_OPTIONS"
-          :key="opt.value || 'all'"
-          type="button"
-          role="radio"
-          :aria-checked="filters.type === opt.value"
-          :class="{ active: filters.type === opt.value }"
-          @click="filters.type = opt.value"
-        >
-          <span>{{ opt.label }}</span>
-          <span class="seg-count tnum">{{ opt.count }}</span>
-        </button>
-      </div>
-
-      <label class="inactive-switch" title="勾选后一并载入已标记为不活跃的客户档案">
-        <ToggleSwitch v-model="showInactive" @change="onInactiveScopeChange" />
-        <span>显示不活跃客户</span>
-      </label>
-
-      <button v-if="hasActiveFilter" type="button" class="clear-filter-btn" @click="clearFilters">
-        <FluentIcon name="filter-dismiss" :size="13" />
-        <span>清除筛选 · {{ activeFilterText }}</span>
-      </button>
-
+    <!-- ── 3. 过滤栏（FilterBar，2026-10-16 全站统一）── -->
+    <FilterBar class="customer-fbar" aria-label="客户筛选" :clearable="hasActiveFilter" :clear-title="`清除：${activeFilterText}`" @clear="clearFilters">
+      <SegFilter :model-value="filters.type" :options="TYPE_OPTIONS" label="客户类型" @update:model-value="value => (filters.type = value as typeof filters.type)" />
+      <!-- 「仅看欠款客户」和顶部「待收客户」统计是同一个开关 -->
+      <FilterToggle v-model="filters.onlyDebt" label="仅看欠款客户" title="只看当前有待收欠款余额的客户" />
+      <FilterToggle
+        :model-value="showInactive" label="显示不活跃" title="打开后一并载入已标记为不活跃的客户档案"
+        @update:model-value="value => { showInactive = value; void onInactiveScopeChange() }"
+      />
       <span class="customer-filters-summary tnum">
         共 {{ filtered.length }} 位客户 · 合计 {{ fmtAmount(filteredTotal) }}
       </span>
-    </div>
+      <template #search>
+        <SearchBox v-model="filters.search" placeholder="搜索客户姓名、电话、工地地址或收货人…" />
+      </template>
+    </FilterBar>
 
     <!-- ── 4. 客户主表格 + 分页（同一张卡片：页面里只留这一个「面」） ── -->
     <section class="list-card" aria-label="客户档案列表">
@@ -558,19 +646,29 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
           <thead>
             <tr>
               <th class="col-rank">#</th>
-              <th class="col-name">客户</th>
-              <th class="col-type">类型 / 地址</th>
+              <th class="col-name">客户名称 / 联系电话</th>
+              <th class="col-type">类型 / 关联工地</th>
               <th class="col-age" :aria-sort="ariaSort('age')">
-                <button type="button" class="sort-btn" @click="toggleSort('age')">
-                  账龄 <span class="sort-arrow">{{ sortArrow('age') }}</span>
+                <button
+                  type="button"
+                  class="sort-btn"
+                  :class="{ 'is-sorted': sortKey === 'age' }"
+                  @click="toggleSort('age')"
+                >
+                  账龄分档 <span class="sort-arrow">{{ sortArrow('age') }}</span>
                 </button>
               </th>
               <th class="col-debt" :aria-sort="ariaSort('debt')">
-                <button type="button" class="sort-btn align-right" @click="toggleSort('debt')">
+                <button
+                  type="button"
+                  class="sort-btn align-right"
+                  :class="{ 'is-sorted': sortKey === 'debt' }"
+                  @click="toggleSort('debt')"
+                >
                   待收欠款 <span class="sort-arrow">{{ sortArrow('debt') }}</span>
                 </button>
               </th>
-              <th class="col-since">最近欠款</th>
+              <th class="col-since">最近赊销</th>
               <th class="col-actions">操作</th>
             </tr>
           </thead>
@@ -595,7 +693,23 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                   <span class="row-name-text" :title="row.customer.name">{{ row.customer.name }}</span>
                   <span v-if="row.customer.status === 'INACTIVE'" class="inactive-badge">不活跃</span>
                 </div>
-                <div class="row-phone tnum">{{ row.customer.phone || '未填写电话' }}</div>
+                <div class="row-sub">
+                  <button
+                    v-if="row.customer.phone"
+                    type="button"
+                    class="row-phone-copy tnum"
+                    title="点击复制电话"
+                    @click.stop="copyRowPhone(row.customer.phone)"
+                  >
+                    <span>{{ row.customer.phone }}</span>
+                    <FluentIcon name="copy" :size="11" class="copy-icon" />
+                  </button>
+                  <span v-else class="tnum">未填写电话</span>
+                </div>
+                <div v-if="row.matched" class="match-tag" :title="row.matched.address">
+                  <FluentIcon name="location" :size="11" />
+                  <span>匹配工地：{{ row.matched.address }}<template v-if="row.matched.recipient">（{{ row.matched.recipient }}）</template></span>
+                </div>
               </td>
 
               <td class="col-type">
@@ -640,7 +754,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                     title="查看客户详情"
                     @click.stop="openCustomer(row.customer)"
                   >
-                    <FluentIcon name="eye" :size="14" />
+                    <FluentIcon name="eye" :size="15" />
                   </button>
                   <button
                     type="button"
@@ -649,7 +763,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                     title="更多操作"
                     @click.stop="openActionMenu($event, row.customer)"
                   >
-                    <FluentIcon name="more-horizontal" :size="14" />
+                    <FluentIcon name="more-horizontal" :size="15" />
                   </button>
                 </span>
               </td>
@@ -667,11 +781,11 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
           <FluentIcon name="people" :size="32" class="state-icon" />
           <strong>没有符合当前筛选条件的客户</strong>
           <span class="state-sub">
-            {{ customers.length ? '请尝试清除或调整上方的账龄分档、类型或搜索条件。' : '尚未建立客户档案，点击右上角添加客户。' }}
+            {{ customers.length ? '请尝试清除或调整上方的账龄分档、类型或搜索关键词。' : '尚未建立客户档案，点击右上角添加客户。' }}
           </span>
-          <button v-if="hasActiveFilter" type="button" class="clear-filter-btn" @click="clearFilters">
+          <button v-if="hasActiveFilter" type="button" class="state-clear" @click="clearFilters">
             <FluentIcon name="filter-dismiss" :size="13" />
-            <span>清除筛选</span>
+            <span>清除全部筛选条件</span>
           </button>
         </div>
       </div>
@@ -692,13 +806,17 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
   <!-- ── 客户详情抽屉 ── -->
   <CustomerDetailDrawer
+    ref="drawerRef"
     :customer="selectedCustomer"
     :loading="dossierLoading"
     :refreshing="dossierRefreshing"
     :ledgers="selectedCustomerLedgers"
     :transactions="selectedCustomerTransactions"
+    :prev-customer="prevCustomer"
+    :next-customer="nextCustomer"
     @close="closeDrawer"
     @refresh="reloadCurrentCustomerDetails"
+    @navigate="navigateCustomer"
     @open-ledger="openLedgerDetail"
     @add-ledger="openProfilePage($event, '?add=1')"
   />
@@ -707,7 +825,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   <Menu ref="actionMenu" :model="customerActionItems" popup class="customer-action-menu">
     <template #item="{ item, props }">
       <a v-bind="props.action" class="p-menu-item-link">
-        <FluentIcon v-if="item.icon" :name="(item.icon as IconName)" :size="13" class="p-menu-item-icon" />
+        <FluentIcon v-if="item.icon" :name="(item.icon as IconName)" :size="14" class="p-menu-item-icon" />
         <span class="p-menu-item-label">{{ item.label }}</span>
       </a>
     </template>
@@ -719,8 +837,8 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 <style scoped>
 /* ═══════════════════════════════════════════════════════════════
-   客户往来管理 —— 重设计 1B：表格优先 · 账龄看板
-   本页不再自带 --fui-* 定义，统一取自 src/styles/fluent-tokens.css
+   客户往来管理 —— 版式见 prototypes/customer-view-v1.html
+   本页不自带 --fui-* 定义，统一取自 src/styles/fluent-tokens.css
    ═══════════════════════════════════════════════════════════════ */
 
 /* 画布留白与其余工作台页面一致（0 20px 16px）：标题栏与账龄看板用负外边距
@@ -743,10 +861,9 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   font-feature-settings: 'tnum';
 }
 
-/* ── 1. 顶部通栏标题栏与极简统计条 (对齐 GoodsView / SupplierView / QuoteView) ── */
-/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片 */
+/* ── 1. 顶部通栏标题栏与统计条 ── */
 .page-bar {
-  min-height: 52px;
+  min-height: 54px;
   margin: 0 -20px;
   padding: 0 20px;
   background: var(--fui-neutral-bg-1);
@@ -778,7 +895,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .heading-desc {
   margin: 0;
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
   line-height: 1.2;
   white-space: nowrap;
@@ -788,7 +905,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   padding-left: 20px;
   margin-left: 4px;
   border-left: 1px solid var(--fui-stroke-2);
@@ -801,8 +918,33 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .stat-chip {
   display: flex;
   align-items: baseline;
-  gap: 4px;
+  gap: 6px;
   white-space: nowrap;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  transition: background-color 0.15s ease;
+}
+.stat-chip.is-clickable {
+  cursor: pointer;
+}
+.stat-chip.is-clickable:hover {
+  background-color: var(--fui-neutral-hover);
+}
+.stat-chip.is-active,
+.stat-chip.is-active:hover {
+  background-color: var(--fui-brand-subtle);
+}
+.stat-chip.is-active .stat-label,
+.stat-chip.is-active .stat-value {
+  color: var(--fui-brand);
+}
+.stat-chip:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: -2px;
 }
 
 .stat-label {
@@ -814,13 +956,13 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .stat-value {
   font-family: var(--fui-font-number);
-  font-size: var(--fui-fs-base);
-  font-weight: 700;
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
   color: var(--fui-text-1);
   white-space: nowrap;
 }
 
-/* 待收总额仍是本页第一指标，但只靠语义色和一档字号拉开，不再做成 28px 巨幅数字 */
+/* 待收总额仍是本页第一指标，只靠语义色和一档字号拉开 */
 .stat-value.is-amount {
   font-size: var(--fui-fs-lg);
   color: var(--fui-danger-fg);
@@ -829,8 +971,15 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .stat-divider {
   width: 1px;
   height: 14px;
-  background: var(--fui-stroke-1);
+  background: var(--fui-stroke-2);
   flex-shrink: 0;
+}
+
+.create-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
 }
 
 .add-btn {
@@ -841,27 +990,28 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .aging-strip {
   flex: none;
   display: flex;
-  /* 同样通栏：分档卡自身 20px 内边距，首卡文案与标题栏对齐。
-     上边界由 .page-bar 的 border-bottom 提供，这里再画一条就是双线。 */
+  /* 同样通栏：分档卡自身 20px 内边距，首卡文案与标题栏对齐 */
   margin: 0 -20px;
-  border-bottom: 1px solid var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
 }
 
 .aging-card {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
   text-align: left;
   cursor: pointer;
   border: none;
   border-left: 1px solid var(--fui-stroke-2);
   background: transparent;
-  padding: 12px 20px 13px;
+  padding: 10px 20px 12px;
   color: inherit;
   font: inherit;
-  transition: background-color 0.12s ease;
+  transition: background-color 0.15s ease;
 }
 .aging-card:first-child {
   border-left: none;
@@ -872,6 +1022,16 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .aging-card.active {
   background-color: var(--fui-brand-subtle);
 }
+/* 选中档底部压一道品牌色，和其余三张一眼区分 */
+.aging-card.active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--fui-brand);
+}
 .aging-card:focus-visible {
   outline: 2px solid var(--fui-stroke-focus-1);
   outline-offset: -2px;
@@ -879,22 +1039,22 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .aging-card-head {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
 .aging-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--fui-radius-sm);
   flex: none;
   background-color: var(--bk-bar);
 }
 
 .aging-label {
-  font-size: var(--fui-fs-base);
-  font-weight: 700;
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -904,17 +1064,26 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   white-space: nowrap;
 }
 
+/* 该档金额占待收总额的比例 */
+.aging-pct {
+  margin-left: auto;
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+  color: var(--fui-text-3);
+}
+
 .aging-card-body {
   display: flex;
   align-items: baseline;
+  justify-content: space-between;
   gap: 8px;
   min-width: 0;
 }
 
 .aging-amount {
   font-size: var(--fui-fs-display);
-  font-weight: 700;
-  line-height: 1;
+  font-weight: 600;
+  line-height: 1.1;
   color: var(--bk-amount, var(--fui-text-1));
   white-space: nowrap;
   overflow: hidden;
@@ -941,126 +1110,40 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   height: 100%;
   border-radius: inherit;
   background-color: var(--bk-bar);
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* ── 3. 工具条 ── */
-/* 工具栏不做成卡片，控件直接落在画布上（2026-09-08 全局统一）。
-   左右不再自带 20px —— 那是 workspace 的内边距，重复一次就成了 40px。 */
-.customer-filters {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 0 12px;
-}
-
-.customer-filters-search {
-  width: 280px;
-  flex: none;
-}
-.customer-filters-search :deep(.pm-search-box),
-.customer-filters-search :deep(.p-inputtext) {
-  width: 100%;
-}
-
-/* 类型分段控件：与 LedgerToolbar 的 .type-segment 保持同一视觉规格，
-   外壳 2px 内边距 + 内层按钮圆角，选中项用白底 + 品牌色抬起。 */
-.type-segment {
-  display: inline-flex;
-  flex: none;
-  padding: 2px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-segmented-bg, var(--fui-page-bg));
-}
-
-.type-segment button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 26px;
-  min-width: 44px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--fui-radius-sm);
-  background: transparent;
-  color: var(--fui-text-3);
-  font: inherit;
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-.type-segment button:hover {
-  background-color: var(--fui-neutral-hover);
-  color: var(--fui-text-1);
-}
-.type-segment button.active {
-  background-color: var(--fui-neutral-bg-1);
-  color: var(--fui-brand);
-  box-shadow: var(--fui-shadow-card);
-  font-weight: 600;
-}
-/* 外壳只有 2px 内边距，焦点环用 1px offset 才不会顶出容器边框 */
-.type-segment button:focus-visible {
-  outline-offset: 1px;
-}
-
-.seg-count {
-  font-size: var(--fui-fs-xs);
-  font-weight: 500;
-  color: var(--fui-text-disabled);
-}
-.type-segment button.active .seg-count {
-  color: var(--fui-brand);
-}
-
-.inactive-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-  cursor: pointer;
-  flex: none;
-  white-space: nowrap;
-}
-.inactive-switch :deep(.p-toggleswitch) {
-  width: 30px;
-  height: 17px;
-}
-
-.clear-filter-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: none;
-  background: transparent;
-  padding: 4px 8px;
-  border-radius: var(--fui-radius-md);
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-brand);
-  cursor: pointer;
-  white-space: nowrap;
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.clear-filter-btn:hover {
-  background-color: var(--fui-brand-subtle);
+/* ── 3. 过滤栏：控件样式在 FilterBar / SegFilter / FilterToggle 里，这里只管上下间距和右侧的合计 ── */
+.customer-fbar {
+  padding: 10px 0;
 }
 
 .customer-filters-summary {
-  margin-left: auto;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   white-space: nowrap;
 }
 
+/* 空列表里的「清除全部筛选条件」：和过滤栏的「清除筛选」同一种品牌色文字按钮 */
+.state-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-brand);
+  cursor: pointer;
+}
+.state-clear:hover {
+  background-color: var(--fui-brand-subtle);
+}
+
 /* ── 4. 列表卡片 ── */
-/* 页面里唯一的「面」：表格与分页共用这一张卡片，规格与 GoodsView /
-   SupplierView / QuoteView 的列表卡一致（stroke-2 描边 + radius-lg + shadow-card）。 */
+/* 页面里唯一的「面」：表格与分页共用这一张卡片 */
 .list-card {
   flex: 1;
   min-height: 0;
@@ -1070,7 +1153,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background-color: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
 }
 
 .table-scroll {
@@ -1088,29 +1170,30 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   width: 100%;
   border-collapse: collapse;
   font-size: var(--fui-fs-base);
-  /* 定宽布局：否则唯一没写 width 的「客户」列会吃掉全部剩余宽度（实测 590px，
-     其余列 52–236px）。改成按比例分配，各列宽度只由下面的百分比决定。 */
+  /* 定宽布局：各列宽度只由下面的宽度决定，没写宽度的列不会吃掉全部剩余宽度 */
   table-layout: fixed;
 }
 
 .customer-table thead th {
   position: sticky;
   top: 0;
-  z-index: 1;
-  /* 表头必须不透明（否则行会从它下面透出来），且要和卡片表体同色 —— 表格
-     进卡片后画布色（--bg-app）反而会比表体暗一档，滚动时露出一条灰带。 */
-  background-color: var(--fui-neutral-bg-1);
+  z-index: 2;
+  /* 表头必须不透明，否则行会从它下面透出来 */
+  background-color: var(--fui-neutral-bg-2);
   padding: 8px 12px;
   text-align: left;
   font-size: var(--fui-fs-xs);
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   color: var(--fui-text-3);
-  border-bottom: 1px solid var(--fui-stroke-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
   white-space: nowrap;
 }
 
 .sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   border: none;
   background: transparent;
   padding: 0;
@@ -1120,49 +1203,47 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   color: inherit;
   border-radius: var(--fui-radius-sm);
 }
-.sort-btn:hover {
+.sort-btn:hover,
+.sort-btn.is-sorted {
   color: var(--fui-brand);
 }
 .sort-btn.align-right {
   width: 100%;
-  text-align: right;
+  justify-content: flex-end;
 }
 .sort-arrow {
   display: inline-block;
-  min-width: 8px;
+  min-width: 10px;
   color: var(--fui-brand);
 }
 
-/* 列宽按比例分配（合计 100%）：序号与操作列按内容收紧，剩下的宽度在
-   客户 / 类型 / 账龄 / 待收欠款 / 首次欠款 五列之间摊开。账龄与欠款两列略宽，
-   因为它们各自要容纳 chip + 条形。 */
 .col-rank {
-  width: 4%;
+  width: 46px;
+  text-align: center;
   font-size: var(--fui-fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fui-text-disabled);
-  vertical-align: top;
 }
 .col-name {
-  width: 19%;
+  width: 22%;
 }
 .col-type {
-  width: 15%;
+  width: 16%;
 }
 .col-age {
   width: 21%;
 }
 .col-debt {
-  width: 20%;
+  width: 21%;
   text-align: right;
 }
 .col-since {
-  width: 10%;
+  width: 11%;
   color: var(--fui-text-3);
 }
 .col-actions {
-  /* 定宽：两个图标按钮 + 间距 + 单元格内边距要 76px，按百分比在窄窗口下会被挤出列外，和表头对不齐 */
-  width: 88px;
+  /* 定宽：两个图标按钮 + 间距 + 单元格内边距，按百分比在窄窗口下会被挤出列外 */
+  width: 84px;
   text-align: center;
 }
 
@@ -1177,25 +1258,23 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   background-color: var(--fui-brand-subtle);
 }
 .customer-row.inactive {
-  opacity: 0.62;
+  opacity: 0.6;
 }
 .customer-row:focus-visible {
   outline: 2px solid var(--fui-stroke-focus-1);
   outline-offset: -2px;
 }
 
-/* 横向 12px 对齐全局 DataTable 的 bodyCell padding（src/primevue.ts），
-   于是本页首列文字与其余卡片页一样落在「20px 画布 + 1px 描边 + 12px」处。 */
 .customer-table td {
-  padding: 9px 12px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
-  vertical-align: top;
+  vertical-align: middle;
 }
 
 .row-name {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   font-size: var(--fui-fs-md);
   font-weight: 600;
   color: var(--fui-text-1);
@@ -1210,9 +1289,64 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   min-width: 0;
 }
 
-.row-phone,
+.row-sub {
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+/* 电话点一下就复制；复制图标 hover 才浮出来，平时不让这一行变碎 */
+.row-phone-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -4px;
+  padding: 0 4px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-3);
+  font: inherit;
+  cursor: pointer;
+}
+.row-phone-copy:hover {
+  color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
+}
+.copy-icon {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.row-phone-copy:hover .copy-icon {
+  opacity: 1;
+}
+
+/* 靠工地地址 / 收货人搜到的客户：标出命中的是哪个工地 */
+.match-tag {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0 6px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.match-tag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .row-addr {
-  margin-top: 3px;
+  margin-top: 2px;
   font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
   overflow: hidden;
@@ -1224,7 +1358,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .bar-cell {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
 }
 .debt-cell {
   justify-content: flex-end;
@@ -1244,6 +1378,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   height: 100%;
   border-radius: inherit;
   background-color: var(--bk-bar);
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .bar-fill.align-end {
   margin-left: auto;
@@ -1251,8 +1386,10 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .row-amount {
   flex: none;
+  min-width: 88px;
+  text-align: right;
   font-size: var(--fui-fs-lg);
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -1263,19 +1400,16 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   justify-content: center;
 }
 
-/* 「查看」图标：和更多操作按钮同尺寸，默认就用品牌色，和灰色的更多按钮区分开 */
-.view-btn { color: var(--fui-brand); }
-
 .more-btn {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: none;
   background: transparent;
   border-radius: var(--fui-radius-sm);
-  color: var(--fui-text-disabled);
+  color: var(--fui-text-3);
   cursor: pointer;
   flex: none;
   transition: background-color 0.12s ease, color 0.12s ease;
@@ -1283,6 +1417,14 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .more-btn:hover {
   background-color: var(--fui-neutral-bg-4);
   color: var(--fui-text-1);
+}
+/* 「查看」默认就用品牌色，和灰色的更多按钮区分开；写在 .more-btn 之后、选择器更具体，才不会被它盖掉 */
+.more-btn.view-btn {
+  color: var(--fui-brand);
+}
+.more-btn.view-btn:hover {
+  background-color: var(--fui-brand-subtle-hover);
+  color: var(--fui-brand-hover);
 }
 .more-btn:focus-visible {
   outline: 2px solid var(--fui-stroke-focus-1);
@@ -1295,7 +1437,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 64px 20px;
+  padding: 48px 20px;
   text-align: center;
   color: var(--fui-text-3);
   font-size: var(--fui-fs-base);
@@ -1322,6 +1464,10 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   .spin {
     animation: none;
   }
+  .aging-fill,
+  .bar-fill {
+    transition: none;
+  }
 }
 
 /* ── 5. 分页（卡片内的页脚条，用 bg-2 与表体分层） ── */
@@ -1330,18 +1476,23 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   border-top: 1px solid var(--fui-stroke-2);
   background-color: var(--fui-neutral-bg-2);
 }
+/* 分页条自带上边框，和页脚的边框叠成两道线 */
+.table-footer :deep(.pg-bar) {
+  border-top: none;
+}
 
 /* ── 账龄分档配色：四档由弱到强递进，色值全部来自 --fui-* 语义层 ──
    --bk-bar 同时驱动分档卡的方点/进度条与表格行内的条形，
    保证「卡片是什么颜色，被它筛出来的行就是什么颜色」。 */
 .bk-b1 {
-  --bk-bar: var(--fui-stroke-1);
+  --bk-bar: var(--fui-text-3);
 }
 .bk-b2 {
   --bk-bar: var(--fui-warning-fg);
 }
+/* 逾期：介于警示黄与告警红之间的橙 */
 .bk-b3 {
-  --bk-bar: color-mix(in srgb, var(--fui-danger-fg) 62%, var(--fui-neutral-bg-1));
+  --bk-bar: color-mix(in srgb, var(--fui-warning-fg) 45%, var(--fui-danger-fg));
 }
 .bk-b4 {
   --bk-bar: var(--fui-danger-fg);
@@ -1351,35 +1502,39 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   --bk-bar: var(--fui-stroke-1);
 }
 
-/* 表格与抽屉共用的账龄 chip 配色 */
+/* 表格里的账龄 chip */
 .age-chip {
   flex: none;
   display: inline-block;
   font-size: var(--fui-fs-xs);
   font-weight: 600;
-  padding: 2px 7px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
   border-radius: var(--fui-radius-sm);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .age-chip.bk-b1 {
-  background-color: var(--fui-neutral-bg-4);
+  background-color: var(--fui-neutral-bg-3);
   color: var(--fui-text-2);
+  border-color: var(--fui-stroke-2);
 }
 .age-chip.bk-b2 {
   background-color: var(--fui-warning-bg);
   color: var(--fui-warning-fg);
+  border-color: var(--fui-warning-stroke);
 }
 .age-chip.bk-b3 {
   background-color: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
+  border-color: var(--fui-danger-stroke);
 }
 .age-chip.bk-b4 {
   background-color: var(--fui-danger-fg);
-  color: var(--fui-neutral-bg-1);
+  color: var(--fui-on-brand);
 }
 .age-chip.bk-none {
-  background-color: var(--fui-neutral-bg-4);
+  background-color: var(--fui-neutral-bg-3);
   color: var(--fui-text-3);
 }
 
@@ -1387,11 +1542,11 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .type-pill {
   display: inline-flex;
   align-items: center;
-  padding: 1px 8px;
+  padding: 0 8px;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs);
   line-height: 16px;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
   border: 1px solid transparent;
 }
@@ -1414,12 +1569,12 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .inactive-badge {
   display: inline-flex;
   align-items: center;
-  padding: 1px 6px;
+  padding: 0 6px;
   border-radius: var(--fui-radius-sm);
   font-size: var(--fui-fs-xs);
-  line-height: 15px;
+  line-height: 16px;
   font-weight: 500;
-  background-color: var(--fui-neutral-bg-4);
+  background-color: var(--fui-neutral-bg-3);
   color: var(--fui-text-3);
   border: 1px solid var(--fui-stroke-1);
   flex: none;
@@ -1431,7 +1586,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 .amt-settled {
   color: var(--fui-text-disabled);
-  font-weight: 600;
 }
 .amt-credit {
   color: var(--fui-brand);
@@ -1470,15 +1624,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
     margin-left: 0;
     border-left: none;
   }
-  .customer-filters {
-    flex-wrap: wrap;
-  }
-  .customer-filters-search {
-    width: 100%;
-  }
-  .customer-filters-summary {
-    margin-left: 0;
-  }
   .col-type {
     display: none;
   }
@@ -1502,6 +1647,4 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
     padding-right: 10px;
   }
 }
-
-.create-actions { display: flex; align-items: center; gap: 8px; }
 </style>

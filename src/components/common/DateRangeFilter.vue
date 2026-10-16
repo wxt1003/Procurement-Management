@@ -13,12 +13,18 @@ const props = withDefaults(defineProps<{
   from?: string
   to?: string
   label?: string
-  /** 显示哪几个快捷范围（按 key），不传 = 今天 / 近 7 天 / 本月 / 上月 / 近 30 天 */
+  /** 选了日期后标签前面的短名，默认「日期」；待办看的是截止日期，写「截止」 */
+  tagLabel?: string
+  /**
+   * 显示哪几个快捷范围（按 key），不传 = 今天 / 近 7 天 / 本月 / 上月 / 近 30 天。
+   * 往后看的（待办截止日期用）：next-7d 未来 7 天、week 本周内
+   */
   presets?: string[]
 }>(), {
   from: undefined,
   to: undefined,
   label: '单据日期',
+  tagLabel: '日期',
   presets: () => ['today', '7d', 'month', 'last-month', '30d'],
 })
 const emit = defineEmits<{ change: [range: { from?: string; to?: string }] }>()
@@ -47,6 +53,12 @@ const ALL_PRESETS: Preset[] = [
     },
   },
   { key: '30d', label: '近 30 天', range: () => ({ from: shift(-29), to: shift(0) }) },
+  { key: 'next-7d', label: '未来 7 天', range: () => ({ from: shift(0), to: shift(6) }) },
+  {
+    // 今天到本周日（周一算一周的第一天）
+    key: 'week', label: '本周内',
+    range: () => ({ from: shift(0), to: shift((7 - new Date().getDay()) % 7) }),
+  },
 ]
 const PRESETS = computed(() => props.presets
   .map(key => ALL_PRESETS.find(preset => preset.key === key))
@@ -115,7 +127,7 @@ onBeforeUnmount(() => {
     <!-- 选了日期：和筛选标签同一个样子 -->
     <span v-if="hasRange" class="dr-tag" :class="{ 'is-open': open }">
       <button type="button" class="dr-tag-body" aria-haspopup="dialog" :aria-expanded="open" @click="toggle">
-        <span class="dr-fn">日期</span><b>{{ summary }}</b>
+        <span class="dr-fn">{{ tagLabel }}</span><b>{{ summary }}</b>
       </button>
       <button type="button" class="dr-x" title="清除日期" @click="apply(undefined, undefined)">×</button>
     </span>

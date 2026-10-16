@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import Button from 'primevue/button'
-import Select from 'primevue/select'
 import Checkbox from 'primevue/checkbox'
 import { getSuppliers, getSuppliersPaged, getSupplierTypes, createSupplier, updateSupplier, deleteSupplier } from '../services/supplierService'
 import SupplierFormModal from '../components/supplier/SupplierFormModal.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import SearchBox from '../components/common/SearchBox.vue'
+import FilterBar from '../components/common/FilterBar.vue'
+import SegFilter from '../components/common/SegFilter.vue'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { useCrudModal } from '../composables/useCrudModal'
@@ -53,8 +54,13 @@ const {
   load: params => getSuppliersPaged(params),
 })
 
+/* 供应商类型只有几种，用分段按钮（2026-10-16 过滤栏统一） */
+function setType(type: string) {
+  filters.value.type = type
+  applyFilters()
+}
 const typeOptions = computed(() => [
-  { label: '全部类型', value: '' },
+  { label: '全部', value: '' },
   ...supplierTypes.value.map(type => ({ label: supplierTypeLabel(type), value: type })),
 ])
 
@@ -437,38 +443,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
           <span class="stat-label">家</span>
         </div>
       </div>
-    </header>
-
-    <!-- ── 2. Unified Toolbar & Actions ── -->
-    <div class="fui-toolbar-row">
-      <section class="fui-filter-card" aria-label="搜索与筛选">
-        <Select
-          v-model="filters.type"
-          :options="typeOptions"
-          option-label="label"
-          option-value="value"
-          placeholder="全部类型"
-          class="fui-type-select"
-          @change="applyFilters"
-        />
-        <SearchBox
-          v-model="filters.name"
-          placeholder="按供应商名称、联系人或品牌搜索..."
-          :debounce="300"
-          @search="applyFilters"
-        />
-        <button
-          v-if="hasFilters"
-          type="button"
-          class="clear-filter-btn"
-          title="重置所有筛选条件"
-          @click="resetFilters"
-        >
-          <FluentIcon name="filter-dismiss" :size="13" />
-          <span>重置筛选</span>
-        </button>
-      </section>
-
+      <!-- 新增 / 导入 / 导出：2026-10-16 从过滤栏右边挪到页头，过滤栏只放筛选和搜索 -->
       <section class="fui-action-card" aria-label="操作指令栏">
         <div class="fui-page-actions">
           <Button
@@ -501,7 +476,20 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
           </Button>
         </div>
       </section>
-    </div>
+    </header>
+
+    <!-- ── 2. 过滤栏 ── -->
+    <FilterBar aria-label="搜索与筛选" :clearable="hasFilters" @clear="resetFilters">
+      <SegFilter :model-value="filters.type" :options="typeOptions" label="供应商类型" @update:model-value="value => setType(String(value ?? ''))" />
+      <template #search>
+        <SearchBox
+          v-model="filters.name"
+          placeholder="按供应商名称、联系人或品牌搜索..."
+          :debounce="300"
+          @search="applyFilters"
+        />
+      </template>
+    </FilterBar>
 
     <!-- ── 3. Main Supplier Card Grid ── -->
     <section class="fui-supplier-list-card" aria-label="供应商档案列表">
@@ -785,7 +773,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 }
 
 /* ── PrimeVue 组件观感 = 全局 Aura token（src/primevue.ts）；此处仅保留布局/宽度 ── */
-.fui-type-select { width: 156px; flex-shrink: 0; }
 
 /* ── 2. 顶部标题与极简统计条 (对齐 CustomerView 的 .page-bar / .stat-chips) ── */
 /* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片 */
@@ -889,29 +876,10 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   font-feature-settings: "tnum";
 }
 
-/* ── 3. Toolbar & Filter Row ── */
-/* 工具栏不做成卡片，控件直接落在画布上，页面里只留列表这一个「面」（2026-09-08 全局统一） */
-.fui-toolbar-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0;
-  flex-shrink: 0;
-}
-
-.fui-filter-card,
+/* ── 3. 页头右侧的新增 / 导入 / 导出（过滤栏在 FilterBar 组件里） ── */
 .fui-action-card {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.fui-filter-card {
-  flex: 1;
-  min-width: 0;
-}
-
-.fui-action-card {
   flex-shrink: 0;
 }
 
@@ -919,31 +887,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-/* 与 CustomerView 的「清除筛选」同一种无边框品牌色文字按钮，hover 才上底色。
-   紧跟在搜索框后面，不推到筛选栏尾部 */
-.clear-filter-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
-  padding: 4px 8px;
-  border-radius: var(--fui-radius-md);
-  font-family: inherit;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-brand);
-  cursor: pointer;
-  white-space: nowrap;
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.clear-filter-btn:hover {
-  background-color: var(--fui-brand-subtle);
 }
 
 /* ── 4. Main List Card Container ── */
@@ -1373,17 +1316,8 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
     margin: 0 -10px;
     padding: 0 10px;
   }
-  .fui-toolbar-row {
-    flex-direction: column;
-  }
-  .fui-filter-card,
-  .fui-action-card,
   .fui-page-actions {
-    width: 100%;
     flex-wrap: wrap;
-  }
-  .fui-type-select {
-    width: 100%;
   }
   .fui-supplier-card-grid {
     grid-template-columns: 1fr;

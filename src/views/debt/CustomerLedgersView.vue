@@ -7,6 +7,7 @@ import Column from 'primevue/column'
 import Button from 'primevue/button'
 import { getCustomers, getLedgersByCustomer } from '../../services/debtService'
 import SearchBox from '../../components/common/SearchBox.vue'
+import SegFilter from '../../components/common/SegFilter.vue'
 import { errMsg } from '../../utils/errors'
 import { copyTextToClipboard } from '../../utils/clipboard'
 import type { Customer, CustomerType, Ledger, LedgerStatus } from '../../types'
@@ -309,21 +310,12 @@ onMounted(load)
           </div>
 
           <div class="panel-tools">
+            <!-- 分段按钮在前、搜索框在后，和全站过滤栏同一顺序（2026-10-16） -->
+            <SegFilter
+              :model-value="statusFilter" :options="statusTabs" label="按账本状态筛选"
+              @update:model-value="value => (statusFilter = value as LedgerStatus | '')"
+            />
             <SearchBox v-model="search" placeholder="搜索地址、收货人或电话..." />
-
-            <div class="status-segment" role="group" aria-label="按账本状态筛选">
-              <button
-                v-for="tab in statusTabs"
-                :key="tab.value || 'all'"
-                type="button"
-                :class="{ active: statusFilter === tab.value }"
-                :aria-pressed="statusFilter === tab.value"
-                @click="statusFilter = tab.value"
-              >
-                <span>{{ tab.label }}</span>
-                <span class="segment-badge tnum">{{ tab.count }}</span>
-              </button>
-            </div>
           </div>
         </div>
 
@@ -1080,66 +1072,6 @@ onMounted(load)
   flex: 1 1 200px;
 }
 
-/* ── Status Segment Filter ── */
-.status-segment {
-  display: inline-flex;
-  gap: 2px;
-  flex: 0 0 auto;
-  padding: 2px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background-color: var(--fui-neutral-bg-4);
-}
-
-.status-segment button {
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: var(--fui-radius-sm);
-  background: transparent;
-  color: var(--fui-text-2);
-  font-size: var(--fui-fs-sm);
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
-  user-select: none;
-}
-
-.status-segment button .segment-badge {
-  min-width: 16px;
-  padding: 1px 4px;
-  border-radius: var(--fui-radius-full);
-  background-color: var(--fui-neutral-bg-1);
-  color: var(--fui-text-3);
-  font-size: var(--fui-fs-xs);
-  font-weight: 600;
-  line-height: 1;
-}
-
-.status-segment button:hover {
-  color: var(--fui-text-1);
-  background-color: var(--fui-neutral-hover);
-}
-
-.status-segment button.active {
-  background-color: var(--fui-neutral-bg-1);
-  color: var(--fui-brand);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.04);
-}
-
-.status-segment button.active .segment-badge {
-  background-color: var(--fui-brand-subtle);
-  color: var(--fui-brand);
-}
-
-.status-segment button:focus-visible {
-  outline: 1px solid var(--fui-stroke-focus-1);
-  outline-offset: 2px;
-}
-
 /* ── Table Shell ── */
 .table-shell {
   min-height: 0;
@@ -1492,7 +1424,6 @@ onMounted(load)
   .metric-item:nth-child(2) { border-right: 0; }
   .metric-item:nth-child(-n + 2) { border-bottom: 1px solid var(--fui-stroke-subtle); }
   .panel-tools { align-items: stretch; flex-direction: column; }
-  .status-segment { width: fit-content; }
   .customer-remark { max-width: 70vw; }
 }
 
@@ -1506,12 +1437,10 @@ onMounted(load)
   .metric-item { border-right: 0; border-bottom: 1px solid var(--fui-stroke-subtle); }
   .metric-item:last-child { border-bottom: 0; }
   .panel-title-text p { white-space: normal; }
-  .status-segment { max-width: 100%; overflow-x: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .back-button,
-  .status-segment button,
   .address-phone-btn,
   .spin,
   :deep(.p-button) {

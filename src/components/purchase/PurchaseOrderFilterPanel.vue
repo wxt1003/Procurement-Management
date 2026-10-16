@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
- * 采购单的过滤栏（列表页模板 .sk-fbar，2026-10-15）：
+ * 采购单的过滤栏（FilterBar，2026-10-15）：
  * 左边日期范围 + 已选条件的标签 +「＋ 添加筛选」，右边搜索框。
  * 原来表格工具栏上的提货状态 / 结算状态分段快选并进「添加筛选」；提货状态默认「未提完」。
  * 供货商上百个，单独用可搜索的 SupplierFilter，不进「添加筛选」。导出、新建采购单在页头。
  */
 import { computed } from 'vue'
+import FilterBar from '../common/FilterBar.vue'
 import SearchBox from '../common/SearchBox.vue'
 import DateRangeFilter from '../common/DateRangeFilter.vue'
 import FilterMenu, { type FilterMenuField } from '../common/FilterMenu.vue'
@@ -80,25 +81,19 @@ const hasFilters = computed(() => Boolean(
 </script>
 
 <template>
-  <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
-    <div class="sk-fgroup">
-      <DateRangeFilter label="采购日期" :from="dateFrom" :to="dateTo" @change="setDateRange" />
-      <SupplierFilter :suppliers="suppliers" :model-value="filters.supplierId" recent-key="purchase.recentSuppliers" @update:model-value="setSupplier" />
-      <FilterTag v-if="stateFilter" label="提货" :value="optionLabel(STATE_OPTIONS, stateFilter)" @clear="emit('filterState', null)" />
-      <FilterTag v-if="filters.payStatus != null" label="结算" :value="optionLabel(PAY_OPTIONS, filters.payStatus)" @clear="clearFilter('payStatus')" />
-      <FilterMenu :fields="filterFields" @pick="onPickFilter" />
-      <button v-if="hasFilters" type="button" class="sk-clear" title="恢复默认：只看未提完的采购单" @click="emit('reset')">
-        <FluentIcon name="filter-dismiss" :size="13" />
-        <span>清除筛选</span>
-      </button>
-    </div>
-    <div class="sk-fgroup sk-fgroup-search">
+  <FilterBar aria-label="搜索与筛选" :clearable="hasFilters" clear-title="恢复默认：只看未提完的采购单" @clear="emit('reset')">
+    <DateRangeFilter label="采购日期" :from="dateFrom" :to="dateTo" @change="setDateRange" />
+    <SupplierFilter :suppliers="suppliers" :model-value="filters.supplierId" recent-key="purchase.recentSuppliers" @update:model-value="setSupplier" />
+    <FilterTag v-if="stateFilter" label="提货" :value="optionLabel(STATE_OPTIONS, stateFilter)" @clear="emit('filterState', null)" />
+    <FilterTag v-if="filters.payStatus != null" label="结算" :value="optionLabel(PAY_OPTIONS, filters.payStatus)" @clear="clearFilter('payStatus')" />
+    <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+    <template #search>
       <SearchBox
         v-model="filters.search" placeholder="搜索单号 / 供货商 / 编号 / 备注"
         :debounce="300" @search="emit('apply')"
       />
-    </div>
-  </div>
+    </template>
+  </FilterBar>
 </template>
 
 <style scoped src="../stock/stock-page.css"></style>

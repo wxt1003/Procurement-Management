@@ -26,6 +26,7 @@ import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import SplitButton from 'primevue/splitbutton'
+import FilterBar from '../components/common/FilterBar.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
 import FilterTag from '../components/common/FilterTag.vue'
@@ -370,24 +371,18 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
     </div>
 
     <!-- ── 2. 过滤栏 ── -->
-    <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
-      <div class="sk-fgroup">
-        <DateRangeFilter :from="filters.dateFrom" :to="filters.dateTo" @change="setDateRange" />
-        <FilterTag v-if="filters.status" label="状态" :value="statusLabel ?? ''" @clear="setStatus(undefined)" />
-        <FilterTag v-if="filters.debt" label="欠款" :value="debtLabel ?? ''" @clear="setDebt(undefined)" />
-        <FilterMenu :fields="filterFields" @pick="onPickFilter" />
-        <button v-if="hasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="clearFilters">
-          <FluentIcon name="filter-dismiss" :size="13" />
-          <span>清除筛选</span>
-        </button>
-      </div>
-      <div class="sk-fgroup sk-fgroup-search">
+    <FilterBar aria-label="搜索与筛选" :clearable="hasFilters" @clear="clearFilters">
+      <DateRangeFilter :from="filters.dateFrom" :to="filters.dateTo" @change="setDateRange" />
+      <FilterTag v-if="filters.status" label="状态" :value="statusLabel ?? ''" @clear="setStatus(undefined)" />
+      <FilterTag v-if="filters.debt" label="欠款" :value="debtLabel ?? ''" @clear="setDebt(undefined)" />
+      <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+      <template #search>
         <SearchBox
           v-model="filters.search" placeholder="搜索单号 / 客户 / 地址 / 收货人 / 电话 / 商品编号"
           :debounce="300" @search="applyFilters"
         />
-      </div>
-    </div>
+      </template>
+    </FilterBar>
 
     <!-- ── 3. 表格 ── -->
     <section class="sk-card" :aria-label="TAB_TITLE[tab]">

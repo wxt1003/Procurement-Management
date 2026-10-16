@@ -766,6 +766,8 @@ export interface StockAlertRules {
   lowStockQty: number
   /** 只看近多少天卖过的编号 */
   lowStockSalesDays: number
+  /** 低库存排除只走过调货的编号（有调货记录、从没开过采购单），默认开 */
+  lowStockExcludeDirect: boolean
   /** DF（没有色号的混池批次）在界面上显示成什么。只改显示，库里仍存 DF */
   dfLabel: string
 }

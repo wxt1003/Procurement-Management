@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
@@ -7,11 +7,16 @@ import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Menu from 'primevue/menu'
-import Select from 'primevue/select'
 import SplitButton from 'primevue/splitbutton'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import Pagination from '../components/layout/Pagination.vue'
+import FilterBar from '../components/common/FilterBar.vue'
+import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
+import FilterTag from '../components/common/FilterTag.vue'
+import DateRangeFilter from '../components/common/DateRangeFilter.vue'
+import SearchBox from '../components/common/SearchBox.vue'
+import { dateToIso } from '../utils/date'
 import QuotePrintSheet from '../components/quote/QuotePrintSheet.vue'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { deleteQuote, getQuote, getQuotes, getQuoteStats, updateQuoteStatus } from '../services/quoteService'
@@ -22,18 +27,25 @@ import type { IconName, IconMenuItem } from '../components/common/icons'
 const router = useRouter(); const toast = useToast(); const confirm = useConfirm()
 const rows = ref<Quote[]>([]); const total = ref(0); const page = ref(1); const pageSize = ref(25); const loading = ref(false)
 const hasLoaded = ref(false)
-const search = ref(''); const status = ref<QuoteStatus | ''>(''); const period = ref('30'); const printQuote = ref<Quote | null>(null)
+const search = ref(''); const status = ref<QuoteStatus | ''>(''); const printQuote = ref<Quote | null>(null)
 const stats = ref<QuoteStats>({ total: 0, monthNew: 0, draft: 0, sent: 0, confirmed: 0, voided: 0 })
 const companyInfo = ref({ ...defaultQuoteCompanyInfo }); const savingCompanyInfo = ref(false)
 const companyInfoDialogVisible = ref(false); const companyInfoDraft = ref({ ...defaultQuoteCompanyInfo })
 const updatingStatusId = ref<number | null>(null)
 const actionMenu = ref()
 const actionQuote = ref<Quote | null>(null)
-const statusOptions = [{label:'全部状态',value:''},{label:'草稿',value:'DRAFT'},{label:'已发送',value:'SENT'},{label:'已确认',value:'CONFIRMED'},{label:'已作废',value:'VOID'}]
 const quoteStatusOptions: Array<{ label: string; value: QuoteStatus }> = [{label:'草稿',value:'DRAFT'},{label:'已发送',value:'SENT'},{label:'已确认',value:'CONFIRMED'},{label:'已作废',value:'VOID'}]
-const periodOptions = [{label:'近 30 天',value:'30'},{label:'本月',value:'month'},{label:'全部时间',value:'all'}]
-function today() { return new Date().toISOString().slice(0, 10) }
-function dateFilters() { if (period.value === 'all') return {}; const now = new Date(); if (period.value === 'month') return { dateFrom: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10), dateTo: today() }; return { dateFrom: new Date(Date.now() - 29 * 86400000).toISOString().slice(0,10), dateTo: today() } }
+/**
+ * 报价日期默认「近 30 天」（和 DateRangeFilter 的快捷项同一算法，标签显示成「近 30 天」），点 × 看全部日期。
+ * 按本地日期算：以前用 toISOString 取的是 UTC 日期，早上 8 点前会差一天
+ */
+function recentMonth() {
+  const from = new Date()
+  from.setDate(from.getDate() - 29)
+  return { from: dateToIso(from), to: dateToIso(new Date()) }
+}
+const dateRange = ref<{ from?: string; to?: string }>(recentMonth())
+function dateFilters() { return { dateFrom: dateRange.value.from, dateTo: dateRange.value.to } }
 async function load(silent = false) { const showLoading = !silent || !hasLoaded.value; if (showLoading) loading.value = true; try { const result = await getQuotes({ search: search.value, status: status.value, page: page.value, pageSize: pageSize.value, ...dateFilters() }); rows.value = result.rows; total.value = result.total; hasLoaded.value = true } catch (error) { toast.add({ severity:'error', summary:'加载报价单失败', detail:error instanceof Error ? error.message : String(error), life:3000 }) } finally { if (showLoading) loading.value = false } }
 const statusTooltip = computed(() => {
   const rows = [
@@ -53,14 +65,20 @@ const statusTooltip = computed(() => {
 })
 async function loadStats() { try { stats.value = await getQuoteStats() } catch { /* 统计失败不阻塞列表 */ } }
 function applyFilters() { page.value = 1; load() }
-/** 时间默认是「近 30 天」，不是「全部」，所以它偏离默认值也算一个生效中的筛选 */
-const hasFilters = computed(() => Boolean(search.value.trim()) || status.value !== '' || period.value !== '30')
-function resetFilters() { search.value = ''; status.value = ''; period.value = '30'; applyFilters() }
-function onPageSizeChange(size:number) { pageSize.value = size; page.value = 1; load() }
-watch(search, (_, __, onCleanup) => {
-  const timer = window.setTimeout(() => applyFilters(), 300)
-  onCleanup(() => window.clearTimeout(timer))
+/** 日期默认是「近 30 天」，不是「全部」，所以它偏离默认值也算一个生效中的筛选 */
+const isDefaultDate = computed(() => {
+  const month = recentMonth()
+  return dateRange.value.from === month.from && dateRange.value.to === month.to
 })
+const hasFilters = computed(() => Boolean(search.value.trim()) || status.value !== '' || !isDefaultDate.value)
+function resetFilters() { search.value = ''; status.value = ''; dateRange.value = recentMonth(); applyFilters() }
+function setDateRange(range: { from?: string; to?: string }) { dateRange.value = range; applyFilters() }
+function setStatus(value: QuoteStatus | '') { status.value = value; applyFilters() }
+/* 「＋ 添加筛选」：目前只有报价状态一项 */
+const filterFields = computed<FilterMenuField[]>(() => [
+  { key: 'status', label: '状态', options: quoteStatusOptions, value: status.value || undefined },
+])
+function onPageSizeChange(size:number) { pageSize.value = size; page.value = 1; load() }
 function money(value:number) { return '¥ ' + Number(value || 0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}) }
 async function print(quote:Quote) { printQuote.value = await getQuote(quote.id); await nextTick(); const oldTitle = document.title; document.title = '报价单-' + quote.quoteNo; window.print(); setTimeout(() => { document.title = oldTitle; printQuote.value = null }, 600) }
 async function remove(quote:Quote) { await deleteQuote(quote.id); toast.add({severity:'success',summary:'报价单已删除',detail:quote.quoteNo,life:1800}); await Promise.all([load(), loadStats()]) }
@@ -130,53 +148,14 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
       </div>
     </header>
 
-    <section class="toolbar-card" role="search" aria-label="报价单筛选工具栏">
-      <Select
-        inputId="quote-period-filter"
-        v-model="period"
-        :options="periodOptions"
-        option-label="label"
-        option-value="value"
-        class="filter-select"
-        overlay-class="quote-filter-overlay"
-        aria-label="按时间筛选"
-        @change="applyFilters"
-      />
-      <Select
-        inputId="quote-status-filter"
-        v-model="status"
-        :options="statusOptions"
-        placeholder="全部状态"
-        option-label="label"
-        option-value="value"
-        class="filter-select"
-        overlay-class="quote-filter-overlay"
-        aria-label="按状态筛选"
-        @change="applyFilters"
-      />
-      <div class="search-wrap">
-        <FluentIcon name="search" :size="14" class="search-icon" />
-        <InputText
-          id="quote-search-input"
-          v-model="search"
-          placeholder="搜索单号、地址、客户或电话…"
-          aria-label="搜索单号、地址、客户或电话"
-          class="fui-search-input"
-        />
-      </div>
-      <button
-        v-if="hasFilters"
-        type="button"
-        class="clear-filter-btn"
-        title="重置所有筛选条件"
-        @click="resetFilters"
-      >
-        <FluentIcon name="filter-dismiss" :size="13" />
-        <span>重置筛选</span>
-      </button>
-      <span class="toolbar-spacer"></span>
-      <span class="toolbar-note"></span>
-    </section>
+    <FilterBar class="quote-fbar" aria-label="报价单筛选" :clearable="hasFilters" @clear="resetFilters">
+      <DateRangeFilter label="报价日期" :from="dateRange.from" :to="dateRange.to" @change="setDateRange" />
+      <FilterTag v-if="status" label="状态" :value="statusLabel(status)" @clear="setStatus('')" />
+      <FilterMenu :fields="filterFields" @pick="(_key, value) => setStatus(value as QuoteStatus)" />
+      <template #search>
+        <SearchBox v-model="search" placeholder="搜索单号、地址、客户或电话" :debounce="300" @search="applyFilters" />
+      </template>
+    </FilterBar>
 
     <section class="list-card" role="region" aria-label="报价单数据列表">
       <DataTable
@@ -191,10 +170,21 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
         <template #empty>
           <div class="empty-state">
             <FluentIcon name="receipt" :size="32" />
-            <strong>{{ search || status ? '没有匹配的报价单' : '暂无报价单' }}</strong>
-            <span>{{ search || status ? '请调整筛选条件后再试' : '新建第一张报价单，开始向客户报价。' }}</span>
+            <template v-if="hasFilters">
+              <strong>没有匹配的报价单</strong>
+              <span>请调整筛选条件后再试</span>
+            </template>
+            <!-- 只有默认的近 30 天：这段时间没报过价，不代表一张都没有 -->
+            <template v-else-if="dateRange.from || dateRange.to">
+              <strong>近 30 天没有报价单</strong>
+              <button type="button" class="empty-link" @click="setDateRange({})">查看全部日期</button>
+            </template>
+            <template v-else>
+              <strong>暂无报价单</strong>
+              <span>新建第一张报价单，开始向客户报价。</span>
+            </template>
             <Button
-              v-if="!search && !status"
+              v-if="!hasFilters"
               size="small"
               class="fui-btn-primary empty-btn"
               @click="router.push('/quote/new')"
@@ -530,83 +520,22 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 /* ═══════════════════════════════════════════════════
    TOOLBAR（不做成卡片，控件直接落在画布上，2026-09-08 全局统一）
 ═══════════════════════════════════════════════════ */
-.toolbar-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.quote-fbar {
   margin-bottom: 12px;
 }
 
-.search-wrap {
-  position: relative;
-  width: 300px;
-}
-
-.search-wrap .search-icon {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  transform: translateY(-50%);
-  left: 10px;
-  color: var(--fui-text-3);
-  font-size: var(--fui-fs-md);
-  pointer-events: none;
-}
-
-/* 搜索输入框铺满 300px 容器，并给左侧图标留出内边距（观感由全局 Aura token 接管） */
-.search-wrap :deep(.fui-search-input) {
-  width: 100%;
-  padding-left: 34px;
-}
-
-.filter-select {
-  width: 130px;
-  height: 32px;
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
-  box-shadow: none;
-  outline: none;
-  transition: border-color 0.12s ease;
-}
-
-.filter-select:hover {
-  border-color: var(--fui-text-3) !important;
-}
-
-/* 与 CustomerView 的「清除筛选」同一种无边框品牌色文字按钮，hover 才上底色。
-   紧跟在筛选下拉后面，由后面的 spacer 负责撑开右侧空白 */
-.clear-filter-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
+.empty-link {
   padding: 4px 8px;
+  border: none;
   border-radius: var(--fui-radius-md);
+  background: transparent;
   font-family: inherit;
   font-size: var(--fui-fs-sm);
   color: var(--fui-brand);
   cursor: pointer;
-  white-space: nowrap;
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-
-.clear-filter-btn:hover {
+.empty-link:hover {
   background-color: var(--fui-brand-subtle);
-}
-
-.toolbar-spacer {
-  flex: 1;
-}
-
-.toolbar-note {
-  color: var(--fui-text-3);
-  font-size: var(--fui-fs-sm);
-  line-height: 16px;
 }
 
 /* ═══════════════════════════════════════════════════
@@ -860,15 +789,6 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   .quote-workspace {
     /* 顶部不留白：标题栏要贴住内容区上沿，否则通栏上方会露出一条画布灰 */
     padding: 0 12px 12px;
-  }
-  .toolbar-card {
-    flex-wrap: wrap;
-  }
-  .toolbar-note {
-    display: none;
-  }
-  .search-wrap {
-    width: 100%;
   }
   .page-bar {
     margin: 0 -12px 12px;

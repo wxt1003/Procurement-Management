@@ -332,7 +332,7 @@ defineExpose({ exportExcel })
           <header class="sa-head">
             <div>
               <h3>低库存</h3>
-              <p>近 {{ rules.lowStockSalesDays }} 天卖过、编号合计结存低于 {{ qty(rules.lowStockQty) }}（按各自单位）</p>
+              <p>近 {{ rules.lowStockSalesDays }} 天卖过、编号合计结存低于 {{ qty(rules.lowStockQty) }}（按各自单位）<template v-if="rules.lowStockExcludeDirect"> · 不含只走过调货的编号</template></p>
             </div>
             <span class="pill" :class="lowStock.length ? 'pill--pending' : 'pill--done'">{{ lowStock.length }} 个编号</span>
           </header>
@@ -464,6 +464,14 @@ defineExpose({ exportExcel })
                 <input class="sk-input sa-num" inputmode="decimal" :disabled="!isAdmin" :value="draft.lowStockQty" @change="setNumber('lowStockQty', ($event.target as HTMLInputElement).value)">
               </div>
               <div class="sa-rule-desc">按编号合计、各自的单位。默认关闭：几千个档案里只有几百个动过，全开会被无意义的提醒淹掉。</div>
+              <label class="sk-check sa-rule-opt" :class="{ 'is-disabled': !isAdmin || !draft.lowStockEnabled }">
+                <input
+                  type="checkbox" :checked="draft.lowStockExcludeDirect" :disabled="!isAdmin || !draft.lowStockEnabled"
+                  @change="draft.lowStockExcludeDirect = ($event.target as HTMLInputElement).checked"
+                >
+                <span>排除只走过调货的编号</span>
+                <span class="sa-rule-opt-hint">有调货记录、从没开过采购单的编号不备货，结存低是常态；备过货的照常预警</span>
+              </label>
             </div>
             <div class="sa-rule">
               <span class="sa-rule-icon" aria-hidden="true"><FluentIcon name="tag" :size="16" /></span>
@@ -567,6 +575,10 @@ defineExpose({ exportExcel })
 }
 .sa-rule.is-off .sa-rule-title { color: var(--fui-text-3); }
 .sa-rule-desc { grid-column: 2; font-size: var(--fui-fs-sm); line-height: 1.6; color: var(--fui-text-3); }
+/* 规则下面的附加选项（低库存的「排除调货编号」）：提示文字可换行 */
+.sa-rule-opt { grid-column: 2; flex-wrap: wrap; margin-top: 4px; white-space: normal; }
+.sa-rule-opt.is-disabled { cursor: default; color: var(--fui-text-3); }
+.sa-rule-opt-hint { flex-basis: 100%; padding-left: 20px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 /* 负库存策略：三选一的分段按钮 */
 .sa-policy { grid-column: 2; display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .sa-policy-label { font-size: var(--fui-fs-sm); color: var(--fui-text-2); white-space: nowrap; }

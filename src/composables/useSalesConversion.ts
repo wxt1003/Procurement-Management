@@ -61,11 +61,11 @@ export function useSalesConversion() {
   function totalWeightView(rows: ConvertibleRow[]) {
     const { kg, counted, missing } = totalWeightOf(rows)
     if (!counted) {
-      return { text: '—', title: missing ? '这些编号还没有录重量资料（基础档案 → 规格换算）' : '' }
+      return { text: '—', title: missing ? '这些编号还没有录重量资料（基础资料 → 规格换算）' : '' }
     }
     const text = `约 ${kg.toLocaleString('zh-CN', { maximumFractionDigits: 1 })}kg`
     return missing
-      ? { text: `${text}（${missing} 行未计）`, title: `${missing} 行没有重量资料，没算进总重量（基础档案 → 规格换算）` }
+      ? { text: `${text}（${missing} 行未计）`, title: `${missing} 行没有重量资料，没算进总重量（基础资料 → 规格换算）` }
       : { text, title: '按规格换算里的每箱重量估算，仅供参考' }
   }
 

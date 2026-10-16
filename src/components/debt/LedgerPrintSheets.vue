@@ -173,7 +173,6 @@ function txSubject(tx: DebtTransaction) {
 .ledger-print-sheet { display: none; }
 
 @media print {
-  @page { size: A4; margin: 12mm; }
 
   :global(body) {
     margin: 0 !important;

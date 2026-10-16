@@ -2,7 +2,7 @@
 /**
  * 采购单页签的四张指标卡：未提货量 / 未提货金额 / 待提完单据 / 未结清金额。
  * 未提货量是这个页签存在的理由，排第一。
- * 2026-10-15 改回卡片（用户定），外观照数据分析页的指标卡，颜色收紧到黑字 + 品牌色占比条。
+ * 2026-10-15 改回卡片（用户定），外观照数据分析页的指标卡，未结清数字固定红色，其余黑字 + 品牌色占比条。
  */
 import { computed } from 'vue'
 import type { PurchaseOrderStats } from '../../types'
@@ -82,7 +82,7 @@ const isLong = (text: string) => text.length > 11
 
     <div class="pk-card">
       <div class="pk-label"><span>未结清金额</span><span class="pk-label-note">已付 {{ paidPercent }}%</span></div>
-      <div class="pk-value" :class="{ 'is-long': isLong(yuan(stats?.unpaidAmount)) }">{{ yuan(stats?.unpaidAmount) }}</div>
+      <div class="pk-value is-danger" :class="{ 'is-long': isLong(yuan(stats?.unpaidAmount)) }">{{ yuan(stats?.unpaidAmount) }}</div>
       <div class="pk-line">
         <span>累计已付 <strong>{{ yuan(stats?.paidAmount) }}</strong></span>
         <span :title="`货款 ${yuan(stats?.totalAmount)} + 费用 ${yuan(stats?.feeAmount)}`">应付 {{ yuan(stats?.payableAmount) }}</span>
@@ -94,4 +94,4 @@ const isLong = (text: string) => text.length > 11
   </div>
 </template>
 
-<style scoped src="./purchase-kpi.css"></style>
+<style scoped src="../common/metric-cards.css"></style>

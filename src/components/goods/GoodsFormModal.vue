@@ -581,7 +581,7 @@ function onUpdateVisible(v: boolean) {
             <FluentIcon name="info" :size="13" class="g-spec-profile-icon" />
             <span class="g-spec-profile-empty">
               「{{ form.unit || '—' }}」还没有换算规则，
-              可到「基础档案 → 规格换算」里添加。
+              可到「基础资料 → 规格换算」里添加。
             </span>
           </template>
         </div>

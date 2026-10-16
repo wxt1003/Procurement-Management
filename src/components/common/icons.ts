@@ -170,6 +170,8 @@ import IconMoreVerticalFilled from '~icons/fluent/more-vertical-20-filled'
 import IconMoreVerticalRegular from '~icons/fluent/more-vertical-20-regular'
 import IconNoteFilled from '~icons/fluent/note-20-filled'
 import IconNoteRegular from '~icons/fluent/note-20-regular'
+import IconPanelLeftFilled from '~icons/fluent/panel-left-20-filled'
+import IconPanelLeftRegular from '~icons/fluent/panel-left-20-regular'
 import IconPaymentFilled from '~icons/fluent/payment-20-filled'
 import IconPaymentRegular from '~icons/fluent/payment-20-regular'
 import IconPeopleCommunityFilled from '~icons/fluent/people-community-20-filled'
@@ -335,6 +337,7 @@ export const ICONS = {
   'more-vertical': { regular: IconMoreVerticalRegular, filled: IconMoreVerticalFilled },
   note: { regular: IconNoteRegular, filled: IconNoteFilled },
   palette: { regular: IconColorRegular, filled: IconColorFilled },
+  'panel-left': { regular: IconPanelLeftRegular, filled: IconPanelLeftFilled },
   payment: { regular: IconPaymentRegular, filled: IconPaymentFilled },
   people: { regular: IconPeopleRegular, filled: IconPeopleFilled },
   'people-community': { regular: IconPeopleCommunityRegular, filled: IconPeopleCommunityFilled },

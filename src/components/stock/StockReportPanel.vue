@@ -17,6 +17,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
+import FilterToggle from '../common/FilterToggle.vue'
+import FilterBar from '../common/FilterBar.vue'
 import SearchBox from '../common/SearchBox.vue'
 import FilterMenu, { type FilterMenuField } from '../common/FilterMenu.vue'
 import FilterTag from '../common/FilterTag.vue'
@@ -190,7 +192,10 @@ const periodText = computed(() => {
     : `${report.value.dateFrom} ~ ${report.value.dateTo}`
 })
 
-/* ── 导出 ── */
+/* ── 导出 ──
+ * 按钮在页头（StockView），和库存预警页签的导出一样；过滤栏右边只放搜索框 */
+const hasRows = computed(() => rows.value.length > 0)
+defineExpose({ exportExcel, hasRows })
 function exportExcel() {
   const data = report.value
   if (!data || data.rows.length === 0) {
@@ -234,33 +239,20 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
 
 <template>
   <div class="sk-pane">
-    <div class="sk-toolbar sk-fbar" aria-label="期间与筛选">
-      <div class="sk-fgroup">
-        <DateRangeFilter :from="dateFrom" :to="dateTo" @change="setDateRange" />
-        <FilterTag v-if="byBatch" label="汇总方式" :value="groupLabel" @clear="groupBy = 'goods'" />
-        <FilterMenu :fields="filterFields" @pick="onPickFilter" />
-        <label class="sk-check" title="只有期初结存、本期一笔都没动过的不显示">
-          <input v-model="hideIdle" type="checkbox" />
-          <span>隐藏无变动</span>
-        </label>
-        <button v-if="hasFilters" type="button" class="sk-clear" title="回到本月、按编号" @click="resetFilters">
-          <FluentIcon name="filter-dismiss" :size="13" />
-          <span>清除筛选</span>
-        </button>
-      </div>
-      <div class="sk-fgroup sk-fgroup-search">
+    <FilterBar aria-label="期间与筛选" :clearable="hasFilters" clear-title="回到本月、按编号" @clear="resetFilters">
+      <DateRangeFilter :from="dateFrom" :to="dateTo" @change="setDateRange" />
+      <FilterToggle v-model="hideIdle" label="隐藏无变动" title="只有期初结存、本期一笔都没动过的不显示" />
+      <FilterTag v-if="byBatch" label="汇总方式" :value="groupLabel" @clear="groupBy = 'goods'" />
+      <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+      <template #search>
         <SearchBox
           v-model="search"
           :placeholder="byBatch ? '编号 / 供货商 / 品牌 / 规格 / 色号' : '编号 / 供货商 / 品牌 / 规格'"
           :debounce="300"
           @search="load()"
         />
-        <Button size="small" severity="secondary" outlined :disabled="rows.length === 0" @click="exportExcel">
-          <FluentIcon name="arrow-upload" :size="14" />
-          <span>导出 Excel</span>
-        </Button>
-      </div>
-    </div>
+      </template>
+    </FilterBar>
 
     <section class="sk-card" aria-label="进销存汇总表">
       <header class="sk-card-head">
@@ -396,8 +388,6 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
 <style scoped src="./stock-page.css"></style>
 <style scoped>
 .sk-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-.sk-fgroup-search { gap: 8px; flex-wrap: nowrap; }
-.sk-fgroup-search > :deep(.p-button) { flex-shrink: 0; white-space: nowrap; }
 /* 列多，数量列不设固定宽度，让表格按内容分配；首尾分组之间用竖线隔开 */
 .sr-table td.num, .sr-table th.num { min-width: 64px; }
 .sr-table .sr-sep { border-left: 1px solid var(--fui-stroke-2); }

@@ -38,6 +38,7 @@
 import { computed, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
+import FilterBar from '../components/common/FilterBar.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
 import FilterTag from '../components/common/FilterTag.vue'
@@ -539,32 +540,26 @@ watch(warehouseId, () => { void load(true) })
     </header>
 
     <!-- ── 2. 过滤栏：待审核只有搜索；已入库另有单据日期、单据类型。两个页签各管各的 ── -->
-    <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
-      <div class="sk-fgroup">
-        <template v-if="tab === 'pending'">
-          <FilterTag v-if="pendingSupplier" label="供货商" :value="pendingSupplierLabel" @clear="pendingSupplier = undefined" />
-          <FilterTag v-if="pendingSource" label="来源" :value="pendingSourceLabel" @clear="pendingSource = undefined" />
-          <FilterMenu :fields="pendingFilterFields" @pick="onPickPendingFilter" />
-          <button v-if="pendingHasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="clearPendingFilters">
-            <FluentIcon name="filter-dismiss" :size="13" />
-            <span>清除筛选</span>
-          </button>
-        </template>
-        <template v-else>
-          <DateRangeFilter
-            label="审核时间" :presets="APPROVED_PRESETS"
-            :from="ledgerApprovedFrom" :to="ledgerApprovedTo" @change="setLedgerApprovedRange"
-          />
-          <DateRangeFilter :from="ledgerDateFrom" :to="ledgerDateTo" @change="setLedgerDateRange" />
-          <FilterTag v-if="ledgerDocType" label="类型" :value="docTypeLabel" @clear="ledgerDocType = undefined" />
-          <FilterMenu :fields="ledgerFilterFields" @pick="onPickLedgerFilter" />
-          <button v-if="ledgerHasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="clearLedgerFilters">
-            <FluentIcon name="filter-dismiss" :size="13" />
-            <span>清除筛选</span>
-          </button>
-        </template>
-      </div>
-      <div class="sk-fgroup sk-fgroup-search">
+    <FilterBar
+      aria-label="搜索与筛选"
+      :clearable="tab === 'pending' ? pendingHasFilters : ledgerHasFilters"
+      @clear="tab === 'pending' ? clearPendingFilters() : clearLedgerFilters()"
+    >
+      <template v-if="tab === 'pending'">
+        <FilterTag v-if="pendingSupplier" label="供货商" :value="pendingSupplierLabel" @clear="pendingSupplier = undefined" />
+        <FilterTag v-if="pendingSource" label="来源" :value="pendingSourceLabel" @clear="pendingSource = undefined" />
+        <FilterMenu :fields="pendingFilterFields" @pick="onPickPendingFilter" />
+      </template>
+      <template v-else>
+        <DateRangeFilter
+          label="审核时间" :presets="APPROVED_PRESETS"
+          :from="ledgerApprovedFrom" :to="ledgerApprovedTo" @change="setLedgerApprovedRange"
+        />
+        <DateRangeFilter :from="ledgerDateFrom" :to="ledgerDateTo" @change="setLedgerDateRange" />
+        <FilterTag v-if="ledgerDocType" label="类型" :value="docTypeLabel" @clear="ledgerDocType = undefined" />
+        <FilterMenu :fields="ledgerFilterFields" @pick="onPickLedgerFilter" />
+      </template>
+      <template #search>
         <SearchBox
           v-if="tab === 'pending'" key="pending"
           v-model="search" placeholder="搜索编号、供应商、采购单号..." :debounce="300" @search="load()"
@@ -574,8 +569,8 @@ watch(warehouseId, () => { void load(true) })
           v-model="ledgerSearch" placeholder="搜索单号、供应商、采购单号..." :debounce="300"
           @search="ledgerQuery = ledgerSearch"
         />
-      </div>
-    </div>
+      </template>
+    </FilterBar>
 
     <!-- ── 待审核 ── -->
     <div v-show="tab === 'pending'" class="ir-body">

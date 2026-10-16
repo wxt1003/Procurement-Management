@@ -422,7 +422,7 @@ async function openBill(billid) {
 
 
 /* ───────── 预备商品 ───────── */
-const PREP_PROBLEM = { code: '缺编号', supplier: '缺供货商', spec: '缺规格', unit: '缺单位', price: '缺进价', color: '缺色号', stock_gone: '结存已不大于 0' };
+const PREP_PROBLEM = { code: '缺编号', supplier: '缺供货商', spec: '缺规格', spec_unit: '规格缺单位', unit: '缺单位', price: '缺进价', color: '缺色号' };
 state.prep = { q: '', status: 'todo', problem: '', category: '', candidate: '', group: '', idle: '', sort: '', page: 1, size: 100 };
 const prepSel = new Set();
 let prepDicts = null;
@@ -454,13 +454,14 @@ async function renderPrep() {
     <datalist id="dl-brand">${brands.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
     <div class="toolbar">
       <input type="search" id="pq" placeholder="编号 / 货号 / 供货商 / 品牌 / 规格 / 色号 / 库位" value="${esc(f.q)}">
-      <select id="pstatus">${[['', '全部'], ['todo', '待处理'], ['done', '合规'], ['skip', '跳过']].map(([k, v]) => `<option value="${k}" ${k === f.status ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="pstatus">${[['', '全部'], ['todo', '待处理'], ['done', '合规'], ['zero', '结存为 0（不导入）'], ['skip', '跳过']].map(([k, v]) => `<option value="${k}" ${k === f.status ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="pproblem"><option value="">全部问题</option>${Object.entries(PREP_PROBLEM).map(([k, v]) => `<option value="${k}" ${k === f.problem ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="pcat"><option value="">全部分类</option>${overviewCache.categories.map(c => `<option ${c.name === f.category ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
       <select id="pgroup">${[['', '合并组：不限'], ['merged', '只看已合并的']].map(([k, v]) => `<option value="${k}" ${k === f.group ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="pidle">${[['', '最近业务：不限'], ['1y', '近 1 年没有出入库/销售'], ['2y', '近 2 年没有出入库/销售'], ['3y', '近 3 年没有出入库/销售']].map(([k, v]) => `<option value="${k}" ${k === f.idle ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select id="pcand"><option value="">按候选供货商</option></select>
       <button class="btn" onclick="openSuggest()">合并建议</button>
+      <button class="btn" onclick="openSupplierMerge()">供货商归并</button>
       <button class="btn" onclick="Object.assign(state.prep,{q:'',status:'todo',problem:'',category:'',candidate:'',group:'',idle:'',page:1});renderPrep()">清除筛选</button>
     </div>
     <div class="card prep">
@@ -557,6 +558,7 @@ function renderPrepSummary(s) {
     · ${pick('done')}合规 <b>${num(s.done, 0)}</b></a>
     · ${pick('todo')}待处理 <b>${num(s.todo, 0)}</b></a>
     · ${pick('skip')}跳过 <b>${num(s.skip, 0)}</b></a>
+    ${s.zero ? `· ${pick('zero')}<span title="lk361 结存为 0 的批次这次不导入；停用前重新拉档案时有了结存就会自动导入">结存为 0 不导入 <b>${num(s.zero, 0)}</b></span></a>` : ''}
     · 合并组 <b>${num(s.mergedGroups, 0)}</b>
     · <a onclick="gotoGoods({used:'stock',sort:'stock_asc'})" title="负库存不导入，盘点后在新系统补">负库存不导入 <b>${num(s.negative, 0)}</b></a>
     ${s.notAdded ? `· <a onclick="initPrep()">lk361 新增了 ${s.notAdded} 个有结存的，点这里加进来</a>` : ''}
@@ -581,6 +583,7 @@ function prepRow(r) {
     ? `<span class="chip" title="按${({ brand_field: '品牌字段', origin_brand: 'origin 品牌', abbr: '缩写' })[r.suggest_source] || ''}「${esc(r.suggest_by)}」对上，点一下采用" onclick="saveField(${r.gid}, 'supplier_name', '${esc(r.suggest_supplier_name)}')">采用 ${esc(r.suggest_supplier_name)}?</span>` : '';
   const status = r.status === 'skip' ? '<span class="tag">跳过</span>'
     : r.problems.length ? r.problems.map(k => `<span class="tag warn">${PREP_PROBLEM[k]}</span>`).join('') : '<span class="tag ok">合规</span>';
+  const statusCell = status + (r.status !== 'skip' && r.stock_zero ? ' <span class="tag" title="lk361 结存为 0，这批不导入；组里有结存的批次照常导入">结存为 0，不导入</span>' : '');
   const target = r.targets.length
     ? `<select class="ci" onchange="saveField(${r.gid}, 'target_goods_id', this.value)">
          <option value="">新建商品</option>
@@ -592,9 +595,9 @@ function prepRow(r) {
     <td class="cell">${inp('code', r.code, { miss: miss('code'), w: 110 })}${grouped ? `<span class="hint2"><a href="#" onclick="state.prep.group='${r.group_key}';state.prep.status='';renderPrep();return false">组 · ${r.group_size} 个批次</a></span>` : ''}</td>
     <td><span class="muted">${esc(r.lk_code)}</span><span class="hint2" style="padding:0">${esc(r.fullname)} · ${esc(r.category || '未分类')}</span></td>
     <td class="cell">${inp('supplier_name', r.supplier_name, { list: 'dl-supplier', miss: miss('supplier'), w: 100 })}${cand ? `<span class="hint2">${cand}</span>` : ''}</td>
-    <td class="cell"><div class="pack">${inp('spec', r.spec, { list: 'dl-spec', miss: miss('spec'), w: 90 })}<span class="muted" title="规格单位，取自新系统">${esc(r.spec_unit || '')}</span></div></td>
+    <td class="cell"><div class="pack">${inp('spec', r.spec, { list: 'dl-spec', miss: miss('spec') || miss('spec_unit'), w: 90 })}<span class="muted" title="导入时写进新系统的尺寸单位">${esc(r.spec_unit || '')}</span></div>${r.spec_import ? `<span class="hint2" ${r.problems.includes('spec_unit') ? 'style="color:var(--warn)"' : ''}>导入为：${esc(r.spec_import)}</span>` : ''}</td>
     <td class="cell">${inp('unit', r.unit, { list: 'dl-unit', miss: miss('unit'), w: 50 })}</td>
-    <td><div class="pack">1${inp('pack_unit', r.pack_unit, { ph: '件' })}=${inp('pack_qty', r.pack_qty, { num: true, ph: '数量' })}<span class="muted">${esc(r.unit || '')}</span></div></td>
+    <td><div class="pack">1${inp('pack_unit', r.pack_unit, { ph: '件' })}=${inp('pack_qty', r.pack_qty, { num: true, ph: '数量' })}<span class="muted">${esc(r.unit || '')}</span></div>${r.pack_unit && r.pack_unit === r.unit ? '<span class="hint2" title="新系统不允许包装单位和单位相同">和单位相同，导入时忽略</span>' : ''}</td>
     <td class="cell">${inp('brand', r.brand, { list: 'dl-brand', w: 80 })}${r.lk_maker ? `<span class="hint2" title="商品页的「品牌」：origin 里拆出的中文">lk：${esc(r.lk_maker)}</span>` : ''}</td>
     <td class="cell">${inp('location', r.location, { list: 'dl-loc', w: 60 })}${r.lk_location && r.lk_location !== r.location ? `<span class="hint2">lk：${esc(r.lk_location)}</span>` : ''}</td>
     <td class="muted">${esc([r.origin, r.lk_brand && r.lk_brand !== r.lk_maker ? `品牌:${r.lk_brand}` : ''].filter(Boolean).join(' · '))}${r.origin_unparsed ? ` <span class="tag danger">${esc(r.origin_unparsed)}</span>` : ''}</td>
@@ -604,7 +607,7 @@ function prepRow(r) {
     <td class="cell">${inp('price', r.price, { num: true, miss: miss('price'), w: 80 })}<span class="hint2" style="text-align:right">lk 进价 ${r.last_in_price != null ? money(r.last_in_price) : '—'}${r.last_in_date ? ' · ' + esc(r.last_in_date) : ''}</span></td>
     <td class="num">${num(r.stock_qty)}</td>
     <td>${target}</td>
-    <td>${status}</td>
+    <td>${statusCell}</td>
   </tr>`;
 }
 
@@ -679,6 +682,63 @@ async function initPrep() {
 }
 
 /* 合并建议：编号去掉字母后的数字串 + 规格相同 */
+/* 供货商归并：把打错字、写法不一的供货商名字统一成一个（只改整理表，不碰新系统） */
+async function openSupplierMerge() {
+  openDrawer('供货商归并', '<div class="empty">加载中…</div>');
+  if (!prepDicts) prepDicts = await api('/api/prep/dicts');
+  const d = await api('/api/prep/suppliers');
+  const tag = (n) => `${n.exists ? '<span class="tag ok">新系统有</span>' : '<span class="tag">新系统没有</span>'}${n.suspect ? ' <span class="tag danger">像是填错了格子</span>' : ''}`;
+  const likely = d.suggestions.filter(s => s.level === 'likely');
+  const typo = d.suggestions.filter(s => s.level === 'typo');
+  const block = (s, i) => `<div class="sg" id="sm${i}">
+      <div class="sg-head">
+        <span>${s.level === 'likely' ? '很可能是同一家' : '<span class="tag warn">可能打错字</span>'}</span>
+        <span style="margin-left:auto">合并成 <input id="smt${i}" list="dl-supplier" value="${esc(s.target)}" style="width:150px"></span>
+        <button class="btn" onclick="mergeSuppliers(${i})">合并勾选的</button>
+      </div>
+      <table><tbody>${s.members.map(m => `<tr>
+        <td style="width:32px"><input type="checkbox" data-name="${esc(m.name)}" ${s.level === 'likely' ? 'checked' : ''}></td>
+        <td class="strong">${esc(m.name)}</td><td>${tag(m)}</td><td class="num muted">${m.count} 个商品</td></tr>`).join('')}
+      </tbody></table></div>`;
+  window._sm = d.suggestions;
+  $('#drawerTitle').textContent = `供货商归并 · ${d.names.length} 个名字`;
+  $('#drawerBody').innerHTML = `
+    <datalist id="dl-supplier">${prepDicts.suppliers.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
+    <p class="muted">只改「预备商品」里填的供货商名字，新系统不受影响；导入时才按合并后的名字新建或对上。合并后整组商品一起改。</p>
+    <h4>很可能是同一家（${likely.length} 组，默认勾选）</h4>
+    ${likely.length ? likely.map(s => block(s, d.suggestions.indexOf(s))).join('') : '<div class="muted">没有</div>'}
+    <h4>可能打错字（${typo.length} 对，只差一个字，默认不勾——两个字的名字常常只是碰巧相近，看清楚再合）</h4>
+    ${typo.length ? typo.map(s => block(s, d.suggestions.indexOf(s))).join('') : '<div class="muted">没有</div>'}
+    <h4>全部名字（勾选后合并到一个名字，也可以用来改错字）</h4>
+    <div class="sg"><div class="sg-head">
+      <span id="smallcount" class="muted">勾选要合并的名字</span>
+      <span style="margin-left:auto">合并成 <input id="smallt" list="dl-supplier" placeholder="目标名字（可选新系统已有的）" style="width:200px"></span>
+      <button class="btn" onclick="mergeSuppliers('all')">合并勾选的</button>
+    </div>
+    <table><tbody>${d.names.map(n => `<tr>
+      <td style="width:32px"><input type="checkbox" data-name="${esc(n.name)}" onclick="document.getElementById('smallcount').textContent='已选 '+document.querySelectorAll('#small input:checked').length+' 个'"></td>
+      <td class="strong">${esc(n.name)}</td><td>${tag(n)}</td><td class="num muted">${n.count} 个商品${n.skipped ? ` · 其中跳过 ${n.skipped}` : ''}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  // 全部名字的表格包一层 id，方便取勾选
+  const tables = $('#drawerBody').querySelectorAll('.sg');
+  tables[tables.length - 1].id = 'small';
+}
+async function mergeSuppliers(i) {
+  const box = i === 'all' ? $('#small') : $(`#sm${i}`);
+  const names = [...box.querySelectorAll('input[data-name]:checked')].map(x => x.dataset.name);
+  const target = (i === 'all' ? $('#smallt') : $(`#smt${i}`)).value.trim();
+  if (!target) return toast('先填合并成哪个名字', true);
+  const from = names.filter(n => n !== target);
+  if (!from.length) return toast('勾选的名字里没有要改的', true);
+  if (!confirm(`把「${from.join('、')}」改成「${target}」？`)) return;
+  try {
+    const res = await post('/api/prep/rename-supplier', { names: from, target });
+    toast(`已合并：${res.updated} 个商品改成「${target}」`);
+    openSupplierMerge();
+    if (state.tab === 'prep') loadPrep();
+  } catch (e) { toast('合并失败：' + e.message, true); }
+}
+
 async function openSuggest() {
   openDrawer('合并建议', '<div class="empty">加载中…</div>');
   const d = await api('/api/prep/suggest');

@@ -1,22 +1,32 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+/**
+ * 左侧导航栏（样式与交互见 specs/002-inventory/prototypes/Sidebar-v2.html）。
+ * 分组可折叠、可收成 64px 窄栏（Ctrl+B）、顶部快速过滤菜单；选中项左侧蓝条在菜单间滑动。
+ * 窄栏与分组折叠状态记在 localStorage，重启后保持。
+ * Ctrl+K 归标题栏的命令面板，这里的过滤框不抢这个快捷键。
+ */
+import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { getApiHealthStatus, type ApiHealthStatus } from '../../services/api'
 import { getAuthUser, isSystemAdmin as checkIsAdmin } from '../../services/authSession'
 import { logout } from '../../services/authService'
+import { getTodoTasks } from '../../services/todoService'
 import LockScreenOverlay from './LockScreenOverlay.vue'
 import { SETTINGS_NAV, visibleNavSections, type NavSection } from '../../config/navigation'
 // 和窗口图标、安装包图标同一个源文件（electron/main.ts 与 electron-builder.json5
 // 都指向它），换图标只需替换 build/icon.ico 一处
 import appIconUrl from '../../../build/icon.ico'
 
+const COLLAPSED_KEY = 'sidebar.collapsed'
+const FOLDED_KEY = 'sidebar.foldedSections'
+
 const router = useRouter()
 const route = useRoute()
 const apiOnline = ref<boolean | null>(null)
 const apiChecking = ref(false)
 const apiHealth = ref<ApiHealthStatus | null>(null)
-const lastApiCheckAt = ref<Date | null>(null)
 let apiHealthTimer: number | null = null
+let todoTimer: number | null = null
 const appVersion = __APP_VERSION__
 
 const currentUser = ref(getAuthUser())
@@ -37,6 +47,135 @@ function matches(itemPath: string) {
   return route.path === itemPath || route.path.startsWith(itemPath + '/')
 }
 
+// ── 窄栏 ──
+const collapsed = ref(localStorage.getItem(COLLAPSED_KEY) === '1')
+
+function toggleCollapsed() {
+  collapsed.value = !collapsed.value
+  localStorage.setItem(COLLAPSED_KEY, collapsed.value ? '1' : '0')
+  tooltip.visible = false
+  showUserMenu.value = false
+  // 等宽度过渡走完再量蓝条位置
+  window.setTimeout(updateIndicator, 270)
+}
+
+// ── 分组折叠 ──
+function readFolded(): Set<string> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FOLDED_KEY) || '[]')
+    return new Set(Array.isArray(saved) ? saved : [])
+  } catch {
+    return new Set()
+  }
+}
+const folded = ref<Set<string>>(readFolded())
+
+// 过滤时、窄栏时都全部展开，不然搜到的项会藏在折叠的分组里
+function isFolded(title: string) {
+  return !searchQuery.value.trim() && !collapsed.value && folded.value.has(title)
+}
+
+function hasActive(section: NavSection) {
+  return section.items.some(item => matches(item.path))
+}
+
+function toggleSection(title: string) {
+  const next = new Set(folded.value)
+  if (next.has(title)) next.delete(title)
+  else next.add(title)
+  folded.value = next
+  localStorage.setItem(FOLDED_KEY, JSON.stringify([...next]))
+  window.setTimeout(updateIndicator, 250)
+}
+
+// ── 快速过滤 ──
+const searchQuery = ref('')
+const searchInputRef = ref<HTMLInputElement | null>(null)
+
+const filteredSections = computed<NavSection[]>(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return sections.value
+  return sections.value
+    .map(section => ({
+      ...section,
+      items: section.items.filter(item => item.label.toLowerCase().includes(q) || item.path.toLowerCase().includes(q)),
+    }))
+    .filter(section => section.items.length > 0)
+})
+
+function clearSearch() {
+  searchQuery.value = ''
+  searchInputRef.value?.blur()
+}
+
+// ── 选中项滑动蓝条 ──
+const navRef = ref<HTMLElement | null>(null)
+const indicator = reactive({ top: 0, visible: false, moving: false, instant: false })
+let indicatorTimer: number | null = null
+
+function updateIndicator() {
+  const nav = navRef.value
+  if (!nav) return
+  const btn = nav.querySelector<HTMLElement>('.sb-item.is-active')
+  if (!btn || btn.closest('.sb-section.is-folded')) {
+    indicator.visible = false
+    return
+  }
+  const navRect = nav.getBoundingClientRect()
+  const btnRect = btn.getBoundingClientRect()
+  // 从隐藏到出现（首次加载、展开分组）直接落位，不从顶上滑下来
+  const appearing = !indicator.visible
+  indicator.instant = appearing
+  indicator.top = Math.round(btnRect.top - navRect.top + nav.scrollTop + (btnRect.height - 16) / 2)
+  indicator.visible = true
+  indicator.moving = !appearing
+  if (appearing) requestAnimationFrame(() => requestAnimationFrame(() => { indicator.instant = false }))
+  if (indicatorTimer) window.clearTimeout(indicatorTimer)
+  indicatorTimer = window.setTimeout(() => { indicator.moving = false }, 240)
+}
+
+watch(() => route.path, () => nextTick(updateIndicator))
+watch(filteredSections, () => nextTick(updateIndicator))
+
+// ── 窄栏悬浮提示 ──
+const tooltip = reactive({ text: '', top: 0, visible: false })
+
+function showTooltip(e: MouseEvent, label: string) {
+  if (!collapsed.value) return
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  tooltip.text = label
+  tooltip.top = Math.round(rect.top + (rect.height - 28) / 2)
+  tooltip.visible = true
+}
+
+function hideTooltip() {
+  tooltip.visible = false
+}
+
+// ── 待办角标：未完成的任务数 ──
+const openTodoCount = ref(0)
+
+async function refreshTodoCount() {
+  try {
+    const tasks = await getTodoTasks()
+    openTodoCount.value = tasks.filter(task => task.status !== 'DONE').length
+  } catch {
+    // 取不到就不显示角标，不打扰
+    openTodoCount.value = 0
+  }
+}
+
+function badgeFor(path: string) {
+  if (path !== '/todo' || openTodoCount.value <= 0) return ''
+  return openTodoCount.value > 99 ? '99+' : String(openTodoCount.value)
+}
+
+// 从待办页切走时任务可能刚改过，顺手刷新
+watch(() => route.path, (_path, oldPath) => {
+  if (oldPath === '/todo' || oldPath?.startsWith('/todo/')) void refreshTodoCount()
+})
+
+// ── 状态栏 ──
 const systemStatus = computed(() => {
   if (apiChecking.value && apiOnline.value == null) {
     return { text: '检查中', detail: 'Node API', tone: 'checking' }
@@ -59,13 +198,17 @@ async function refreshApiHealth() {
     const health = await getApiHealthStatus()
     apiHealth.value = health
     apiOnline.value = health.status === 'ok'
-    lastApiCheckAt.value = new Date()
   } catch {
     apiHealth.value = null
     apiOnline.value = false
   } finally {
     apiChecking.value = false
   }
+}
+
+// ── 账户菜单 ──
+function toggleUserMenu() {
+  showUserMenu.value = !showUserMenu.value
 }
 
 function handleLockScreen() {
@@ -88,98 +231,166 @@ function closeUserMenu() {
   showUserMenu.value = false
 }
 
+function handleKeydown(e: KeyboardEvent) {
+  if (isLocked.value) return
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+    e.preventDefault()
+    toggleCollapsed()
+  }
+}
+
 onMounted(() => {
   refreshApiHealth()
+  refreshTodoCount()
   apiHealthTimer = window.setInterval(refreshApiHealth, 15_000)
+  todoTimer = window.setInterval(refreshTodoCount, 60_000)
   window.addEventListener('click', closeUserMenu)
+  window.addEventListener('keydown', handleKeydown)
   window.addEventListener('auth:user-updated', handleUserUpdate)
+  nextTick(updateIndicator)
+  // 字体晚到会让行高微调，加载完再对一次蓝条
+  document.fonts?.ready.then(updateIndicator)
 })
 
 onBeforeUnmount(() => {
-  if (apiHealthTimer) {
-    window.clearInterval(apiHealthTimer)
-    apiHealthTimer = null
-  }
+  if (apiHealthTimer) window.clearInterval(apiHealthTimer)
+  if (todoTimer) window.clearInterval(todoTimer)
+  if (indicatorTimer) window.clearTimeout(indicatorTimer)
+  apiHealthTimer = null
+  todoTimer = null
   window.removeEventListener('click', closeUserMenu)
+  window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('auth:user-updated', handleUserUpdate)
 })
 </script>
 
 <template>
-  <aside class="sidebar">
-    <!-- Brand -->
-    <div class="sidebar-brand" @click="router.push('/analytics')">
-      <div class="brand-logo">
-        <img :src="appIconUrl" class="brand-logo-img" alt="AIO DataCenter" draggable="false" />
+  <aside class="sidebar" :class="{ 'is-collapsed': collapsed }">
+    <!-- Header: Brand + 收起按钮 -->
+    <div class="sb-header">
+      <div class="sb-brand" title="返回首页" @click="router.push('/analytics')">
+        <div class="sb-brand-logo">
+          <img :src="appIconUrl" class="sb-brand-logo-img" alt="AIO DataCenter" draggable="false" />
+        </div>
+        <div class="sb-brand-text">
+          <span class="sb-brand-title">AIO DataCenter</span>
+          <span class="sb-brand-sub">进销存与数据中心</span>
+        </div>
       </div>
-      <span class="brand-title">AIO DataCenter</span>
+      <button
+        type="button"
+        class="sb-collapse-btn"
+        :title="collapsed ? '展开导航栏 (Ctrl+B)' : '收起导航栏 (Ctrl+B)'"
+        @click="toggleCollapsed"
+      >
+        <FluentIcon name="panel-left" :size="16" />
+      </button>
+    </div>
+
+    <!-- 快速过滤 -->
+    <div class="sb-search">
+      <div class="sb-search-box">
+        <FluentIcon name="search" :size="13" class="sb-search-icon" />
+        <input
+          ref="searchInputRef"
+          v-model="searchQuery"
+          type="text"
+          class="sb-search-input"
+          placeholder="快速查找菜单…"
+          autocomplete="off"
+          @keydown.esc="clearSearch"
+        />
+      </div>
     </div>
 
     <!-- Navigation by Sections -->
-    <nav class="sidebar-nav" aria-label="侧边栏主导航">
-      <div v-for="section in sections" :key="section.title" class="nav-section">
-        <div class="section-title">{{ section.title }}</div>
+    <nav ref="navRef" class="sb-nav" aria-label="侧边栏主导航">
+      <div
+        class="sb-indicator"
+        :class="{ 'is-visible': indicator.visible, 'is-moving': indicator.moving, 'is-instant': indicator.instant }"
+        :style="{ transform: `translateY(${indicator.top}px)` }"
+      />
 
-        <button
-          v-for="item in section.items"
-          :key="item.path"
-          type="button"
-          class="nav-item"
-          :class="{ active: matches(item.path) }"
-          @click="router.push(item.path)"
-        >
-          <FluentIcon
-            :name="item.icon"
-            :filled="matches(item.path)"
-            :size="17"
-            class="nav-icon"
-          />
-          <span class="nav-label">{{ item.label }}</span>
+      <div
+        v-for="section in filteredSections"
+        :key="section.title"
+        class="sb-section"
+        :class="{ 'is-folded': isFolded(section.title), 'has-active': hasActive(section) }"
+      >
+        <button type="button" class="sb-section-header" @click="toggleSection(section.title)">
+          <span class="sb-section-title">{{ section.title }}</span>
+          <span class="sb-section-right">
+            <span class="sb-section-dot" title="当前页面在此分组内" />
+            <FluentIcon name="chevron-down" :size="12" class="sb-section-arrow" />
+          </span>
         </button>
+
+        <div class="sb-section-wrap">
+          <div class="sb-section-items">
+            <button
+              v-for="item in section.items"
+              :key="item.path"
+              type="button"
+              class="sb-item"
+              :class="{ 'is-active': matches(item.path), 'has-badge': !!badgeFor(item.path) }"
+              @click="router.push(item.path)"
+              @mouseenter="showTooltip($event, item.label)"
+              @mouseleave="hideTooltip"
+            >
+              <FluentIcon
+                :name="item.icon"
+                :filled="matches(item.path)"
+                :size="17"
+                class="sb-item-icon"
+              />
+              <span class="sb-item-label">{{ item.label }}</span>
+              <span v-if="badgeFor(item.path)" class="sb-badge">{{ badgeFor(item.path) }}</span>
+            </button>
+          </div>
+        </div>
       </div>
+
+      <div v-if="!filteredSections.length" class="sb-empty">未找到匹配的菜单</div>
     </nav>
 
     <!-- Footer -->
-    <div class="sidebar-footer">
+    <div class="sb-footer">
       <!-- Settings -->
       <button
         type="button"
-        class="nav-item"
-        :class="{ active: route.path === '/settings' }"
+        class="sb-item sb-settings"
+        :class="{ 'is-active': route.path === '/settings' }"
         @click="router.push('/settings')"
+        @mouseenter="showTooltip($event, settingsLabel)"
+        @mouseleave="hideTooltip"
       >
-        <FluentIcon name="settings" :filled="route.path === '/settings'" :size="17" class="nav-icon" />
-        <span class="nav-label">{{ settingsLabel }}</span>
+        <FluentIcon name="settings" :filled="route.path === '/settings'" :size="17" class="sb-item-icon" />
+        <span class="sb-item-label">{{ settingsLabel }}</span>
       </button>
 
       <!-- User Row -->
-      <div v-if="currentUser" class="user-row" @click.stop>
-        <div class="user-avatar">
-          <img v-if="currentUser?.avatar" :src="currentUser.avatar" class="avatar-img" alt="头像" />
-          <FluentIcon v-else name="person" :size="14" />
+      <div v-if="currentUser" class="sb-user-row" title="账户操作" @click.stop="toggleUserMenu">
+        <div class="sb-avatar">
+          <img v-if="currentUser?.avatar" :src="currentUser.avatar" class="sb-avatar-img" alt="头像" />
+          <FluentIcon v-else name="person" filled :size="14" />
         </div>
-        <div class="user-info">
-          <span class="user-name" :title="currentUser.displayName">{{ currentUser.displayName }}</span>
-          <span class="user-role">{{ currentUser.isSystemAdmin ? '管理员' : '操作员' }}</span>
+        <div class="sb-user-info">
+          <span class="sb-user-name" :title="currentUser.displayName">{{ currentUser.displayName }}</span>
+          <span class="sb-user-role">{{ currentUser.isSystemAdmin ? '管理员' : '操作员' }}</span>
         </div>
-        <button
-          type="button"
-          class="user-menu-trigger"
-          title="账户操作"
-          @click.stop="showUserMenu = !showUserMenu"
-        >
+        <span class="sb-user-trigger">
           <FluentIcon name="more-horizontal" :size="16" />
-        </button>
+        </span>
 
         <!-- User Popover -->
-        <transition name="fade-up">
-          <div v-if="showUserMenu" class="user-popover">
-            <button type="button" class="popover-item" @click="handleLockScreen">
+        <transition name="sb-pop">
+          <div v-if="showUserMenu" class="sb-popover" @click.stop>
+            <button type="button" class="sb-popover-item" @click="handleLockScreen">
               <FluentIcon name="lock" :size="15" />
               <span>锁定屏幕</span>
             </button>
-            <div class="popover-sep" />
-            <button type="button" class="popover-item is-danger" @click="handleLogout">
+            <div class="sb-popover-sep" />
+            <button type="button" class="sb-popover-item is-danger" @click="handleLogout">
               <FluentIcon name="logout" :size="15" />
               <span>退出登录</span>
             </button>
@@ -188,13 +399,18 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Status -->
-      <div class="status-row">
-        <span class="status-dot" :class="`is-${systemStatus.tone}`" />
-        <span class="status-text">{{ systemStatus.text }}</span>
-        <span class="status-sep">·</span>
-        <span class="status-detail">{{ lanClientLabel }}</span>
-        <span class="status-version">v{{ appVersion }}</span>
+      <div class="sb-status" :title="`${systemStatus.text} · ${lanClientLabel} · v${appVersion}`">
+        <span class="sb-status-dot" :class="`is-${systemStatus.tone}`" />
+        <span class="sb-status-text">{{ systemStatus.text }}</span>
+        <span class="sb-status-sep">·</span>
+        <span class="sb-status-detail">{{ lanClientLabel }}</span>
+        <span class="sb-status-version">v{{ appVersion }}</span>
       </div>
+    </div>
+
+    <!-- 窄栏悬浮提示 -->
+    <div class="sb-tooltip" :class="{ 'is-visible': tooltip.visible }" :style="{ top: `${tooltip.top}px` }">
+      {{ tooltip.text }}
     </div>
 
     <!-- Lock Screen Overlay -->
@@ -204,70 +420,67 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /*
- * 侧边栏配色集中成组件内变量：浅色取值与原来逐项一致，
- * 暗色在下面的 .dark .sidebar 里整体覆盖（写成普通后代选择器：:global(.dark) 会被编译成只剩 .dark），底色与标题栏（--surface）对齐。
+ * 颜色全部取 --fui-* token，暗色由 token 自己切换，这里不再单写一套暗色。
+ * 类名统一 sb- 前缀：style.css / app-layout.css 里有全局的 .nav-item、.section-title 等旧规则，
+ * 同名会漏进来。.sidebar 本身同样有全局规则，下面逐项覆盖。
  */
 .sidebar {
-  --sb-bg: #FFFFFF;
-  --sb-border: #ECEEF1;
-  --sb-scrollbar: #E5E7EB;
-  --sb-section-title: #8E9299;
-  --sb-item-text: #5F6368;
-  --sb-item-hover-bg: #F3F4F6;
-  --sb-item-hover-text: var(--fui-text-1, #242424);
-  --sb-icon: #8B8F96;
-  --sb-row-hover-bg: #F5F5F5;
-  --sb-avatar-bg: #ECEEF1;
-  --sb-avatar-text: #5F6368;
-  --sb-text-strong: #1A1A1A;
-  --sb-text-muted: #9CA0A7;
-  --sb-trigger-hover-bg: #ECEEF1;
-  --sb-popover-bg: #FFFFFF;
-  --sb-popover-border: #ECEEF1;
-  --sb-popover-shadow: 0 6px 20px rgba(0, 0, 0, 0.10);
-  --sb-popover-text: #3B3B3B;
-  --sb-popover-sep: #F1F2F4;
-  --sb-danger-text: #DC2626;
-  --sb-danger-hover-bg: #FEF2F2;
-  --sb-status-sep: #D1D5DB;
-  --sb-version: #C4C7CC;
-
-  width: 208px;
-  min-width: 208px;
+  width: 216px;
+  min-width: 216px;
   height: 100vh;
-  background: var(--sb-bg);
-  border-right: 1px solid var(--sb-border);
+  padding: 0;
+  background: var(--fui-neutral-bg-1);
+  border-right: 1px solid var(--fui-stroke-2);
   display: flex;
   flex-direction: column;
   user-select: none;
   flex-shrink: 0;
-  overflow: hidden;
+  position: relative;
+  /* 窄栏时账户菜单和悬浮提示要伸出侧栏，不能裁切；滚动交给 .sb-nav。
+     不设 z-index：设了会形成层叠上下文，里面的锁屏层就盖不住右侧页面了 */
+  overflow: visible;
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1), min-width 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* ── Brand ── */
-.sidebar-brand {
-  padding: 14px 14px 10px;
+.sidebar.is-collapsed {
+  width: 64px;
+  min-width: 64px;
+}
+
+/* ── Header ── */
+.sb-header {
+  padding: 12px 10px 8px 12px;
   display: flex;
   align-items: center;
-  gap: 9px;
-  cursor: pointer;
-}
-/* hover 不再整块压透明度（图标会一起变灰），改成标题转品牌色 + 图标轻微放大 */
-.sidebar-brand:hover .brand-title {
-  color: var(--fui-brand, #0F6CBD);
-}
-.sidebar-brand:hover .brand-logo-img {
-  transform: scale(1.06);
-}
-.sidebar-brand:active .brand-logo-img {
-  transform: scale(0.98);
+  justify-content: space-between;
+  gap: 6px;
 }
 
-/* 图标自带配色，不再垫黑底；圆角裁切留着，方形图也能收边 */
-.brand-logo {
+.sb-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  min-width: 0;
+  flex: 1;
+  padding: 2px;
+  border-radius: var(--fui-radius-lg);
+}
+.sb-brand:hover .sb-brand-title {
+  color: var(--fui-brand);
+}
+.sb-brand:hover .sb-brand-logo-img {
+  transform: scale(1.07) rotate(-2deg);
+}
+.sb-brand:active .sb-brand-logo-img {
+  transform: scale(0.96);
+}
+
+/* 图标自带配色，不垫底色；圆角裁切留着，方形图也能收边 */
+.sb-brand-logo {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--fui-radius-lg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -275,204 +488,462 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-.brand-logo-img {
+.sb-brand-logo-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   -webkit-user-drag: none;
-  transition: transform 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.brand-title {
+.sb-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sb-brand-title {
   font-size: var(--fui-fs-md);
   font-weight: 600;
-  color: var(--fui-text-1, #242424);
+  line-height: 18px;
+  color: var(--fui-text-1);
   letter-spacing: -0.3px;
   white-space: nowrap;
-  transition: color 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 180ms ease;
+}
+
+.sb-brand-sub {
+  font-size: var(--fui-fs-xs);
+  line-height: 14px;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
+
+.sb-collapse-btn {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-3);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 150ms ease, color 150ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sb-collapse-btn:hover {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
+}
+
+.sidebar.is-collapsed .sb-header {
+  justify-content: center;
+  padding: 12px 6px 8px;
+}
+.sidebar.is-collapsed .sb-brand {
+  display: none;
+}
+.sidebar.is-collapsed .sb-collapse-btn {
+  transform: rotate(180deg);
+}
+
+/* ── 快速过滤 ── */
+.sb-search {
+  padding: 0 10px 6px;
+}
+.sidebar.is-collapsed .sb-search {
+  display: none;
+}
+
+.sb-search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-3);
+  border: 1px solid transparent;
+  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+.sb-search-box:focus-within {
+  background: var(--fui-neutral-bg-1);
+  border-color: var(--fui-brand);
+  box-shadow: 0 0 0 2px var(--fui-brand-subtle);
+}
+
+.sb-search-icon {
+  color: var(--fui-text-3);
+}
+
+/* 撑满整个框高：不定高时行盒按 11px 字算，而全局 input::placeholder 是 13px，会被上下裁掉 */
+.sb-search-input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-family: inherit;
+  font-size: var(--fui-fs-xs);
+  line-height: 26px;
+  color: var(--fui-text-1);
+}
+.sb-search-input::placeholder {
+  font-size: inherit;
+  color: var(--fui-text-3);
 }
 
 /* ── Nav Area ── */
-.sidebar-nav {
+.sb-nav {
+  position: relative;
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 2px 8px 12px;
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 4px;
   scroll-behavior: smooth;
 }
 
-.sidebar-nav::-webkit-scrollbar {
+.sb-nav::-webkit-scrollbar {
   width: 3px;
 }
-.sidebar-nav::-webkit-scrollbar-thumb {
-  background: var(--sb-scrollbar);
-  border-radius: 3px;
+.sb-nav::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: var(--fui-radius-sm);
+}
+.sb-nav:hover::-webkit-scrollbar-thumb {
+  background: var(--fui-stroke-1);
 }
 
-/* ── Nav Section & Title (Font Weight: 500, No Blank Gap) ── */
-.nav-section {
+/* 选中项左侧蓝条：一根，跟着选中项滑动，移动途中略拉长 */
+.sb-indicator {
+  position: absolute;
+  left: 8px;
+  top: 0;
+  width: 3px;
+  height: 16px;
+  background: var(--fui-brand);
+  border-radius: 0 var(--fui-radius-sm) var(--fui-radius-sm) 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, height 200ms ease;
+}
+.sb-indicator.is-visible {
+  opacity: 1;
+}
+.sb-indicator.is-moving {
+  height: 22px;
+}
+.sb-indicator.is-instant {
+  transition: opacity 180ms ease;
+}
+
+/* ── Section ── */
+.sb-section {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  margin: 0;
-  padding: 0;
-  text-transform: none;
 }
 
-.section-title {
-  display: block;
+.sb-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px 4px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--fui-text-3);
+  transition: color 150ms ease;
+}
+.sb-section-header:hover {
+  color: var(--fui-text-2);
+}
+
+.sb-section-title {
   font-size: var(--fui-fs-xs);
   line-height: 16px;
-  font-weight: 500;
-  color: var(--sb-section-title);
-  letter-spacing: 0.2px;
-  padding: 6px 10px 2px;
-  user-select: none;
-  margin: 0;
-  border-bottom: none;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* ── Nav Items (Smooth Transitions) ── */
-.nav-item {
+.sb-section-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 分组收起、且当前页在里面时，标题旁亮一颗蓝点 */
+.sb-section-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--fui-brand);
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 180ms ease, transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.sb-section.is-folded.has-active .sb-section-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.sb-section-arrow {
+  opacity: 0;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;
+}
+.sb-section:hover .sb-section-arrow,
+.sb-section.is-folded .sb-section-arrow {
+  opacity: 0.75;
+}
+.sb-section.is-folded .sb-section-arrow {
+  transform: rotate(-90deg);
+}
+
+/* 用 grid 行高 1fr ↔ 0fr 做折叠过渡，不用量高度 */
+.sb-section-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+}
+.sb-section.is-folded .sb-section-wrap {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.sb-section-items {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 窄栏：分组标题换成一道短分割线 */
+.sidebar.is-collapsed .sb-section-header {
+  height: 12px;
+  padding: 0;
+  pointer-events: none;
+  justify-content: center;
+}
+.sidebar.is-collapsed .sb-section-title,
+.sidebar.is-collapsed .sb-section-right {
+  display: none;
+}
+.sidebar.is-collapsed .sb-section + .sb-section .sb-section-header::after {
+  content: '';
+  width: 20px;
+  height: 1px;
+  background: var(--fui-stroke-2);
+}
+
+/* ── Nav Items ── */
+.sb-item {
   position: relative;
   height: 34px;
   padding: 0 10px 0 12px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--fui-radius-md);
   background: transparent;
   display: flex;
   align-items: center;
   gap: 10px;
-  color: var(--sb-item-text);
+  color: var(--fui-text-2);
   cursor: pointer;
+  font-family: inherit;
   font-size: var(--fui-fs-base);
   line-height: 20px;
   font-weight: 400;
-  font-family: inherit;
   margin: 0;
-  transition: background-color 180ms cubic-bezier(0.4, 0, 0.2, 1),
-              color 180ms cubic-bezier(0.4, 0, 0.2, 1),
-              transform 120ms cubic-bezier(0.4, 0, 0.2, 1);
   width: 100%;
   text-align: left;
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms ease;
+}
+.sidebar.is-collapsed .sb-item {
+  padding: 0;
+  justify-content: center;
 }
 
-.nav-item:hover {
-  background: var(--sb-item-hover-bg);
-  color: var(--sb-item-hover-text);
+.sb-item:hover {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
+}
+.sb-item:hover .sb-item-icon {
+  color: var(--fui-text-1);
+  transform: translateX(1.5px);
+}
+.sidebar.is-collapsed .sb-item:hover .sb-item-icon {
+  transform: scale(1.08);
 }
 
-.nav-item:hover .nav-icon {
-  color: var(--sb-item-hover-text);
-  /* 轻量动效一：hover 时图标往前挪一点，像被"拽"出来。
-     只动图标不动文字——文字有 ellipsis，平移会把末字裁掉。 */
-  transform: translateX(2px);
-}
-
-/* 按下时整行轻微回弹，给一点触感 */
-.nav-item:active {
+.sb-item:active {
   transform: scale(0.985);
 }
 
-.nav-item:focus-visible {
-  outline: 1px solid var(--fui-brand, #0F6CBD);
+.sb-item:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
   outline-offset: -1px;
 }
 
-.nav-item.active {
-  background: var(--fui-brand-subtle, #EBF3FC);
-  color: var(--fui-brand, #0F6CBD);
-  font-weight: 550;
+.sb-item.is-active {
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-weight: 600;
+}
+.sb-item.is-active:hover {
+  background: var(--fui-brand-subtle-hover);
+}
+.sb-item.is-active .sb-item-icon {
+  color: var(--fui-brand);
+  animation: sb-icon-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
 }
 
-.nav-item.active .nav-icon {
-  color: var(--fui-brand, #0F6CBD);
-  /* 轻量动效二：选中瞬间图标有个极小的放大 */
-  transform: scale(1.06);
+@keyframes sb-icon-pop {
+  0% { transform: scale(0.82); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1.04); }
 }
 
-/* 语义条：从上一版遗留的黑色 #18181B 换成品牌蓝 */
-.nav-item::before {
+/* 悬停时未选中项左侧露出半截淡蓝条，预告点下去的位置 */
+.sb-item::before {
   content: '';
   position: absolute;
   left: 0;
   top: 50%;
   transform: translateY(-50%) scaleY(0);
-  transform-origin: center;
   width: 3px;
-  height: 16px;
-  background: var(--fui-brand, #0F6CBD);
-  border-radius: 0 3px 3px 0;
+  height: 14px;
+  background: var(--fui-brand);
+  border-radius: 0 var(--fui-radius-sm) var(--fui-radius-sm) 0;
   opacity: 0;
-  transition: transform 220ms cubic-bezier(0.4, 0, 0.2, 1), opacity 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 180ms ease, opacity 180ms ease;
 }
-
-/* 轻量动效三：hover 时语义条先露出半截作为预告，选中后才长满 */
-.nav-item:hover::before {
-  transform: translateY(-50%) scaleY(0.5);
-  opacity: 0.35;
+.sb-item:not(.is-active):hover::before {
+  transform: translateY(-50%) scaleY(0.6);
+  opacity: 0.32;
 }
-
-.nav-item.active::before,
-.nav-item.active:hover::before {
+/* 底部「参数设置」不在滑动蓝条的范围里，自己画满条 */
+.sb-settings.is-active::before {
   transform: translateY(-50%) scaleY(1);
   opacity: 1;
+  height: 16px;
 }
 
-.nav-icon {
-  color: var(--sb-icon);
+.sb-item-icon {
+  color: var(--fui-text-3);
   flex-shrink: 0;
-  transition: color 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: color 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* 齿轮悬停轻转 */
+.sb-settings:hover .sb-item-icon {
+  transform: rotate(60deg);
 }
 
-.nav-label {
+.sb-item-label {
   flex: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.sidebar.is-collapsed .sb-item-label,
+.sidebar.is-collapsed .sb-badge {
+  display: none;
+}
 
-/* ── Footer (Divided From Nav Above) ── */
-.sidebar-footer {
+/* 待办数角标 */
+.sb-badge {
+  height: 17px;
+  min-width: 17px;
+  padding: 0 6px;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  font-family: var(--fui-font-number);
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: transform 180ms ease;
+}
+.sb-item:hover .sb-badge {
+  transform: scale(1.06);
+}
+/* 窄栏时角标收成右上角小红点 */
+.sidebar.is-collapsed .sb-item.has-badge::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 14px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fui-danger-fg);
+  box-shadow: 0 0 0 1.5px var(--fui-neutral-bg-1);
+}
+
+.sb-empty {
+  padding: 20px 12px;
+  text-align: center;
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-sm);
+}
+
+/* ── Footer ── */
+.sb-footer {
   padding: 6px 8px 8px;
-  border-top: none;
   display: flex;
   flex-direction: column;
   gap: 2px;
   position: relative;
 }
-
-/* 顶部分割条 - 与上方业务板块分隔 */
-.sidebar-footer::before {
+.sb-footer::before {
   content: '';
   height: 1px;
-  background: var(--sb-border);
-  margin: 0 0 6px;
+  background: var(--fui-stroke-2);
+  margin: 0 2px 6px;
   flex-shrink: 0;
 }
 
 /* ── User Row ── */
-.user-row {
+.sb-user-row {
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  transition: background 80ms ease;
+  padding: 4px 8px;
+  border-radius: var(--fui-radius-md);
+  cursor: pointer;
+  transition: background 120ms ease;
 }
-.user-row:hover {
-  background: var(--sb-row-hover-bg);
+.sb-user-row:hover {
+  background: var(--fui-neutral-bg-3);
+}
+.sidebar.is-collapsed .sb-user-row {
+  justify-content: center;
+  padding: 4px 0;
 }
 
-.user-avatar {
-  width: 24px;
-  height: 24px;
+.sb-avatar {
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  background: var(--sb-avatar-bg);
-  color: var(--sb-avatar-text);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -480,132 +951,164 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-.avatar-img {
+.sb-avatar-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.user-info {
+.sb-user-info {
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
 }
 
-.user-name {
+.sb-user-name {
   font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  color: var(--sb-text-strong);
+  font-weight: 600;
+  color: var(--fui-text-1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.user-role {
+.sb-user-role {
   font-size: var(--fui-fs-xs);
-  color: var(--sb-text-muted);
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
+  padding: 0 6px;
+  border-radius: var(--fui-radius-md);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-.user-menu-trigger {
+.sb-user-trigger {
   width: 22px;
   height: 22px;
-  border: none;
-  background: transparent;
-  color: var(--sb-text-muted);
-  border-radius: 4px;
-  cursor: pointer;
+  color: var(--fui-text-3);
+  border-radius: var(--fui-radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 80ms ease, color 80ms ease;
+  transition: background 120ms ease, color 120ms ease;
 }
-.user-menu-trigger:hover {
-  background: var(--sb-trigger-hover-bg);
-  color: var(--sb-text-strong);
+.sb-user-trigger:hover {
+  background: var(--fui-neutral-bg-4);
+  color: var(--fui-text-1);
+}
+.sidebar.is-collapsed .sb-user-info,
+.sidebar.is-collapsed .sb-user-trigger {
+  display: none;
 }
 
 /* ── Popover ── */
-.user-popover {
+.sb-popover {
   position: absolute;
   bottom: calc(100% + 6px);
-  right: 4px;
-  width: 136px;
-  background: var(--sb-popover-bg);
-  border: 1px solid var(--sb-popover-border);
-  border-radius: 8px;
-  box-shadow: var(--sb-popover-shadow);
+  left: 0;
+  right: 0;
+  min-width: 148px;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-flyout);
   padding: 4px;
   z-index: var(--fui-z-popover);
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
+  transform-origin: bottom center;
+  cursor: default;
+}
+.sidebar.is-collapsed .sb-popover {
+  left: 56px;
+  right: auto;
+  bottom: 0;
+  width: 148px;
+  transform-origin: bottom left;
 }
 
-.popover-item {
+.sb-popover-item {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   padding: 6px 8px;
   border: none;
   background: transparent;
-  color: var(--sb-popover-text);
-  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-1);
   font-family: inherit;
-  border-radius: 5px;
+  font-size: var(--fui-fs-sm);
+  border-radius: var(--fui-radius-md);
   cursor: pointer;
   width: 100%;
   text-align: left;
-  transition: background 80ms ease;
+  transition: background 100ms ease, padding-left 120ms ease;
 }
-.popover-item:hover {
-  background: var(--sb-row-hover-bg);
+.sb-popover-item:hover {
+  background: var(--fui-neutral-bg-3);
+  padding-left: 10px;
 }
-.popover-item.is-danger {
-  color: var(--sb-danger-text);
+.sb-popover-item.is-danger {
+  color: var(--fui-danger-fg);
 }
-.popover-item.is-danger:hover {
-  background: var(--sb-danger-hover-bg);
+.sb-popover-item.is-danger:hover {
+  background: var(--fui-danger-bg);
 }
 
-.popover-sep {
+.sb-popover-sep {
   height: 1px;
-  background: var(--sb-popover-sep);
-  margin: 2px 0;
+  background: var(--fui-stroke-subtle);
+  margin: 4px 0;
 }
 
 /* ── Status Row ── */
-.status-row {
+.sb-status {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 2px 8px;
   font-size: var(--fui-fs-xs);
-  color: var(--sb-text-muted);
+  color: var(--fui-text-3);
+}
+.sidebar.is-collapsed .sb-status {
+  justify-content: center;
+  padding: 4px 0;
+}
+.sidebar.is-collapsed .sb-status-text,
+.sidebar.is-collapsed .sb-status-sep,
+.sidebar.is-collapsed .sb-status-detail,
+.sidebar.is-collapsed .sb-status-version {
+  display: none;
 }
 
-.status-dot {
-  width: 5px;
-  height: 5px;
+.sb-status-dot {
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
 }
-.status-dot.is-ready { background: #34D399; }
-.status-dot.is-checking { background: #FBBF24; }
-.status-dot.is-error { background: #F87171; }
+.sb-status-dot.is-ready {
+  background: var(--fui-success-fg);
+  animation: sb-status-pulse 2.4s infinite;
+}
+.sb-status-dot.is-checking { background: var(--fui-warning-fg); }
+.sb-status-dot.is-error { background: var(--fui-danger-fg); }
 
-.status-text {
-  font-weight: 400;
+@keyframes sb-status-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--fui-success-fg) 50%, transparent); }
+  70% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--fui-success-fg) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--fui-success-fg) 0%, transparent); }
 }
 
-.status-sep {
-  color: var(--sb-status-sep);
+.sb-status-sep {
+  color: var(--fui-stroke-1);
 }
 
-.status-detail {
+.sb-status-detail {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -613,72 +1116,78 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-.status-version {
+.sb-status-version {
   font-family: var(--fui-font-number);
-  font-size: var(--fui-fs-xs);
-  color: var(--sb-version);
+  color: var(--fui-text-disabled);
   margin-left: auto;
   flex-shrink: 0;
 }
 
-/* ── 暗色模式：与标题栏/工作区同一套灰阶（--surface / --border / --text-*） ── */
-.dark .sidebar {
-  --sb-bg: var(--fui-neutral-bg-1);
-  --sb-border: var(--fui-stroke-2);
-  --sb-scrollbar: #383838;
-  --sb-section-title: var(--fui-text-3);
-  --sb-item-text: var(--fui-text-2);
-  --sb-item-hover-bg: var(--fui-neutral-bg-3);
-  --sb-item-hover-text: var(--fui-text-1);
-  --sb-icon: var(--fui-text-3);
-  --sb-row-hover-bg: var(--fui-neutral-bg-3);
-  --sb-avatar-bg: #2E2E2E;
-  --sb-avatar-text: var(--fui-text-2);
-  --sb-text-strong: var(--fui-text-1);
-  --sb-text-muted: var(--fui-text-3);
-  --sb-trigger-hover-bg: var(--fui-neutral-bg-4);
-  --sb-popover-bg: #242424;
-  --sb-popover-border: #383838;
-  --sb-popover-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
-  --sb-popover-text: #D6D6D6;
-  --sb-popover-sep: #383838;
-  --sb-danger-text: #F8727E;
-  --sb-danger-hover-bg: #381316;
-  --sb-status-sep: #525252;
-  --sb-version: #666666;
+/* ── 窄栏悬浮提示（深底浅字，取文字色 / 底色对调） ── */
+.sb-tooltip {
+  position: fixed;
+  left: 72px;
+  top: 0;
+  padding: 6px 10px;
+  background: var(--fui-text-1);
+  color: var(--fui-neutral-bg-1);
+  font-size: var(--fui-fs-xs);
+  line-height: 16px;
+  font-weight: 500;
+  border-radius: var(--fui-radius-md);
+  box-shadow: var(--fui-shadow-flyout);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: var(--fui-z-popover);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-4px);
+  transition: opacity 140ms ease, transform 140ms ease, visibility 0s linear 140ms;
 }
-
-/* 焦点环：品牌蓝在深底上偏暗，改用白色，与全站暗色焦点环一致 */
-.dark .sidebar .nav-item:focus-visible {
-  outline-color: var(--fui-stroke-focus-1, #FFFFFF);
-}
-
-/* 系统开了"减少动态效果"就只保留颜色变化 */
-@media (prefers-reduced-motion: reduce) {
-  .nav-item,
-  .nav-icon,
-  .nav-item::before,
-  .brand-logo-img,
-  .brand-title {
-    transition-duration: 1ms !important;
-  }
-  .nav-item:hover .nav-icon,
-  .nav-item.active .nav-icon,
-  .sidebar-brand:hover .brand-logo-img,
-  .sidebar-brand:active .brand-logo-img,
-  .nav-item:active {
-    transform: none;
-  }
+.sb-tooltip.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(0);
+  transition: opacity 140ms ease, transform 140ms ease;
 }
 
 /* ── Transitions ── */
-.fade-up-enter-active,
-.fade-up-leave-active {
-  transition: opacity 120ms ease, transform 120ms ease;
+.sb-pop-enter-active,
+.sb-pop-leave-active {
+  transition: opacity 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.fade-up-enter-from,
-.fade-up-leave-to {
+.sb-pop-enter-from,
+.sb-pop-leave-to {
   opacity: 0;
-  transform: translateY(4px);
+  transform: translateY(6px) scale(0.96);
+}
+
+/* 系统开了「减少动态效果」就只保留颜色变化 */
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .sb-indicator,
+  .sb-section-wrap,
+  .sb-section-arrow,
+  .sb-section-dot,
+  .sb-item,
+  .sb-item::before,
+  .sb-item-icon,
+  .sb-brand-logo-img,
+  .sb-collapse-btn,
+  .sb-pop-enter-active,
+  .sb-pop-leave-active {
+    transition: none;
+  }
+  .sb-item.is-active .sb-item-icon,
+  .sb-status-dot.is-ready {
+    animation: none;
+  }
+  .sb-item:hover .sb-item-icon,
+  .sb-settings:hover .sb-item-icon,
+  .sb-brand:hover .sb-brand-logo-img,
+  .sb-brand:active .sb-brand-logo-img,
+  .sb-item:active {
+    transform: none;
+  }
 }
 </style>

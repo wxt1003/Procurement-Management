@@ -1,8 +1,9 @@
 <script setup lang="ts">
-/* ─── 客户详情抽屉（重设计 1B 方案） ──────────────────────────────────────
-   1B 把客户详情从常驻三栏挪进右侧抽屉：主表格拿回整页宽度，详情按需浮出。
-   抽屉内仍是两段式 —— 上段送货地址账本（点击可把下段流水聚焦到单个送货点），
-   下段往来交易流水明细。
+/* ─── 客户详情抽屉 ──────────────────────────────────────────────────────
+   版式见 specs/002-inventory/prototypes/customer-view-v1.html。
+   上段送货地址账本（可按地址 / 收货人 / 电话筛选，点击把下段流水聚焦到单个工地），
+   下段往来交易流水明细（可只看赊销欠款或收款核销）。
+   头部可切换到列表里的上一位 / 下一位客户（↑ / ↓）。
 
    外壳沿用项目既有的 .fui-drawer-* 约定（见 PurchaseDetailDrawer），
    配色全部走 fluent-tokens.css 的 --fui-* 语义层，亮/暗自适应。 */
@@ -15,7 +16,7 @@ import { copyTextToClipboard } from '../../utils/clipboard'
 import { errMsg } from '../../utils/errors'
 import { moneyToCents } from '../../utils/money'
 import { agingChip, daysSince } from '../../utils/debtAging'
-import type { Customer, Ledger, DebtTransaction, CustomerType } from '../../types'
+import type { Customer, Ledger, DebtTransaction, DebtTxType, CustomerType } from '../../types'
 
 const props = defineProps<{
   customer: Customer | null
@@ -23,11 +24,14 @@ const props = defineProps<{
   refreshing?: boolean
   ledgers: Ledger[]
   transactions: DebtTransaction[]
+  prevCustomer?: Customer | null
+  nextCustomer?: Customer | null
 }>()
 
 const emit = defineEmits<{
   close: []
   refresh: []
+  navigate: [customer: Customer]
   openLedger: [ledger: Ledger]
   addLedger: [customer: Customer]
 }>()
@@ -102,10 +106,13 @@ function balanceClass(value: number) {
   }
 }
 
-function shortDate(date: string) {
+// 当年的流水只显示月-日；跨年的带上两位年份，免得去年和今年同一天分不清
+const currentYear = String(new Date().getFullYear())
+function smartDate(date: string) {
   if (!date) return ''
   const parts = date.split('-')
-  return parts.length === 3 ? `${parts[1]}-${parts[2]}` : date
+  if (parts.length !== 3) return date
+  return parts[0] === currentYear ? `${parts[1]}-${parts[2]}` : `${parts[0].slice(2)}-${parts[1]}-${parts[2]}`
 }
 
 // ── 客户级汇总 ─────────────────────────────────────────────────────────────
@@ -116,8 +123,8 @@ const customerChip = computed(() =>
 const sumLabel = computed(() => {
   if (!shown.value) return ''
   const kind = balanceKind(shown.value.totalDebt)
-  if (kind === 'debt') return '汇总欠款'
-  if (kind === 'credit') return '客户结余'
+  if (kind === 'debt') return '汇总待收欠款'
+  if (kind === 'credit') return '客户预存结余'
   return '往来已结清'
 })
 
@@ -134,16 +141,22 @@ async function copyPhone(phone?: string) {
   }
 }
 
+function navigate(target?: Customer | null) {
+  if (target) emit('navigate', target)
+}
+
 // ── 送货地址账本聚焦与流水联动 ──────────────────────────────────────────────
 const activeLedgerId = ref<number | null>(null)
 const addressQuery = ref('')
+const txKind = ref<DebtTxType | ''>('')
 
-// 切换客户时清空聚焦与地址检索，避免上一位客户的聚焦态渗进新客户
+// 切换客户时清空聚焦、地址检索与流水类型，避免上一位客户的状态渗进新客户
 watch(
   () => props.customer?.id,
   () => {
     activeLedgerId.value = null
     addressQuery.value = ''
+    txKind.value = ''
   },
 )
 
@@ -169,37 +182,53 @@ const activeLedger = computed<Ledger | null>(
   () => props.ledgers.find((l) => l.id === activeLedgerId.value) ?? null,
 )
 
-/* 送货地址行：按欠款金额降序；账本多于一个时另置顶一条「全部送货地址」汇总行，
+/* 送货地址行：按欠款金额降序；账本多于一个时另置顶一条汇总行，
    它同时充当「取消聚焦」的落点。 */
 const addressRows = computed(() => {
-  const q = addressQuery.value.trim()
+  const q = addressQuery.value.trim().toLowerCase()
   return props.ledgers
-    .filter((l) => !q || l.address.includes(q) || (l.recipient || '').includes(q))
+    .filter((l) =>
+      !q
+      || l.address.toLowerCase().includes(q)
+      || (l.recipient || '').toLowerCase().includes(q)
+      || (l.recipientPhone || '').includes(q),
+    )
     .slice()
     .sort((a, b) => Number(b.total || 0) - Number(a.total || 0))
     .map((l) => ({
       ledger: l,
       address: l.address,
-      meta: l.lastTx ? `最近送货 ${l.lastTx} · ${l.txCount} 笔流水` : `暂无往来 · ${l.txCount} 笔流水`,
+      contact: l.recipient ? `${l.recipient}${l.recipientPhone ? ` ${l.recipientPhone}` : ''}` : '',
+      meta: `${l.lastTx ? `最近送货 ${l.lastTx}` : '暂无往来'} · ${l.txCount} 笔流水`,
       chip: agingChip(Number(l.total || 0), daysSince(l.lastTx)),
       amount: Number(l.total || 0),
       focused: activeLedgerId.value === l.id,
     }))
 })
 
-// 地址多到一屏放不下时才给检索框，少量地址上加输入框纯属噪音
-const showAddressSearch = computed(() => props.ledgers.length >= 6)
+// 有两个以上地址就给检索框：工地多的客户靠它按收货人、电话找送货点
+const showAddressSearch = computed(() => props.ledgers.length >= 2)
 // 超过 4 个地址就限高滚动，防止地址区把下方流水挤出视野
 const addressListCapped = computed(() => props.ledgers.length > 4)
 
 // ── 流水明细 ───────────────────────────────────────────────────────────────
-const displayTransactions = computed(() => {
+const ledgerTransactions = computed(() => {
   if (activeLedgerId.value === null) return props.transactions
   return props.transactions.filter((tx) => tx.ledgerId === activeLedgerId.value)
 })
 
+const displayTransactions = computed(() =>
+  txKind.value ? ledgerTransactions.value.filter((tx) => tx.type === txKind.value) : ledgerTransactions.value,
+)
+
+const TX_KIND_OPTIONS: Array<{ value: DebtTxType | ''; label: string }> = [
+  { value: '', label: '全部' },
+  { value: 'DEBT', label: '赊销欠款' },
+  { value: 'PAYMENT', label: '收款核销' },
+]
+
 const scopeText = computed(() =>
-  activeLedger.value ? `仅「${activeLedger.value.address}」的流水` : '全部送货项目合并',
+  activeLedger.value ? `当前聚焦：「${activeLedger.value.address}」` : '全部送货地址合并',
 )
 
 function ledgerAddress(ledgerId: number): string {
@@ -207,10 +236,10 @@ function ledgerAddress(ledgerId: number): string {
 }
 
 function txDescription(tx: DebtTransaction): string {
-  if (tx.remark) return tx.remark
-  if (tx.orderNo) return `订单 ${tx.orderNo}`
+  if (tx.remark) return tx.orderNo ? `${tx.remark} · ${tx.orderNo}` : tx.remark
+  if (tx.orderNo) return `销售单 ${tx.orderNo}`
   if (tx.type === 'DEBT') return '商品销售出库单 (赊销)'
-  return tx.method ? `${tx.method}结款` : '往来还款'
+  return tx.method ? `${tx.method}收款核销` : '往来收款'
 }
 
 function jumpToLedger(tx: DebtTransaction) {
@@ -229,10 +258,26 @@ function triggerBrowserPrint() {
   window.print()
 }
 
-// ── 键盘：Esc 关闭抽屉（打印弹窗开着时让位给弹窗自己的 Esc） ────────────────
+// 行菜单「打印往来对账单」由页面在数据到齐后调用
+defineExpose({ openPrintDialog })
+
+// ── 键盘：Esc 关闭抽屉，↑ / ↓ 切换客户（打印弹窗开着、或焦点在输入框里时让位） ──
+function isTyping(target: EventTarget | null) {
+  const el = target as HTMLElement | null
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
+}
+
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && visible.value && !printModalVisible.value) {
+  if (!visible.value || printModalVisible.value) return
+  if (e.key === 'Escape') {
     emit('close')
+    return
+  }
+  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !isTyping(e.target)) {
+    const target = e.key === 'ArrowUp' ? props.prevCustomer : props.nextCustomer
+    if (!target) return
+    e.preventDefault()
+    navigate(target)
   }
 }
 
@@ -298,13 +343,35 @@ onBeforeUnmount(() => {
                     <span class="meta-divider">/</span>
                     <span class="meta-item">
                       <FluentIcon name="calendar" :size="12" aria-hidden="true" />
-                      <span>首次欠款 <span class="tnum">{{ shown.debtSince }}</span></span>
+                      <span>起欠于 <span class="tnum">{{ shown.debtSince }}</span></span>
                     </span>
                   </template>
                 </div>
               </div>
 
               <div class="drawer-window-actions">
+                <span class="nav-pair">
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    :title="prevCustomer ? `上一位：${prevCustomer.name} (↑)` : '已是第一位'"
+                    aria-label="上一位客户"
+                    :disabled="!prevCustomer"
+                    @click="navigate(prevCustomer)"
+                  >
+                    <FluentIcon name="chevron-up" :size="14" />
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    :title="nextCustomer ? `下一位：${nextCustomer.name} (↓)` : '已是最后一位'"
+                    aria-label="下一位客户"
+                    :disabled="!nextCustomer"
+                    @click="navigate(nextCustomer)"
+                  >
+                    <FluentIcon name="chevron-down" :size="14" />
+                  </button>
+                </span>
                 <button
                   type="button"
                   class="icon-btn"
@@ -313,16 +380,16 @@ onBeforeUnmount(() => {
                   :disabled="refreshing"
                   @click="emit('refresh')"
                 >
-                  <FluentIcon name="sync" :size="16" :class="{ spin: refreshing }" />
+                  <FluentIcon name="sync" :size="15" :class="{ spin: refreshing }" />
                 </button>
                 <button
                   type="button"
                   class="icon-btn is-close"
-                  title="关闭"
+                  title="关闭 (Esc)"
                   aria-label="关闭详情抽屉"
                   @click="emit('close')"
                 >
-                  <FluentIcon name="dismiss" :size="16" />
+                  <FluentIcon name="dismiss" :size="15" />
                 </button>
               </div>
             </div>
@@ -362,18 +429,20 @@ onBeforeUnmount(() => {
               <div class="section-head">
                 <h6>送货地址账本</h6>
                 <span class="count-chip tnum">{{ ledgers.length }} 个地址</span>
-                <span class="section-hint">按欠款排序 · 点击可聚焦流水</span>
+                <span class="section-hint">点击可过滤下方流水</span>
                 <span class="section-total tnum">合计 {{ money(ledgerTotal) }}</span>
               </div>
 
-              <input
-                v-if="showAddressSearch"
-                v-model="addressQuery"
-                class="address-search"
-                type="search"
-                placeholder="筛选送货地址…"
-                aria-label="筛选送货地址"
-              />
+              <div v-if="showAddressSearch" class="address-search-wrap">
+                <FluentIcon name="search" :size="14" class="address-search-icon" />
+                <input
+                  v-model="addressQuery"
+                  class="address-search"
+                  type="search"
+                  placeholder="筛选工地地址、收货人或电话…"
+                  aria-label="筛选送货地址"
+                />
+              </div>
 
               <div class="address-list" :class="{ capped: addressListCapped }">
                 <!-- 汇总行：多账本时才有意义，同时充当取消聚焦的落点 -->
@@ -385,8 +454,8 @@ onBeforeUnmount(() => {
                   @click="clearFocus"
                 >
                   <span class="addr-main">
-                    <span class="addr-text">全部送货地址</span>
-                    <span class="addr-meta tnum">{{ ledgers.length }} 个地址 · {{ transactions.length }} 笔流水</span>
+                    <span class="addr-text">全部送货地址汇总</span>
+                    <span class="addr-meta tnum">共 {{ ledgers.length }} 个工地地址 · {{ transactions.length }} 笔往来流水</span>
                   </span>
                   <span class="age-chip bk-none">合计</span>
                   <span class="addr-amt tnum" :class="balanceClass(ledgerTotal)">{{ money(ledgerTotal) }}</span>
@@ -401,7 +470,10 @@ onBeforeUnmount(() => {
                   @click="toggleLedger(row.ledger.id)"
                 >
                   <span class="addr-main">
-                    <span class="addr-text" :title="row.address">{{ row.address }}</span>
+                    <span class="addr-top-line">
+                      <span class="addr-text" :title="row.address">{{ row.address }}</span>
+                      <span v-if="row.contact" class="addr-contact tnum">{{ row.contact }}</span>
+                    </span>
                     <span class="addr-meta tnum">{{ row.meta }}</span>
                   </span>
                   <span class="age-chip" :class="row.chip.cls">{{ row.chip.text }}</span>
@@ -409,7 +481,7 @@ onBeforeUnmount(() => {
                 </button>
 
                 <div v-if="addressRows.length === 0" class="address-empty">
-                  {{ ledgers.length ? '没有匹配的送货地址' : '该客户尚未建立送货地址账本' }}
+                  {{ ledgers.length ? '没有匹配的工地地址或收货人' : '该客户尚未建立送货地址账本' }}
                 </div>
               </div>
             </section>
@@ -420,17 +492,30 @@ onBeforeUnmount(() => {
                 <h6>往来交易流水明细</h6>
                 <span class="count-chip tnum">{{ displayTransactions.length }} 笔</span>
                 <span class="section-scope">{{ scopeText }}</span>
-                <button v-if="activeLedger" type="button" class="link-btn" @click="clearFocus">清除聚焦</button>
+                <button v-if="activeLedger" type="button" class="link-btn" @click="clearFocus">显示全部地址</button>
+                <div class="tx-kind-pills" role="radiogroup" aria-label="流水类型筛选">
+                  <button
+                    v-for="opt in TX_KIND_OPTIONS"
+                    :key="opt.value || 'all'"
+                    type="button"
+                    role="radio"
+                    :aria-checked="txKind === opt.value"
+                    :class="{ active: txKind === opt.value }"
+                    @click="txKind = opt.value"
+                  >
+                    {{ opt.value ? opt.label : `${opt.label} (${ledgerTransactions.length})` }}
+                  </button>
+                </div>
               </div>
 
               <table class="tx-table">
                 <thead>
                   <tr>
-                    <th style="width: 58px">日期</th>
-                    <th style="width: 80px">性质</th>
-                    <th>单号 / 摘要</th>
-                    <th style="width: 96px; text-align: right">发生额</th>
-                    <th style="width: 104px; text-align: right">变动后余额</th>
+                    <th class="tx-col-date">日期</th>
+                    <th class="tx-col-kind">性质</th>
+                    <th>单号 / 摘要 / 工地</th>
+                    <th class="tx-col-amt">发生额</th>
+                    <th class="tx-col-bal">变动后余额</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -440,7 +525,7 @@ onBeforeUnmount(() => {
                     title="双击跳转到该送货点账本"
                     @dblclick="jumpToLedger(tx)"
                   >
-                    <td class="tnum">{{ shortDate(tx.date) }}</td>
+                    <td class="tnum" :title="tx.date">{{ smartDate(tx.date) }}</td>
                     <td>
                       <span class="kind-tag" :class="tx.type === 'DEBT' ? 'kind-debt' : 'kind-payment'">
                         {{ tx.type === 'DEBT' ? '形成欠款' : '收款核销' }}
@@ -448,7 +533,10 @@ onBeforeUnmount(() => {
                     </td>
                     <td class="tx-desc">
                       <div class="tnum">{{ txDescription(tx) }}</div>
-                      <div v-if="activeLedgerId === null" class="tx-addr">{{ ledgerAddress(tx.ledgerId) }}</div>
+                      <div v-if="activeLedgerId === null" class="tx-addr">
+                        <FluentIcon name="location" :size="11" />
+                        <span>{{ ledgerAddress(tx.ledgerId) }}</span>
+                      </div>
                     </td>
                     <td class="tnum tx-amt" :class="tx.type === 'DEBT' ? 'amt-debt' : 'amt-paid'">
                       {{ tx.type === 'DEBT' ? '+' : '-' }}{{ money(tx.amount) }}
@@ -456,9 +544,7 @@ onBeforeUnmount(() => {
                     <td class="tnum tx-bal">{{ money(tx.balance) }}</td>
                   </tr>
                   <tr v-if="displayTransactions.length === 0">
-                    <td colspan="5" class="tx-empty">
-                      {{ activeLedger ? '该送货点暂无往来流水' : '该客户暂无往来流水' }}
-                    </td>
+                    <td colspan="5" class="tx-empty">暂无符合条件的往来流水记录</td>
                   </tr>
                 </tbody>
               </table>
@@ -474,7 +560,7 @@ onBeforeUnmount(() => {
     v-model:visible="printModalVisible"
     modal
     header="客户对账单预览与打印"
-    :style="{ width: '640px', maxWidth: '96vw' }"
+    :style="{ width: '660px', maxWidth: '96vw' }"
     class="print-dialog"
   >
     <div v-if="shown" class="statement-print-sheet">
@@ -497,21 +583,21 @@ onBeforeUnmount(() => {
           <span class="tnum">{{ shown.phone || '未填写' }}</span>
         </div>
         <div class="sheet-grid-item">
-          <span class="sheet-label">待收余额：</span>
+          <span class="sheet-label">待收总额：</span>
           <strong class="tnum" :class="{ 'text-danger': shown.totalDebt > 0 }">
             ¥{{ fmtMoney(shown.totalDebt) }}
           </strong>
         </div>
       </div>
 
-      <div class="sheet-section-title">关联送货地址账本 ({{ ledgers.length }})</div>
+      <div class="sheet-section-title">关联送货工地账本 ({{ ledgers.length }})</div>
       <table class="sheet-table">
         <thead>
           <tr>
             <th>送货地址</th>
             <th>收货人</th>
-            <th>电话</th>
-            <th style="text-align: right">账本余额</th>
+            <th>联系电话</th>
+            <th class="sheet-num">账本余额</th>
           </tr>
         </thead>
         <tbody>
@@ -519,32 +605,32 @@ onBeforeUnmount(() => {
             <td>{{ l.address }}</td>
             <td>{{ l.recipient || shown.name }}</td>
             <td class="tnum">{{ l.recipientPhone || shown.phone || '-' }}</td>
-            <td style="text-align: right" class="tnum">¥{{ fmtMoney(l.total) }}</td>
+            <td class="tnum sheet-num">¥{{ fmtMoney(l.total) }}</td>
           </tr>
         </tbody>
       </table>
 
-      <div class="sheet-section-title">最近往来明细</div>
+      <div class="sheet-section-title">最近 10 笔往来流水明细</div>
       <table class="sheet-table">
         <thead>
           <tr>
             <th>日期</th>
             <th>摘要 / 订单</th>
             <th>类别</th>
-            <th style="text-align: right">金额</th>
+            <th class="sheet-num">发生额</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="tx in transactions.slice(0, 10)" :key="tx.id">
             <td class="tnum">{{ tx.date }}</td>
             <td>{{ txDescription(tx) }}</td>
-            <td>{{ tx.type === 'DEBT' ? '欠款' : '收款' }}</td>
-            <td style="text-align: right" class="tnum" :class="tx.type === 'DEBT' ? 'text-danger' : 'text-success'">
+            <td>{{ tx.type === 'DEBT' ? '赊销欠款' : '收款核销' }}</td>
+            <td class="tnum sheet-num" :class="tx.type === 'DEBT' ? 'text-danger' : 'text-success'">
               {{ tx.type === 'DEBT' ? '+' : '-' }}¥{{ fmtMoney(tx.amount) }}
             </td>
           </tr>
           <tr v-if="transactions.length === 0">
-            <td colspan="4" style="text-align: center; color: var(--fui-text-3)">暂无往来记录</td>
+            <td colspan="4" class="sheet-empty">暂无往来记录</td>
           </tr>
         </tbody>
       </table>
@@ -570,7 +656,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /* ═══════════════════════════════════════════════════════════════
-   客户详情抽屉 —— 重设计 1B
+   客户详情抽屉 —— 版式见 prototypes/customer-view-v1.html
    ═══════════════════════════════════════════════════════════════ */
 
 .tnum {
@@ -589,7 +675,7 @@ onBeforeUnmount(() => {
   justify-content: flex-end;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 160ms cubic-bezier(0.33, 1, 0.68, 1);
+  transition: opacity 180ms cubic-bezier(0.33, 1, 0.68, 1);
 }
 
 .fui-drawer-overlay.is-active {
@@ -598,21 +684,18 @@ onBeforeUnmount(() => {
 }
 
 .fui-drawer-panel {
-  width: 620px;
+  width: 650px;
   max-width: 94vw;
   height: 100%;
-  background-color: var(--fui-neutral-bg-3);
+  background-color: var(--fui-neutral-bg-1);
   box-shadow: var(--fui-shadow-dialog);
   border-left: 1px solid var(--fui-stroke-2);
   display: flex;
   flex-direction: column;
   transform: translateX(100%);
-  transition: transform 200ms cubic-bezier(0.1, 0.9, 0.2, 1);
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
   outline: none;
   font-family: var(--fui-font-base);
-  font-weight: 500;
-  -webkit-font-smoothing: auto;
-  -moz-osx-font-smoothing: auto;
   color: var(--fui-text-1);
   font-size: var(--fui-fs-base);
 }
@@ -628,29 +711,24 @@ onBeforeUnmount(() => {
   }
 }
 
-/* ── 头部 ──
-   两段式，与 PurchaseDetailDrawer 的「命令栏 + Hero」同一套语言：
-   上段只承载身份与窗口控件，下段只承载汇总金额与主操作。
-   原来是三行各自为政——标题行右端塞窗口按钮、元信息行是一串等重的裸文本、
-   金额实心胶囊又和两个按钮挤在同一行，层级读不出来。 */
+/* ── 头部：上段身份与窗口控件，下段汇总金额与主操作 ── */
 .drawer-header {
   flex: none;
   background-color: var(--fui-neutral-bg-1);
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 
-/* ── 上段：身份 ── */
 .drawer-identity {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
-  padding: 14px 20px;
+  padding: 12px 20px;
 }
 
 .identity-text {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -673,15 +751,14 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-/* 元信息行：统一成「图标 + 文字」的条目，用 / 分隔，
-   整行降到 text-3，不与标题抢读序 */
+/* 元信息行：统一成「图标 + 文字」的条目，用 / 分隔，整行降到 text-3 */
 .identity-meta-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
   font-size: var(--fui-fs-sm);
-  font-weight: 500;
   color: var(--fui-text-3);
   white-space: nowrap;
   overflow: hidden;
@@ -711,37 +788,54 @@ onBeforeUnmount(() => {
   gap: 4px;
   border: none;
   background: transparent;
-  padding: 0;
+  padding: 0 4px;
+  border-radius: var(--fui-radius-md);
   font: inherit;
-  color: var(--fui-text-3);
+  color: var(--fui-text-2);
   cursor: pointer;
   flex: none;
 }
 .meta-phone:hover {
   color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
 }
-/* 复制图标常驻会让这行变碎，hover 再浮出来 */
 .meta-copy-icon {
-  opacity: 0;
+  opacity: 0.5;
   transition: opacity 0.12s ease;
 }
 .meta-phone:hover .meta-copy-icon {
-  opacity: 0.8;
+  opacity: 1;
 }
 
 .drawer-window-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   flex: none;
-  align-self: flex-start;
 }
 
-/* 窗口控件：无边框 32px，与 PurchaseDetailDrawer 的 .fui-drawer-icon-btn 同规格。
-   原来带 1px 实边框，两颗方框贴在标题右边，重得像主操作 */
+/* 上一位 / 下一位并成一组，和刷新、关闭区分开 */
+.nav-pair {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 4px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  overflow: hidden;
+}
+.nav-pair .icon-btn {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 0;
+}
+.nav-pair .icon-btn + .icon-btn {
+  border-left: 1px solid var(--fui-stroke-2);
+}
+
 .icon-btn {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -758,8 +852,8 @@ onBeforeUnmount(() => {
   color: var(--fui-text-1);
 }
 .icon-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 .icon-btn:focus-visible {
   outline: 2px solid var(--fui-stroke-focus-1);
@@ -776,7 +870,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 11px 20px 13px;
+  padding: 12px 20px;
   border-top: 1px solid var(--fui-stroke-subtle);
   background-color: var(--fui-neutral-bg-2);
 }
@@ -792,18 +886,16 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   color: var(--fui-text-3);
-  letter-spacing: 0.02em;
 }
 
-/* 金额给到 24px 并只给数字上色。原来是整块实心红胶囊，
-   在抽屉顶部权重过高，把旁边两个按钮压得看不见 */
+/* 金额给到 24px 并只给数字上色，不做成实心胶囊，免得把旁边两个按钮压得看不见 */
 .summary-value {
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-display);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.4px;
   font-variant-numeric: tabular-nums;
@@ -825,12 +917,12 @@ onBeforeUnmount(() => {
   flex: none;
 }
 
-/* ── 按钮（与项目既有 .fui-btn 规格一致） ── */
+/* ── 按钮 ── */
 .fui-btn {
-  height: 32px;
-  padding: 0 14px;
+  height: 30px;
+  padding: 0 12px;
   border-radius: var(--fui-radius-md);
-  font-size: var(--fui-fs-base);
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -903,29 +995,28 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  /* 与 .tx-section 同色：流水不满一屏时，下方留白不该露出面板底色形成断层 */
   background-color: var(--fui-neutral-bg-1);
 }
 
 .section-head {
   display: flex;
-  align-items: baseline;
-  gap: 9px;
-  margin-bottom: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
 .section-head h6 {
   margin: 0;
   font-size: var(--fui-fs-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--fui-text-2);
+  color: var(--fui-text-1);
 }
 
 .count-chip {
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
-  padding: 2px 8px;
+  padding: 0 6px;
   border-radius: var(--fui-radius-full);
   background-color: var(--fui-neutral-bg-4);
   color: var(--fui-text-2);
@@ -933,57 +1024,67 @@ onBeforeUnmount(() => {
 
 .section-hint,
 .section-scope {
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
-.section-total,
-.section-scope {
-  margin-left: auto;
-}
-
 .section-total {
-  font-size: var(--fui-fs-sm);
+  margin-left: auto;
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
   color: var(--fui-text-2);
 }
 
 .link-btn {
   border: none;
-  background: transparent;
+  background: var(--fui-brand-subtle);
   padding: 2px 6px;
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
   color: var(--fui-brand);
   cursor: pointer;
   border-radius: var(--fui-radius-sm);
 }
 .link-btn:hover {
-  background-color: var(--fui-brand-subtle);
+  background-color: var(--fui-brand-subtle-hover);
 }
 
 /* ── 送货地址账本 ── */
 .address-section {
-  padding: 14px 20px;
+  padding: 12px 20px;
   background-color: var(--fui-neutral-bg-2);
   border-bottom: 1px solid var(--fui-stroke-2);
+}
+
+.address-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.address-search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--fui-text-3);
+  pointer-events: none;
 }
 
 .address-search {
   width: 100%;
   height: 30px;
-  margin-bottom: 9px;
-  padding: 0 10px;
+  padding: 0 10px 0 32px;
   font: inherit;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-1);
   background-color: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-1);
   border-radius: var(--fui-radius-md);
+  outline: none;
 }
-.address-search:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1);
-  outline-offset: -1px;
+.address-search:focus {
+  border-color: var(--fui-brand);
+  box-shadow: 0 0 0 2px var(--fui-brand-subtle);
 }
 
 .address-list {
@@ -993,7 +1094,7 @@ onBeforeUnmount(() => {
   overflow: hidden auto;
 }
 .address-list.capped {
-  max-height: 208px;
+  max-height: 216px;
 }
 
 .address-row {
@@ -1007,7 +1108,7 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--fui-stroke-subtle);
   border-left: 3px solid transparent;
   background: transparent;
-  padding: 8px 12px 8px 9px;
+  padding: 8px 12px 8px 10px;
   color: inherit;
   font: inherit;
   transition: background-color 0.12s ease, border-color 0.12s ease;
@@ -1027,12 +1128,15 @@ onBeforeUnmount(() => {
   outline-offset: -2px;
 }
 
-.summary-row .addr-text {
-  font-weight: 700;
-}
-
 .addr-main {
   flex: 1;
+  min-width: 0;
+}
+
+.addr-top-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -1045,34 +1149,70 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
+/* 收货人 + 电话：小灰底标签，跟在地址后面 */
+.addr-contact {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-3);
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-2);
+  white-space: nowrap;
+}
+
 .addr-meta {
   display: block;
   margin-top: 2px;
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  color: var(--fui-text-2);
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
 }
 
 .addr-amt {
   flex: none;
-  width: 94px;
+  width: 96px;
   text-align: right;
-  font-size: var(--fui-fs-lg);
-  font-weight: 700;
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
 }
 
 .address-empty {
   padding: 24px 12px;
   text-align: center;
-  font-size: var(--fui-fs-base);
-  font-weight: 500;
-  color: var(--fui-text-2);
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
 }
 
 /* ── 流水明细 ── */
 .tx-section {
-  padding: 14px 20px 22px;
+  padding: 12px 20px 24px;
   background-color: var(--fui-neutral-bg-1);
+}
+
+/* 流水类型：全部 / 赊销欠款 / 收款核销 */
+.tx-kind-pills {
+  margin-left: auto;
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-sm);
+  background: var(--fui-segmented-bg);
+}
+.tx-kind-pills button {
+  border: none;
+  background: transparent;
+  padding: 2px 8px;
+  border-radius: var(--fui-radius-sm);
+  font: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  color: var(--fui-text-3);
+  cursor: pointer;
+}
+.tx-kind-pills button.active {
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-brand);
+  font-weight: 600;
+  box-shadow: var(--fui-shadow-card);
 }
 
 .tx-table {
@@ -1082,24 +1222,40 @@ onBeforeUnmount(() => {
 }
 
 .tx-table th {
-  padding: 7px 8px;
+  padding: 6px 8px;
   text-align: left;
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-xs);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--fui-text-2);
-  border-bottom: 1px solid var(--fui-stroke-1);
+  color: var(--fui-text-3);
+  border-bottom: 1px solid var(--fui-stroke-2);
   white-space: nowrap;
+}
+.tx-table th.tx-col-date {
+  width: 72px;
+}
+.tx-table th.tx-col-kind {
+  width: 82px;
+}
+.tx-table th.tx-col-amt {
+  width: 104px;
+  text-align: right;
+}
+.tx-table th.tx-col-bal {
+  width: 108px;
+  text-align: right;
 }
 
 .tx-table td {
-  padding: 7px 8px;
+  padding: 8px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   color: var(--fui-text-1);
-  font-weight: 500;
-  vertical-align: top;
+  vertical-align: middle;
 }
 
+.tx-table tbody tr {
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
 .tx-table tbody tr:hover {
   background-color: var(--fui-neutral-hover);
 }
@@ -1109,49 +1265,64 @@ onBeforeUnmount(() => {
 }
 
 .tx-addr {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin-top: 2px;
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  color: var(--fui-text-2);
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.tx-amt {
-  text-align: right;
-  font-weight: 700;
+.tx-addr span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.tx-bal {
+/* 金额 / 余额列：选择器要比 .tx-table td 更具体，否则颜色会被单元格的正文色盖掉 */
+.tx-table td.tx-amt {
+  text-align: right;
+  font-weight: 600;
+  font-size: var(--fui-fs-base);
+}
+.tx-table td.amt-debt {
+  color: var(--fui-danger-fg);
+}
+.tx-table td.amt-paid {
+  color: var(--fui-success-fg);
+}
+
+.tx-table td.tx-bal {
   text-align: right;
   font-weight: 600;
   color: var(--fui-text-2);
 }
 
-.tx-empty {
+.tx-table td.tx-empty {
   padding: 32px 8px;
   text-align: center;
-  font-size: var(--fui-fs-base);
-  font-weight: 500;
-  color: var(--fui-text-2);
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
 }
 
 .kind-tag {
   display: inline-block;
   font-size: var(--fui-fs-xs);
   font-weight: 600;
-  padding: 2px 8px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
   border-radius: var(--fui-radius-sm);
   white-space: nowrap;
 }
 .kind-debt {
   background-color: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
+  border-color: var(--fui-danger-stroke);
 }
 .kind-payment {
   background-color: var(--fui-success-bg);
   color: var(--fui-success-fg);
+  border-color: var(--fui-success-stroke);
 }
 
 /* ── 账龄 chip：四档由弱到强递进（中性 → 警示 → 告警浅 → 告警实心） ── */
@@ -1160,39 +1331,43 @@ onBeforeUnmount(() => {
   display: inline-block;
   font-size: var(--fui-fs-xs);
   font-weight: 600;
-  padding: 2px 8px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
   border-radius: var(--fui-radius-sm);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .age-chip.bk-b1 {
-  background-color: var(--fui-neutral-bg-4);
+  background-color: var(--fui-neutral-bg-3);
   color: var(--fui-text-2);
+  border-color: var(--fui-stroke-2);
 }
 .age-chip.bk-b2 {
   background-color: var(--fui-warning-bg);
   color: var(--fui-warning-fg);
+  border-color: var(--fui-warning-stroke);
 }
 .age-chip.bk-b3 {
   background-color: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
+  border-color: var(--fui-danger-stroke);
 }
 .age-chip.bk-b4 {
   background-color: var(--fui-danger-fg);
-  color: var(--fui-neutral-bg-1);
+  color: var(--fui-on-brand);
 }
 .age-chip.bk-none {
-  background-color: var(--fui-neutral-bg-4);
-  color: var(--fui-text-2);
+  background-color: var(--fui-neutral-bg-3);
+  color: var(--fui-text-3);
 }
 
 /* ── 类型胶囊与状态标记（跟随 token，暗色下自动翻转） ── */
 .type-pill {
   display: inline-flex;
   align-items: center;
-  padding: 1px 8px;
+  padding: 0 8px;
   border-radius: var(--fui-radius-full);
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-xs);
   line-height: 16px;
   font-weight: 600;
   white-space: nowrap;
@@ -1218,32 +1393,29 @@ onBeforeUnmount(() => {
 .inactive-badge {
   display: inline-flex;
   align-items: center;
-  padding: 1px 7px;
+  padding: 0 6px;
   border-radius: var(--fui-radius-sm);
   font-size: var(--fui-fs-xs);
   line-height: 16px;
-  font-weight: 600;
-  background-color: var(--fui-neutral-bg-4);
-  color: var(--fui-text-2);
+  font-weight: 500;
+  background-color: var(--fui-neutral-bg-3);
+  color: var(--fui-text-3);
   border: 1px solid var(--fui-stroke-1);
   flex: none;
 }
 
-/* ── 金额语义色 ── */
+/* ── 金额语义色（地址列表、汇总行） ── */
 .amt-debt {
   color: var(--fui-danger-fg);
 }
-.amt-paid {
-  color: var(--fui-success-fg);
-}
 .amt-settled {
-  color: var(--fui-text-3);
+  color: var(--fui-text-disabled);
 }
 .amt-credit {
   color: var(--fui-brand);
 }
 
-/* ── 对账单打印表（沿用原实现的版式） ── */
+/* ── 对账单打印预览 ── */
 .dialog-actions-footer {
   display: flex;
   align-items: center;
@@ -1253,7 +1425,7 @@ onBeforeUnmount(() => {
 }
 
 .statement-print-sheet {
-  padding: 8px 0;
+  padding: 4px 0;
   color: var(--fui-text-1);
 }
 
@@ -1284,10 +1456,10 @@ onBeforeUnmount(() => {
   gap: 8px 16px;
   background-color: var(--fui-neutral-bg-2);
   border: 1px solid var(--fui-stroke-2);
-  padding: 10px 14px;
+  padding: 10px 12px;
   border-radius: var(--fui-radius-md);
   font-size: var(--fui-fs-sm);
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .sheet-grid-item {
@@ -1300,7 +1472,7 @@ onBeforeUnmount(() => {
 }
 
 .sheet-section-title {
-  font-size: var(--fui-fs-base);
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   margin: 12px 0 6px;
   color: var(--fui-text-1);
@@ -1314,7 +1486,7 @@ onBeforeUnmount(() => {
 }
 
 .sheet-table th {
-  background-color: var(--fui-neutral-bg-4);
+  background-color: var(--fui-neutral-bg-3);
   padding: 6px 8px;
   text-align: left;
   font-weight: 600;
@@ -1328,10 +1500,22 @@ onBeforeUnmount(() => {
   color: var(--fui-text-1);
 }
 
-.text-danger {
+.sheet-table .sheet-num {
+  text-align: right;
+}
+
+.sheet-table td.sheet-empty {
+  text-align: center;
+  color: var(--fui-text-3);
+}
+
+.sheet-table td.text-danger {
   color: var(--fui-danger-fg);
 }
-.text-success {
+.sheet-table td.text-success {
   color: var(--fui-success-fg);
+}
+.text-danger {
+  color: var(--fui-danger-fg);
 }
 </style>

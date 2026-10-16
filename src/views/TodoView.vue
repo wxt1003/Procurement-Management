@@ -8,6 +8,10 @@ import DatePicker from 'primevue/datepicker'
 import Dialog from 'primevue/dialog'
 import Textarea from 'primevue/textarea'
 import SearchBox from '../components/common/SearchBox.vue'
+import FilterBar from '../components/common/FilterBar.vue'
+import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
+import FilterTag from '../components/common/FilterTag.vue'
+import DateRangeFilter from '../components/common/DateRangeFilter.vue'
 import draggable from 'vuedraggable'
 import {
   createTodoTask,
@@ -46,20 +50,29 @@ const filters = reactive({
   search: '',
   priority: '' as TodoPriority | '',
   assignee: '',
-  dueFrom: null as Date | null,
-  dueTo: null as Date | null,
+  /** 截止日期范围，本地日期 YYYY-MM-DD（DateRangeFilter 给的） */
+  dueFrom: undefined as string | undefined,
+  dueTo: undefined as string | undefined,
+  /** 「＋ 添加筛选 › 截止情况 › 已逾期」：没完成、截止日期早于今天 */
+  overdue: false,
 })
 
 const hasFilters = computed(() => Boolean(
-  filters.search.trim() || filters.priority || filters.assignee || filters.dueFrom || filters.dueTo,
+  filters.search.trim() || filters.priority || filters.assignee || filters.dueFrom || filters.dueTo || filters.overdue,
 ))
 
 function resetFilters() {
   filters.search = ''
   filters.priority = ''
   filters.assignee = ''
-  filters.dueFrom = null
-  filters.dueTo = null
+  filters.dueFrom = undefined
+  filters.dueTo = undefined
+  filters.overdue = false
+}
+
+function setDueRange(range: { from?: string; to?: string }) {
+  filters.dueFrom = range.from
+  filters.dueTo = range.to
 }
 
 const form = reactive<TodoTaskDraft>({
@@ -78,8 +91,7 @@ const columns: TodoColumn[] = [
   { status: 'DONE', title: '已完成', icon: 'checkmark-circle', tone: 'done' },
 ]
 
-const priorityOptions = [
-  { label: '全部优先级', value: '' },
+const priorityOptions: Array<{ label: string; value: TodoPriority }> = [
   { label: '高', value: 'HIGH' },
   { label: '中', value: 'MEDIUM' },
   { label: '低', value: 'LOW' },
@@ -99,16 +111,30 @@ const priorityMeta: Record<TodoPriority, { label: string; className: string }> =
 
 const assigneeOptions = computed(() => {
   const names = Array.from(new Set(tasks.value.map(task => task.assignee).filter(Boolean)))
-  return [{ label: '全部负责人', value: '' }, ...names.map(name => ({ label: name, value: name }))]
+  return names.map(name => ({ label: name, value: name }))
 })
+
+/* 「＋ 添加筛选」：优先级 / 负责人 / 截止情况，选中的显示成标签 */
+const filterFields = computed<FilterMenuField[]>(() => [
+  { key: 'priority', label: '优先级', options: priorityOptions, value: filters.priority || undefined },
+  { key: 'assignee', label: '负责人', options: assigneeOptions.value, value: filters.assignee || undefined },
+  { key: 'due', label: '截止情况', options: [{ label: '已逾期', value: 'overdue' }], value: filters.overdue ? 'overdue' : undefined },
+])
+function onPickFilter(key: string, value: string) {
+  if (key === 'priority') filters.priority = value as TodoPriority
+  else if (key === 'assignee') filters.assignee = value
+  else filters.overdue = value === 'overdue'
+}
+const priorityFilterLabel = computed(() => priorityOptions.find(o => o.value === filters.priority)?.label ?? '')
 const employeeOptions = computed(() =>
   employees.value.map(employee => ({ label: employee.name, value: employee.name })),
 )
 
 const filteredTasks = computed(() => {
   const keyword = filters.search.trim().toLowerCase()
-  const dueFrom = dateToIso(filters.dueFrom)
-  const dueTo = dateToIso(filters.dueTo)
+  const dueFrom = filters.dueFrom
+  const dueTo = filters.dueTo
+  const today = todayIso()
   return tasks.value.filter(task => {
     if (keyword) {
       const text = `${task.title} ${task.description} ${task.assignee}`.toLowerCase()
@@ -118,6 +144,7 @@ const filteredTasks = computed(() => {
     if (filters.assignee && task.assignee !== filters.assignee) return false
     if (dueFrom && (!task.dueDate || task.dueDate < dueFrom)) return false
     if (dueTo && (!task.dueDate || task.dueDate > dueTo)) return false
+    if (filters.overdue && (task.status === 'DONE' || !task.dueDate || task.dueDate >= today)) return false
     return true
   })
 })
@@ -320,50 +347,19 @@ onMounted(() => {
       </div>
     </header>
 
-    <section class="todo-toolbar" aria-label="任务筛选">
-      <div class="toolbar-filters">
-        <div class="date-range-box">
-          <DatePicker
-            v-model="filters.dueFrom"
-            placeholder="开始日期"
-            date-format="yy-mm-dd"
-            show-icon
-            icon-display="input"
-            show-clear
-            aria-label="截止开始日期"
-            class="fui-datepicker"
-            :max-date="filters.dueTo || undefined"
-          />
-          <span class="range-separator" aria-hidden="true">至</span>
-          <DatePicker
-            v-model="filters.dueTo"
-            placeholder="结束日期"
-            date-format="yy-mm-dd"
-            show-icon
-            icon-display="input"
-            show-clear
-            aria-label="截止结束日期"
-            class="fui-datepicker"
-            :min-date="filters.dueFrom || undefined"
-          />
-        </div>
-        <Select v-model="filters.priority" :options="priorityOptions" placeholder="所有优先级" option-label="label" option-value="value" aria-label="按优先级筛选" class="filter-select" />
-        <Select v-model="filters.assignee" :options="assigneeOptions" placeholder="所有负责人" option-label="label" option-value="value" aria-label="按负责人筛选" class="filter-select" />
-      </div>
-      <div class="toolbar-search">
+    <FilterBar class="todo-fbar" aria-label="任务筛选" :clearable="hasFilters" @clear="resetFilters">
+      <DateRangeFilter
+        label="截止日期" tag-label="截止" :presets="['today', 'next-7d', 'week']"
+        :from="filters.dueFrom" :to="filters.dueTo" @change="setDueRange"
+      />
+      <FilterTag v-if="filters.priority" label="优先级" :value="priorityFilterLabel" @clear="filters.priority = ''" />
+      <FilterTag v-if="filters.assignee" label="负责人" :value="filters.assignee" @clear="filters.assignee = ''" />
+      <FilterTag v-if="filters.overdue" label="截止" value="已逾期" @clear="filters.overdue = false" />
+      <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+      <template #search>
         <SearchBox v-model="filters.search" placeholder="搜索任务标题、描述、负责人" />
-      </div>
-      <button
-        v-if="hasFilters"
-        type="button"
-        class="clear-filter-btn"
-        title="清除所有筛选条件"
-        @click="resetFilters"
-      >
-        <FluentIcon name="filter-dismiss" :size="13" />
-        <span>清除筛选</span>
-      </button>
-    </section>
+      </template>
+    </FilterBar>
 
     <section class="todo-board-shell">
       <div class="board-heading">
@@ -758,63 +754,9 @@ onMounted(() => {
   font-feature-settings: "tnum";
 }
 
-/* ── Toolbar & Filter Controls ── */
-/* 工具栏不做成卡片，控件直接落在画布上（2026-09-08 全局统一） */
-.todo-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
+/* 过滤栏和看板之间留一点距离 */
+.todo-fbar {
   margin-bottom: 12px;
-}
-
-/* 搜索框只占固定宽度，不再吃掉整行剩余空间，否则筛选控件和「清除筛选」会被挤到最右 */
-.toolbar-search {
-  flex: 0 1 300px;
-  min-width: 200px;
-}
-
-.toolbar-search :deep(.pm-search-box) {
-  display: flex;
-  width: 100%;
-  max-width: none;
-}
-
-.toolbar-filters {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.filter-select {
-  width: 136px;
-}
-
-/* 与 CustomerView 的「清除筛选」同一种无边框品牌色文字按钮，hover 才上底色 */
-.clear-filter-btn {
-  display: inline-flex;
-  align-items: center;
-  /* 窄屏下工具栏纵向堆叠且 align-items:stretch，这里要自己收窄，不然按钮会被拉满整行 */
-  align-self: center;
-  gap: 5px;
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
-  padding: 4px 8px;
-  border-radius: var(--fui-radius-md);
-  font-family: inherit;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-brand);
-  cursor: pointer;
-  white-space: nowrap;
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.clear-filter-btn:hover {
-  background-color: var(--fui-brand-subtle);
 }
 
 /* ── Board Container ── */
@@ -1372,9 +1314,6 @@ onMounted(() => {
   .stat-chips {
     display: none;
   }
-  .toolbar-search {
-    flex-basis: 240px;
-  }
 }
 
 @media (max-width: 760px) {
@@ -1390,27 +1329,6 @@ onMounted(() => {
   }
   .heading-desc {
     white-space: normal;
-  }
-  .todo-toolbar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 9px;
-  }
-  .toolbar-search {
-    flex: 1 1 auto;
-  }
-  .toolbar-filters {
-    width: 100%;
-  }
-  .filter-select {
-    flex: 1 1 calc(50% - 4px);
-  }
-  .date-range-box {
-    width: 100%;
-  }
-  .date-range-box .fui-datepicker {
-    flex: 1 1 auto;
-    width: auto;
   }
   .board-heading > span {
     display: none;

@@ -20,6 +20,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import Button from 'primevue/button'
+import FilterBar from '../components/common/FilterBar.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
 import FilterTag from '../components/common/FilterTag.vue'
 import DateRangeFilter from '../components/common/DateRangeFilter.vue'
@@ -327,27 +328,20 @@ function goBack() {
       </div>
     </header>
 
-    <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
-      <div class="sk-fgroup">
-        <DateRangeFilter label="流水日期" :from="state.dateFrom || undefined" :to="state.dateTo || undefined" @change="setDateRange" />
-        <FilterTag v-if="state.colorCode" label="色号" :value="colorLabel(state.colorCode)" @clear="applyQuery({ colorCode: '' })" />
-        <FilterTag v-if="state.type" label="类型" :value="typeLabel" @clear="applyQuery({ type: '' })" />
-        <FilterMenu :fields="filterFields" @pick="onPickFilter" />
-        <button v-if="hasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="resetFilters">
-          <FluentIcon name="filter-dismiss" :size="13" />
-          <span>清除筛选</span>
-        </button>
-      </div>
-      <!-- 编号框：选定一件商品（编号会跨供货商重名，不做模糊查询），色号跟着它 -->
-      <div class="sk-fgroup sk-fgroup-search">
+    <FilterBar class="ledger-fbar" aria-label="搜索与筛选" :clearable="hasFilters" @clear="resetFilters">
+      <DateRangeFilter label="流水日期" :from="state.dateFrom || undefined" :to="state.dateTo || undefined" @change="setDateRange" />
+      <FilterTag v-if="state.colorCode" label="色号" :value="colorLabel(state.colorCode)" @clear="applyQuery({ colorCode: '' })" />
+      <FilterTag v-if="state.type" label="类型" :value="typeLabel" @clear="applyQuery({ type: '' })" />
+      <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+      <template #search>
         <StockGoodsLookup
           :code="state.code"
           :supplier-name="titleSupplier"
           @select="onGoodsSelect"
           @clear="onGoodsClear"
         />
-      </div>
-    </div>
+      </template>
+    </FilterBar>
 
     <div class="sk-summary" aria-label="汇总">
       <!-- 选定商品后，看的是哪一件摆在汇总卡片最前面，统计数字跟在后面 -->
@@ -496,7 +490,7 @@ function goBack() {
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
 /* 编号框比普通搜索框宽：选定商品后里面还要放供货商名和 × */
-.sk-fgroup-search { flex-basis: 440px; }
+.ledger-fbar :deep(.fbar-search) { flex-basis: 440px; }
 .sk-scope {
   display: inline-flex; align-items: center; gap: 16px; white-space: nowrap;
   padding-right: 20px; margin-right: 16px;

@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>客户档案（客户往来管理）· 页面 + 详情抽屉 demo</title>
+<!--
+  按 src/views/debt/CustomerView.vue + src/components/debt/CustomerDetailDrawer.vue 还原（亮色主题）。
+  PrimeVue 组件（InputText / ToggleSwitch / Button / Menu / Dialog / ConfirmDialog）按 Aura 预设 + src/primevue.ts 覆盖手写还原。
+  数据全部是演示数据，日期按「今天」往前推，账龄分档会随打开日期变化。
+  新建客户、编辑资料、跳转页面、打印等需要后端或路由的操作只弹提示。
+  字体相对路径引用 src/assets/fonts，需在仓库内打开。
+-->
+<style>
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Semibold.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Bold.woff2') format('woff2'); font-weight: 700 900; font-display: swap; }
+
+/* fluent-tokens.css 亮色取值（--p-* 按 Aura 亮色 + primevue.ts 主色 ramp 解析） */
+:root {
+  --fui-brand: #0F6CBD;
+  --fui-brand-hover: #115EA3;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #EBF3FC;
+  --fui-brand-subtle-hover: #CFE4FA;
+  --fui-brand-border: #B4D6FA;
+  --fui-on-brand: #FFFFFF;
+  --fui-neutral-bg-1: #ffffff;
+  --fui-neutral-bg-2: #f8fafc;
+  --fui-neutral-bg-3: #f1f5f9;
+  --fui-neutral-bg-4: #e2e8f0;
+  --fui-neutral-hover: rgba(0, 0, 0, .035);
+  --fui-neutral-pressed: rgba(0, 0, 0, .06);
+  --fui-segmented-bg: #F8F8F8;
+  --fui-text-1: #334155;
+  --fui-text-2: #475569;
+  --fui-text-3: #64748b;
+  --fui-text-disabled: #94a3b8;
+  --fui-stroke-1: #cbd5e1;
+  --fui-stroke-2: #e2e8f0;
+  --fui-stroke-subtle: #f1f5f9;
+  --fui-stroke-focus-1: #0F6CBD;
+  --fui-danger-fg: #dc2626;
+  --fui-danger-bg: #fef2f2;
+  --fui-danger-stroke: #fecaca;
+  --fui-success-fg: #16a34a;
+  --fui-success-bg: #f0fdf4;
+  --fui-success-stroke: #bbf7d0;
+  --fui-warning-fg: #ca8a04;
+  --fui-warning-bg: #fefce8;
+  --fui-warning-stroke: #fef08a;
+  --fui-radius-sm: 2px;
+  --fui-radius-md: 4px;
+  --fui-radius-lg: 8px;
+  --fui-radius-full: 9999px;
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, .04), 0 0 1px rgba(0, 0, 0, .04);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, .06), 0 0 1px rgba(0, 0, 0, .04);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .06), 0 16px 32px rgba(0, 0, 0, .08);
+  --fui-dialog-overlay: rgba(0, 0, 0, .32);
+  --fui-font-base: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --fui-font-number: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --fui-fs-xs: 11px;
+  --fui-fs-sm: 12px;
+  --fui-fs-base: 13px;
+  --fui-fs-md: 14px;
+  --fui-fs-lg: 16px;
+  --fui-fs-xl: 18px;
+  --fui-fs-display: 24px;
+  --fui-page-bg: #FFFFFF;
+  --fui-z-drawer: 1000;
+  --fui-z-overlay: 1200;
+}
+
+/* src/style.css + app-typography.css 全局基础 */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  font-family: var(--fui-font-base);
+  font-size: var(--fui-fs-base);
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--fui-text-1);
+  background: var(--fui-page-bg);
+  overflow: hidden;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'tnum' 1, 'kern' 1;
+}
+button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+#app { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+.fui-icon { display: inline-block; vertical-align: middle; flex-shrink: 0; line-height: 1; fill: currentColor; color: inherit; }
+.tnum { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum'; }
+
+/* ═════════ CustomerView.vue ═════════ */
+.customer-workspace { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0 20px 16px; background-color: var(--fui-page-bg); color: var(--fui-text-1); -webkit-font-smoothing: antialiased; user-select: none; }
+
+.page-bar { min-height: 52px; margin: 0 -20px; padding: 0 20px; background: var(--fui-neutral-bg-1); border-bottom: 1px solid var(--fui-stroke-2); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex: 0 0 auto; }
+.page-heading { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+.page-heading h1 { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; color: var(--fui-text-1); line-height: 1.25; letter-spacing: -0.2px; white-space: nowrap; }
+.heading-desc { margin: 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3); line-height: 1.2; white-space: nowrap; }
+.stat-chips { flex: 1 1 auto; display: flex; align-items: center; gap: 16px; padding-left: 20px; margin-left: 4px; border-left: 1px solid var(--fui-stroke-2); color: var(--fui-text-2); font-size: var(--fui-fs-sm); overflow: hidden; min-width: 0; }
+.stat-chip { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.stat-label { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); white-space: nowrap; }
+.stat-value { font-family: var(--fui-font-number); font-size: var(--fui-fs-base); font-weight: 700; color: var(--fui-text-1); white-space: nowrap; }
+.stat-value.is-amount { font-size: var(--fui-fs-lg); color: var(--fui-danger-fg); }
+.stat-divider { width: 1px; height: 14px; background: var(--fui-stroke-1); flex-shrink: 0; }
+.add-btn { flex: none; }
+.create-actions { display: flex; align-items: center; gap: 8px; }
+
+.aging-strip { flex: none; display: flex; margin: 0 -20px; border-bottom: 1px solid var(--fui-stroke-1); }
+.aging-card { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; text-align: left; cursor: pointer; border: none; border-left: 1px solid var(--fui-stroke-2); background: transparent; padding: 12px 20px 13px; color: inherit; font: inherit; transition: background-color 0.12s ease; }
+.aging-card:first-child { border-left: none; }
+.aging-card:hover { background-color: var(--fui-neutral-hover); }
+.aging-card.active { background-color: var(--fui-brand-subtle); }
+.aging-card:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: -2px; }
+.aging-card-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.aging-dot { width: 9px; height: 9px; border-radius: 2px; flex: none; background-color: var(--bk-bar); }
+.aging-label { font-size: var(--fui-fs-base); font-weight: 700; white-space: nowrap; }
+.aging-name { font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; }
+.aging-card-body { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.aging-amount { font-size: var(--fui-fs-display); font-weight: 700; line-height: 1; color: var(--bk-amount, var(--fui-text-1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aging-count { font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; }
+.aging-track { display: block; width: 100%; height: 4px; border-radius: var(--fui-radius-full); background-color: var(--fui-neutral-bg-4); overflow: hidden; }
+.aging-fill { display: block; height: 100%; border-radius: inherit; background-color: var(--bk-bar); }
+
+.customer-filters { flex: none; display: flex; align-items: center; gap: 10px; padding: 11px 0 12px; }
+.customer-filters-search { width: 280px; flex: none; }
+.customer-filters-search .pm-search-box, .customer-filters-search .p-inputtext { width: 100%; }
+
+.type-segment { display: inline-flex; flex: none; padding: 2px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-segmented-bg, var(--fui-page-bg)); }
+.type-segment button { display: inline-flex; align-items: center; gap: 5px; height: 26px; min-width: 44px; padding: 0 10px; border: 0; border-radius: var(--fui-radius-sm); background: transparent; color: var(--fui-text-3); font: inherit; font-size: var(--fui-fs-sm); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
+.type-segment button:hover { background-color: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.type-segment button.active { background-color: var(--fui-neutral-bg-1); color: var(--fui-brand); box-shadow: var(--fui-shadow-card); font-weight: 600; }
+.type-segment button:focus-visible { outline-offset: 1px; }
+.seg-count { font-size: var(--fui-fs-xs); font-weight: 500; color: var(--fui-text-disabled); }
+.type-segment button.active .seg-count { color: var(--fui-brand); }
+
+.inactive-switch { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); cursor: pointer; flex: none; white-space: nowrap; }
+.inactive-switch .p-toggleswitch { width: 30px; height: 17px; }
+
+.clear-filter-btn { display: inline-flex; align-items: center; gap: 5px; border: none; background: transparent; padding: 4px 8px; border-radius: var(--fui-radius-md); font-size: var(--fui-fs-sm); color: var(--fui-brand); cursor: pointer; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.clear-filter-btn:hover { background-color: var(--fui-brand-subtle); }
+.customer-filters-summary { margin-left: auto; font-size: var(--fui-fs-sm); color: var(--fui-text-3); white-space: nowrap; }
+
+.list-card { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); background-color: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-card); }
+.table-scroll { flex: 1; min-height: 0; overflow: auto; outline: none; }
+.table-scroll:focus-visible { outline: 1px solid var(--fui-stroke-focus-1); outline-offset: -2px; }
+.customer-table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-base); table-layout: fixed; }
+.customer-table thead th { position: sticky; top: 0; z-index: 1; background-color: var(--fui-neutral-bg-1); padding: 8px 12px; text-align: left; font-size: var(--fui-fs-xs); font-weight: 600; letter-spacing: 0.08em; color: var(--fui-text-3); border-bottom: 1px solid var(--fui-stroke-1); white-space: nowrap; }
+.sort-btn { border: none; background: transparent; padding: 0; cursor: pointer; font: inherit; letter-spacing: inherit; color: inherit; border-radius: var(--fui-radius-sm); }
+.sort-btn:hover { color: var(--fui-brand); }
+.sort-btn.align-right { width: 100%; text-align: right; }
+.sort-arrow { display: inline-block; min-width: 8px; color: var(--fui-brand); }
+.col-rank { width: 4%; font-size: var(--fui-fs-xs); font-weight: 700; color: var(--fui-text-disabled); vertical-align: top; }
+.col-name { width: 19%; }
+.col-type { width: 15%; }
+.col-age { width: 21%; }
+.col-debt { width: 20%; text-align: right; }
+.col-since { width: 10%; color: var(--fui-text-3); }
+.col-actions { width: 88px; text-align: center; }
+.customer-row { cursor: pointer; transition: background-color 0.12s ease; }
+.customer-row:hover { background-color: var(--fui-neutral-hover); }
+.customer-row.selected { background-color: var(--fui-brand-subtle); }
+.customer-row.inactive { opacity: 0.62; }
+.customer-row:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: -2px; }
+.customer-table td { padding: 9px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: top; }
+.row-name { display: flex; align-items: center; gap: 7px; font-size: var(--fui-fs-md); font-weight: 600; color: var(--fui-text-1); min-width: 0; }
+.row-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.row-phone, .row-addr { margin-top: 3px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-cell { display: flex; align-items: center; gap: 9px; }
+.debt-cell { justify-content: flex-end; }
+.bar-track { flex: 1; min-width: 24px; height: 4px; border-radius: var(--fui-radius-full); background-color: var(--fui-neutral-bg-4); overflow: hidden; }
+.bar-fill { display: block; height: 100%; border-radius: inherit; background-color: var(--bk-bar); }
+.bar-fill.align-end { margin-left: auto; }
+.row-amount { flex: none; font-size: var(--fui-fs-lg); font-weight: 700; white-space: nowrap; }
+.row-actions { display: inline-flex; align-items: center; gap: 4px; justify-content: center; }
+/* 原组件里 .view-btn 写在 .more-btn 之前、优先级相同，实际被 .more-btn 的灰色盖掉，这里照实还原 */
+.view-btn { color: var(--fui-brand); }
+.more-btn { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; border-radius: var(--fui-radius-sm); color: var(--fui-text-disabled); cursor: pointer; flex: none; transition: background-color 0.12s ease, color 0.12s ease; }
+.more-btn:hover { background-color: var(--fui-neutral-bg-4); color: var(--fui-text-1); }
+.more-btn:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: 1px; }
+.table-state { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 64px 20px; text-align: center; color: var(--fui-text-3); font-size: var(--fui-fs-base); }
+.state-icon { opacity: 0.35; }
+.state-sub { font-size: var(--fui-fs-sm); color: var(--fui-text-disabled); }
+.table-footer { flex: none; border-top: 1px solid var(--fui-stroke-2); background-color: var(--fui-neutral-bg-2); }
+
+.bk-b1 { --bk-bar: var(--fui-stroke-1); }
+.bk-b2 { --bk-bar: var(--fui-warning-fg); }
+.bk-b3 { --bk-bar: color-mix(in srgb, var(--fui-danger-fg) 62%, var(--fui-neutral-bg-1)); }
+.bk-b4 { --bk-bar: var(--fui-danger-fg); --bk-amount: var(--fui-danger-fg); }
+.bk-none { --bk-bar: var(--fui-stroke-1); }
+
+.customer-workspace .age-chip { flex: none; display: inline-block; font-size: var(--fui-fs-xs); font-weight: 600; padding: 2px 7px; border-radius: var(--fui-radius-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.customer-workspace .age-chip.bk-b1 { background-color: var(--fui-neutral-bg-4); color: var(--fui-text-2); }
+.customer-workspace .age-chip.bk-b2 { background-color: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.customer-workspace .age-chip.bk-b3 { background-color: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.customer-workspace .age-chip.bk-b4 { background-color: var(--fui-danger-fg); color: var(--fui-neutral-bg-1); }
+.customer-workspace .age-chip.bk-none { background-color: var(--fui-neutral-bg-4); color: var(--fui-text-3); }
+.customer-workspace .type-pill { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--fui-radius-full); font-size: var(--fui-fs-xs); line-height: 16px; font-weight: 500; white-space: nowrap; border: 1px solid transparent; }
+.customer-workspace .inactive-badge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: var(--fui-radius-sm); font-size: var(--fui-fs-xs); line-height: 15px; font-weight: 500; background-color: var(--fui-neutral-bg-4); color: var(--fui-text-3); border: 1px solid var(--fui-stroke-1); flex: none; }
+.customer-workspace .amt-debt { color: var(--fui-danger-fg); }
+.customer-workspace .amt-settled { color: var(--fui-text-disabled); font-weight: 600; }
+.customer-workspace .amt-credit { color: var(--fui-brand); }
+.type-pill.type-company { background-color: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
+.type-pill.type-individual { background-color: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.type-pill.type-retail { background-color: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+
+@media (max-width: 1280px) { .stat-chip.is-secondary, .stat-divider { display: none; } }
+@media (max-width: 1080px) {
+  .aging-strip { flex-wrap: wrap; }
+  .aging-card { flex: 1 1 50%; border-top: 1px solid var(--fui-stroke-2); }
+  .col-since { display: none; }
+}
+@media (max-width: 860px) {
+  .page-bar { flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
+  .stat-chips { padding-left: 0; margin-left: 0; border-left: none; }
+  .customer-filters { flex-wrap: wrap; }
+  .customer-filters-search { width: 100%; }
+  .customer-filters-summary { margin-left: 0; }
+  .col-type { display: none; }
+}
+@media (max-width: 700px) {
+  .customer-workspace { padding: 0 10px 10px; }
+  .page-bar, .aging-strip { margin: 0 -10px; }
+  .page-bar { padding-left: 10px; padding-right: 10px; }
+  .aging-card { padding-left: 10px; padding-right: 10px; }
+}
+
+/* ═════════ SearchBox.vue ═════════ */
+.pm-search-box { position: relative; display: inline-flex; align-items: center; flex: 1; max-width: 430px; }
+.pm-search-icon { position: absolute; z-index: 1; left: 10px; color: var(--fui-text-3); pointer-events: none; transition: color 0.12s ease; }
+.pm-search-box:focus-within .pm-search-icon { color: var(--fui-brand); }
+.pm-search-box .p-inputtext { width: 100%; height: 32px; padding-left: 32px; padding-right: 12px; }
+.pm-search-box.has-value .p-inputtext { padding-right: 28px; }
+.pm-search-clear { position: absolute; right: 5px; z-index: 2; display: none; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: none; border-radius: var(--fui-radius-full); background: transparent; color: var(--fui-text-3); line-height: 1; cursor: pointer; outline: none; transition: background-color 0.12s ease, color 0.12s ease; }
+.pm-search-box.has-value .pm-search-clear { display: inline-flex; }
+.pm-search-clear:hover { background-color: var(--fui-neutral-bg-4); color: var(--fui-text-1); }
+
+/* ═════════ PrimeVue Aura（按 primevue.ts 覆盖） ═════════ */
+.p-inputtext { font-family: inherit; font-size: 1rem; color: #334155; background: #ffffff; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; appearance: none; outline: none; box-shadow: none; transition: background 0.2s, color 0.2s, border-color 0.2s, outline-color 0.2s; }
+.p-inputtext:hover { border-color: #94a3b8; }
+.p-inputtext:focus { border-color: #0F6CBD; }
+.p-inputtext::placeholder { color: #64748b; }
+
+.p-toggleswitch { position: relative; display: inline-block; width: 2.5rem; height: 1.5rem; flex: none; }
+.p-toggleswitch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.p-toggleswitch-slider { position: absolute; inset: 0; background: #cbd5e1; border: 1px solid transparent; border-radius: 30px; transition: background 0.2s, border-color 0.2s; }
+.p-toggleswitch-handle { position: absolute; top: 50%; left: 2px; width: 11px; height: 11px; margin-top: -5.5px; background: #ffffff; border-radius: 50%; transition: left 0.2s, background 0.2s; }
+.p-toggleswitch:hover .p-toggleswitch-slider { background: #94a3b8; }
+.p-toggleswitch.p-toggleswitch-checked .p-toggleswitch-slider { background: #0F6CBD; }
+.p-toggleswitch.p-toggleswitch-checked:hover .p-toggleswitch-slider { background: #115EA3; }
+.p-toggleswitch.p-toggleswitch-checked .p-toggleswitch-handle { left: 15px; }
+
+.p-button { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.5rem 0.75rem; font-family: inherit; font-size: 1rem; font-weight: 500; line-height: 20px; border-radius: 6px; cursor: pointer; user-select: none; transition: background 0.2s, color 0.2s, border-color 0.2s, outline-color 0.2s, box-shadow 0.2s; outline: none; }
+.p-button-primary { background: #0F6CBD; border: 1px solid #0F6CBD; color: #ffffff; }
+.p-button-primary:hover { background: #115EA3; border-color: #115EA3; }
+.p-button-primary:active { background: #0C3B5E; border-color: #0C3B5E; }
+.p-button-sm { font-size: 0.875rem; padding: 0.375rem 0.625rem; }
+.p-button-text-secondary { background: transparent; border: 1px solid transparent; color: #64748b; }
+.p-button-text-secondary:hover { background: #f1f5f9; }
+.p-button-warning { background: #f97316; border: 1px solid #f97316; color: #ffffff; }
+.p-button-warning:hover { background: #ea580c; border-color: #ea580c; }
+.p-button-outlined-secondary { background: transparent; border: 1px solid #e2e8f0; color: #64748b; }
+.p-button-outlined-secondary:hover { background: #f8fafc; }
+
+.p-menu { position: fixed; z-index: var(--fui-z-overlay); min-width: 12.5rem; background: #ffffff; color: #334155; border: 1px solid #e2e8f0; border-radius: 6px; box-shadow: 0 4px 6px -1px rgba(0,0,0,.1), 0 2px 4px -2px rgba(0,0,0,.1); padding: 0.25rem; display: none; }
+.p-menu.is-open { display: block; animation: p-overlay-in 0.12s cubic-bezier(0, 0, 0.2, 1); }
+@keyframes p-overlay-in { from { opacity: 0; transform: scaleY(0.8); } to { opacity: 1; transform: scaleY(1); } }
+.p-menu-list { list-style: none; display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; }
+.p-menu-item-link { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; border-radius: 4px; color: #334155; cursor: pointer; text-decoration: none; user-select: none; }
+.p-menu-item-link:hover { background: #f1f5f9; color: #1e293b; }
+.p-menu-item-icon { color: #94a3b8; }
+.p-menu-item-link:hover .p-menu-item-icon { color: #64748b; }
+.p-menu-separator { border-top: 1px solid #e2e8f0; margin: 2px 0; }
+
+.p-dialog-mask { position: fixed; inset: 0; z-index: var(--fui-z-overlay); display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, .4); }
+.p-dialog-mask.is-open { display: flex; animation: mask-in 0.15s ease; }
+@keyframes mask-in { from { background: rgba(0,0,0,0); } }
+.p-dialog { display: flex; flex-direction: column; max-height: 90%; background: #ffffff; color: #334155; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 20px 25px -5px rgba(0,0,0,.1), 0 8px 10px -6px rgba(0,0,0,.1); animation: dialog-in 0.15s cubic-bezier(0, 0, 0.2, 1); }
+@keyframes dialog-in { from { opacity: 0; transform: scale(0.7); } }
+.p-dialog-header { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; padding: 12px 16px; }
+.p-dialog-title { font-weight: 600; font-size: 1.25rem; }
+.p-dialog-close { width: 2.5rem; height: 2.5rem; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: transparent; color: #64748b; cursor: pointer; }
+.p-dialog-close:hover { background: #f1f5f9; color: #475569; }
+.p-dialog-content { overflow-y: auto; padding: 0 16px 16px; }
+.p-dialog-footer { display: flex; justify-content: flex-end; flex-shrink: 0; gap: 0.5rem; padding: 10px 16px; }
+.p-confirmdialog-content { display: flex; align-items: center; gap: 1rem; }
+.p-confirmdialog-icon { width: 2rem; height: 2rem; color: #64748b; }
+
+/* ═════════ Pagination.vue（compact） ═════════ */
+.pg-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; background: var(--fui-neutral-bg-2); border-top: 1px solid var(--fui-stroke-2); flex-shrink: 0; min-height: 38px; }
+.pg-bar.is-compact { padding: 4px 8px; min-height: 32px; }
+.pg-compact-wrap { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.pg-compact-actions { display: flex; align-items: center; gap: 4px; }
+.pg-info { font-size: var(--fui-fs-sm); color: var(--fui-text-2); white-space: nowrap; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.pg-btn { min-width: 26px; height: 26px; padding: 0 6px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); font-size: var(--fui-fs-sm); font-family: var(--fui-font-number); color: var(--fui-text-1); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all .14s ease; }
+.pg-btn:hover:not(:disabled) { background: var(--fui-neutral-bg-3); border-color: var(--fui-stroke-1); }
+.pg-btn:disabled { color: var(--fui-text-disabled); cursor: default; background: var(--fui-neutral-bg-2); border-color: var(--fui-stroke-2); }
+.pg-size { height: 26px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); font-family: var(--fui-font-number); padding: 0 6px; background: var(--fui-neutral-bg-1); color: var(--fui-text-1); cursor: pointer; }
+.pg-size-compact { height: 24px; padding: 0 4px; font-size: var(--fui-fs-xs); margin-left: 2px; }
+
+/* ═════════ CustomerDetailDrawer.vue ═════════ */
+.fui-drawer-overlay { position: fixed; inset: 0; background-color: var(--fui-dialog-overlay); backdrop-filter: blur(2px); z-index: var(--fui-z-drawer); display: flex; justify-content: flex-end; opacity: 0; pointer-events: none; transition: opacity 160ms cubic-bezier(0.33, 1, 0.68, 1); }
+.fui-drawer-overlay.is-active { opacity: 1; pointer-events: auto; }
+.fui-drawer-panel { width: 620px; max-width: 94vw; height: 100%; background-color: var(--fui-neutral-bg-3); box-shadow: var(--fui-shadow-dialog); border-left: 1px solid var(--fui-stroke-2); display: flex; flex-direction: column; transform: translateX(100%); transition: transform 200ms cubic-bezier(0.1, 0.9, 0.2, 1); outline: none; font-family: var(--fui-font-base); font-weight: 500; -webkit-font-smoothing: auto; color: var(--fui-text-1); font-size: var(--fui-fs-base); }
+.fui-drawer-overlay.is-active .fui-drawer-panel { transform: translateX(0); }
+@media (prefers-reduced-motion: reduce) { .fui-drawer-overlay, .fui-drawer-panel { transition: none; } }
+
+.drawer-header { flex: none; background-color: var(--fui-neutral-bg-1); border-bottom: 1px solid var(--fui-stroke-2); }
+.drawer-identity { display: flex; align-items: center; gap: 12px; padding: 14px 20px; }
+.identity-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 auto; }
+.identity-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.drawer-name { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; letter-spacing: -0.2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.identity-meta-row { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); white-space: nowrap; overflow: hidden; }
+.meta-item { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.meta-divider { color: var(--fui-stroke-1); font-size: var(--fui-fs-xs); flex: none; }
+.meta-muted { color: var(--fui-text-disabled); font-style: italic; }
+.meta-phone { display: inline-flex; align-items: center; gap: 4px; border: none; background: transparent; padding: 0; font: inherit; color: var(--fui-text-3); cursor: pointer; flex: none; }
+.meta-phone:hover { color: var(--fui-brand); }
+.meta-copy-icon { opacity: 0; transition: opacity 0.12s ease; }
+.meta-phone:hover .meta-copy-icon { opacity: 0.8; }
+.drawer-window-actions { display: flex; align-items: center; gap: 4px; flex: none; align-self: flex-start; }
+.icon-btn { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; background: transparent; border-radius: var(--fui-radius-md); color: var(--fui-text-3); cursor: pointer; flex: none; transition: background-color 0.12s ease, color 0.12s ease; }
+.icon-btn:hover:not(:disabled) { background-color: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.icon-btn:disabled { opacity: 0.5; cursor: default; }
+.icon-btn:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: 1px; }
+.icon-btn.is-close:hover:not(:disabled) { background-color: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+
+.drawer-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 20px 13px; border-top: 1px solid var(--fui-stroke-subtle); background-color: var(--fui-neutral-bg-2); }
+.summary-figure { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.summary-label { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-3); letter-spacing: 0.02em; }
+.summary-value { font-family: var(--fui-font-number); font-size: var(--fui-fs-display); font-weight: 700; line-height: 1.15; letter-spacing: -0.4px; font-variant-numeric: tabular-nums; }
+.drawer-summary.debt .summary-value { color: var(--fui-danger-fg); }
+.drawer-summary.credit .summary-value { color: var(--fui-brand); }
+.drawer-summary.settled .summary-value { color: var(--fui-text-2); }
+.summary-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+
+.fui-btn { height: 32px; padding: 0 14px; border-radius: var(--fui-radius-md); font-size: var(--fui-fs-base); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; outline: none; white-space: nowrap; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; }
+.fui-btn.fui-btn-primary { background-color: var(--fui-brand); border: 1px solid var(--fui-brand); color: var(--fui-on-brand); }
+.fui-btn.fui-btn-primary:hover:not(:disabled) { background-color: var(--fui-brand-hover); border-color: var(--fui-brand-hover); }
+.fui-btn.fui-btn-primary:active:not(:disabled) { background-color: var(--fui-brand-pressed); border-color: var(--fui-brand-pressed); }
+.fui-btn.fui-btn-secondary { background-color: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-1); color: var(--fui-text-1); }
+.fui-btn.fui-btn-secondary:hover:not(:disabled) { background-color: var(--fui-neutral-hover); border-color: var(--fui-text-3); }
+.fui-btn.fui-btn-secondary:active:not(:disabled) { background-color: var(--fui-neutral-pressed); }
+.fui-btn:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: 1px; }
+
+.drawer-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--fui-text-3); }
+.spin { animation: drawer-spin 1s linear infinite; }
+@keyframes drawer-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+.drawer-body { flex: 1; min-height: 0; overflow-y: auto; background-color: var(--fui-neutral-bg-1); }
+.section-head { display: flex; align-items: baseline; gap: 9px; margin-bottom: 9px; }
+.section-head h6 { margin: 0; font-size: var(--fui-fs-sm); font-weight: 600; letter-spacing: 0.04em; color: var(--fui-text-2); }
+.count-chip { font-size: var(--fui-fs-sm); font-weight: 600; padding: 2px 8px; border-radius: var(--fui-radius-full); background-color: var(--fui-neutral-bg-4); color: var(--fui-text-2); }
+.section-hint, .section-scope { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); }
+.section-total, .section-scope { margin-left: auto; }
+.section-total { font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-2); }
+.link-btn { border: none; background: transparent; padding: 2px 6px; font-size: var(--fui-fs-sm); color: var(--fui-brand); cursor: pointer; border-radius: var(--fui-radius-sm); }
+.link-btn:hover { background-color: var(--fui-brand-subtle); }
+
+.address-section { padding: 14px 20px; background-color: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); }
+.address-search { width: 100%; height: 30px; margin-bottom: 9px; padding: 0 10px; font: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-1); background-color: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); }
+.address-search:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: -1px; }
+.address-list { border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background-color: var(--fui-neutral-bg-1); overflow: hidden auto; }
+.address-list.capped { max-height: 208px; }
+.address-row { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer; border: none; border-bottom: 1px solid var(--fui-stroke-subtle); border-left: 3px solid transparent; background: transparent; padding: 8px 12px 8px 9px; color: inherit; font: inherit; transition: background-color 0.12s ease, border-color 0.12s ease; }
+.address-row:last-child { border-bottom: none; }
+.address-row:hover { background-color: var(--fui-neutral-hover); }
+.address-row.focused { border-left-color: var(--fui-brand); background-color: var(--fui-brand-subtle); }
+.address-row:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: -2px; }
+.summary-row .addr-text { font-weight: 700; }
+.addr-main { flex: 1; min-width: 0; }
+.addr-text { display: block; font-size: var(--fui-fs-base); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.addr-meta { display: block; margin-top: 2px; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-2); }
+.addr-amt { flex: none; width: 94px; text-align: right; font-size: var(--fui-fs-lg); font-weight: 700; }
+.address-empty { padding: 24px 12px; text-align: center; font-size: var(--fui-fs-base); font-weight: 500; color: var(--fui-text-2); }
+
+.tx-section { padding: 14px 20px 22px; background-color: var(--fui-neutral-bg-1); }
+.tx-table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); }
+.tx-table th { padding: 7px 8px; text-align: left; font-size: var(--fui-fs-sm); font-weight: 600; letter-spacing: 0.04em; color: var(--fui-text-2); border-bottom: 1px solid var(--fui-stroke-1); white-space: nowrap; }
+/* scoped 下 .tx-table td 比 .amt-debt / .tx-bal 多一级元素选择器，颜色以它为准；加 .fui-drawer-panel 前缀复现同样的优先级 */
+.fui-drawer-panel .tx-table td { padding: 7px 8px; border-bottom: 1px solid var(--fui-stroke-subtle); color: var(--fui-text-1); font-weight: 500; vertical-align: top; }
+.tx-table tbody tr:hover { background-color: var(--fui-neutral-hover); }
+.tx-desc { min-width: 0; }
+.tx-addr { margin-top: 2px; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tx-amt { text-align: right; font-weight: 700; }
+.tx-bal { text-align: right; font-weight: 600; color: var(--fui-text-2); }
+.tx-empty { padding: 32px 8px; text-align: center; font-size: var(--fui-fs-base); font-weight: 500; color: var(--fui-text-2); }
+.kind-tag { display: inline-block; font-size: var(--fui-fs-xs); font-weight: 600; padding: 2px 8px; border-radius: var(--fui-radius-sm); white-space: nowrap; }
+.kind-debt { background-color: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.kind-payment { background-color: var(--fui-success-bg); color: var(--fui-success-fg); }
+
+.fui-drawer-panel .age-chip { flex: none; display: inline-block; font-size: var(--fui-fs-xs); font-weight: 600; padding: 2px 8px; border-radius: var(--fui-radius-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fui-drawer-panel .age-chip.bk-b1 { background-color: var(--fui-neutral-bg-4); color: var(--fui-text-2); }
+.fui-drawer-panel .age-chip.bk-b2 { background-color: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.fui-drawer-panel .age-chip.bk-b3 { background-color: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.fui-drawer-panel .age-chip.bk-b4 { background-color: var(--fui-danger-fg); color: var(--fui-neutral-bg-1); }
+.fui-drawer-panel .age-chip.bk-none { background-color: var(--fui-neutral-bg-4); color: var(--fui-text-2); }
+.fui-drawer-panel .type-pill { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--fui-radius-full); font-size: var(--fui-fs-sm); line-height: 16px; font-weight: 600; white-space: nowrap; flex: none; border: 1px solid transparent; }
+.fui-drawer-panel .inactive-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: var(--fui-radius-sm); font-size: var(--fui-fs-xs); line-height: 16px; font-weight: 600; background-color: var(--fui-neutral-bg-4); color: var(--fui-text-2); border: 1px solid var(--fui-stroke-1); flex: none; }
+.fui-drawer-panel .amt-debt { color: var(--fui-danger-fg); }
+.fui-drawer-panel .amt-paid { color: var(--fui-success-fg); }
+.fui-drawer-panel .amt-settled { color: var(--fui-text-3); }
+.fui-drawer-panel .amt-credit { color: var(--fui-brand); }
+
+/* 对账单打印预览弹窗 */
+.dialog-actions-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; }
+.statement-print-sheet { padding: 8px 0; color: var(--fui-text-1); }
+.sheet-header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--fui-brand); padding-bottom: 8px; margin-bottom: 12px; }
+.sheet-header h2 { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; color: var(--fui-brand); }
+.sheet-date { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.sheet-customer-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 16px; background-color: var(--fui-neutral-bg-2); border: 1px solid var(--fui-stroke-2); padding: 10px 14px; border-radius: var(--fui-radius-md); font-size: var(--fui-fs-sm); margin-bottom: 16px; }
+.sheet-grid-item { display: flex; gap: 6px; }
+.sheet-label { color: var(--fui-text-3); }
+.sheet-section-title { font-size: var(--fui-fs-base); font-weight: 600; margin: 12px 0 6px; color: var(--fui-text-1); }
+.sheet-table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); margin-bottom: 12px; }
+.sheet-table th { background-color: var(--fui-neutral-bg-4); padding: 6px 8px; text-align: left; font-weight: 600; color: var(--fui-text-2); border-bottom: 1px solid var(--fui-stroke-2); }
+.sheet-table td { padding: 6px 8px; border-bottom: 1px solid var(--fui-stroke-subtle); color: var(--fui-text-1); }
+.text-danger { color: var(--fui-danger-fg); }
+.text-success { color: var(--fui-success-fg); }
+
+/* ═════════ App.vue Toast ═════════ */
+.toast-container { position: fixed; right: 20px; bottom: 20px; z-index: 10000; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.fb-toast { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; background: #171717; color: #FFFFFF; border-radius: 6px; font-size: var(--fui-fs-sm); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); border: 1px solid rgba(255, 255, 255, 0.08); min-width: 200px; max-width: 420px; animation: fbToastFadeIn 150ms ease; user-select: none; pointer-events: auto; }
+@keyframes fbToastFadeIn { from { opacity: 0; transform: translateY(6px); } }
+.fb-toast-success .fb-toast-icon { color: #59BA8B; }
+.fb-toast-warn { background: #2A1D15; color: #FFF6EE; border: 1px solid #CC5A09; }
+.fb-toast-warn .fb-toast-icon { color: #E86C13; }
+.fb-toast-error { background: #2D1717; color: #FFF1F1; border: 1px solid #E03636; }
+.fb-toast-error .fb-toast-icon { color: #E03636; }
+.fb-toast-info .fb-toast-icon { color: #33A1FF; }
+.fb-toast-icon { flex-shrink: 0; align-self: flex-start; margin-top: 2px; }
+.fb-toast-text { flex: 1; min-width: 0; line-height: 20px; white-space: normal; overflow-wrap: anywhere; }
+.fb-toast-summary { font-weight: 600; font-size: var(--fui-fs-sm); margin-right: 6px; }
+.fb-toast-detail { font-size: var(--fui-fs-sm); color: #BDBDBD; }
+.fb-toast-close { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: none; border-radius: 4px; background: transparent; color: #BDBDBD; cursor: pointer; align-self: flex-start; }
+.fb-toast-close:hover { background: rgba(255, 255, 255, .1); color: #FFFFFF; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="customer-workspace" role="main" aria-label="客户档案与往来欠款管理">
+    <!-- 1. 标题栏与总额 -->
+    <header class="page-bar">
+      <div class="page-heading">
+        <h1>客户往来管理</h1>
+        <p class="heading-desc">统一管理客户档案、送货账本及往来款项流水</p>
+      </div>
+      <div class="stat-chips" id="statChips"></div>
+      <div class="create-actions">
+        <button type="button" class="p-button p-button-primary fui-btn-primary add-btn" id="createBtn">
+          <i data-icon="flash" data-size="14"></i><span>新建客户档案</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 2. 账龄分档看板（既是看板，也是筛选器） -->
+    <div class="aging-strip" role="group" aria-label="账龄分档筛选" id="agingStrip"></div>
+
+    <!-- 3. 检索工具条 -->
+    <div class="customer-filters">
+      <div class="customer-filters-search">
+        <span class="pm-search-box" id="searchBox">
+          <i data-icon="search" data-size="16" data-cls="pm-search-icon"></i>
+          <input class="p-inputtext" id="searchInput" placeholder="搜索客户姓名或电话…" autocomplete="off">
+          <button type="button" class="pm-search-clear" id="searchClear" aria-label="清空搜索内容" title="清空"><i data-icon="dismiss" data-size="12"></i></button>
+        </span>
+      </div>
+      <div class="type-segment" role="radiogroup" aria-label="客户类型筛选" id="typeSegment"></div>
+      <label class="inactive-switch" title="勾选后一并载入已标记为不活跃的客户档案">
+        <span class="p-toggleswitch" id="inactiveToggle">
+          <input type="checkbox" role="switch" id="inactiveInput">
+          <span class="p-toggleswitch-slider"><span class="p-toggleswitch-handle"></span></span>
+        </span>
+        <span>显示不活跃客户</span>
+      </label>
+      <span id="clearFilterSlot"></span>
+      <span class="customer-filters-summary tnum" id="filterSummary"></span>
+    </div>
+
+    <!-- 4. 客户主表格 + 分页 -->
+    <section class="list-card" aria-label="客户档案列表">
+      <div class="table-scroll" role="region" aria-label="客户列表" tabindex="0" id="tableScroll">
+        <table class="customer-table">
+          <thead>
+            <tr>
+              <th class="col-rank">#</th>
+              <th class="col-name">客户</th>
+              <th class="col-type">类型 / 地址</th>
+              <th class="col-age" id="thAge"><button type="button" class="sort-btn" data-sort="age">账龄 <span class="sort-arrow"></span></button></th>
+              <th class="col-debt" id="thDebt"><button type="button" class="sort-btn align-right" data-sort="debt">待收欠款 <span class="sort-arrow"></span></button></th>
+              <th class="col-since">最近欠款</th>
+              <th class="col-actions">操作</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+        <div id="tableState"></div>
+      </div>
+      <footer class="table-footer" id="tableFooter"></footer>
+    </section>
+  </div>
+</div>
+
+<!-- 客户详情抽屉 -->
+<div class="fui-drawer-overlay" id="drawerOverlay" aria-hidden="true">
+  <aside class="fui-drawer-panel" role="dialog" aria-modal="true" tabindex="-1" id="drawerPanel"></aside>
+</div>
+
+<!-- 行更多操作菜单 -->
+<div class="p-menu customer-action-menu" id="actionMenu"><ul class="p-menu-list" id="actionMenuList"></ul></div>
+
+<!-- 对账单打印预览 -->
+<div class="p-dialog-mask" id="printMask">
+  <div class="p-dialog print-dialog" style="width: 640px; max-width: 96vw" role="dialog" aria-modal="true">
+    <div class="p-dialog-header">
+      <span class="p-dialog-title">客户对账单预览与打印</span>
+      <button type="button" class="p-dialog-close" data-close-dialog="printMask" aria-label="关闭"><i data-icon="dismiss" data-size="14"></i></button>
+    </div>
+    <div class="p-dialog-content" id="printContent"></div>
+    <div class="p-dialog-footer">
+      <div class="dialog-actions-footer">
+        <button type="button" class="p-button p-button-sm p-button-text-secondary" data-close-dialog="printMask">关闭</button>
+        <button type="button" class="p-button p-button-sm p-button-primary fui-btn-primary" id="printBtn"><i data-icon="print" data-size="14"></i><span>调用打印机打印</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 确认框（App.vue 的 ConfirmDialog） -->
+<div class="p-dialog-mask" id="confirmMask">
+  <div class="p-dialog p-confirmdialog" style="width: 450px; max-width: 96vw" role="alertdialog" aria-modal="true">
+    <div class="p-dialog-header">
+      <span class="p-dialog-title" id="confirmHeader"></span>
+      <button type="button" class="p-dialog-close" data-close-dialog="confirmMask" aria-label="关闭"><i data-icon="dismiss" data-size="14"></i></button>
+    </div>
+    <div class="p-dialog-content">
+      <div class="p-confirmdialog-content">
+        <i data-icon="warning" data-size="32" data-cls="p-confirmdialog-icon"></i>
+        <span id="confirmMessage"></span>
+      </div>
+    </div>
+    <div class="p-dialog-footer">
+      <button type="button" class="p-button p-button-sm p-button-outlined-secondary" data-close-dialog="confirmMask">取消</button>
+      <button type="button" class="p-button p-button-sm p-button-warning" id="confirmAccept">确认</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toasts"></div>
+
+<script>
+(() => {
+// ─── 图标（Fluent 20px，取自 @iconify-json/fluent，名字同 src/components/common/icons.ts） ───
+const ICONS = {"flash":"<path fill=\"currentColor\" d=\"M6.19 2.77c.131-.456.548-.77 1.022-.77h5.25c.725 0 1.237.71 1.007 1.398l-.002.008L12.205 7h2.564c.947 0 1.407 1.144.767 1.811l-.004.004l-8.676 8.858c-.755.782-2.06.06-1.796-.996l1.17-4.679H4.963a1.062 1.062 0 0 1-1.022-1.354zM7.213 3a.06.06 0 0 0-.06.045l-2.25 7.874c-.01.04.02.08.06.08H6.87a.5.5 0 0 1 .485.62l-1.325 5.3a.1.1 0 0 0-.003.03q0 .006.003.011q.005.013.03.03c.018.01.034.01.042.01l.01-.004a.1.1 0 0 0 .024-.018l.004-.004l8.675-8.856a.06.06 0 0 0 .017-.032a.1.1 0 0 0-.007-.044a.1.1 0 0 0-.025-.034q-.006-.007-.03-.008H11.5a.5.5 0 0 1-.472-.666l1.493-4.254a.062.062 0 0 0-.06-.08z\"/>","eye":"<path fill=\"currentColor\" d=\"M3.26 11.602C3.942 8.327 6.793 6 10 6s6.057 2.327 6.74 5.602a.5.5 0 0 0 .98-.204C16.943 7.673 13.693 5 10 5s-6.943 2.673-7.72 6.398a.5.5 0 0 0 .98.204M10 8a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7m-2.5 3.5a2.5 2.5 0 1 1 5 0a2.5 2.5 0 0 1-5 0\"/>","more-horizontal":"<path fill=\"currentColor\" d=\"M6.25 10a1.25 1.25 0 1 1-2.5 0a1.25 1.25 0 0 1 2.5 0m5 0a1.25 1.25 0 1 1-2.5 0a1.25 1.25 0 0 1 2.5 0M15 11.25a1.25 1.25 0 1 0 0-2.5a1.25 1.25 0 0 0 0 2.5\"/>","search":"<path fill=\"currentColor\" d=\"M13.73 14.436a6.5 6.5 0 1 1 .707-.707l3.416 3.418a.5.5 0 0 1-.637.764l-.07-.057zm-.71-.71q.385-.32.707-.706a5.5 5.5 0 1 0-.707.707\"/>","dismiss":"<path fill=\"currentColor\" d=\"m4.089 4.216l.057-.07a.5.5 0 0 1 .638-.057l.07.057L10 9.293l5.146-5.147a.5.5 0 0 1 .638-.057l.07.057a.5.5 0 0 1 .057.638l-.057.07L10.707 10l5.147 5.146a.5.5 0 0 1 .057.638l-.057.07a.5.5 0 0 1-.638.057l-.07-.057L10 10.707l-5.146 5.147a.5.5 0 0 1-.638.057l-.07-.057a.5.5 0 0 1-.057-.638l.057-.07L9.293 10L4.146 4.854a.5.5 0 0 1-.057-.638l.057-.07z\"/>","filter-dismiss":"<path fill=\"currentColor\" d=\"M12.5 15a.5.5 0 0 1 .09.992L12.5 16h-5a.5.5 0 0 1-.09-.992L7.5 15zm2-4a.5.5 0 0 1 .09.992L14.5 12h-9a.5.5 0 0 1-.09-.992L5.5 11zm0-10a4.5 4.5 0 1 1 0 9a4.5 4.5 0 0 1 0-9M9.207 7q.149.524.393 1H3.5a.5.5 0 0 1-.09-.992L3.5 7zm7.147-3.354a.5.5 0 0 0-.707 0L14.5 4.793l-1.146-1.147a.5.5 0 1 0-.707.708L13.793 5.5l-1.146 1.146a.5.5 0 1 0 .707.708L14.5 6.207l1.146 1.147a.5.5 0 1 0 .707-.708L15.208 5.5l1.146-1.146a.5.5 0 0 0 0-.708\"/>","sync":"<path fill=\"currentColor\" d=\"M11.414 3.635a.5.5 0 0 0 0-.707L9.293.807a.5.5 0 0 0-.707.707l.997.997a7.5 7.5 0 0 0-4.075 13.495a.5.5 0 0 0 .6-.8A6.5 6.5 0 0 1 10.066 3.5q.037 0 .073-.005L8.586 5.049a.5.5 0 0 0 .707.707zM8.586 16.363a.5.5 0 0 0 0 .707l2.121 2.121a.5.5 0 0 0 .707-.707l-.997-.997a7.5 7.5 0 0 0 4.075-13.495a.5.5 0 1 0-.6.8q.369.277.704.61A6.5 6.5 0 0 1 9.934 16.5l-.074.004l1.554-1.554a.5.5 0 1 0-.707-.707z\"/>","people":"<path fill=\"currentColor\" d=\"M4.5 6.75a2.25 2.25 0 1 1 4.5 0a2.25 2.25 0 0 1-4.5 0M6.75 3.5a3.25 3.25 0 1 0 0 6.5a3.25 3.25 0 0 0 0-6.5m5.687 11.645c.538.22 1.215.355 2.063.355c1.881 0 2.921-.668 3.469-1.434a2.9 2.9 0 0 0 .521-1.36a2 2 0 0 0 .01-.137V12.5A1.5 1.5 0 0 0 17 11h-4.63c.24.29.42.629.525 1H17a.5.5 0 0 1 .5.5v.054l-.005.05a1.9 1.9 0 0 1-.34.88c-.327.459-1.037 1.016-2.655 1.016c-.732 0-1.278-.114-1.687-.281c-.082.28-.201.596-.376.926M1.5 13a2 2 0 0 1 2-2H10a2 2 0 0 1 2 2v.084l-.002.04l-.01.135a3.95 3.95 0 0 1-.67 1.806C10.617 16.08 9.263 17 6.75 17s-3.867-.92-4.568-1.934a3.95 3.95 0 0 1-.67-1.807a3 3 0 0 1-.012-.175zm1 .06v.018l.007.083a2.95 2.95 0 0 0 .498 1.336C3.492 15.201 4.513 16 6.75 16s3.258-.799 3.745-1.503a2.95 2.95 0 0 0 .498-1.336q.006-.057.006-.083l.001-.017V13a1 1 0 0 0-1-1H3.5a1 1 0 0 0-1 1zM13 7.5a1.5 1.5 0 1 1 3 0a1.5 1.5 0 0 1-3 0M14.5 5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5\"/>","chevron-left":"<path fill=\"currentColor\" d=\"M12.353 15.854a.5.5 0 0 1-.707.001L6.162 10.39a.55.55 0 0 1 0-.78l5.484-5.464a.5.5 0 1 1 .706.708L7.188 10l5.164 5.147a.5.5 0 0 1 .001.707\"/>","chevron-right":"<path fill=\"currentColor\" d=\"M7.646 4.147a.5.5 0 0 1 .707-.001l5.484 5.465a.55.55 0 0 1 0 .779l-5.484 5.465a.5.5 0 0 1-.706-.708L12.812 10L7.647 4.854a.5.5 0 0 1-.001-.707\"/>","edit":"<path fill=\"currentColor\" d=\"M17.181 2.927a2.975 2.975 0 0 0-4.259-.054l-9.375 9.375a2.44 2.44 0 0 0-.656 1.194l-.877 3.95a.5.5 0 0 0 .596.597l3.927-.873a2.5 2.5 0 0 0 1.234-.678l9.358-9.358a2.975 2.975 0 0 0 .052-4.153m-3.552.653a1.975 1.975 0 1 1 2.793 2.793l-.671.671l-2.793-2.792zm-1.378 1.38l2.793 2.792l-7.98 7.98a1.5 1.5 0 0 1-.744.409l-3.16.702l.708-3.183c.059-.267.193-.511.386-.704z\"/>","arrow-up-right":"<path fill=\"currentColor\" d=\"M8.5 4a.5.5 0 1 1 0-1h8a.5.5 0 0 1 .5.5v8a.5.5 0 0 1-1 0V4.707L3.854 16.854a.5.5 0 0 1-.708-.708L15.293 4z\"/>","person-available":"<path fill=\"currentColor\" d=\"M5 6a4 4 0 1 1 8 0a4 4 0 0 1-8 0m4-3a3 3 0 1 0 0 6a3 3 0 0 0 0-6M2 13c0-1.113.903-2 2.009-2h6.248a5.5 5.5 0 0 0-.657 1H4.009C3.448 12 3 12.447 3 13c0 1.309.622 2.284 1.673 2.953C5.743 16.636 7.265 17 9 17q.3 0 .592-.015q.261.513.618.958Q9.617 18 9 18c-1.855 0-3.583-.386-4.865-1.203C2.833 15.967 2 14.69 2 13m17 1.5a4.5 4.5 0 1 1-9 0a4.5 4.5 0 0 1 9 0m-2.146-1.854a.5.5 0 0 0-.708 0L13.5 15.293l-.646-.647a.5.5 0 0 0-.708.708l1 1a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0 0-.708\"/>","person-delete":"<path fill=\"currentColor\" d=\"M5 6a4 4 0 1 1 8 0a4 4 0 0 1-8 0m4-3a3 3 0 1 0 0 6a3 3 0 0 0 0-6M2 13c0-1.113.903-2 2.009-2h6.248a5.5 5.5 0 0 0-.657 1H4.009C3.448 12 3 12.447 3 13c0 1.309.622 2.284 1.673 2.953C5.743 16.636 7.265 17 9 17q.3 0 .592-.015q.261.513.618.958Q9.617 18 9 18c-1.855 0-3.583-.386-4.865-1.203C2.833 15.967 2 14.69 2 13m17 1.5a4.5 4.5 0 1 1-9 0a4.5 4.5 0 0 1 9 0m-2.646-1.146a.5.5 0 0 0-.708-.708L14.5 13.793l-1.146-1.147a.5.5 0 0 0-.708.708l1.147 1.146l-1.147 1.146a.5.5 0 0 0 .708.708l1.146-1.147l1.146 1.147a.5.5 0 0 0 .708-.708L15.207 14.5z\"/>","phone":"<path fill=\"currentColor\" d=\"M9 14a.5.5 0 0 0 0 1h2a.5.5 0 0 0 0-1zM7 2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM6 4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z\"/>","copy":"<path fill=\"currentColor\" d=\"M7 7H5.5A1.5 1.5 0 0 0 4 8.5v6A1.5 1.5 0 0 0 5.5 16h4a1.5 1.5 0 0 0 1.413-1h1.037a2.5 2.5 0 0 1-2.45 2h-4A2.5 2.5 0 0 1 3 14.5v-6A2.5 2.5 0 0 1 5.5 6H7zm7.5-4A2.5 2.5 0 0 1 17 5.5v6a2.5 2.5 0 0 1-2.5 2.5h-4A2.5 2.5 0 0 1 8 11.5v-6A2.5 2.5 0 0 1 10.5 3zm-4 1A1.5 1.5 0 0 0 9 5.5v6a1.5 1.5 0 0 0 1.5 1.5h4a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 14.5 4z\"/>","location":"<path fill=\"currentColor\" d=\"M5.05 4.051a7 7 0 0 1 9.9 0a7.005 7.005 0 0 1 0 9.904l-1.128 1.114l-2.436 2.37a1.993 1.993 0 0 1-2.64.117l-.132-.117l-2.043-1.985l-1.52-1.5a7.005 7.005 0 0 1 0-9.903m9.195.705a6 6 0 0 0-8.49 0a6.01 6.01 0 0 0-.175 8.311l.175.183l.57.567l2.982 2.905l.093.08a1 1 0 0 0 1.2 0l.093-.08l2.23-2.168l1.322-1.304l.176-.183a6.01 6.01 0 0 0-.176-8.31M10 6.25a2.75 2.75 0 1 1-.001 5.5a2.75 2.75 0 0 1 0-5.5m0 1a1.75 1.75 0 1 0 0 3.5a1.75 1.75 0 0 0 0-3.5\"/>","calendar":"<path fill=\"currentColor\" d=\"M7 11a1 1 0 1 0 0-2a1 1 0 0 0 0 2m1 2a1 1 0 1 1-2 0a1 1 0 0 1 2 0m2-2a1 1 0 1 0 0-2a1 1 0 0 0 0 2m1 2a1 1 0 1 1-2 0a1 1 0 0 1 2 0m2-2a1 1 0 1 0 0-2a1 1 0 0 0 0 2m4-5.5A2.5 2.5 0 0 0 14.5 3h-9A2.5 2.5 0 0 0 3 5.5v9A2.5 2.5 0 0 0 5.5 17h9a2.5 2.5 0 0 0 2.5-2.5zM4 7h12v7.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 14.5zm1.5-3h9A1.5 1.5 0 0 1 16 5.5V6H4v-.5A1.5 1.5 0 0 1 5.5 4\"/>","print":"<path fill=\"currentColor\" d=\"M5 4.5A1.5 1.5 0 0 1 6.5 3h7A1.5 1.5 0 0 1 15 4.5V5h.5A2.5 2.5 0 0 1 18 7.5v5a1.5 1.5 0 0 1-1.5 1.5H15v1.5a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 5 15.5V14H3.5A1.5 1.5 0 0 1 2 12.5v-5A2.5 2.5 0 0 1 4.5 5H5zM6 5h8v-.5a.5.5 0 0 0-.5-.5h-7a.5.5 0 0 0-.5.5zm-1 8v-1.5A1.5 1.5 0 0 1 6.5 10h7a1.5 1.5 0 0 1 1.5 1.5V13h1.5a.5.5 0 0 0 .5-.5v-5A1.5 1.5 0 0 0 15.5 6h-11A1.5 1.5 0 0 0 3 7.5v5a.5.5 0 0 0 .5.5zm1.5-2a.5.5 0 0 0-.5.5v4a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5v-4a.5.5 0 0 0-.5-.5z\"/>","add":"<path fill=\"currentColor\" d=\"M10 2.5a.5.5 0 0 1 .5.5v6.5H17a.5.5 0 0 1 0 1h-6.5V17a.5.5 0 0 1-1 0v-6.5H3a.5.5 0 0 1 0-1h6.5V3a.5.5 0 0 1 .5-.5\"/>","checkmark-circle":"<path fill=\"currentColor\" d=\"M10 2a8 8 0 1 1 0 16a8 8 0 0 1 0-16m0 1a7 7 0 1 0 0 14a7 7 0 0 0 0-14m3.358 4.646a.5.5 0 0 1 .058.638l-.058.07l-4.004 4.004a.5.5 0 0 1-.638.058l-.07-.058l-2-2a.5.5 0 0 1 .638-.765l.07.058L9 11.298l3.651-3.652a.5.5 0 0 1 .707 0\"/>","warning":"<path fill=\"currentColor\" d=\"M7.37 3.556c1.14-2.074 4.12-2.074 5.259 0l5.496 10.005c1.098 1.999-.35 4.444-2.63 4.444H4.504c-2.281 0-3.727-2.445-2.629-4.444zm4.383.481c-.76-1.383-2.746-1.382-3.506 0L2.751 14.042c-.732 1.333.232 2.963 1.753 2.963h10.991c1.52 0 2.485-1.63 1.753-2.963zM10 12.75a.75.75 0 1 1 0 1.5a.75.75 0 0 1 0-1.5m0-6.25a.5.5 0 0 1 .5.5v4a.5.5 0 0 1-1 0V7a.5.5 0 0 1 .5-.5\"/>","info":"<path fill=\"currentColor\" d=\"M10.492 8.91A.5.5 0 0 0 9.5 9v4.502l.008.09a.5.5 0 0 0 .992-.09V9zm.307-2.16a.75.75 0 1 0-1.5 0a.75.75 0 0 0 1.5 0M18 10a8 8 0 1 0-16 0a8 8 0 0 0 16 0M3 10a7 7 0 1 1 14 0a7 7 0 0 1-14 0\"/>"}
+function svg(name, size, cls) {
+  return '<svg viewBox="0 0 20 20" class="fui-icon' + (cls ? ' ' + cls : '') + '" style="width:' + size + 'px;height:' + size + 'px" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'
+}
+function hydrateIcons(root) {
+  root.querySelectorAll('i[data-icon]').forEach(el => { el.outerHTML = svg(el.dataset.icon, +el.dataset.size || 14, el.dataset.cls) })
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+// ─── utils/debtAging.ts ───
+const AGING_BUCKETS = [
+  { key: 'b1', label: '0–30 天', name: '正常', min: 0, max: 30 },
+  { key: 'b2', label: '31–60 天', name: '关注', min: 31, max: 60 },
+  { key: 'b3', label: '61–90 天', name: '逾期', min: 61, max: 90 },
+  { key: 'b4', label: '90 天以上', name: '严重', min: 91, max: Infinity },
+]
+const AGING_BAR_CAP_DAYS = 365
+const cents = v => Math.round(Number(v || 0) * 100)
+function daysSince(date) {
+  if (!date) return null
+  const t = new Date(date + 'T00:00:00').getTime()
+  if (!Number.isFinite(t)) return null
+  const d = Math.floor((Date.now() - t) / 86400000)
+  return d >= 0 ? d : 0
+}
+function bucketOf(debt, days) {
+  if (cents(debt) <= 0 || days === null) return null
+  return AGING_BUCKETS.find(b => days >= b.min && days <= b.max) || null
+}
+function agingChip(debt, days) {
+  const b = bucketOf(debt, days)
+  if (!b) {
+    const c = cents(debt)
+    if (c < 0) return { text: '有结余', cls: 'bk-none' }
+    if (c > 0) return { text: '账龄未知', cls: 'bk-none' }
+    return { text: '已结清', cls: 'bk-none' }
+  }
+  return { text: days + ' 天 · ' + b.name, cls: 'bk-' + b.key }
+}
+function barWidth(value, max) {
+  if (!(max > 0)) return '0%'
+  return Math.min(100, (Math.max(0, value) / max) * 100).toFixed(1) + '%'
+}
+const sumMoney = arr => arr.reduce((s, v) => s + cents(v), 0) / 100
+
+// ─── 演示数据：日期按今天往前推，确定性伪随机，每次打开数据一致 ───
+function dateAgo(n) {
+  const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n)
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+}
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+const rand = rng(20261016)
+const METHODS = ['微信', '现金', '银行转账', '支付宝']
+const REMARKS = ['瓷砖补货', '卫浴五金一批', '地板及辅料', '退回破损两片', '', '', '', '']
+
+// [名称, 类型, 电话, 状态, 送货地址[[地址, 收货人, 收货电话, 首笔距今天数, 末笔距今天数, 期末余额, 笔数]]]
+const SPECS = [
+  ['华信装饰工程有限公司', 'COMPANY', '13905716688', 'ACTIVE', [
+    ['滨江花园 12 栋 1802', '刘工', '13757112233', 128, 9, 18620, 9],
+    ['金地天悦 3-2-601', '陈经理', '13867403321', 96, 14, 9340, 7],
+    ['城西工业园 B 区仓库', '', '', 210, 40, 0, 6],
+  ]],
+  ['王建国', 'INDIVIDUAL', '13588012345', 'ACTIVE', [
+    ['阳光里小区 5 幢 302', '王建国', '', 45, 6, 6850, 5],
+  ]],
+  ['杭州木森家居有限公司', 'COMPANY', '0571-88213456', 'ACTIVE', [
+    ['九堡家居城 A 馆 2F-18', '林店长', '15067120987', 212, 75, 32400, 8],
+    ['下沙物流园 7 号库', '仓管小周', '18758100221', 180, 33, 12780, 6],
+  ]],
+  ['李秀英', 'INDIVIDUAL', '13757198765', 'ACTIVE', [
+    ['绿城桂花园 18-1-1101', '李秀英', '', 19, 2, 3260, 3],
+  ]],
+  ['城东零售散客', 'RETAIL', '', 'ACTIVE', [
+    ['门店自提', '', '', 12, 1, 980, 4],
+  ]],
+  ['宏远建筑劳务有限公司', 'COMPANY', '13306518899', 'ACTIVE', [
+    ['未来科技城安置房 2 期 9#', '赵项目', '13606712345', 402, 120, 46800, 10],
+    ['未来科技城安置房 2 期 11#', '赵项目', '13606712345', 390, 150, 21500, 7],
+    ['良渚文化村 玉鸟苑 6-302', '钱工', '13968001234', 260, 88, 7600, 5],
+    ['仓前街道办 食堂改造', '孙主任', '13819002345', 170, 61, 4200, 4],
+    ['闲林中学 教学楼卫生间', '周老师', '13777003456', 140, 52, 0, 4],
+    ['五常湿地 民宿 3 号楼', '吴老板', '13588004567', 98, 21, 15980, 6],
+    ['西溪诚园 4-1-902', '郑女士', '13738005678', 64, 30, 2880, 3],
+  ]],
+  ['张伟', 'INDIVIDUAL', '18667101234', 'ACTIVE', [
+    ['紫金港公寓 7-702', '张伟', '', 72, 11, 5420, 4],
+  ]],
+  ['萧山速达装修队', 'COMPANY', '13958106677', 'ACTIVE', [
+    ['萧山万达广场 C 座 1203', '何队长', '13958106677', 38, 4, 11360, 5],
+    ['湘湖壹号 别墅 17 号', '何队长', '13958106677', 34, 8, 8420, 4],
+  ]],
+  ['刘芳', 'INDIVIDUAL', '15925687412', 'ACTIVE', [
+    ['大关苑 东三区 22-401', '刘芳', '', 150, 30, 0, 4],
+  ]],
+  ['西湖区家装体验店', 'RETAIL', '0571-87651234', 'ACTIVE', [
+    ['文三路 478 号 店面', '', '', 27, 3, 2190, 5],
+  ]],
+  ['陈志强', 'INDIVIDUAL', '13867409876', 'ACTIVE', [
+    ['丁桥 惠和苑 3-2-501', '陈志强', '', 58, 19, 4680, 4],
+  ]],
+  ['浙江正泰建材贸易有限公司', 'COMPANY', '0571-86907788', 'ACTIVE', [
+    ['滨江 物联网街 451 号', '采购部 黄女士', '13516719900', 25, 5, 27350, 6],
+  ]],
+  ['周敏', 'INDIVIDUAL', '18072831245', 'ACTIVE', [
+    ['濮家新村 6-1-203', '周敏', '', 8, 8, 1560, 1],
+  ]],
+  ['吴海波', 'INDIVIDUAL', '13616543210', 'ACTIVE', [
+    ['三墩 金色黎明 11-602', '吴海波', '', 66, 66, 3900, 2],
+  ]],
+  ['临平佳美装饰', 'COMPANY', '13600581234', 'ACTIVE', [
+    ['临平 东湖街道 星光街 88 号', '佳美 小马', '13600581234', 115, 47, 9860, 6],
+    ['乔司 方桥工业区 12 号', '佳美 小马', '13600581234', 81, 26, 3120, 4],
+  ]],
+  ['郑丽华', 'INDIVIDUAL', '13757034567', 'ACTIVE', [
+    ['新天地 丽晶国际 2-1801', '郑丽华', '', 40, 12, -800, 3],
+  ]],
+  ['孙磊', 'INDIVIDUAL', '15067198032', 'ACTIVE', [
+    ['城北 万科未来城 9-2-1503', '孙磊', '', 22, 9, 2740, 3],
+  ]],
+  ['钱塘新区工地直供', 'RETAIL', '', 'ACTIVE', [
+    ['义蓬 工地临时库', '', '', 55, 18, 6230, 5],
+  ]],
+  ['杨晓东', 'INDIVIDUAL', '13396712345', 'ACTIVE', [
+    ['古荡湾 新村 15-301', '杨晓东', '', 90, 35, 0, 3],
+  ]],
+  ['杭州优居全屋定制有限公司', 'COMPANY', '0571-85123987', 'ACTIVE', [
+    ['东新路 优居展厅', '设计部 潘工', '13757109988', 33, 2, 14980, 6],
+    ['半山 国家森林公园 样板间', '潘工', '13757109988', 29, 15, 6720, 3],
+    ['拱墅 运河天地 2-1205', '潘工', '13757109988', 18, 7, 3380, 3],
+  ]],
+  ['黄静', 'INDIVIDUAL', '18868701234', 'ACTIVE', [
+    ['桥西 和院 3-602', '黄静', '', 5, 5, 860, 1],
+  ]],
+  ['朱国平', 'INDIVIDUAL', '13958031234', 'ACTIVE', [
+    ['余杭 闲林 万景山庄 21 号', '朱国平', '', 136, 70, 12400, 5],
+  ]],
+  ['南星桥零售门市', 'RETAIL', '0571-86012345', 'ACTIVE', [
+    ['南星桥 复兴路 门市', '', '', 14, 1, 1730, 6],
+  ]],
+  ['马丽', 'INDIVIDUAL', '15988123456', 'ACTIVE', [
+    ['滨江 江南豪园 4-1-1101', '马丽', '', 48, 22, 3150, 3],
+  ]],
+  ['富阳鑫达装饰工程部', 'COMPANY', '13305881234', 'ACTIVE', [
+    ['富阳 银湖街道 鑫达仓库', '鑫达 老胡', '13305881234', 78, 28, 8870, 5],
+  ]],
+  ['胡建华', 'INDIVIDUAL', '13819071234', 'ACTIVE', [
+    ['九堡 东方红郡 7-2-402', '胡建华', '', 30, 30, 0, 2],
+  ]],
+  ['徐敏', 'INDIVIDUAL', '18058701234', 'ACTIVE', [
+    ['闻堰 湘湖人家 6-301', '徐敏', '', 101, 54, 2280, 3],
+  ]],
+  ['萧山义桥装饰材料店', 'RETAIL', '13757150011', 'ACTIVE', [
+    ['义桥 老街 56 号', '', '', 61, 13, 4430, 4],
+  ]],
+  ['老客户 · 宋先生', 'INDIVIDUAL', '13906540011', 'INACTIVE', [
+    ['湖墅 南路 和睦新村 2-401', '宋先生', '', 520, 380, 1260, 4],
+  ]],
+  ['已停业 · 恒达装饰', 'COMPANY', '0571-86550011', 'INACTIVE', [
+    ['下城 石桥路 恒达门店', '恒达 前台', '', 700, 600, 0, 5],
+  ]],
+]
+
+const customers = []
+const ledgers = []
+const transactions = []
+let ledgerSeq = 100, txSeq = 1000
+
+SPECS.forEach(([name, type, phone, status, spec], ci) => {
+  const id = ci + 1
+  const myLedgers = []
+  spec.forEach(([address, recipient, recipientPhone, start, last, total, n]) => {
+    const lid = ++ledgerSeq
+    const txs = []
+    let bal = 0
+    for (let i = 0; i < n; i++) {
+      const ago = n === 1 ? start : Math.round(start - (start - last) * (i / (n - 1)))
+      let kind, amount
+      if (i === n - 1) {
+        const diff = Math.round((total - bal) * 100) / 100
+        if (diff === 0) break
+        kind = diff > 0 ? 'DEBT' : 'PAYMENT'
+        amount = Math.abs(diff)
+      } else if (i === 0 || bal <= 0 || rand() < 0.6) {
+        kind = 'DEBT'
+        amount = Math.round((800 + rand() * 9000) / 10) * 10
+      } else {
+        kind = 'PAYMENT'
+        amount = Math.round(bal * (0.3 + rand() * 0.5) / 10) * 10 || bal
+      }
+      bal = Math.round((bal + (kind === 'DEBT' ? amount : -amount)) * 100) / 100
+      const date = dateAgo(ago)
+      const remark = kind === 'DEBT' ? REMARKS[Math.floor(rand() * REMARKS.length)] : ''
+      txs.push({
+        id: ++txSeq, ledgerId: lid, date, type: kind, amount, balance: bal,
+        remark: remark && kind === 'DEBT' && rand() < 0.5 ? remark : '',
+        orderNo: kind === 'DEBT' && rand() < 0.75 ? 'XS' + date.replace(/-/g, '') + '-' + String(1 + Math.floor(rand() * 20)).padStart(3, '0') : '',
+        method: kind === 'PAYMENT' ? METHODS[Math.floor(rand() * METHODS.length)] : '',
+      })
+    }
+    const ledger = { id: lid, customerId: id, address, recipient, recipientPhone, total: bal, lastTx: txs.length ? txs[txs.length - 1].date : null, txCount: txs.length, startAgo: start }
+    myLedgers.push(ledger)
+    ledgers.push(ledger)
+    transactions.push(...txs)
+  })
+  const totalDebt = sumMoney(myLedgers.map(l => l.total))
+  const owing = myLedgers.filter(l => cents(l.total) > 0)
+  const debtTx = transactions.filter(t => t.type === 'DEBT' && myLedgers.some(l => l.id === t.ledgerId))
+  customers.push({
+    id, name, phone, type, status, totalDebt,
+    debtSince: cents(totalDebt) > 0 && owing.length ? dateAgo(Math.max(...owing.map(l => l.startAgo))) : null,
+    lastDebtDate: debtTx.length ? debtTx.map(t => t.date).sort().pop() : null,
+    activeLedgers: myLedgers.length,
+  })
+})
+
+// ─── 页面状态（同 CustomerView.vue） ───
+const state = {
+  filters: { type: '', search: '', bucket: '' },
+  sortKey: 'debt', sortDir: 'desc', showInactive: false,
+  page: 1, pageSize: 25,
+  selectedId: null, actionCustomerId: null,
+}
+const loaded = () => customers.filter(c => state.showInactive || c.status !== 'INACTIVE')
+
+function fmtAmount(v) {
+  const num = Number(v || 0)
+  const f = Math.abs(num).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return num < 0 ? '(¥' + f + ')' : '¥' + f
+}
+const typeLabel = t => t === 'COMPANY' ? '公司' : t === 'RETAIL' ? '零售' : '个人'
+const typeClass = t => t === 'COMPANY' ? 'type-company' : t === 'RETAIL' ? 'type-retail' : 'type-individual'
+function amountClass(v) { const c = cents(v); return c > 0 ? 'amt-debt' : c === 0 ? 'amt-settled' : 'amt-credit' }
+
+function compute() {
+  const list = loaded()
+  const debtors = list.filter(c => c.status !== 'INACTIVE' && cents(c.totalDebt) > 0).map(c => ({ c, days: daysSince(c.debtSince) }))
+  const totalDebt = sumMoney(debtors.map(d => d.c.totalDebt))
+  const bucketStats = AGING_BUCKETS.map(b => {
+    const hit = debtors.filter(d => bucketOf(d.c.totalDebt, d.days)?.key === b.key)
+    const amount = sumMoney(hit.map(d => d.c.totalDebt))
+    return { ...b, count: hit.length, amount, width: barWidth(amount, totalDebt) }
+  })
+  const maxDebt = Math.max(0, ...debtors.map(d => d.c.totalDebt))
+  const maxDays = Math.max(0, ...debtors.map(d => Math.min(d.days ?? 0, AGING_BAR_CAP_DAYS)))
+  const q = state.filters.search.trim().toLowerCase()
+  const rows = list.filter(c => {
+    if (state.filters.type && c.type !== state.filters.type) return false
+    if (state.filters.bucket && bucketOf(c.totalDebt, daysSince(c.debtSince))?.key !== state.filters.bucket) return false
+    if (!q) return true
+    return c.name.toLowerCase().includes(q) || (c.phone || '').includes(q)
+  })
+  const dir = state.sortDir === 'desc' ? 1 : -1
+  rows.sort((a, b) => {
+    if (state.sortKey === 'age') {
+      const ad = cents(a.totalDebt) > 0, bd = cents(b.totalDebt) > 0
+      if (ad !== bd) return ad ? -1 : 1
+      return dir * ((daysSince(b.debtSince) ?? 0) - (daysSince(a.debtSince) ?? 0))
+    }
+    return dir * (b.totalDebt - a.totalDebt)
+  })
+  return { list, debtors, totalDebt, bucketStats, maxDebt, maxDays, rows }
+}
+
+// ─── 渲染：主页面 ───
+function render() {
+  const d = compute()
+  const totalPages = Math.max(1, Math.ceil(d.rows.length / state.pageSize))
+  if (state.page > totalPages) state.page = totalPages
+
+  document.getElementById('statChips').innerHTML =
+    '<div class="stat-chip" title="活跃客户的待收款项总额"><span class="stat-label">待收欠款总额</span><span class="stat-value is-amount tnum">' + fmtAmount(d.totalDebt) + '</span></div>' +
+    '<div class="stat-divider"></div>' +
+    '<div class="stat-chip is-secondary" title="仍有待收余额的活跃客户"><span class="stat-label">待收客户</span><span class="stat-value tnum">' + d.debtors.length + '</span><span class="stat-label">位</span></div>' +
+    '<div class="stat-chip is-secondary" title="档案库中的客户总数"><span class="stat-label">客户总数</span><span class="stat-value tnum">' + d.list.length + '</span><span class="stat-label">位</span></div>' +
+    '<div class="stat-chip is-secondary" title="记账中的送货地址账本数"><span class="stat-label">活跃账本</span><span class="stat-value tnum">' + d.list.reduce((s, c) => s + c.activeLedgers, 0) + '</span><span class="stat-label">个</span></div>'
+
+  document.getElementById('agingStrip').innerHTML = d.bucketStats.map(bk =>
+    '<button type="button" class="aging-card bk-' + bk.key + (state.filters.bucket === bk.key ? ' active' : '') + '" aria-pressed="' + (state.filters.bucket === bk.key) + '" data-bucket="' + bk.key + '" title="' + bk.label + ' · ' + bk.count + ' 位客户 · ' + fmtAmount(bk.amount) + '（点击筛选）">' +
+      '<span class="aging-card-head"><span class="aging-dot"></span><span class="aging-label">' + bk.label + '</span><span class="aging-name">' + bk.name + '</span></span>' +
+      '<span class="aging-card-body"><span class="aging-amount tnum">' + fmtAmount(bk.amount) + '</span><span class="aging-count tnum">' + bk.count + ' 位客户</span></span>' +
+      '<span class="aging-track"><span class="aging-fill" style="width:' + bk.width + '"></span></span>' +
+    '</button>').join('')
+
+  const typeCount = t => d.list.filter(c => c.type === t).length
+  const opts = [['全部', '', d.list.length], ['公司', 'COMPANY', typeCount('COMPANY')], ['个人', 'INDIVIDUAL', typeCount('INDIVIDUAL')], ['零售', 'RETAIL', typeCount('RETAIL')]]
+  document.getElementById('typeSegment').innerHTML = opts.map(([label, value, count]) =>
+    '<button type="button" role="radio" aria-checked="' + (state.filters.type === value) + '" class="' + (state.filters.type === value ? 'active' : '') + '" data-type="' + value + '"><span>' + label + '</span><span class="seg-count tnum">' + count + '</span></button>').join('')
+
+  const parts = []
+  if (state.filters.bucket) parts.push(AGING_BUCKETS.find(b => b.key === state.filters.bucket).label)
+  if (state.filters.type) parts.push(typeLabel(state.filters.type))
+  if (state.filters.search.trim()) parts.push('“' + esc(state.filters.search.trim()) + '”')
+  const hasFilter = parts.length > 0
+  document.getElementById('clearFilterSlot').innerHTML = hasFilter
+    ? '<button type="button" class="clear-filter-btn" data-clear-filters>' + svg('filter-dismiss', 13) + '<span>清除筛选 · ' + parts.join(' / ') + '</span></button>' : ''
+  document.getElementById('filterSummary').textContent = '共 ' + d.rows.length + ' 位客户 · 合计 ' + fmtAmount(sumMoney(d.rows.map(c => c.totalDebt)))
+
+  for (const key of ['age', 'debt']) {
+    const th = document.getElementById(key === 'age' ? 'thAge' : 'thDebt')
+    th.setAttribute('aria-sort', state.sortKey !== key ? 'none' : state.sortDir === 'desc' ? 'descending' : 'ascending')
+    th.querySelector('.sort-arrow').textContent = state.sortKey !== key ? '' : state.sortDir === 'desc' ? '↓' : '↑'
+  }
+
+  const start = (state.page - 1) * state.pageSize
+  const paged = d.rows.slice(start, start + state.pageSize)
+  document.getElementById('tbody').innerHTML = paged.map((c, i) => {
+    const days = daysSince(c.debtSince)
+    const chip = agingChip(c.totalDebt, days)
+    return '<tr class="customer-row' + (state.selectedId === c.id ? ' selected' : '') + (c.status === 'INACTIVE' ? ' inactive' : '') + '" tabindex="0" data-open="' + c.id + '">' +
+      '<td class="col-rank tnum">' + String(start + i + 1).padStart(2, '0') + '</td>' +
+      '<td class="col-name"><div class="row-name"><span class="row-name-text" title="' + esc(c.name) + '">' + esc(c.name) + '</span>' + (c.status === 'INACTIVE' ? '<span class="inactive-badge">不活跃</span>' : '') + '</div><div class="row-phone tnum">' + esc(c.phone || '未填写电话') + '</div></td>' +
+      '<td class="col-type"><span class="type-pill ' + typeClass(c.type) + '">' + typeLabel(c.type) + '</span><div class="row-addr tnum">' + c.activeLedgers + ' 个送货地址</div></td>' +
+      '<td class="col-age"><div class="bar-cell"><span class="age-chip ' + chip.cls + '">' + chip.text + '</span><span class="bar-track"><span class="bar-fill ' + chip.cls + '" style="width:' + barWidth(Math.min(days ?? 0, AGING_BAR_CAP_DAYS), d.maxDays) + '"></span></span></div></td>' +
+      '<td class="col-debt"><div class="bar-cell debt-cell"><span class="bar-track"><span class="bar-fill align-end ' + chip.cls + '" style="width:' + barWidth(c.totalDebt, d.maxDebt) + '"></span></span><span class="row-amount tnum ' + amountClass(c.totalDebt) + '">' + fmtAmount(c.totalDebt) + '</span></div></td>' +
+      '<td class="col-since tnum">' + (c.lastDebtDate || '—') + '</td>' +
+      '<td class="col-actions"><span class="row-actions">' +
+        '<button type="button" class="more-btn view-btn" aria-label="查看客户详情" title="查看客户详情" data-open="' + c.id + '">' + svg('eye', 14) + '</button>' +
+        '<button type="button" class="more-btn" aria-label="更多操作" title="更多操作" data-menu="' + c.id + '">' + svg('more-horizontal', 14) + '</button>' +
+      '</span></td></tr>'
+  }).join('')
+
+  document.getElementById('tableState').innerHTML = paged.length ? '' :
+    '<div class="table-state">' + svg('people', 32, 'state-icon') + '<strong>没有符合当前筛选条件的客户</strong>' +
+    '<span class="state-sub">' + (d.list.length ? '请尝试清除或调整上方的账龄分档、类型或搜索条件。' : '尚未建立客户档案，点击右上角添加客户。') + '</span>' +
+    (hasFilter ? '<button type="button" class="clear-filter-btn" data-clear-filters>' + svg('filter-dismiss', 13) + '<span>清除筛选</span></button>' : '') + '</div>'
+
+  document.getElementById('tableFooter').innerHTML =
+    '<div class="pg-bar is-compact"><div class="pg-compact-wrap">' +
+      '<span class="pg-info compact tnum">第 ' + state.page + ' / ' + totalPages + ' 页</span>' +
+      '<div class="pg-compact-actions">' +
+        '<button type="button" class="pg-btn" title="上一页" data-page="' + (state.page - 1) + '"' + (state.page <= 1 ? ' disabled' : '') + '>' + svg('chevron-left', 12) + '</button>' +
+        '<button type="button" class="pg-btn" title="下一页" data-page="' + (state.page + 1) + '"' + (state.page >= totalPages ? ' disabled' : '') + '>' + svg('chevron-right', 12) + '</button>' +
+        '<select class="pg-size pg-size-compact" id="pageSize">' + [25, 50, 100, 200].map(n => '<option value="' + n + '"' + (n === state.pageSize ? ' selected' : '') + '>' + n + '条/页</option>').join('') + '</select>' +
+      '</div></div></div>'
+}
+
+// 筛选 / 排序一变就回第一页
+function setFilter(fn) { fn(); state.page = 1; render() }
+
+document.getElementById('agingStrip').addEventListener('click', e => {
+  const btn = e.target.closest('[data-bucket]'); if (!btn) return
+  setFilter(() => { state.filters.bucket = state.filters.bucket === btn.dataset.bucket ? '' : btn.dataset.bucket })
+})
+document.getElementById('typeSegment').addEventListener('click', e => {
+  const btn = e.target.closest('[data-type]'); if (!btn) return
+  setFilter(() => { state.filters.type = btn.dataset.type })
+})
+const searchInput = document.getElementById('searchInput')
+const searchBox = document.getElementById('searchBox')
+searchInput.addEventListener('input', () => {
+  searchBox.classList.toggle('has-value', !!searchInput.value)
+  setFilter(() => { state.filters.search = searchInput.value })
+})
+document.getElementById('searchClear').addEventListener('click', e => {
+  e.stopPropagation()
+  searchInput.value = ''; searchBox.classList.remove('has-value')
+  setFilter(() => { state.filters.search = '' }); searchInput.focus()
+})
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-clear-filters]')) return
+  searchInput.value = ''; searchBox.classList.remove('has-value')
+  setFilter(() => { state.filters = { type: '', search: '', bucket: '' } })
+})
+document.getElementById('inactiveInput').addEventListener('change', e => {
+  state.showInactive = e.target.checked
+  document.getElementById('inactiveToggle').classList.toggle('p-toggleswitch-checked', state.showInactive)
+  setFilter(() => {})
+})
+document.querySelectorAll('[data-sort]').forEach(btn => btn.addEventListener('click', () => setFilter(() => {
+  const key = btn.dataset.sort
+  if (state.sortKey === key) state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc'
+  else { state.sortKey = key; state.sortDir = 'desc' }
+})))
+document.getElementById('tableFooter').addEventListener('click', e => {
+  const btn = e.target.closest('[data-page]'); if (!btn || btn.disabled) return
+  state.page = +btn.dataset.page; render()
+})
+document.getElementById('tableFooter').addEventListener('change', e => {
+  if (e.target.id !== 'pageSize') return
+  state.pageSize = +e.target.value; state.page = 1; render()
+})
+const tbody = document.getElementById('tbody')
+tbody.addEventListener('click', e => {
+  const menuBtn = e.target.closest('[data-menu]')
+  if (menuBtn) { e.stopPropagation(); openActionMenu(menuBtn, +menuBtn.dataset.menu); return }
+  const row = e.target.closest('[data-open]')
+  if (row) openCustomer(+row.dataset.open)
+})
+tbody.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return
+  const row = e.target.closest('tr[data-open]')
+  if (row) { e.preventDefault(); openCustomer(+row.dataset.open) }
+})
+document.getElementById('createBtn').addEventListener('click', () => toast('info', '演示版', '实际会打开「快速建档」弹窗'))
+
+// ─── 行更多操作菜单（PrimeVue Menu popup） ───
+const actionMenu = document.getElementById('actionMenu')
+function openActionMenu(target, id) {
+  if (actionMenu.classList.contains('is-open') && state.actionCustomerId === id) { closeMenu(); return }
+  state.actionCustomerId = id
+  const c = customers.find(x => x.id === id)
+  const inactive = c.status === 'INACTIVE'
+  const items = [
+    ['edit', '编辑资料', 'edit'],
+    ['arrow-up-right', '在独立完整页面查看', 'page'],
+    null,
+    [inactive ? 'person-available' : 'person-delete', inactive ? '恢复活跃客户' : '设为不活跃客户', 'toggle'],
+  ]
+  document.getElementById('actionMenuList').innerHTML = items.map(it => it
+    ? '<li><a class="p-menu-item-link" data-action="' + it[2] + '">' + svg(it[0], 13, 'p-menu-item-icon') + '<span class="p-menu-item-label">' + it[1] + '</span></a></li>'
+    : '<li class="p-menu-separator" role="separator"></li>').join('')
+  actionMenu.classList.add('is-open')
+  const r = target.getBoundingClientRect()
+  const w = actionMenu.offsetWidth, h = actionMenu.offsetHeight
+  let left = r.left, top = r.bottom + 2
+  if (left + w > innerWidth - 4) left = r.right - w
+  if (top + h > innerHeight - 4) { top = r.top - h - 2; actionMenu.style.transformOrigin = 'bottom' } else actionMenu.style.transformOrigin = 'top'
+  actionMenu.style.left = left + 'px'; actionMenu.style.top = top + 'px'
+}
+function closeMenu() { actionMenu.classList.remove('is-open') }
+actionMenu.addEventListener('click', e => {
+  const a = e.target.closest('[data-action]'); if (!a) return
+  const c = customers.find(x => x.id === state.actionCustomerId)
+  closeMenu()
+  if (a.dataset.action === 'edit') toast('info', '演示版', '实际会进入「' + c.name + '」的详细建档页')
+  else if (a.dataset.action === 'page') toast('info', '演示版', '实际会打开客户账本独立页面')
+  else if (c.status === 'INACTIVE') setActive(c, true)
+  else openConfirm('设为不活跃账户', '确认将客户「' + c.name + '」设为不活跃账户？', () => setActive(c, false))
+})
+document.addEventListener('click', e => { if (!e.target.closest('#actionMenu') && !e.target.closest('[data-menu]')) closeMenu() })
+window.addEventListener('resize', closeMenu)
+document.getElementById('tableScroll').addEventListener('scroll', closeMenu)
+
+function setActive(c, active) {
+  c.status = active ? 'ACTIVE' : 'INACTIVE'
+  toast('success', active ? '已恢复活跃客户' : '已设为不活跃客户', c.name)
+  // 客户不在列表里了（改成不活跃、又没勾显示不活跃）就关掉抽屉
+  if (state.selectedId === c.id && !loaded().some(x => x.id === c.id)) closeDrawer()
+  render()
+  if (state.selectedId === c.id) renderDrawer()
+}
+
+// ─── 确认框 / 弹窗 ───
+let confirmAccept = null
+function openConfirm(header, message, accept) {
+  document.getElementById('confirmHeader').textContent = header
+  document.getElementById('confirmMessage').textContent = message
+  confirmAccept = accept
+  document.getElementById('confirmMask').classList.add('is-open')
+}
+document.getElementById('confirmAccept').addEventListener('click', () => {
+  document.getElementById('confirmMask').classList.remove('is-open')
+  if (confirmAccept) confirmAccept()
+})
+document.querySelectorAll('[data-close-dialog]').forEach(btn => btn.addEventListener('click', () => document.getElementById(btn.dataset.closeDialog).classList.remove('is-open')))
+document.querySelectorAll('.p-dialog-mask').forEach(mask => mask.addEventListener('click', e => { if (e.target === mask && mask.id === 'confirmMask') mask.classList.remove('is-open') }))
+const anyDialogOpen = () => !!document.querySelector('.p-dialog-mask.is-open')
+
+// ─── Toast（App.vue 的 fb-toast） ───
+function toast(severity, summary, detail) {
+  const icon = severity === 'success' ? 'checkmark-circle' : severity === 'warn' ? 'warning' : 'info'
+  const el = document.createElement('div')
+  el.className = 'fb-toast fb-toast-' + severity
+  el.innerHTML = svg(icon, 16, 'fb-toast-icon') + '<div class="fb-toast-text"><span class="fb-toast-summary">' + esc(summary) + '</span>' + (detail ? '<span class="fb-toast-detail">· ' + esc(detail) + '</span>' : '') + '</div>' +
+    '<button type="button" class="fb-toast-close" aria-label="关闭提示">' + svg('dismiss', 14) + '</button>'
+  el.querySelector('.fb-toast-close').addEventListener('click', () => el.remove())
+  document.getElementById('toasts').appendChild(el)
+  setTimeout(() => el.remove(), 2400)
+}
+
+// ─── 客户详情抽屉（CustomerDetailDrawer.vue） ───
+const overlay = document.getElementById('drawerOverlay')
+const panel = document.getElementById('drawerPanel')
+const drawer = { loading: false, refreshing: false, activeLedgerId: null, addressQuery: '' }
+let clearTimer = null
+
+const money = v => '¥' + Math.abs(Number(v || 0)).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmtMoney = v => Math.abs(Number(v || 0)).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+function balanceKind(v) { const c = cents(v); return c === 0 ? 'settled' : c > 0 ? 'debt' : 'credit' }
+const balanceClass = v => ({ debt: 'amt-debt', settled: 'amt-settled', credit: 'amt-credit' })[balanceKind(v)]
+const shortDate = d => { const p = (d || '').split('-'); return p.length === 3 ? p[1] + '-' + p[2] : d }
+function txDescription(tx) {
+  if (tx.remark) return tx.remark
+  if (tx.orderNo) return '订单 ' + tx.orderNo
+  if (tx.type === 'DEBT') return '商品销售出库单 (赊销)'
+  return tx.method ? tx.method + '结款' : '往来还款'
+}
+const customerLedgers = id => ledgers.filter(l => l.customerId === id)
+function customerTransactions(id) {
+  const ids = new Set(customerLedgers(id).map(l => l.id))
+  return transactions.filter(t => ids.has(t.ledgerId)).sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : b.id - a.id))
+}
+
+function openCustomer(id) {
+  if (clearTimer) { clearTimeout(clearTimer); clearTimer = null }
+  if (state.selectedId !== id) { drawer.activeLedgerId = null; drawer.addressQuery = '' }
+  state.selectedId = id
+  drawer.loading = true
+  render(); renderDrawer()
+  overlay.classList.add('is-active'); overlay.setAttribute('aria-hidden', 'false')
+  // 模拟接口：先出加载态，再出账本与流水
+  setTimeout(() => { if (state.selectedId === id) { drawer.loading = false; renderDrawer() } }, 380)
+}
+function closeDrawer() {
+  if (state.selectedId === null) return
+  state.selectedId = null
+  overlay.classList.remove('is-active'); overlay.setAttribute('aria-hidden', 'true')
+  render()
+  // 撑住 220ms 收起动画再清空内容
+  clearTimer = setTimeout(() => { panel.innerHTML = ''; clearTimer = null }, 220)
+}
+overlay.addEventListener('click', closeDrawer)
+panel.addEventListener('click', e => e.stopPropagation())
+window.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return
+  if (anyDialogOpen()) { document.querySelectorAll('.p-dialog-mask.is-open').forEach(m => m.classList.remove('is-open')); return }
+  if (actionMenu.classList.contains('is-open')) { closeMenu(); return }
+  closeDrawer()
+})
+
+function renderDrawer() {
+  const c = customers.find(x => x.id === state.selectedId); if (!c) return
+  const ls = customerLedgers(c.id)
+  const txs = customerTransactions(c.id)
+  if (drawer.activeLedgerId !== null && !ls.some(l => l.id === drawer.activeLedgerId)) drawer.activeLedgerId = null
+  const activeLedger = ls.find(l => l.id === drawer.activeLedgerId) || null
+  const chip = agingChip(c.totalDebt, daysSince(c.debtSince))
+  const kind = balanceKind(c.totalDebt)
+  const sumLabel = kind === 'debt' ? '汇总欠款' : kind === 'credit' ? '客户结余' : '往来已结清'
+  const ledgerTotal = ls.reduce((s, l) => s + Number(l.total || 0), 0)
+  const q = drawer.addressQuery.trim()
+  const addressRows = ls.filter(l => !q || l.address.includes(q) || (l.recipient || '').includes(q)).slice().sort((a, b) => b.total - a.total)
+  const shownTx = drawer.activeLedgerId === null ? txs : txs.filter(t => t.ledgerId === drawer.activeLedgerId)
+  const addrOf = id => (ls.find(l => l.id === id) || {}).address || ''
+  panel.setAttribute('aria-label', c.name + ' 的往来档案')
+
+  const phoneHtml = c.phone
+    ? '<button type="button" class="meta-phone tnum" title="点击复制电话" data-copy-phone>' + svg('phone', 12) + '<span>' + esc(c.phone) + '</span>' + svg('copy', 11, 'meta-copy-icon') + '</button>'
+    : '<span class="meta-item meta-muted">' + svg('phone', 12) + '<span>未填写电话</span></span>'
+
+  let html =
+    '<header class="drawer-header">' +
+      '<div class="drawer-identity">' +
+        '<div class="identity-text">' +
+          '<div class="identity-title-row"><h2 class="drawer-name" title="' + esc(c.name) + '">' + esc(c.name) + '</h2><span class="type-pill ' + typeClass(c.type) + '">' + typeLabel(c.type) + '</span>' + (c.status === 'INACTIVE' ? '<span class="inactive-badge">不活跃</span>' : '') + '</div>' +
+          '<div class="identity-meta-row">' + phoneHtml +
+            '<span class="meta-divider">/</span><span class="meta-item">' + svg('location', 12) + '<span><span class="tnum">' + ls.length + '</span> 个送货地址</span></span>' +
+            (c.debtSince ? '<span class="meta-divider">/</span><span class="meta-item">' + svg('calendar', 12) + '<span>首次欠款 <span class="tnum">' + c.debtSince + '</span></span></span>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="drawer-window-actions">' +
+          '<button type="button" class="icon-btn" title="刷新账本与流水" aria-label="刷新账本与流水" data-refresh' + (drawer.refreshing ? ' disabled' : '') + '>' + svg('sync', 16, drawer.refreshing ? 'spin' : '') + '</button>' +
+          '<button type="button" class="icon-btn is-close" title="关闭" aria-label="关闭详情抽屉" data-close-drawer>' + svg('dismiss', 16) + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="drawer-summary ' + kind + '">' +
+        '<div class="summary-figure"><span class="summary-label"><span>' + sumLabel + '</span><span class="age-chip ' + chip.cls + '">' + chip.text + '</span></span><strong class="summary-value">' + money(c.totalDebt) + '</strong></div>' +
+        '<div class="summary-actions">' +
+          '<button type="button" class="fui-btn fui-btn-secondary" data-print>' + svg('print', 13) + '<span>打印对账单</span></button>' +
+          '<button type="button" class="fui-btn fui-btn-primary" data-add-ledger>' + svg('add', 13) + '<span>新建送货账本</span></button>' +
+        '</div>' +
+      '</div>' +
+    '</header>'
+
+  if (drawer.loading) {
+    html += '<div class="drawer-state">' + svg('sync', 22, 'spin') + '<span>正在加载客户档案详情…</span></div>'
+  } else {
+    html += '<div class="drawer-body">' +
+      '<section class="address-section" aria-label="送货地址账本">' +
+        '<div class="section-head"><h6>送货地址账本</h6><span class="count-chip tnum">' + ls.length + ' 个地址</span><span class="section-hint">按欠款排序 · 点击可聚焦流水</span><span class="section-total tnum">合计 ' + money(ledgerTotal) + '</span></div>' +
+        (ls.length >= 6 ? '<input class="address-search" type="search" placeholder="筛选送货地址…" aria-label="筛选送货地址" id="addressSearch" value="' + esc(drawer.addressQuery) + '">' : '') +
+        '<div class="address-list' + (ls.length > 4 ? ' capped' : '') + '">' +
+          (ls.length > 1 ? '<button type="button" class="address-row summary-row' + (drawer.activeLedgerId === null ? ' focused' : '') + '" data-ledger="">' +
+            '<span class="addr-main"><span class="addr-text">全部送货地址</span><span class="addr-meta tnum">' + ls.length + ' 个地址 · ' + txs.length + ' 笔流水</span></span>' +
+            '<span class="age-chip bk-none">合计</span><span class="addr-amt tnum ' + balanceClass(ledgerTotal) + '">' + money(ledgerTotal) + '</span></button>' : '') +
+          addressRows.map(l => {
+            const ch = agingChip(Number(l.total || 0), daysSince(l.lastTx))
+            const meta = l.lastTx ? '最近送货 ' + l.lastTx + ' · ' + l.txCount + ' 笔流水' : '暂无往来 · ' + l.txCount + ' 笔流水'
+            return '<button type="button" class="address-row' + (drawer.activeLedgerId === l.id ? ' focused' : '') + '" data-ledger="' + l.id + '">' +
+              '<span class="addr-main"><span class="addr-text" title="' + esc(l.address) + '">' + esc(l.address) + '</span><span class="addr-meta tnum">' + meta + '</span></span>' +
+              '<span class="age-chip ' + ch.cls + '">' + ch.text + '</span><span class="addr-amt tnum ' + balanceClass(l.total) + '">' + money(l.total) + '</span></button>'
+          }).join('') +
+          (addressRows.length === 0 ? '<div class="address-empty">' + (ls.length ? '没有匹配的送货地址' : '该客户尚未建立送货地址账本') + '</div>' : '') +
+        '</div>' +
+      '</section>' +
+      '<section class="tx-section" aria-label="往来交易流水明细">' +
+        '<div class="section-head"><h6>往来交易流水明细</h6><span class="count-chip tnum">' + shownTx.length + ' 笔</span><span class="section-scope">' + (activeLedger ? '仅「' + esc(activeLedger.address) + '」的流水' : '全部送货项目合并') + '</span>' +
+          (activeLedger ? '<button type="button" class="link-btn" data-ledger="">清除聚焦</button>' : '') + '</div>' +
+        '<table class="tx-table"><thead><tr><th style="width: 58px">日期</th><th style="width: 80px">性质</th><th>单号 / 摘要</th><th style="width: 96px; text-align: right">发生额</th><th style="width: 104px; text-align: right">变动后余额</th></tr></thead><tbody>' +
+          shownTx.map(tx => '<tr title="双击跳转到该送货点账本" data-tx-ledger="' + tx.ledgerId + '">' +
+            '<td class="tnum">' + shortDate(tx.date) + '</td>' +
+            '<td><span class="kind-tag ' + (tx.type === 'DEBT' ? 'kind-debt' : 'kind-payment') + '">' + (tx.type === 'DEBT' ? '形成欠款' : '收款核销') + '</span></td>' +
+            '<td class="tx-desc"><div class="tnum">' + esc(txDescription(tx)) + '</div>' + (drawer.activeLedgerId === null ? '<div class="tx-addr">' + esc(addrOf(tx.ledgerId)) + '</div>' : '') + '</td>' +
+            '<td class="tnum tx-amt ' + (tx.type === 'DEBT' ? 'amt-debt' : 'amt-paid') + '">' + (tx.type === 'DEBT' ? '+' : '-') + money(tx.amount) + '</td>' +
+            '<td class="tnum tx-bal">' + money(tx.balance) + '</td></tr>').join('') +
+          (shownTx.length === 0 ? '<tr><td colspan="5" class="tx-empty">' + (activeLedger ? '该送货点暂无往来流水' : '该客户暂无往来流水') + '</td></tr>' : '') +
+        '</tbody></table>' +
+      '</section>' +
+    '</div>'
+  }
+  const prevScroll = panel.querySelector('.drawer-body')?.scrollTop ?? 0
+  const searchFocused = document.activeElement?.id === 'addressSearch'
+  panel.innerHTML = html
+  const body = panel.querySelector('.drawer-body'); if (body) body.scrollTop = prevScroll
+  const addrSearch = panel.querySelector('#addressSearch')
+  if (addrSearch) {
+    addrSearch.addEventListener('input', () => { drawer.addressQuery = addrSearch.value; renderDrawer() })
+    if (searchFocused) { addrSearch.focus(); addrSearch.setSelectionRange(addrSearch.value.length, addrSearch.value.length) }
+  }
+}
+
+panel.addEventListener('click', e => {
+  const c = customers.find(x => x.id === state.selectedId); if (!c) return
+  if (e.target.closest('[data-close-drawer]')) return closeDrawer()
+  if (e.target.closest('[data-copy-phone]')) {
+    navigator.clipboard?.writeText(c.phone).then(() => toast('success', '已复制电话', c.phone), () => toast('success', '已复制电话', c.phone))
+    return
+  }
+  const refresh = e.target.closest('[data-refresh]')
+  if (refresh && !refresh.disabled) {
+    drawer.refreshing = true; renderDrawer()
+    setTimeout(() => { drawer.refreshing = false; if (state.selectedId === c.id) renderDrawer() }, 700)
+    return
+  }
+  if (e.target.closest('[data-print]')) return openPrint(c)
+  if (e.target.closest('[data-add-ledger]')) return toast('info', '演示版', '实际会进入详细建档页并新增送货地址')
+  const row = e.target.closest('[data-ledger]')
+  if (row) {
+    const id = row.dataset.ledger ? +row.dataset.ledger : null
+    drawer.activeLedgerId = id === null ? null : (drawer.activeLedgerId === id ? null : id)
+    renderDrawer()
+  }
+})
+panel.addEventListener('dblclick', e => {
+  const tr = e.target.closest('[data-tx-ledger]'); if (!tr) return
+  const l = ledgers.find(x => x.id === +tr.dataset.txLedger)
+  toast('info', '演示版', '实际会跳转到地址账本「' + l.address + '」')
+})
+
+// ─── 对账单打印预览 ───
+function openPrint(c) {
+  const ls = customerLedgers(c.id)
+  const txs = customerTransactions(c.id)
+  document.getElementById('printContent').innerHTML =
+    '<div class="statement-print-sheet">' +
+      '<div class="sheet-header"><h2>往来账务对账单</h2><span class="sheet-date tnum">生成日期：' + new Date().toLocaleDateString('zh-CN') + '</span></div>' +
+      '<div class="sheet-customer-grid">' +
+        '<div class="sheet-grid-item"><span class="sheet-label">客户名称：</span><strong>' + esc(c.name) + '</strong></div>' +
+        '<div class="sheet-grid-item"><span class="sheet-label">客户类型：</span><span>' + typeLabel(c.type) + '客户</span></div>' +
+        '<div class="sheet-grid-item"><span class="sheet-label">联系电话：</span><span class="tnum">' + esc(c.phone || '未填写') + '</span></div>' +
+        '<div class="sheet-grid-item"><span class="sheet-label">待收余额：</span><strong class="tnum' + (c.totalDebt > 0 ? ' text-danger' : '') + '">¥' + fmtMoney(c.totalDebt) + '</strong></div>' +
+      '</div>' +
+      '<div class="sheet-section-title">关联送货地址账本 (' + ls.length + ')</div>' +
+      '<table class="sheet-table"><thead><tr><th>送货地址</th><th>收货人</th><th>电话</th><th style="text-align: right">账本余额</th></tr></thead><tbody>' +
+        ls.map(l => '<tr><td>' + esc(l.address) + '</td><td>' + esc(l.recipient || c.name) + '</td><td class="tnum">' + esc(l.recipientPhone || c.phone || '-') + '</td><td style="text-align: right" class="tnum">¥' + fmtMoney(l.total) + '</td></tr>').join('') +
+      '</tbody></table>' +
+      '<div class="sheet-section-title">最近往来明细</div>' +
+      '<table class="sheet-table"><thead><tr><th>日期</th><th>摘要 / 订单</th><th>类别</th><th style="text-align: right">金额</th></tr></thead><tbody>' +
+        txs.slice(0, 10).map(tx => '<tr><td class="tnum">' + tx.date + '</td><td>' + esc(txDescription(tx)) + '</td><td>' + (tx.type === 'DEBT' ? '欠款' : '收款') + '</td><td style="text-align: right" class="tnum ' + (tx.type === 'DEBT' ? 'text-danger' : 'text-success') + '">' + (tx.type === 'DEBT' ? '+' : '-') + '¥' + fmtMoney(tx.amount) + '</td></tr>').join('') +
+        (txs.length === 0 ? '<tr><td colspan="4" style="text-align: center; color: var(--fui-text-3)">暂无往来记录</td></tr>' : '') +
+      '</tbody></table>' +
+    '</div>'
+  document.getElementById('printMask').classList.add('is-open')
+}
+document.getElementById('printBtn').addEventListener('click', () => toast('info', '演示版', '实际会调用系统打印'))
+
+hydrateIcons(document)
+render()
+})()
+</script>
+</body>
+</html>

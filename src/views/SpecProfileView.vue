@@ -24,6 +24,8 @@ import InputNumber from 'primevue/inputnumber'
 import Menu from 'primevue/menu'
 import FbComboboxInput from '../components/frappe/FbComboboxInput.vue'
 import SearchBox from '../components/common/SearchBox.vue'
+import FilterBar from '../components/common/FilterBar.vue'
+import FilterToggle from '../components/common/FilterToggle.vue'
 import {
   createSpecProfile,
   deleteGoodsSpec,
@@ -522,37 +524,25 @@ function conversionText(profile: SpecProfile) {
           </div>
         </template>
       </div>
-    </header>
-
-    <div class="fui-toolbar-row">
-      <section class="fui-filter-card" aria-label="搜索与筛选">
-        <SearchBox v-model="search" placeholder="按尺寸或备注搜索..." :debounce="200" />
-        <!--
-          未配置的尺寸就在表里（按覆盖编号数排在前面），这里只是把视野收窄成工作队列，
-          紧随搜索框放置，不再被撑到最右边。
-        -->
-        <button
-          v-if="pendingCount > 0"
-          type="button"
-          class="sp-filter-chip"
-          :class="{ 'is-on': onlyPending }"
-          :aria-pressed="onlyPending"
-          title="只看还没有换算资料的尺寸。没有换算不影响开单，只是算不出包装数"
-          @click="onlyPending = !onlyPending"
-        >
-          <FluentIcon :name="onlyPending ? 'checkmark' : 'filter'" :size="13" />
-          <span>只看未配置</span>
-          <span class="sp-filter-count tnum">{{ pendingCount }}</span>
-        </button>
-      </section>
-
+      <!-- 新增规格：2026-10-16 从过滤栏右边挪到页头 -->
       <section class="fui-action-card" aria-label="操作">
         <Button size="small" class="fui-btn-primary" @click="openCreate()">
           <FluentIcon name="add" :size="14" />
           <span>新增规格</span>
         </Button>
       </section>
-    </div>
+    </header>
+
+    <FilterBar aria-label="搜索与筛选" :clearable="Boolean(search.trim()) || onlyPending" @clear="search = ''; onlyPending = false">
+      <!-- 未配置的尺寸就在表里（按覆盖编号数排在前面），这里只是把视野收窄成工作队列 -->
+      <FilterToggle
+        v-if="pendingCount > 0 || onlyPending" v-model="onlyPending" label="只看未配置" :count="pendingCount"
+        title="只看还没有换算资料的尺寸。没有换算不影响开单，只是算不出包装数"
+      />
+      <template #search>
+        <SearchBox v-model="search" placeholder="按尺寸或备注搜索..." :debounce="200" />
+      </template>
+    </FilterBar>
 
     <section class="fui-table-card" aria-label="规格换算列表">
       <DataTable
@@ -1037,54 +1027,7 @@ function conversionText(profile: SpecProfile) {
   flex-shrink: 0;
 }
 
-/* ── 工具栏 ── */
-.sp-filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
-  cursor: pointer;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-1);
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-.sp-filter-chip:hover { border-color: var(--fui-brand); }
-.sp-filter-chip.is-on {
-  border-color: var(--fui-brand);
-  background: var(--fui-brand-subtle);
-  color: var(--fui-brand);
-}
-.sp-filter-count {
-  font-size: var(--fui-fs-xs);
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--fui-warning-bg);
-  color: var(--fui-warning-fg);
-}
-
-/* ── 工具栏布局 ── */
-.fui-toolbar-row {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.fui-filter-card {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.fui-filter-card :deep(.pm-search-box) {
-  width: 100%;
-  max-width: 380px;
-}
+/* ── 页头右侧的新增规格（过滤栏在 FilterBar 组件里） ── */
 .fui-action-card {
   display: flex;
   align-items: center;

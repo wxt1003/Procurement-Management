@@ -173,6 +173,30 @@ try {
   setStockAlertRules(database, { lowStockSalesDays: 250 })
   assert.ok(getStockAlerts(database).lowStock.some(row => row.code === '7559'), '放宽到 250 天，老款进来')
 
+  // 排除只走过调货的编号（默认开）：48200 只有调货记录 → 不预警；NT612D01 调过货也开过采购单 → 照常预警
+  assert.equal(getStockAlertRules(database).lowStockExcludeDirect, true, '默认排除调货编号')
+  const addRecord = (goodsId: number, code: string, orderId: number | null) => database.prepare(`
+    INSERT INTO purchase_records (date, goods_id, code, qty, order_id, warehouse_id) VALUES (?, ?, ?, 10, ?, ?)
+  `).run(d(-10), goodsId, code, orderId, warehouseId)
+  const orderId = Number(database.prepare(`
+    INSERT INTO purchase_orders (order_no, date, created_at, updated_at) VALUES ('CG-TEST-01', ?, ?, ?)
+  `).run(d(-20), d(-20), d(-20)).lastInsertRowid)
+  addRecord(fresh.id, '48200', null)
+  addRecord(soldOut.id, 'NT612D01', null)
+  addRecord(soldOut.id, 'NT612D01', orderId)
+  setStockAlertRules(database, { lowStockQty: 20, lowStockSalesDays: 90 })
+  assert.deepEqual(
+    getStockAlerts(database).lowStock.map(row => row.code), ['18563', 'NT612D01'],
+    '只走过调货的 48200 不在；调过货也备过货的 NT612D01 还在；没有进货记录的 18563 还在',
+  )
+  assert.deepEqual(
+    getStockAlerts(database, warehouseId).lowStock.map(row => row.code), ['18563', 'NT612D01'], '按仓库看同样排除',
+  )
+  setStockAlertRules(database, { lowStockExcludeDirect: false })
+  assert.ok(getStockAlerts(database).lowStock.some(row => row.code === '48200'), '关掉排除后调货编号回来')
+  assert.throws(() => setStockAlertRules(database, { lowStockExcludeDirect: 'yes' }), /开关/)
+  setStockAlertRules(database, { lowStockExcludeDirect: true, lowStockSalesDays: 250 })
+
   /* ── 7. 角标与关闭的规则 ────────────────────────────────── */
   alerts = getStockAlerts(database)
   assert.equal(alerts.badgeCount, alerts.negative.length + alerts.stale.rows.length + alerts.lowStock.length)

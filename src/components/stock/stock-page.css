@@ -77,14 +77,7 @@
 .sk-bar-mini > i.is-warn { background-color: var(--fui-warning-fg); }
 .sk-bar-mini > i.is-danger { background-color: var(--fui-danger-fg); }
 
-/* ── 工具栏：控件直接落在画布上 ── */
-.sk-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
-/* 筛选栏：左边标签 + 添加筛选，右边搜索框（390px，同销售业务列表；窄屏可收到 220px） */
-.sk-fbar { justify-content: space-between; }
-.sk-fgroup { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sk-fgroup-search { flex: 0 1 390px; min-width: 220px; justify-content: flex-end; }
-.sk-fgroup-search :deep(.pm-search-box) { flex: 1 1 390px; max-width: 390px; }
-.sk-narrow-select { width: 140px; flex-shrink: 0; }
+/* 过滤栏在 components/common/FilterBar.vue（2026-10-16 起全站统一），这里不再有 .sk-fbar */
 .sk-check {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: var(--fui-fs-sm); color: var(--fui-text-2); cursor: pointer; white-space: nowrap;

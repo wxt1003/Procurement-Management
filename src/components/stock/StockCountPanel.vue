@@ -13,6 +13,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
+import FilterBar from '../common/FilterBar.vue'
 import SearchBox from '../common/SearchBox.vue'
 import FilterMenu, { type FilterMenuField } from '../common/FilterMenu.vue'
 import FilterTag from '../common/FilterTag.vue'
@@ -179,20 +180,14 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
 
 <template>
   <div class="sk-pane">
-    <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
-      <div class="sk-fgroup">
-        <FilterTag v-if="filters.status" label="状态" :value="statusLabel" @clear="setStatus(undefined)" />
-        <FilterTag v-if="filters.countType" label="类型" :value="typeLabel" @clear="setCountType(undefined)" />
-        <FilterMenu :fields="filterFields" @pick="onPickFilter" />
-        <button v-if="hasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="resetFilters">
-          <FluentIcon name="filter-dismiss" :size="13" />
-          <span>清除筛选</span>
-        </button>
-      </div>
-      <div class="sk-fgroup sk-fgroup-search">
+    <FilterBar aria-label="搜索与筛选" :clearable="hasFilters" @clear="resetFilters">
+      <FilterTag v-if="filters.status" label="状态" :value="statusLabel" @clear="setStatus(undefined)" />
+      <FilterTag v-if="filters.countType" label="类型" :value="typeLabel" @clear="setCountType(undefined)" />
+      <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+      <template #search>
         <SearchBox v-model="filters.search" placeholder="单号 / 备注" :debounce="300" @search="applyFilters" />
-      </div>
-    </div>
+      </template>
+    </FilterBar>
 
     <section class="sk-card">
       <header class="sk-card-head">

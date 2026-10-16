@@ -34,5 +34,7 @@ function customerName(value: string) { const name = value.trim(); return name &&
 <style scoped>
 .print-note .footer-contact{margin-top:15px}
 .print-table th,.print-table td{text-align:left}
+/* 浏览器打印默认不出背景色，表头蓝底会变白；强制按屏幕颜色输出 */
+.quote-print-sheet,.quote-print-sheet *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{.print-note .footer-contact{margin-top:18pt}}
 </style>

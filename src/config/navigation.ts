@@ -15,49 +15,57 @@ export interface NavSection {
   items: NavItem[]
 }
 
+// 分组方案见 specs/002-inventory/prototypes/Sidebar-v2.html
 export const NAV_SECTIONS: NavSection[] = [
   {
-    title: '核心业务',
+    title: '工作台',
     items: [
       // 登录后的首页
       { path: '/analytics', label: '数据分析', icon: 'chart' },
-      { path: '/purchase', label: '进货管理', icon: 'receipt' },
-      { path: '/account', label: '每日流水', icon: 'table' },
       { path: '/todo', label: '待办事项', icon: 'checklist' },
-      { path: '/quote', label: '客户报价', icon: 'document-pdf' },
     ],
   },
   {
-    // 进销存各页按业务流向排：入库 → 出库 → 库存
-    title: '进销存',
+    title: '销售与报价',
     items: [
-      { path: '/stock-inbound', label: '采购入库', icon: 'clipboard-list' },
+      { path: '/quote', label: '客户报价', icon: 'document-pdf' },
       { path: '/sales-orders', label: '销售业务', icon: 'cart' },
+    ],
+  },
+  {
+    // 按业务发生顺序：开采购单 → 审核入库 → 结存盘点
+    title: '采购与库存',
+    items: [
+      { path: '/purchase', label: '进货管理', icon: 'receipt' },
+      { path: '/stock-inbound', label: '采购入库', icon: 'clipboard-list' },
       // 结存台账与盘点单是同一页的两个页签
       { path: '/stock', label: '库存管理', icon: 'box' },
     ],
   },
   {
-    title: '财务往来',
+    // 客户档案页实为客户往来（欠款账本、定金），与地址账本同一套欠款数据
+    title: '资金往来',
     items: [
+      { path: '/account', label: '每日流水', icon: 'table' },
       { path: '/debt/ledger', label: '地址账本', icon: 'book' },
       { path: '/debt/customer', label: '客户档案', icon: 'people' },
     ],
   },
   {
-    title: '基础档案',
+    title: '基础资料',
     items: [
-      { path: '/supplier', label: '供货商档案', icon: 'building-shop' },
-      { path: '/goods', label: '商品资料库', icon: 'box' },
+      { path: '/goods', label: '商品资料库', icon: 'tag' },
       { path: '/spec-profiles', label: '规格换算', icon: 'ruler' },
-      { path: '/attendance', label: '考勤打卡', icon: 'calendar-check' },
+      { path: '/supplier', label: '供货商档案', icon: 'building-shop' },
     ],
   },
   {
-    title: '系统监控',
+    // 考勤页是管理员登记出勤、算工资，不是员工每日打卡
+    title: '人员与系统',
     items: [
-      { path: '/log', label: '审计日志', icon: 'document-text' },
+      { path: '/attendance', label: '考勤打卡', icon: 'calendar-check' },
       { path: '/users', label: '操作员管理', icon: 'person-settings', adminOnly: true },
+      { path: '/log', label: '审计日志', icon: 'document-text' },
     ],
   },
 ]

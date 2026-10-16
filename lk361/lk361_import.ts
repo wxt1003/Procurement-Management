@@ -86,6 +86,19 @@ async function choose(question: string, options: string[]): Promise<string> {
 const norm = (text: unknown) => String(text ?? '').trim()
 const normSpec = (text: unknown) => norm(text).replace(/\s+/g, '').replace(/[×xX＊]/g, '*')
 const round4 = (value: number) => Math.round(value * 10000) / 10000
+/**
+ * 规格 → [规格文字, 尺寸单位, 判断不了]，和 lk361_prep.py 的 split_spec 同一个规则（用户 2026-10-16 确认）：
+ * 长*宽 → mm；数字后写了 mm/cm/m → 用写的、去掉单位；20kg / 混拼 等原样、无尺寸单位；光秃秃的数字判断不了
+ */
+function splitSpec(spec: string): [string, string, boolean] {
+  const text = normSpec(spec)
+  if (!text) return ['', '', false]
+  if (/^\d+(?:\.\d+)?(?:\*\d+(?:\.\d+)?)+$/.test(text)) return [text, 'mm', false]
+  const hit = text.match(/^(\d+(?:\.\d+)?(?:\*\d+(?:\.\d+)?)*)\s*(mm|cm|m)$/i)
+  if (hit) return [hit[1], hit[2].toLowerCase(), false]
+  if (/^\d+(?:\.\d+)?$/.test(text)) return [text, '', true]
+  return [text, '', false]
+}
 const list = (items: string[], max = 20) => items.slice(0, max).join('、') + (items.length > max ? ` 等 ${items.length} 个` : '')
 
 /* ── 读预备商品 ── */
@@ -103,10 +116,10 @@ function problemsOf(row: PrepRow): string[] {
   if (!norm(row.code)) found.push('缺编号')
   if (!merged && !norm(row.supplier_name)) found.push('缺供货商')
   if (!merged && !norm(row.spec)) found.push('缺规格')
+  else if (!merged && splitSpec(norm(row.spec))[2]) found.push('规格缺单位')
   if (!merged && !norm(row.unit)) found.push('缺单位')
   if (!(Number(row.price) > 0)) found.push('缺进价')
   if (!norm(row.color)) found.push('缺色号')
-  if (!(Number(row.stock_qty) > 0)) found.push('结存已不大于 0')
   return found
 }
 
@@ -160,7 +173,7 @@ async function openTarget(): Promise<{ db: AppDatabase; file: string }> {
 interface Batch { colorCode: string; qty: number; cost: number; gids: number[]; lkCodes: string[]; location: string; locationQty: number; locations: Set<string> }
 interface Group {
   key: number; leader: PrepRow; members: PrepRow[]
-  code: string; supplierName: string; spec: string; unit: string; packUnit: string; packQty: number
+  code: string; supplierName: string; spec: string; specUnit: string; unit: string; packUnit: string; packQty: number
   brand: string; targetGoodsId: number
   goodsId?: number; action?: '并入指定商品' | '复用已有商品' | '新建商品'
   batches: Map<string, Batch>
@@ -172,9 +185,13 @@ async function runImport() {
   const active = rows.filter(row => row.status !== 'skip')
   const bad = active.map(row => ({ row, problems: problemsOf(row) })).filter(item => item.problems.length > 0)
   const badGroups = new Set(bad.map(item => item.row.group_key))
-  // 组里有一个不合规，整组都不导：合并组是一个商品，导一半会让结存对不上
-  const good = active.filter(row => !badGroups.has(row.group_key))
-  console.log(`预备商品 ${rows.length} 个：跳过 ${rows.length - active.length}，不合规 ${bad.length}（连同所在组共 ${active.length - good.length} 个不导），可导入 ${good.length}`)
+  // 组里有一个字段不全，整组都不导：合并组是一个商品，导一半会让结存对不上
+  const complete = active.filter(row => !badGroups.has(row.group_key))
+  // 结存为 0 的批次只是没货了，不是数据有问题：单独去掉，不拖累组里有结存的（2026-10-16）
+  const good = complete.filter(row => Number(row.stock_qty) > 0)
+  const zero = complete.length - good.length
+  console.log(`预备商品 ${rows.length} 个：跳过 ${rows.length - active.length}，字段不全 ${bad.length}（连同所在组共 ${active.length - complete.length} 个不导），`
+    + `结存为 0 不导 ${zero}，可导入 ${good.length}`)
   if (bad.length) {
     const byProblem = new Map<string, string[]>()
     for (const item of bad) for (const p of item.problems) byProblem.set(p, [...(byProblem.get(p) ?? []), norm(item.row.code) || item.row.lk_code])
@@ -192,10 +209,12 @@ async function runImport() {
   for (const row of good) {
     let group = groups.get(row.group_key)
     if (!group) {
+      // 组级字段整组一样；组长结存为 0 被去掉时取组里别的成员也一样
       const leader = good.find(r => r.gid === row.group_key) ?? row
       group = {
         key: row.group_key, leader, members: [],
-        code: norm(leader.code), supplierName: norm(leader.supplier_name), spec: normSpec(leader.spec), unit: norm(leader.unit),
+        code: norm(leader.code), supplierName: norm(leader.supplier_name),
+        spec: splitSpec(norm(leader.spec))[0], specUnit: splitSpec(norm(leader.spec))[1], unit: norm(leader.unit),
         packUnit: norm(leader.pack_unit), packQty: Number(leader.pack_qty) || 0, brand: norm(leader.brand),
         targetGoodsId: Number(leader.target_goods_id) || 0, batches: new Map(),
       }
@@ -218,6 +237,9 @@ async function runImport() {
     group.batches.set(colorCode, batch)
   }
   for (const group of groups.values()) for (const batch of group.batches.values()) batch.cost = round4(batch.cost / batch.qty)
+  // 包装单位和单位相同（1根=1根）等于没有换算，新系统也不允许：忽略这条包装换算，不拦导入
+  const samePack = [...groups.values()].filter(g => g.packUnit && g.packUnit === g.unit)
+  for (const g of samePack) { g.packUnit = ''; g.packQty = 0 }
 
   /* ── 预检 ── */
   console.log(`\n── 预检（目标：${path.relative(ROOT, file)} · 仓库 ${WAREHOUSE_NAME}）──`)
@@ -254,6 +276,7 @@ async function runImport() {
   if (missingUnits.length) console.log(`· 新系统没有的单位 ${missingUnits.length}：${list(missingUnits)}`)
   if (missingSpecs.length) console.log(`· 新系统没有的规格 ${missingSpecs.length}：${list(missingSpecs)}`)
   if (missingProfiles.length) console.log(`· 新系统没有的包装换算 ${missingProfiles.length}：${list(missingProfiles.map(g => `${g.spec} 1${g.packUnit}=${g.packQty}${g.unit}`))}`)
+  if (samePack.length) console.log(`· 包装单位和单位相同，忽略包装换算 ${samePack.length}：${list(samePack.map(g => `${g.code}（1${g.unit}=1${g.unit}）`))}`)
   if (newLocations.length) console.log(`· 将直接新建的库位 ${newLocations.length}：${list(newLocations)}`)
   if (locationConflicts.length) console.log(`· 合并后同一批次写了不同库位 ${locationConflicts.length}：${list(locationConflicts, 8)}`)
 
@@ -286,7 +309,7 @@ async function runImport() {
     for (const unit of missingUnits) addGoodsUnit(db, unit)
     for (const spec of missingSpecs) addGoodsSpec(db, spec)
     for (const g of missingProfiles) {
-      const created = createSpecProfile(db, { sizeText: g.spec, specUnit: 'mm', subUnit: g.unit, baseUnit: g.packUnit, subPerBase: g.packQty })
+      const created = createSpecProfile(db, { sizeText: g.spec, specUnit: g.specUnit, subUnit: g.unit, baseUnit: g.packUnit, subPerBase: g.packQty })
       profiles.push({ id: created.id, size_text: created.sizeText, sub_unit: created.subUnit, base_unit: created.baseUnit, sub_per_base: created.subPerBase, is_default: created.isDefault ? 1 : 0 })
     }
     for (const location of newLocations) addStorageLocation(db, location)
@@ -334,7 +357,7 @@ async function runImport() {
       const totalQty = [...g.batches.values()].reduce((n, b) => n + b.qty, 0)
       const avgPrice = round4([...g.batches.values()].reduce((n, b) => n + b.qty * b.cost, 0) / totalQty)
       const created = createGoods(db, {
-        code: g.code, brand: g.brand, spec: g.spec, specUnit: 'mm',
+        code: g.code, brand: g.brand, spec: g.spec, specUnit: g.specUnit,
         // 默认规格档案跟随即可（0）；不是默认的那条要显式绑定
         specId: profile && !profile.is_default ? profile.id : 0,
         unit: g.unit, supplierId: supplier.id, price: avgPrice,

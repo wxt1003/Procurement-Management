@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 调货记录页签的四张指标卡：进货金额 / 未付款 / 退货待退款 / 供货商排行。
- * 2026-10-15 改回卡片（用户定），外观照数据分析页的指标卡，颜色收紧到黑字 + 品牌色占比条。
+ * 2026-10-15 改回卡片（用户定），外观照数据分析页的指标卡，未付款、待退款数字固定上状态色，其余黑字 + 品牌色占比条。
  */
 import { computed } from 'vue'
 import type { DashboardStats, PurchaseRecord } from '../../types'
@@ -88,7 +88,7 @@ const isLong = (text: string) => text.length > 11
 
     <div class="pk-card">
       <div class="pk-label"><span>未付款金额</span><span class="pk-label-note">占 {{ unpaidPercent }}%</span></div>
-      <div class="pk-value" :class="{ 'is-long': isLong(yuan(stats?.unpaidAmount)) }">{{ yuan(stats?.unpaidAmount) }}</div>
+      <div class="pk-value is-warn" :class="{ 'is-long': isLong(yuan(stats?.unpaidAmount)) }">{{ yuan(stats?.unpaidAmount) }}</div>
       <div class="pk-line">
         <span><strong>{{ stats?.unpaidSupplierCount ?? 0 }}</strong> 家供货商待结清</span>
       </div>
@@ -102,7 +102,7 @@ const isLong = (text: string) => text.length > 11
         <span>{{ isDateFiltered ? '所选区间待退款' : '退货待退款' }}</span>
         <span class="pk-label-note">{{ isDateFiltered ? '当前区间' : '全部记录' }}</span>
       </div>
-      <div class="pk-value" :class="{ 'is-long': isLong(yuan(stats?.unrefundedAmount)) }">{{ yuan(stats?.unrefundedAmount) }}</div>
+      <div class="pk-value is-danger" :class="{ 'is-long': isLong(yuan(stats?.unrefundedAmount)) }">{{ yuan(stats?.unrefundedAmount) }}</div>
       <div class="pk-line">
         <span>待退款 <strong>{{ stats?.unrefundedCount ?? 0 }}</strong> 笔</span>
         <span>占退货 {{ unrefundedPercent }}%</span>
@@ -127,4 +127,4 @@ const isLong = (text: string) => text.length > 11
   </div>
 </template>
 
-<style scoped src="./purchase-kpi.css"></style>
+<style scoped src="../common/metric-cards.css"></style>

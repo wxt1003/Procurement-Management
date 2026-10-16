@@ -1,6 +1,7 @@
 import { ref, computed, nextTick } from 'vue'
 import type { Ledger } from '../types'
 import { moneyToCents, sumMoney } from '../utils/money'
+import { printWithPageRule } from '../utils/printPage'
 
 type PrintMode = 'ledger' | 'summary'
 
@@ -40,7 +41,7 @@ export function useLedgerPrint(
     printMode.value = 'ledger'
     document.title = `账本对账单-${inlineLedger.value.customer}-${inlineLedger.value.address}`
     await nextTick()
-    window.print()
+    printWithPageRule('size: A4; margin: 12mm;')
     setTimeout(() => { document.title = previousTitle }, 600)
   }
 
@@ -53,7 +54,7 @@ export function useLedgerPrint(
     printMode.value = 'summary'
     document.title = `全部地址欠款汇总对账单-${new Date().toISOString().slice(0, 10)}`
     await nextTick()
-    window.print()
+    printWithPageRule('size: A4; margin: 12mm;')
     setTimeout(() => {
       document.title = previousTitle
       printMode.value = 'ledger'

@@ -4,8 +4,6 @@ import DataTable, { type DataTableRowClickEvent } from 'primevue/datatable'
 import Column from 'primevue/column'
 import Button from 'primevue/button'
 import Menu from 'primevue/menu'
-import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
-import FbComboboxInput from '../components/frappe/FbComboboxInput.vue'
 import { getGoods, getGoodsPaged, getGoodsStats, getGoodsUnits, getGoodsSpecs, getSpecProfiles, createGoods, updateGoods, deleteGoods } from '../services/goodsService'
 import { formatSpecConversion, resolveSpecProfile } from '../domain/specProfile'
 import { getSuppliers } from '../services/supplierService'
@@ -14,6 +12,10 @@ import { errMsg } from '../utils/errors'
 import GoodsFormModal from '../components/goods/GoodsFormModal.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import SearchBox from '../components/common/SearchBox.vue'
+import FilterBar from '../components/common/FilterBar.vue'
+import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
+import FilterTag from '../components/common/FilterTag.vue'
+import SupplierFilter from '../components/common/SupplierFilter.vue'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { useCrudModal } from '../composables/useCrudModal'
@@ -23,15 +25,6 @@ import { downloadExcel as downloadExcelFile, readDelimitedRows } from '../utils/
 import type { Goods, Supplier, GoodsFilters, GoodsStats, CreateGoodsDto, SpecProfile } from '../types'
 import type { IconName, IconMenuItem } from '../components/common/icons'
 
-// Translate legacy English supplier type values to Chinese labels
-const SUPPLIER_TYPE_LABEL: Record<string, string> = {
-  manufacturer: '生产厂家',
-  agent: '代理商',
-  distributor: '经销商',
-}
-function supplierTypeLabel(type: string) {
-  return SUPPLIER_TYPE_LABEL[type] ?? type
-}
 
 const goodsStats = ref<GoodsStats>({ totalGoods: 0, totalCatalogValue: 0, linkedSupplierCount: 0 })
 const suppliers = ref<Supplier[]>([])
@@ -121,19 +114,23 @@ const attributeTooltip = computed(() => {
   }
 })
 
-const supplierOptions = computed(() => {
-  return suppliers.value.map(supplier => {
-    const subParts = [supplier.type ? supplierTypeLabel(supplier.type) : '', supplier.address].filter(Boolean)
-    return {
-      label: supplier.name,
-      value: supplier.id,
-      subtext: subParts.join(' · '),
-    }
-  })
-})
-const specOptionsList = computed(() => {
-  return Array.from(new Set(goodsSpecs.value.filter(Boolean)))
-})
+/* 过滤栏（FilterBar，2026-10-16 统一）：供货商用可搜索的 SupplierFilter；规格进「＋ 添加筛选」，后端按规格精确匹配 */
+const filterSupplierId = computed(() => (filters.value.supplierId ? Number(filters.value.supplierId) : null))
+function setSupplier(id: number | null) {
+  filters.value.supplierId = id ?? ''
+  applyFilters()
+}
+function setSpec(spec: string) {
+  filters.value.spec = spec
+  applyFilters()
+}
+const filterFields = computed<FilterMenuField[]>(() => [
+  {
+    key: 'spec', label: '规格',
+    options: Array.from(new Set(goodsSpecs.value.filter(Boolean))).map(spec => ({ label: spec, value: spec })),
+    value: filters.value.spec || undefined,
+  },
+])
 
 const actionItems = computed<IconMenuItem[]>(() => [
   {
@@ -430,48 +427,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           <span class="stat-label">项</span>
         </div>
       </div>
-    </header>
-
-    <!-- ── 2. Unified Toolbar & Actions ── -->
-    <div class="fui-toolbar-row">
-      <section class="fui-filter-card" aria-label="商品筛选">
-        <FbSearchSelect
-          v-model="filters.supplierId"
-          :options="supplierOptions"
-          placeholder="全部供应商"
-          search-placeholder="搜索供应商名称/地址..."
-          :allow-custom="false"
-          :clearable="true"
-          class="fui-supplier-select"
-          @change="applyFilters"
-        />
-        <FbComboboxInput
-          v-model="filters.spec"
-          :options="specOptionsList"
-          placeholder="全部规格或输入规格..."
-          class="fui-spec-combobox"
-          @change="applyFilters"
-          @enter="applyFilters"
-        />
-        <SearchBox
-          v-model="filters.code"
-          placeholder="按商品编号搜索..."
-          icon="barcode"
-          :debounce="300"
-          @search="applyFilters"
-        />
-        <button
-          v-if="hasFilters"
-          type="button"
-          class="clear-filter-btn"
-          title="重置所有筛选条件"
-          @click="resetFilters"
-        >
-          <FluentIcon name="filter-dismiss" :size="13" />
-          <span>重置筛选</span>
-        </button>
-      </section>
-
+      <!-- 新增 / 导入 / 导出：2026-10-16 从过滤栏右边挪到页头，过滤栏只放筛选和搜索 -->
       <section class="fui-action-card" aria-label="操作指令栏">
         <div class="fui-page-actions">
           <Button
@@ -504,7 +460,23 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           </Button>
         </div>
       </section>
-    </div>
+    </header>
+
+    <!-- ── 2. 过滤栏 ── -->
+    <FilterBar class="goods-fbar" aria-label="商品筛选" :clearable="hasFilters" @clear="resetFilters">
+      <SupplierFilter :suppliers="suppliers" :model-value="filterSupplierId" recent-key="goods.recentSuppliers" @update:model-value="setSupplier" />
+      <FilterTag v-if="filters.spec" label="规格" :value="filters.spec" @clear="setSpec('')" />
+      <FilterMenu :fields="filterFields" @pick="(_key, value) => setSpec(value)" />
+      <template #search>
+        <SearchBox
+          v-model="filters.code"
+          placeholder="按商品编号搜索..."
+          icon="barcode"
+          :debounce="300"
+          @search="applyFilters"
+        />
+      </template>
+    </FilterBar>
 
     <!-- ── 3. Main Goods DataTable Card ── -->
     <section class="fui-goods-table-card" aria-label="商品档案列表">
@@ -805,69 +777,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   flex-shrink: 0;
 }
 
-/* ── 2. Toolbar & Actions ── */
-/*
- * 工具栏**不做成卡片**（2026-09-08 全局统一）：控件直接落在画布上，
- * 页面里只留表格这一个「面」。原来筛选卡片和表格卡片同样是白底+描边+阴影，
- * 两个同级容器抢视觉权重，是典型的后台模板观感。
- * 控件左边缘跟下面表格卡片对齐，所以这里不留左右内边距。
- */
-.fui-toolbar-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-}
-
-.fui-filter-card {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.fui-supplier-select {
-  width: 220px;
-  flex-shrink: 0;
-}
-
-.fui-spec-combobox {
-  width: 190px;
-  flex-shrink: 0;
-}
-
-.fui-filter-card :deep(.pm-search-box) {
-  flex: 1;
-  min-width: 180px;
-  max-width: 320px;
-}
-
-/* 与 CustomerView 的「清除筛选」同一种无边框品牌色文字按钮，hover 才上底色。
-   紧跟在最后一个筛选控件后面，不靠 margin-left:auto 推到工具栏尾部 */
-.clear-filter-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
-  padding: 4px 8px;
-  border-radius: var(--fui-radius-md);
-  font-family: inherit;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-brand);
-  cursor: pointer;
-  white-space: nowrap;
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.clear-filter-btn:hover {
-  background-color: var(--fui-brand-subtle);
-}
-
+/* ── 页头右侧的新增 / 导入 / 导出（过滤栏在 FilterBar 组件里） ── */
 .fui-action-card {
   display: flex;
   align-items: center;
@@ -1226,28 +1136,12 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 }
 
 /* ── Responsive rules ── */
-@media (max-width: 1280px) {
-  .fui-toolbar-row {
-    flex-wrap: wrap;
-  }
-  .fui-filter-card {
-    width: 100%;
-  }
-  .fui-action-card {
-    width: 100%;
-    justify-content: flex-end;
-  }
-}
-
 @media (max-width: 980px) {
   .fui-goods-workspace {
     overflow-y: auto;
   }
   .stat-chips {
     display: none;
-  }
-  .fui-filter-card {
-    flex-wrap: wrap;
   }
   .fui-goods-table-card {
     min-height: 520px;
@@ -1265,12 +1159,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   .fui-page-actions {
     width: 100%;
     flex-wrap: wrap;
-  }
-  .fui-supplier-select,
-  .fui-spec-combobox,
-  .fui-filter-card :deep(.pm-search-box) {
-    width: 100%;
-    max-width: none;
   }
 }
 </style>

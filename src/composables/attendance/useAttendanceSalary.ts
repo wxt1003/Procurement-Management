@@ -13,6 +13,7 @@ import {
 import { isSystemAdmin } from '../../services/authSession'
 import { useConfirmDialog } from '../useConfirmDialog'
 import { errMsg } from '../../utils/errors'
+import { printWithPageRule } from '../../utils/printPage'
 import {
   downloadBlob,
   renderSalarySummaryImage,
@@ -319,7 +320,7 @@ export function useAttendanceSalary({ employees, month, summary }: {
     document.body.classList.add('salary-summary-printing')
     document.title = `工资汇总-${month.value}`
     window.addEventListener('afterprint', cleanup, { once: true })
-    window.print()
+    printWithPageRule('size: A4 landscape; margin: 9mm;')
     window.setTimeout(cleanup, 1200)
   }
 

@@ -165,15 +165,8 @@
   background: var(--fui-brand-hover) !important;
 }
 
-/* ── 全局分段控制器 / 滑块底槽背景统一（与工作区大底色一致，凹槽内嵌质感） ── */
-.rail-pill-tabs,
-.status-segment,
-.filter-segment,
-.type-segment,
-.f-type-segment,
-.dtx-seg-wrap,
-.fb-segment-group,
-.segmented-tabs {
+/* ── 分段控制器底槽背景（与工作区大底色一致）。过滤栏的分段按钮已改用 common/SegFilter.vue（2026-10-16） ── */
+.dtx-seg-wrap {
   background-color: var(--fui-segmented-bg, var(--fui-page-bg)) !important;
 }
 

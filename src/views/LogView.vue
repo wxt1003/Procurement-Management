@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import Button from 'primevue/button'
-import DatePicker from 'primevue/datepicker'
-import Select from 'primevue/select'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Pagination from '../components/layout/Pagination.vue'
 import SearchBox from '../components/common/SearchBox.vue'
+import FilterBar from '../components/common/FilterBar.vue'
+import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
+import FilterTag from '../components/common/FilterTag.vue'
+import DateRangeFilter from '../components/common/DateRangeFilter.vue'
 import { useAppToast } from '../composables/useAppToast'
 import { usePagedList } from '../composables/usePagedList'
-import { dateToIso } from '../utils/date'
 import { clearLogs, getLogs } from '../services/logService'
 import { getAttendanceSalaryAccessStatus, setAttendanceSalaryPassword } from '../services/attendanceService'
 import { errMsg } from '../utils/errors'
@@ -30,8 +31,9 @@ type CatMeta = {
 }
 
 type LogViewFilters = {
-  dateFrom: Date | null
-  dateTo: Date | null
+  /** 本地日期 YYYY-MM-DD，DateRangeFilter 给的 */
+  dateFrom?: string
+  dateTo?: string
   search: string
   category: '' | LogCategory
   action: '' | ActionType
@@ -54,14 +56,12 @@ const {
   onPageChange,
   onPageSizeChange,
 } = usePagedList<LogEntry, LogViewFilters>({
-  defaultFilters: () => ({ dateFrom: null, dateTo: null, search: '', category: '', action: '' }),
+  defaultFilters: () => ({ dateFrom: undefined, dateTo: undefined, search: '', category: '', action: '' }),
   defaultPageSize: 50,
   load: async params => {
     const clean: LogFilters = { page: params.page, pageSize: params.pageSize }
-    const df = params.dateFrom ? dateToIso(params.dateFrom) : undefined
-    const dt = params.dateTo ? dateToIso(params.dateTo) : undefined
-    if (df) clean.dateFrom = df
-    if (dt) clean.dateTo = dt
+    if (params.dateFrom) clean.dateFrom = params.dateFrom
+    if (params.dateTo) clean.dateTo = params.dateTo
     if (params.search.trim()) clean.search = params.search.trim()
     if (params.category) clean.category = params.category
     if (params.action) clean.action = params.action
@@ -69,26 +69,21 @@ const {
   },
 })
 
-function onDateFromChange() {
-  if (filters.value.dateFrom && filters.value.dateTo) {
-    if (filters.value.dateTo.getTime() < filters.value.dateFrom.getTime()) {
-      filters.value.dateTo = new Date(filters.value.dateFrom.getTime())
-    }
-  }
+function setDateRange(range: { from?: string; to?: string }) {
+  filters.value.dateFrom = range.from
+  filters.value.dateTo = range.to
+  applyFilters()
+}
+function setCategory(value: '' | LogCategory) {
+  filters.value.category = value
+  applyFilters()
+}
+function setAction(value: '' | ActionType) {
+  filters.value.action = value
   applyFilters()
 }
 
-function onDateToChange() {
-  if (filters.value.dateFrom && filters.value.dateTo) {
-    if (filters.value.dateTo.getTime() < filters.value.dateFrom.getTime()) {
-      filters.value.dateTo = new Date(filters.value.dateFrom.getTime())
-    }
-  }
-  applyFilters()
-}
-
-const CATEGORY_OPTIONS: { label: string; value: '' | LogCategory }[] = [
-  { label: '全部模块', value: '' },
+const CATEGORY_OPTIONS: { label: string; value: LogCategory }[] = [
   { label: '进货记录', value: 'purchase' },
   { label: '商品管理', value: 'goods' },
   { label: '供货商管理', value: 'supplier' },
@@ -96,8 +91,7 @@ const CATEGORY_OPTIONS: { label: string; value: '' | LogCategory }[] = [
   { label: '其他', value: 'other' },
 ]
 
-const ACTION_OPTIONS: { label: string; value: '' | ActionType }[] = [
-  { label: '全部操作', value: '' },
+const ACTION_OPTIONS: { label: string; value: ActionType }[] = [
   { label: '新增', value: 'create' },
   { label: '修改', value: 'update' },
   { label: '删除', value: 'delete' },
@@ -105,6 +99,18 @@ const ACTION_OPTIONS: { label: string; value: '' | ActionType }[] = [
   { label: '系统', value: 'system' },
   { label: '其他', value: 'other' },
 ]
+
+/* 「＋ 添加筛选」：业务模块 / 操作类型 */
+const filterFields = computed<FilterMenuField[]>(() => [
+  { key: 'category', label: '业务模块', options: CATEGORY_OPTIONS, value: filters.value.category || undefined },
+  { key: 'action', label: '操作类型', options: ACTION_OPTIONS, value: filters.value.action || undefined },
+])
+function onPickFilter(key: string, value: string) {
+  if (key === 'category') setCategory(value as LogCategory)
+  else setAction(value as ActionType)
+}
+const categoryLabel = computed(() => CATEGORY_OPTIONS.find(o => o.value === filters.value.category)?.label ?? '')
+const actionLabel = computed(() => ACTION_OPTIONS.find(o => o.value === filters.value.action)?.label ?? '')
 
 const CAT_META: Record<LogCategory, CatMeta> = {
   purchase: { label: '进货记录', tone: 'green' },
@@ -362,102 +368,34 @@ onMounted(load)
           <FluentIcon name="arrow-upload" :size="14" />
           <span>导出 CSV</span>
         </Button>
-      </div>
-    </header>
-
-    <!-- ── 3. Filter & Action Toolbar ── -->
-    <section class="fui-filter-card" aria-label="日志筛选与管理">
-      <div class="filter-controls">
-        <div class="filter-item date-range-box">
-          <!-- 不用 size="small"：它走 Aura 的 sm padding，在 13px 根字号下比搜索框矮一截。
-               这一行的高度统一由下面的 CSS 钉成 32px。 -->
-          <DatePicker
-            v-model="filters.dateFrom"
-            date-format="yy-mm-dd"
-            placeholder="开始日期"
-            show-icon
-            icon-display="input"
-            show-clear
-            class="fui-datepicker"
-            :max-date="filters.dateTo || undefined"
-            @date-select="onDateFromChange"
-            @clear="onDateFromChange"
-          />
-          <span class="range-separator">至</span>
-          <DatePicker
-            v-model="filters.dateTo"
-            date-format="yy-mm-dd"
-            placeholder="结束日期"
-            show-icon
-            icon-display="input"
-            show-clear
-            class="fui-datepicker"
-            :min-date="filters.dateFrom || undefined"
-            @date-select="onDateToChange"
-            @clear="onDateToChange"
-          />
-        </div>
-
-        <div class="filter-item module-select-item">
-          <Select
-            v-model="filters.category"
-            :options="CATEGORY_OPTIONS"
-            option-label="label"
-            option-value="value"
-            placeholder="全部模块"
-            class="fui-select"
-            @change="applyFilters"
-          />
-        </div>
-
-        <div class="filter-item action-select-item">
-          <Select
-            v-model="filters.action"
-            :options="ACTION_OPTIONS"
-            option-label="label"
-            option-value="value"
-            placeholder="全部操作"
-            class="fui-select"
-            @change="applyFilters"
-          />
-        </div>
-
-        <div class="filter-item search-item">
-          <SearchBox
-            v-model="filters.search"
-            placeholder="搜索日志详情（支持操作人、内容关键词）"
-            :debounce="300"
-            @search="applyFilters"
-          />
-        </div>
-
-        <button
-          v-if="hasFilters"
-          type="button"
-          class="clear-filter-btn"
-          title="重置所有筛选"
-          @click="resetFilters"
-        >
-          <FluentIcon name="filter-dismiss" :size="13" />
-          <span>重置筛选</span>
-        </button>
-      </div>
-
-      <div class="filter-actions">
-        <!-- 清空日志只给系统管理员（后端同样拦截） -->
+        <!-- 清空日志只给系统管理员（后端同样拦截）；2026-10-16 从过滤栏挪到页头 -->
         <Button
           v-if="isAdmin"
-          size="small"
           severity="danger"
           outlined
-          class="fui-btn-danger-outline"
           @click="openClearDialog"
         >
           <FluentIcon name="delete" :size="14" />
           <span>清空日志</span>
         </Button>
       </div>
-    </section>
+    </header>
+
+    <!-- ── 3. 过滤栏 ── -->
+    <FilterBar aria-label="日志筛选" :clearable="hasFilters" @clear="resetFilters">
+      <DateRangeFilter label="操作日期" :from="filters.dateFrom" :to="filters.dateTo" @change="setDateRange" />
+      <FilterTag v-if="filters.category" label="模块" :value="categoryLabel" @clear="setCategory('')" />
+      <FilterTag v-if="filters.action" label="操作" :value="actionLabel" @clear="setAction('')" />
+      <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+      <template #search>
+        <SearchBox
+          v-model="filters.search"
+          placeholder="搜索日志详情（操作人、内容关键词）"
+          :debounce="300"
+          @search="applyFilters"
+        />
+      </template>
+    </FilterBar>
 
     <!-- ── 4. Main Audit DataGrid Table ── -->
     <section class="fui-audit-card" aria-label="操作日志表格">
@@ -816,137 +754,6 @@ onMounted(load)
   flex-shrink: 0;
 }
 
-/* ── 3. Filter Toolbar（不做成卡片，控件直接落在画布上，2026-09-08 全局统一） ── */
-.fui-filter-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.filter-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-  min-width: 0;
-}
-
-.filter-item {
-  display: inline-flex;
-  align-items: center;
-}
-
-.date-range-box {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.range-separator {
-  color: var(--fui-text-3);
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  user-select: none;
-}
-
-.fui-datepicker {
-  width: 145px;
-  flex-shrink: 0;
-}
-
-/*
- * 这一行控件统一 32px 高。搜索框（SearchBox）本身就把输入框写死成 32px，
- * 日期与下拉必须显式跟上——PrimeVue 的高度是 padding + 行高算出来的，
- * 不钉死就会随字号 / 尺寸档漂移，三种控件各差一两个像素。
- */
-.fui-datepicker :deep(.p-inputtext),
-.fui-select {
-  height: 32px;
-}
-
-.fui-datepicker :deep(.p-inputtext) {
-  padding-top: 0;
-  padding-bottom: 0;
-}
-
-.fui-select :deep(.p-select-label) {
-  display: flex;
-  align-items: center;
-  padding-top: 0;
-  padding-bottom: 0;
-}
-
-.module-select-item {
-  width: 156px;
-  flex-shrink: 0;
-}
-
-.action-select-item {
-  width: 148px;
-  flex-shrink: 0;
-}
-
-.fui-select {
-  width: 100%;
-}
-
-/* 搜索框只占固定宽度、不再 flex:1 吃掉整行剩余空间，
-   否则它会把后面的「重置筛选」一路顶到筛选行最右边 */
-.search-item {
-  flex: 0 1 300px;
-  min-width: 200px;
-}
-
-.fui-filter-card :deep(.pm-search-box) {
-  width: 100%;
-}
-
-/* 与 CustomerView 的「清除筛选」同一种无边框品牌色文字按钮，hover 才上底色。
-   紧跟在搜索框后面，不推到筛选行尾部 */
-.clear-filter-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
-  padding: 4px 8px;
-  border-radius: var(--fui-radius-md);
-  font-family: inherit;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-brand);
-  cursor: pointer;
-  white-space: nowrap;
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.clear-filter-btn:hover {
-  background-color: var(--fui-brand-subtle);
-}
-
-.filter-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-.fui-btn-danger-outline {
-  height: 32px;
-  padding: 0 10px;
-  border-radius: var(--fui-radius-md);
-  font-size: var(--fui-fs-sm);
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 /* ── 4. Audit DataGrid Table Card ── */
 .fui-audit-card {
   flex: 1;
@@ -1209,13 +1016,6 @@ onMounted(load)
   .fui-header-actions {
     flex-wrap: wrap;
   }
-  .date-range-box,
-  .search-item,
-  .module-select-item,
-  .action-select-item {
-    min-width: 100%;
-  }
-  .filter-actions,
   .fui-audit-footer {
     width: 100%;
     flex-direction: column;

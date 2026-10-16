@@ -9,6 +9,7 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import FilterBar from '../common/FilterBar.vue'
 import SearchBox from '../common/SearchBox.vue'
 import Pagination from '../layout/Pagination.vue'
 import { getGoodsMergeHistory } from '../../services/goodsMergeService'
@@ -65,14 +66,12 @@ defineExpose({ reload })
 
 <template>
   <div class="sk-pane">
-    <div class="sk-toolbar sk-fbar" aria-label="搜索">
-      <div class="sk-fgroup">
-        <span class="gm-hint">编号合并工具每做一次合并，这里记一行</span>
-      </div>
-      <div class="sk-fgroup sk-fgroup-search">
+    <FilterBar aria-label="搜索">
+      <span class="gm-hint">编号合并工具每做一次合并，这里记一行</span>
+      <template #search>
         <SearchBox v-model="filters.search" placeholder="编号 / 被合并编号 / 供货商 / 操作人" :debounce="300" @search="applyFilters" />
-      </div>
-    </div>
+      </template>
+    </FilterBar>
 
     <section class="sk-card" aria-label="合并记录">
       <header class="sk-card-head">

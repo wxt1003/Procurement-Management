@@ -21,11 +21,6 @@
   "src/components/account/AccountSubnav.vue": {
     "spacing": 2
   },
-  "src/components/account/AccountSummaryMetrics.vue": {
-    "spacing": 3,
-    "font-size": 1,
-    "color": 1
-  },
   "src/components/account/EntryTypeSplitButton.vue": {
     "color": 3,
     "spacing": 1,
@@ -76,10 +71,6 @@
     "spacing": 1,
     "color": 3
   },
-  "src/components/debt/CustomerDetailDrawer.vue": {
-    "spacing": 15,
-    "font-weight": 4
-  },
   "src/components/debt/CustomerDossierPane.vue": {
     "color": 10,
     "spacing": 17,
@@ -96,11 +87,6 @@
     "spacing": 19,
     "color": 8,
     "important": 4
-  },
-  "src/components/debt/LedgerKpiRow.vue": {
-    "spacing": 3,
-    "font-size": 1,
-    "color": 8
   },
   "src/components/debt/LedgerListPanel.vue": {
     "spacing": 14,
@@ -125,8 +111,7 @@
     "color": 2
   },
   "src/components/debt/LedgerToolbar.vue": {
-    "important": 5,
-    "spacing": 1
+    "important": 5
   },
   "src/components/debt/LedgerTransactionPanel.vue": {
     "spacing": 6,
@@ -139,13 +124,6 @@
   "src/components/frappe/FbCommandPalette.vue": {
     "color": 1,
     "spacing": 1
-  },
-  "src/components/layout/AppSidebar.vue": {
-    "color": 36,
-    "spacing": 7,
-    "radius": 5,
-    "font-weight": 1,
-    "important": 1
   },
   "src/components/layout/AppTopBar.vue": {
     "spacing": 6,
@@ -314,14 +292,14 @@
     "font-weight": 2
   },
   "src/views/GoodsView.vue": {
-    "spacing": 6,
+    "spacing": 5,
     "font-weight": 1,
     "radius": 1,
     "color": 1,
     "important": 3
   },
   "src/views/LogView.vue": {
-    "spacing": 9,
+    "spacing": 8,
     "important": 4,
     "font-weight": 3,
     "color": 6
@@ -332,9 +310,9 @@
     "font-size": 1
   },
   "src/views/QuoteView.vue": {
-    "spacing": 5,
+    "spacing": 3,
     "font-weight": 1,
-    "important": 5
+    "important": 4
   },
   "src/views/SettingsView.vue": {
     "spacing": 1
@@ -361,13 +339,13 @@
     "spacing": 2
   },
   "src/views/SupplierView.vue": {
-    "spacing": 8,
+    "spacing": 7,
     "font-weight": 2,
     "color": 3
   },
   "src/views/TodoView.vue": {
     "font-weight": 3,
-    "spacing": 10,
+    "spacing": 8,
     "important": 5,
     "color": 2
   },
@@ -378,18 +356,13 @@
     "color": 1
   },
   "src/views/debt/CustomerLedgersView.vue": {
-    "spacing": 19,
+    "spacing": 16,
     "font-size": 4,
     "important": 3,
-    "font-weight": 2,
-    "color": 1
+    "font-weight": 2
   },
   "src/views/debt/CustomerProfileView.vue": {
     "spacing": 14,
     "font-weight": 3
-  },
-  "src/views/debt/CustomerView.vue": {
-    "font-weight": 5,
-    "spacing": 13
   }
 }

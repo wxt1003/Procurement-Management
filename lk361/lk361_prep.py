@@ -53,10 +53,10 @@ PROBLEMS = {
     "code": "缺编号",
     "supplier": "缺供货商",
     "spec": "缺规格",
+    "spec_unit": "规格缺单位",
     "unit": "缺单位",
     "price": "缺进价",
     "color": "缺色号",
-    "stock_gone": "结存已不大于 0",
 }
 
 
@@ -98,6 +98,42 @@ def init_prep(db):
     return {"added": len(values)}
 
 
+# ───────── 规格单位 ─────────
+# 新系统把规格拆成「规格文字 + 尺寸单位（mm / cm / m / 无）」两列，显示时把单位拼到每个数字后面
+# （800*800 + mm → 800mm*800mm）。导入时按填的内容判断（用户 2026-10-16 确认）：
+# · 长*宽（800*800）→ mm；
+# · 数字后面写了尺寸单位（2mm、60cm、2MM）→ 用写的，规格存成去掉单位的数字；
+# · 写了别的单位或是文字（20kg、750g、混拼）→ 原样存，没有尺寸单位；
+# · 只有一个光秃秃的数字（20、5、0.6）→ 判断不了（勾缝剂的 5 其实是 5kg），算「规格缺单位」，要人改写。
+_DIMENSION_RE = re.compile(r"^\d+(?:\.\d+)?(?:\*\d+(?:\.\d+)?)+$")
+_WITH_UNIT_RE = re.compile(r"^(\d+(?:\.\d+)?(?:\*\d+(?:\.\d+)?)*)\s*(mm|cm|m)$", re.IGNORECASE)
+_BARE_NUMBER_RE = re.compile(r"^\d+(?:\.\d+)?$")
+
+
+def split_spec(spec):
+    """返回 (导入的规格文字, 尺寸单位, 是否判断不了)。spec 已经是去空格、× 换成 * 的写法"""
+    text = (spec or "").strip()
+    if not text:
+        return "", "", False
+    if _DIMENSION_RE.match(text):
+        return text, "mm", False
+    hit = _WITH_UNIT_RE.match(text)
+    if hit:
+        return hit.group(1), hit.group(2).lower(), False
+    if _BARE_NUMBER_RE.match(text):
+        return text, "", True
+    return text, "", False
+
+
+def spec_import_text(spec):
+    text, unit, ambiguous = split_spec(spec)
+    if not text:
+        return ""
+    if ambiguous:
+        return f"{text}：单位不明，请写成 {text}kg / {text}mm 等"
+    return f"{text} {unit}" if unit else f"{text}（无尺寸单位）"
+
+
 def _problems(row):
     found = []
     if not (row["code"] or "").strip():
@@ -106,14 +142,14 @@ def _problems(row):
         found.append("supplier")
     if not (row["spec"] or "").strip() and not row["target_goods_id"]:
         found.append("spec")
+    elif not row["target_goods_id"] and split_spec(row["spec"])[2]:
+        found.append("spec_unit")
     if not (row["unit"] or "").strip() and not row["target_goods_id"]:
         found.append("unit")
     if not row["price"] or row["price"] <= 0:
         found.append("price")
     if not (row["color"] or "").strip():
         found.append("color")
-    if (row["stock_qty"] or 0) <= 0:
-        found.append("stock_gone")
     return found
 
 
@@ -165,6 +201,9 @@ def list_prep(db, q, app_db=None):
     data = [dict(r) for r in db.execute(sql, args).fetchall()]
     for row in data:
         row["problems"] = [] if row["status"] == "skip" else _problems(row)
+        # 结存为 0 不是数据问题（批次没货了），不算待处理；导入时这一批不导，组里有结存的照导
+        row["stock_zero"] = (row["stock_qty"] or 0) <= 0
+        row["spec_import"] = spec_import_text(row["spec"])
 
     # 状态 / 问题筛选在 Python 里做（问题是算出来的）
     status = q.get("status")
@@ -174,14 +213,16 @@ def list_prep(db, q, app_db=None):
         data = [r for r in data if r["status"] != "skip" and not r["problems"]]
     elif status == "skip":
         data = [r for r in data if r["status"] == "skip"]
+    elif status == "zero":
+        data = [r for r in data if r["status"] != "skip" and r["stock_zero"]]
     if q.get("problem"):
         data = [r for r in data if q["problem"] in r["problems"]]
 
     targets = target_candidates(app_db, data) if app_db else {}
-    spec_units = spec_unit_map(app_db) if app_db else {}
     for row in data:
         row["targets"] = targets.get(row["gid"], [])
-        row["spec_unit"] = spec_units.get(_norm_spec(row["spec"]), "")
+        # 导入时真正写进新系统的尺寸单位（和 lk361_import.ts 同一规则），不再去新系统里猜
+        row["spec_unit"] = split_spec(row["spec"])[1]
     total = len(data)
     page = max(1, int(q.get("page", 1)))
     size = min(500, max(10, int(q.get("size", 100))))
@@ -190,12 +231,14 @@ def list_prep(db, q, app_db=None):
 
 def summary(db):
     rows = [dict(r) for r in db.execute(PREP_SELECT).fetchall()]
-    done = todo = skip = 0
+    done = todo = skip = zero = 0
     problems = {key: 0 for key in PROBLEMS}
     for row in rows:
         if row["status"] == "skip":
             skip += 1
             continue
+        if (row["stock_qty"] or 0) <= 0:
+            zero += 1
         found = _problems(row)
         if found:
             todo += 1
@@ -208,7 +251,7 @@ def summary(db):
     not_added = db.execute(
         "SELECT COUNT(*) FROM lk_goods g LEFT JOIN lk_prep p ON p.gid = g.gid WHERE g.stock_qty > 0 AND p.gid IS NULL").fetchone()[0]
     return {
-        "total": len(rows), "done": done, "todo": todo, "skip": skip, "negative": negative, "mergedGroups": groups,
+        "total": len(rows), "done": done, "todo": todo, "skip": skip, "zero": zero, "negative": negative, "mergedGroups": groups,
         "notAdded": not_added,
         "problems": [{"key": k, "label": v, "count": problems[k]} for k, v in PROBLEMS.items()],
         "candidates": [dict(r) for r in db.execute("""
@@ -332,6 +375,116 @@ def suggest_groups(db):
     return {"groups": result}
 
 
+# ───────── 供货商归并（只改整理表，不碰新系统） ─────────
+# 省份前缀和「陶瓷 / 建材 / 厂」这类后缀去掉后相同的，多半是同一家（四川米兰诺 / 四川米兰诺陶瓷）
+_SUPPLIER_PREFIX = ("四川", "重庆", "贵州", "广东", "江西", "福建", "云南", "湖南", "佛山")
+_SUPPLIER_SUFFIX = ("有限公司", "公司", "陶瓷", "瓷砖", "建材", "角线", "厂")
+
+
+def _supplier_core(name):
+    core = name.strip()
+    for prefix in _SUPPLIER_PREFIX:
+        if core.startswith(prefix) and len(core) > len(prefix):
+            core = core[len(prefix):]
+    changed = True
+    while changed:
+        changed = False
+        for suffix in _SUPPLIER_SUFFIX:
+            if core.endswith(suffix) and len(core) > len(suffix):
+                core = core[: -len(suffix)]
+                changed = True
+    return core
+
+
+def _one_char_apart(a, b):
+    """等长、只差一个字（君悦 / 君越、牧羊人 / 牧马人）"""
+    return len(a) == len(b) >= 2 and sum(x != y for x, y in zip(a, b)) == 1
+
+
+def supplier_names(db, app=None):
+    """整理表里用到的供货商名字，带用量、新系统有没有，以及疑似重复的分组建议"""
+    ensure(db)
+    existing = set()
+    if app is not None:
+        existing = {r[0].strip().lower() for r in app.execute("SELECT name FROM suppliers")}
+    rows = [dict(r) for r in db.execute("""
+        SELECT p.supplier_name AS name, COUNT(*) AS count, SUM(p.status = 'skip') AS skipped,
+               COUNT(DISTINCT p.group_key) AS groups
+        FROM lk_prep p WHERE COALESCE(TRIM(p.supplier_name), '') <> ''
+        GROUP BY p.supplier_name ORDER BY count DESC, name
+    """).fetchall()]
+    for row in rows:
+        row["exists"] = row["name"].strip().lower() in existing
+        row["core"] = _supplier_core(row["name"])
+        # 名字里有数字和 *、或者太短的纯字母，多半是填错了格子
+        row["suspect"] = bool(re.search(r"\d\*\d", row["name"])) or bool(re.fullmatch(r"[A-Za-z]{1,2}", row["name"].strip()))
+
+    # 两档：
+    # · 很可能是同一家：核心名相同 / 一个包含另一个（较短的至少两个字）/ 单字是另一个的开头（蒋 / 蒋世文）。
+    #   用并查集连成组，默认勾选；
+    # · 可能打错字：核心名等长只差一个字（君悦 / 君越）。两个字的名字这样误判很多（康荣 / 三荣、德高 / 麦高），
+    #   所以只成对列出、默认不勾，也不把别的名字串进组里。
+    parent = {r["name"]: r["name"] for r in rows}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    pairs = []
+    for i, a in enumerate(rows):
+        for b in rows[i + 1:]:
+            ca, cb = a["core"], b["core"]
+            short, long_ = sorted((ca, cb), key=len)
+            if ca == cb or (len(short) >= 2 and short in long_) \
+                    or (len(a["name"]) == 1 and b["name"].startswith(a["name"])) \
+                    or (len(b["name"]) == 1 and a["name"].startswith(b["name"])):
+                parent[find(a["name"])] = find(b["name"])
+            elif _one_char_apart(ca, cb):
+                pairs.append((a, b))
+
+    clusters = {}
+    for row in rows:
+        clusters.setdefault(find(row["name"]), []).append(row)
+    suggestions = []
+    for members in clusters.values():
+        if len(members) < 2:
+            continue
+        # 默认合并到新系统已有的；都没有就取用得最多的
+        target = next((m for m in members if m["exists"]), None) or max(members, key=lambda m: m["count"])
+        suggestions.append({"target": target["name"], "members": members, "level": "likely"})
+    suggestions.sort(key=lambda s: -sum(m["count"] for m in s["members"]))
+    seen_pairs = set()
+    for a, b in pairs:
+        key = tuple(sorted((find(a["name"]), find(b["name"]))))
+        # 同一组里的不算；两组之间只列一对
+        if key[0] == key[1] or key in seen_pairs:
+            continue
+        seen_pairs.add(key)
+        target = a if (a["exists"], a["count"]) >= (b["exists"], b["count"]) else b
+        suggestions.append({"target": target["name"], "members": [a, b], "level": "typo"})
+    return {"names": rows, "suggestions": suggestions}
+
+
+def rename_supplier(db, names, target):
+    """把整理表里这些供货商名字统一改成 target。供货商是组级字段，整组一起改"""
+    ensure(db)
+    target = (target or "").strip()
+    names = [n for n in (names or []) if n and n != target]
+    if not target:
+        raise ValueError("目标供货商不能为空")
+    if not names:
+        return {"updated": 0}
+    marks = ",".join("?" * len(names))
+    cur = db.execute(
+        f"UPDATE lk_prep SET supplier_name = ?, updated_at = ? WHERE supplier_name IN ({marks})",
+        [target, now(), *names],
+    )
+    db.commit()
+    return {"updated": cur.rowcount}
+
+
 # ───────── 新系统字典（只读） ─────────
 
 def open_app(app_path):
@@ -361,22 +514,6 @@ def dicts(app):
         "profiles": [dict(r) for r in app.execute(
             "SELECT id, size_text, base_unit, sub_unit, sub_per_base FROM goods_spec_profiles ORDER BY size_text")],
     }
-
-
-def _norm_spec(spec):
-    return re.sub(r"[×xX＊]", "*", re.sub(r"\s+", "", spec or ""))
-
-
-def spec_unit_map(app):
-    """新系统里 规格 → 规格单位（如 mm）。先看规格档案（默认箱规优先），没有再取商品档案里该规格最常用的"""
-    result = {}
-    for r in app.execute("""
-        SELECT spec, spec_unit FROM goods WHERE spec <> '' AND spec_unit <> ''
-        GROUP BY spec, spec_unit ORDER BY COUNT(*)"""):
-        result[_norm_spec(r["spec"])] = r["spec_unit"]
-    for r in app.execute("SELECT size_text, spec_unit FROM goods_spec_profiles WHERE spec_unit <> '' ORDER BY is_default"):
-        result[_norm_spec(r["size_text"])] = r["spec_unit"]
-    return result
 
 
 def target_candidates(app, rows):

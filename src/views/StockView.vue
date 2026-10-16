@@ -34,6 +34,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
+import FilterBar from '../components/common/FilterBar.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
 import FilterTag from '../components/common/FilterTag.vue'
@@ -102,6 +103,7 @@ const alerts = ref<StockAlerts | null>(null)
 const alertsLoading = ref(false)
 const alertsError = ref('')
 const alertPanel = ref<InstanceType<typeof StockAlertPanel> | null>(null)
+const reportPanel = ref<InstanceType<typeof StockReportPanel> | null>(null)
 
 async function loadAlerts() {
   alertsLoading.value = true
@@ -650,6 +652,13 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
             <FluentIcon name="arrow-upload" :size="14" />
             <span>导出 Excel</span>
           </Button>
+          <Button
+            v-if="tab === 'report'" size="small" severity="secondary" outlined
+            :disabled="!reportPanel?.hasRows" @click="reportPanel?.exportExcel()"
+          >
+            <FluentIcon name="arrow-upload" :size="14" />
+            <span>导出 Excel</span>
+          </Button>
           <Button v-if="tab === 'balances' || tab === 'counts'" size="small" class="fui-btn-primary" @click="newCount">
             <FluentIcon name="add" :size="14" />
             <span>新建盘点单</span>
@@ -661,26 +670,20 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 
     <!-- ── 库存台账 ── -->
     <div v-show="tab === 'balances'" class="sk-pane">
-      <div class="sk-toolbar sk-fbar" aria-label="搜索与筛选">
-        <div class="sk-fgroup">
-          <FilterTag v-if="filters.colorScope" label="色号" :value="colorScopeLabel" @clear="setColorScope(undefined)" />
-          <!-- 「在库」是默认值，不出标签；清掉其他结存范围就回到在库 -->
-          <FilterTag v-if="stockScope !== 'nonzero'" label="结存" :value="stockScopeLabel" @clear="setStockScope('nonzero')" />
-          <FilterMenu :fields="filterFields" @pick="onPickFilter" />
-          <button v-if="hasFilters" type="button" class="sk-clear" title="重置所有筛选条件" @click="onResetFilters">
-            <FluentIcon name="filter-dismiss" :size="13" />
-            <span>清除筛选</span>
-          </button>
-        </div>
-        <div class="sk-fgroup sk-fgroup-search">
+      <FilterBar aria-label="搜索与筛选" :clearable="hasFilters" @clear="onResetFilters">
+        <FilterTag v-if="filters.colorScope" label="色号" :value="colorScopeLabel" @clear="setColorScope(undefined)" />
+        <!-- 「在库」是默认值，不出标签；清掉其他结存范围就回到在库 -->
+        <FilterTag v-if="stockScope !== 'nonzero'" label="结存" :value="stockScopeLabel" @clear="setStockScope('nonzero')" />
+        <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+        <template #search>
           <SearchBox
             v-model="filters.search"
             placeholder="编号 / 供货商 / 品牌 / 规格 / 色号"
             :debounce="300"
             @search="onFilterChange"
           />
-        </div>
-      </div>
+        </template>
+      </FilterBar>
 
       <section class="sk-card" aria-label="库存结存列表">
         <header class="sk-card-head">
@@ -929,7 +932,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 
     <!-- ── 进销存汇总 ── -->
     <StockReportPanel
-      v-if="reportMounted" v-show="tab === 'report'"
+      v-if="reportMounted" ref="reportPanel" v-show="tab === 'report'"
       @totals="reportTotals = $event"
     />
 

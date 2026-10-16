@@ -1,8 +1,9 @@
 /*
- * 进货管理页的四张指标卡（调货记录 / 采购单两组共用），2026-10-15。
- * 外观照数据分析页的 .an-kpi：白底描边卡片、灰色标签、黑色大数字、底下一两行灰色说明。
- * 颜色收紧：数字一律黑色，进度条只用品牌色一种，不再按「警示 / 危险 / 成功」各上一种颜色。
- * 各组件用 <style scoped src="./purchase-kpi.css"> 引入。
+ * 指标卡（进货管理两个页签、每日流水、地址账本共用），2026-10-15 起。
+ * 外观照数据分析页的 .an-kpi：白底描边卡片、灰色标签、大数字、底下一行灰色说明、贴底一条占比条。
+ * 颜色照 ERPNext 数字卡：每张卡的数字按业务含义固定一种颜色（欠款 / 支出红、待付黄、收入绿，其余黑），
+ * 图标、说明行不上色，占比条只用品牌色一种；占比条表示什么，写在标签右侧的小字里。
+ * 各组件用 <style scoped src="../common/metric-cards.css"> 引入。
  */
 .pk-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; flex: none; }
 /* 定高：两个页签的四张卡片高度一致，切页签不跳（供货商排行三行最高，按它定） */
@@ -19,6 +20,9 @@
   font-size: var(--fui-fs-display); font-weight: 600; line-height: 32px;
   color: var(--fui-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.pk-value.is-success { color: var(--fui-success-fg); }
+.pk-value.is-warn { color: var(--fui-warning-fg); }
+.pk-value.is-danger { color: var(--fui-danger-fg); }
 .pk-value small { margin-left: 2px; font-size: var(--fui-fs-sm); font-weight: 400; color: var(--fui-text-3); }
 /* 金额写全，七位数以上换小一号字，窄卡片也放得下 */
 .pk-value.is-long { font-size: var(--fui-fs-xl); }
@@ -28,6 +32,10 @@
 }
 .pk-line > span { overflow: hidden; text-overflow: ellipsis; }
 .pk-line strong { font-weight: 600; color: var(--fui-text-2); }
+/* 和前日比的涨跌：好的方向绿、坏的方向红，持平或不好比时灰 */
+.pk-trend { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 500; }
+.pk-trend.is-good { color: var(--fui-success-fg); }
+.pk-trend.is-bad { color: var(--fui-danger-fg); }
 
 /* 占比条：中性底槽 + 品牌色 */
 /* 贴卡片底边：说明行有一行还是两行，条子都在同一高度 */
@@ -39,6 +47,7 @@
 .pk-rank-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; column-gap: 6px; row-gap: 2px; font-size: var(--fui-fs-sm); line-height: 16px; }
 .pk-rank-no { font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); color: var(--fui-text-3); text-align: center; }
 .pk-rank-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fui-text-1); }
+.pk-rank-name small { margin-left: 4px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 .pk-rank-amount { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; color: var(--fui-text-2); }
 .pk-rank-track { grid-column: 2 / 4; height: 3px; overflow: hidden; border-radius: var(--fui-radius-full); background-color: var(--fui-neutral-bg-4); }
 .pk-rank-track > i { display: block; height: 100%; border-radius: var(--fui-radius-full); background-color: var(--fui-brand); }

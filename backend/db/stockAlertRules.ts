@@ -33,6 +33,11 @@ export interface StockAlertRules {
   lowStockQty: number
   /** 只看近多少天卖过的编号，1~3650——很久没卖的老款不该一直挂在低库存里 */
   lowStockSalesDays: number
+  /**
+   * 低库存排除只走过调货的编号（2026-10-16 用户定，默认开）：有调货记录、从没开过采购单的编号随到随调、
+   * 不备货，结存低是常态。备过货的编号哪怕偶尔也调货，照常预警
+   */
+  lowStockExcludeDirect: boolean
   /** DF（没有色号的混池批次）在界面上显示成什么。只改显示，库里仍存 DF */
   dfLabel: string
 }
@@ -45,6 +50,7 @@ export const DEFAULT_STOCK_ALERT_RULES: StockAlertRules = {
   lowStockEnabled: false,
   lowStockQty: 20,
   lowStockSalesDays: 90,
+  lowStockExcludeDirect: true,
   dfLabel: 'DF',
 }
 
@@ -73,6 +79,7 @@ export function getStockAlertRules(db: AppDatabase): StockAlertRules {
     lowStockEnabled: bool('lowStockEnabled'),
     lowStockQty: num('lowStockQty', value => Number.isFinite(value) && value >= 0),
     lowStockSalesDays: num('lowStockSalesDays', isDays),
+    lowStockExcludeDirect: bool('lowStockExcludeDirect'),
     dfLabel: getDfLabel(db),
   }
 }
@@ -128,7 +135,7 @@ export function setStockAlertRules(db: AppDatabase, input: unknown): StockAlertR
   const patch = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {}
   const next: StockAlertRules = { ...getStockAlertRules(db) }
 
-  const readBool = (key: 'dfEnabled' | 'staleEnabled' | 'lowStockEnabled', label: string) => {
+  const readBool = (key: 'dfEnabled' | 'staleEnabled' | 'lowStockEnabled' | 'lowStockExcludeDirect', label: string) => {
     if (patch[key] === undefined) return
     if (typeof patch[key] !== 'boolean') throw createValidationError(`${label}的开关应为是 / 否`)
     next[key] = patch[key] as boolean
@@ -147,6 +154,7 @@ export function setStockAlertRules(db: AppDatabase, input: unknown): StockAlertR
   readBool('dfEnabled', 'DF 占比提醒')
   readBool('staleEnabled', '呆滞提醒')
   readBool('lowStockEnabled', '低库存提醒')
+  readBool('lowStockExcludeDirect', '低库存排除调货编号')
   readNum('dfThresholdPct', value => Number.isInteger(value) && value >= 1 && value <= 100, 'DF 占比阈值应为 1 ~ 100 之间的整数')
   readNum('staleDays', isDays, '呆滞天数应为 1 ~ 3650 之间的整数')
   readNum('lowStockQty', value => Number.isFinite(value) && value >= 0 && value <= 1e9, '低库存阈值不能为负数')
