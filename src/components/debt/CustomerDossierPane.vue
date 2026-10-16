@@ -7,6 +7,7 @@ import { copyTextToClipboard } from '../../utils/clipboard'
 import { errMsg } from '../../utils/errors'
 import { moneyToCents } from '../../utils/money'
 import type { Customer, Ledger, DebtTransaction, CustomerType } from '../../types'
+import { debtTxTypeLabel } from '../../domain/ledgerPresentation'
 
 const props = defineProps<{
   customer: Customer | null
@@ -160,6 +161,7 @@ function txDescription(tx: DebtTransaction): string {
   if (tx.remark) return tx.remark
   if (tx.orderNo) return `订单 ${tx.orderNo}`
   if (tx.type === 'DEBT') return '商品销售出库单 (赊销)'
+  if (tx.type === 'WRITE_OFF') return tx.writeOffReason ? `减免 · ${tx.writeOffReason}` : '减免'
   return tx.method ? `${tx.method}结款` : '往来还款'
 }
 </script>
@@ -536,7 +538,7 @@ function txDescription(tx: DebtTransaction): string {
             <tr v-for="tx in transactions.slice(0, 10)" :key="tx.id">
               <td class="tnum">{{ tx.date }}</td>
               <td>{{ txDescription(tx) }}</td>
-              <td>{{ tx.type === 'DEBT' ? '欠款' : '收款' }}</td>
+              <td>{{ debtTxTypeLabel(tx) }}</td>
               <td style="text-align: right" class="tnum" :class="tx.type === 'DEBT' ? 'text-danger' : 'text-success'">
                 {{ tx.type === 'DEBT' ? '+' : '-' }}¥{{ fmtMoney(tx.amount) }}
               </td>

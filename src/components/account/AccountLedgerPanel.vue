@@ -9,6 +9,8 @@ import Select from 'primevue/select'
 import PaymentMethodDropdown from './PaymentMethodDropdown.vue'
 import EntryTypeSplitButton from './EntryTypeSplitButton.vue'
 import AccountSubnav from './AccountSubnav.vue'
+import AccountMissingEntryBar from './AccountMissingEntryBar.vue'
+import AccountMissingEntryPanel from './AccountMissingEntryPanel.vue'
 import { entryTypeIcon, paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountPresentation'
 import { SALES_PAYMENT_LOCKED_TIP, isSalesPaymentRow } from '../../composables/account/entryRules'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
@@ -213,6 +215,8 @@ onBeforeUnmount(() => {
       </div>
       <div class="ledger-actionbar-right">
         <div class="balance-strip">
+          <!-- 放在余额条里、紧挨收款方式：余额条靠右对齐，图标位置不随左侧保存状态文字的长短漂移 -->
+          <AccountMissingEntryPanel />
           <div class="balance-pills-wrap">
             <article
               v-for="item in displayedMethodBalances"
@@ -259,6 +263,8 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+
+    <AccountMissingEntryBar />
 
     <div
       v-if="saveError"

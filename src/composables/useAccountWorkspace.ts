@@ -27,11 +27,11 @@ import { moneyToCents, sumMoney } from '../utils/money'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import type { DataChangeEvent } from '../services/dataSync'
 import { ACCOUNT_ENTRY_TYPE_OPTIONS, depositStatusLabel, displayBillSubject, normalizeDepositStatus } from '../domain/accountPresentation'
-import type { AccountDirection, AccountEntry, AccountEntryDraft, AccountEntrySummary, AccountEntryType, DepositRecord } from '../types'
+import type { AccountDirection, AccountEntry, AccountEntryDraft, AccountEntrySummary, AccountEntryType, DepositRecord, MissingAccountEntry } from '../types'
 
 export type { EntryRow, AddRowEntry, PaymentGroupEntry, TableRow, AccountSubView, DepositFormDraft, EntryCellField } from './account/types'
 import type { EntryRow, AddRowEntry, PaymentGroupEntry, TableRow, AccountSubView } from './account/types'
-import { SALES_ORDER_OUT_PREFIX, isSalesPaymentRow, salesPaymentOrderId, dateToIso, compactIsoDate, saleOrderPrefix, isBillEntryType, matchFullBillNo, formatBillNoSuffix, isSettlementEntryType, salesSettlementBalance, hasSalesSettlement, salesSettlementBadgeText, salesSettlementTitle, releaseSalesSettlementDeposit, debtLedgerBalanceLabel, isMeaningfulRow, isBlankRow, isIncompleteRow, isAddRowEntry, isPaymentGroupEntry, paymentGroupName, createAccountEntrySyncKey, createCommandId, getPreviousDayIso, mapSavedRows, shouldRetryLineRequest, cloneValue, recoveryStorage } from './account/entryRules'
+import { SALES_ORDER_OUT_PREFIX, isSalesPaymentRow, salesPaymentOrderId, dateToIso, compactIsoDate, saleOrderPrefix, isBillEntryType, matchFullBillNo, formatBillNoSuffix, isSettlementEntryType, salesSettlementBalance, hasSalesSettlement, salesSettlementBadgeText, salesSettlementTitle, releaseSalesSettlementDeposit, debtLedgerBalanceLabel, isMeaningfulRow, isBlankRow, isIncompleteRow, isAddRowEntry, isPaymentGroupEntry, paymentGroupName, createAccountEntrySyncKey, createCommandId, getPreviousDayIso, mapSavedRows, shouldRetryLineRequest, cloneValue, recoveryStorage, buildDebtEntrySubject } from './account/entryRules'
 import { depositSummary, rowDepositId, findDepositRecordForRow, canEditDepositRecord } from './account/depositLink'
 import { formatNumber, formatMoney, formatSignedMoney, formatLedgerAmount, amountClass, debtOrderAmountClass, expenseFlowIcon, expenseFlowClass } from './account/format'
 import { handleAmountFocus, focusInputInRow, handlePaymentEnter, handleEntryTypeEnter } from './account/gridDom'
@@ -40,6 +40,7 @@ import { createDebtOrderPicker } from './account/debtOrderPicker'
 import { createDeposits } from './account/deposits'
 import { createBalances } from './account/balances'
 import { createEntryCells } from './account/entryCells'
+import { createMissingAccountEntries } from './account/missingAccountEntries'
 
 function createAccountWorkspaceController() {
 const AUTO_SAVE_DELAY = 800
@@ -781,6 +782,8 @@ async function persistDay(date: string, includeEditingRow = false): Promise<void
       commitSavedSnapshot()
       lastSavedAt.value = new Date()
       if (!hasPendingChanges.value) clearAccountRecoveryDraft(date)
+      // 保存时后端会把欠款入账和账本里先记的收款接上；自己发的改动不会收到同步事件，这里主动刷一下提醒
+      scheduleMissingEntriesRefresh()
     } catch (error) {
       if (error instanceof ApiError && error.code === 'DATABASE_GENERATION_CHANGED' && activeDate.value === date) {
         preserveAccountRecoveryDraft(error.code)
@@ -975,6 +978,75 @@ function focusAndFlashRow(row: EntryRow) {
       }, 2000)
     })
   })
+}
+
+// ── 账本收款在每日流水里没有记录：去补记 ─────────────────────────────────
+
+function waitUntil(predicate: () => boolean, timeoutMs: number) {
+  if (predicate()) return Promise.resolve(true)
+  return new Promise<boolean>(resolve => {
+    const timer = setTimeout(() => { stop(); resolve(false) }, timeoutMs)
+    const stop = watch(predicate, ok => {
+      if (!ok) return
+      clearTimeout(timer)
+      stop()
+      resolve(true)
+    })
+  })
+}
+
+/**
+ * 切到收款那天，预填一条「欠款入账」（地址、金额、收款方式照账本那笔）。
+ * 自动保存后，后端按同地址、同金额、±7 天把它和账本那笔收款接上，提醒随之消失。
+ * 当天已有一条还没保存的同地址同金额欠款入账（刚补过、还在保存）就不再重复加。
+ */
+async function fillMissingAccountEntry(item: MissingAccountEntry) {
+  if (readOnly.value) return false
+  if (depositDialogVisible.value || debtOrderDialogVisible.value || destructiveEditSyncKey.value) {
+    toast.add({ severity: 'warn', summary: '请先完成或取消当前编辑', life: 2600 })
+    return false
+  }
+  accountSubView.value = 'entries'
+  if (activeDate.value !== item.date || dateToIso(selectedDate.value) !== item.date) {
+    selectedDate.value = new Date(`${item.date}T00:00:00`)
+    const ready = await waitUntil(() => activeDate.value === item.date && !loading.value, 10_000)
+    if (!ready) {
+      toast.add({ severity: 'error', summary: `没能打开 ${item.date} 的流水`, detail: '请手动切换日期后再试', life: 3500 })
+      return false
+    }
+  }
+  const amountCents = moneyToCents(item.amount)
+  const pendingSame = rows.value.find(row =>
+    typeof row.id !== 'number'
+    && row.entryType === '欠款入账'
+    && Number(row.debtLedgerId || 0) === item.ledgerId
+    && moneyToCents(row.amount) === amountCents)
+  if (pendingSame) {
+    focusAndFlashRow(pendingSame)
+    return true
+  }
+  try {
+    await loadDebtLedgers(true)
+  } catch {
+    // 拉不到账本列表只影响科目里的余额摘要，地址和金额照样能补
+  }
+  const ledger = debtLedgers.value.find(entry => entry.id === item.ledgerId)
+  let row = rows.value.find(isBlankRow)
+  if (!row) {
+    row = newRow()
+    rows.value.push(row)
+  }
+  row.entryType = '欠款入账'
+  row.direction = 'INCOME'
+  row.subject = ledger ? buildDebtEntrySubject(ledger) : item.ledgerAddress
+  row.debtLedgerId = item.ledgerId
+  row.amount = item.amount
+  if (item.method && paymentMethods.value.includes(item.method)) row.paymentMethod = item.method
+  ensureBlankRow()
+  scheduleAutoSave()
+  focusAndFlashRow(row)
+  toast.add({ severity: 'success', summary: '已补一条欠款入账', detail: `${item.ledgerAddress} ¥${item.amount.toLocaleString()}，核对收款方式后自动保存`, life: 3000 })
+  return true
 }
 
 /** 销售单收款流水：删了就是「这笔钱没收到」，单据退回未付款，先说清楚再删 */
@@ -1216,6 +1288,16 @@ function handleAccountDataChange(event: DataChangeEvent) {
   return relevant
 }
 
+const missingAccountEntries = createMissingAccountEntries({ readOnly, toast, fillEntry: fillMissingAccountEntry })
+let missingRefreshTimer: ReturnType<typeof setTimeout> | null = null
+function scheduleMissingEntriesRefresh() {
+  if (missingRefreshTimer) clearTimeout(missingRefreshTimer)
+  missingRefreshTimer = setTimeout(() => {
+    missingRefreshTimer = null
+    void missingAccountEntries.loadMissingEntries()
+  }, 400)
+}
+
 const accountSync = useDataSyncRefresh(
   ['account', 'deposits', 'settings', 'debt-ledgers'],
   refreshAccountData,
@@ -1238,6 +1320,7 @@ const accountSync = useDataSyncRefresh(
 onBeforeUnmount(() => {
   cancelAutoSave()
   if (flashTimer) clearTimeout(flashTimer)
+  if (missingRefreshTimer) clearTimeout(missingRefreshTimer)
   clearSalesSettlementAttention()
   window.removeEventListener('beforeunload', handleBeforeUnload)
   document.removeEventListener('pointerdown', handleSalesSettlementOutsidePointerDown, true)
@@ -1278,6 +1361,7 @@ watch(accountSubView, (view) => {
 })
 
   return {
+    ...missingAccountEntries,
     selectedDate,
     accountSubView,
     readOnly,

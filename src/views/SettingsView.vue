@@ -19,6 +19,7 @@ import SecurityCodeSection from '../components/settings/SecurityCodeSection.vue'
 import Lk361SalesSection from '../components/settings/Lk361SalesSection.vue'
 import AiSettingsSection from '../components/settings/AiSettingsSection.vue'
 import DebtReviewSection from '../components/settings/DebtReviewSection.vue'
+import DebtWriteOffSection from '../components/settings/DebtWriteOffSection.vue'
 import DictionarySection, { type DictionaryApi } from '../components/settings/DictionarySection.vue'
 import DatabaseBackupSection from '../components/settings/DatabaseBackupSection.vue'
 import DatabaseMaintenanceSection from '../components/settings/DatabaseMaintenanceSection.vue'
@@ -128,8 +129,12 @@ const purchaseFeeNameApi: DictionaryApi = {
         :hints="[
           '这里的先后顺序会同步到每日流水、进货记录和地址账本里的付款方式选项，排在第一位的是新记录的默认付款方式。',
           '带锁的付款方式已被每日流水、定金、欠款流水或进货付款引用（或已记过期初余额）， 删除会让这些记录失去对应账户，因此不允许删除。',
+          '抹零、优惠、折让不是付款方式，不要在这里新建；地址账本里请用「记减免」登记。',
         ]"
       />
+
+      <!-- 地址账本减免的审核金额：只给管理员 -->
+      <DebtWriteOffSection v-if="isAdmin" />
 
       <!-- 库位：入库审核时给每行选 -->
       <DictionarySection

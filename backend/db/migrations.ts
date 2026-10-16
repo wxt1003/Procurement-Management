@@ -27,6 +27,7 @@ import {
 import {
   syncInboundStatus,
 } from './inboundStatus'
+import { getPaymentMethodUsage } from './settings'
 
 export function migrateAccountEntryLineMetadata(db: AppDatabase, existingSchemaVersion: number) {
   if (!tableExists(db, 'account_entries')) return
@@ -970,5 +971,54 @@ export function upgradeStockMovementTypes(db: AppDatabase) {
     db.exec(`INSERT INTO stock_movements_v2 (${list}) SELECT ${list} FROM stock_movements`)
     db.exec('DROP TABLE stock_movements')
     db.exec('ALTER TABLE stock_movements_v2 RENAME TO stock_movements')
+  })()
+}
+
+/**
+ * 地址账本加「减免」流水类型（2026-10-16）。
+ *
+ * 以前抹零 / 优惠是借一个叫「抹零/优惠」的付款方式记成收款：它不是资金渠道，混在付款方式里会
+ * 让回款统计虚高、出现在每日流水的下拉和余额条里，还只能靠名字认出它不是真钱。现在单列成
+ * type = 'WRITE_OFF'，原因从固定选项里选（write_off_reason）。
+ *
+ * 1. 类型写在表的 CHECK 里，SQLite 改不了约束，只能建新表 → 照抄数据 → 换名
+ *    （和 upgradeStockMovementTypes 同一做法；没有别的表外键引用 debt_transactions）。
+ * 2. 历史上用名字带「抹零 / 优惠」的付款方式手录的收款，转成减免，原因记「抹零」，备注原样保留。
+ *    资金流水同步来的（source_type 非空）不动。
+ * 3. 那个付款方式转完后如果已经没有任何引用，就从付款方式里删掉；还有引用的留着，设置页照常显示被谁用着。
+ * 幂等：每次启动都跑，第二次起什么都不做。
+ */
+export function upgradeDebtWriteOffType(db: AppDatabase) {
+  if (!tableExists(db, 'debt_transactions')) return
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'debt_transactions'")
+    .get() as { sql?: string } | undefined
+  if (row?.sql && !row.sql.includes("'WRITE_OFF'")) {
+    const columns = tableColumns(db, 'debt_transactions')
+    db.transaction(() => {
+      db.exec('DROP TABLE IF EXISTS debt_transactions_v2')
+      db.exec(migrationTableSql(CREATE_DEBT_TRANSACTIONS_TABLE_SQL, 'debt_transactions', 'debt_transactions_v2'))
+      const keep = [...tableColumns(db, 'debt_transactions_v2')].filter(column => columns.has(column))
+      const list = keep.map(column => `"${column}"`).join(', ')
+      db.exec(`INSERT INTO debt_transactions_v2 (${list}) SELECT ${list} FROM debt_transactions`)
+      db.exec('DROP TABLE debt_transactions')
+      db.exec('ALTER TABLE debt_transactions_v2 RENAME TO debt_transactions')
+    })()
+  }
+
+  db.transaction(() => {
+    db.prepare(`
+      UPDATE debt_transactions
+      SET type = 'WRITE_OFF', write_off_reason = '抹零', method = NULL
+      WHERE type = 'PAYMENT'
+        AND deposit_id IS NULL
+        AND TRIM(COALESCE(source_type, '')) = ''
+        AND (method LIKE '%抹零%' OR method LIKE '%优惠%')
+    `).run()
+    if (!tableExists(db, 'payment_methods')) return
+    const names = (db.prepare("SELECT name FROM payment_methods WHERE name LIKE '%抹零%' OR name LIKE '%优惠%'")
+      .all() as Array<{ name: string }>).map(item => String(item.name))
+    for (const name of names) {
+      if (!getPaymentMethodUsage(db, name).inUse) db.prepare('DELETE FROM payment_methods WHERE name = ?').run(name)
+    }
   })()
 }

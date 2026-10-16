@@ -10,6 +10,8 @@ import type { Component } from 'vue'
 
 import IconAddFilled from '~icons/fluent/add-20-filled'
 import IconAddRegular from '~icons/fluent/add-20-regular'
+import IconAlertFilled from '~icons/fluent/alert-20-filled'
+import IconAlertRegular from '~icons/fluent/alert-20-regular'
 import IconArchiveFilled from '~icons/fluent/archive-20-filled'
 import IconArchiveRegular from '~icons/fluent/archive-20-regular'
 import IconArrowClockwiseFilled from '~icons/fluent/arrow-clockwise-20-filled'
@@ -255,6 +257,7 @@ export interface IconPair {
 
 export const ICONS = {
   add: { regular: IconAddRegular, filled: IconAddFilled },
+  alert: { regular: IconAlertRegular, filled: IconAlertFilled },
   archive: { regular: IconArchiveRegular, filled: IconArchiveFilled },
   'arrow-clockwise': { regular: IconArrowClockwiseRegular, filled: IconArrowClockwiseFilled },
   'arrow-down-right': { regular: IconArrowDownRightRegular, filled: IconArrowDownRightFilled },

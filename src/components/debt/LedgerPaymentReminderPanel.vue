@@ -199,12 +199,12 @@ onBeforeUnmount(() => {
           </div>
 
           <template v-else>
-            <!-- 最要紧的放最上面：账本里让欠款变少、每日流水却没有对应进账的 -->
+            <!-- 最要紧的放最上面：退货冲减对不上退货单、减免超过审核金额的（收款对不上每日流水的在每日流水页提醒） -->
             <section v-if="pendingReviews.length" class="lrt-group">
               <h4 class="lrt-group-head">
                 <span class="lrt-tag lrt-tag--danger">待复核</span>
                 <span class="lrt-group-count">{{ pendingReviews.length }} 笔</span>
-                <span class="lrt-group-note">账本减了欠款，每日流水没有进账</span>
+                <span class="lrt-group-note">退货冲减对不上退货单 / 减免超过审核金额</span>
               </h4>
               <article v-for="item in pendingReviews" :key="`review:${item.transactionId}`" class="lrt-row is-delete">
                 <div class="lrt-row-top">
@@ -213,7 +213,7 @@ onBeforeUnmount(() => {
                 </div>
                 <div class="lrt-row-bottom">
                   <span class="lrt-meta">
-                    {{ item.customer }} · {{ item.date }} · {{ item.type === 'DEBT' ? '退货冲减' : (item.method || '收款') }}<template v-if="item.ledgerStatus === 'ARCHIVED'"> · 已归档</template>
+                    {{ item.customer }} · {{ item.date }} · {{ item.type === 'DEBT' ? '退货冲减' : item.type === 'WRITE_OFF' ? `减免 · ${item.writeOffReason}` : (item.method || '收款') }}<template v-if="item.ledgerStatus === 'ARCHIVED'"> · 已归档</template>
                   </span>
                   <button type="button" class="lrt-act is-ghost" @click="handleViewLedger(item)">查看</button>
                   <button type="button" class="lrt-act is-delete" @click="handleReview(item)">复核</button>
@@ -375,7 +375,7 @@ onBeforeUnmount(() => {
 }
 
 .lrt-trigger.is-danger:hover {
-  background: #FBE4E6;
+  background: color-mix(in srgb, var(--fui-danger-bg) 85%, var(--fui-danger-stroke));
 }
 
 /*
@@ -396,7 +396,7 @@ onBeforeUnmount(() => {
   border: 2px solid var(--fui-page-bg);
   border-radius: 9999px;
   background: var(--fui-warning-fg, #835B00);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
   font-family: var(--fui-font-number, inherit);
   font-variant-numeric: tabular-nums;
   font-size: var(--fui-fs-xs);
@@ -440,7 +440,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 9px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
 }
 
@@ -574,7 +574,7 @@ onBeforeUnmount(() => {
   font-family: var(--fui-font-number, inherit);
   font-variant-numeric: tabular-nums;
   font-size: var(--fui-fs-md);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fui-text-1, #242424);
 }
 
@@ -597,7 +597,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--fui-brand, #0F6CBD);
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-brand, #0F6CBD);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
   font-family: inherit;
   font-size: var(--fui-fs-sm);
   font-weight: 600;
@@ -631,7 +631,7 @@ onBeforeUnmount(() => {
 .lrt-match {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   margin: 0;
   color: var(--fui-text-3, #616161);
   font-size: var(--fui-fs-sm);
@@ -689,8 +689,8 @@ onBeforeUnmount(() => {
 }
 
 .lrt-act.is-delete:hover {
-  border-color: #A80000;
-  background: #A80000;
+  border-color: color-mix(in srgb, var(--fui-danger-fg) 88%, var(--fui-text-1));
+  background: color-mix(in srgb, var(--fui-danger-fg) 88%, var(--fui-text-1));
 }
 
 .lrt-act:focus-visible {
@@ -698,13 +698,7 @@ onBeforeUnmount(() => {
   outline-offset: 2px;
 }
 
-/* ── 深色主题 ── */
-.dark .lrt-row {
-  background: #242424;
-  border-color: #383838;
-}
-
-.dark .lrt-head { border-color: #383838; }
+/* ── 深色主题：行底色和分隔线由 token 自带深色值 ── */
 /* 角标描边跟着深色画布走，否则白圈会在按钮上留一道亮边 */
 .dark .lrt-badge { border-color: var(--fui-page-bg); }
 

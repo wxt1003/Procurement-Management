@@ -16,7 +16,7 @@ import { type AppDatabase } from './core'
 import { ACCOUNT_ENTRY_DEBT_SOURCE } from './money/debt'
 import type { SalesDocType, SalesOrder } from './sales'
 
-export type SalesTimelineKind = 'POST' | 'PAID' | 'VOID' | 'DEBT' | 'PAYMENT' | 'TX_EDIT' | 'TX_DELETE' | 'LEDGER'
+export type SalesTimelineKind = 'POST' | 'PAID' | 'VOID' | 'DEBT' | 'PAYMENT' | 'WRITE_OFF' | 'TX_EDIT' | 'TX_DELETE' | 'LEDGER'
 
 export interface SalesTimelineLink {
   id: number
@@ -56,8 +56,8 @@ export interface SalesTimelineEvent {
   /** 账本流水挂的单号在系统里找不到单据（旧系统迁来的） */
   refNo: string
   /** TX_EDIT / TX_DELETE：动的是哪类流水 */
-  txType: 'DEBT' | 'PAYMENT' | ''
-  /** PAYMENT：收款方式；定金抵扣；从每日流水同步来的 */
+  txType: 'DEBT' | 'PAYMENT' | 'WRITE_OFF' | ''
+  /** PAYMENT：收款方式；WRITE_OFF：减免原因；定金抵扣；从每日流水同步来的 */
   method: string
   deposit: boolean
   fromAccount: boolean
@@ -186,7 +186,8 @@ export function buildSalesTimeline(db: AppDatabase, order: SalesOrder): SalesTim
 
   // 地址账本：全部流水，删掉的也列出来
   const txs = db.prepare(`
-    SELECT id, type, amount_cents, COALESCE(order_no, '') AS order_no, COALESCE(method, '') AS method,
+    SELECT id, type, amount_cents, COALESCE(order_no, '') AS order_no,
+           CASE WHEN type = 'WRITE_OFF' THEN COALESCE(write_off_reason, '') ELSE COALESCE(method, '') END AS method,
            deposit_id, COALESCE(source_type, '') AS source_type, created_at, COALESCE(deleted_at, '') AS deleted_at
     FROM debt_transactions WHERE ledger_id = ? ORDER BY id
   `).all(ledgerId) as Array<{
@@ -212,13 +213,13 @@ export function buildSalesTimeline(db: AppDatabase, order: SalesOrder): SalesTim
     ev.method = tx.method
     ev.deposit = tx.deposit_id != null
     ev.fromAccount = tx.source_type === ACCOUNT_ENTRY_DEBT_SOURCE
-    ev.txType = tx.type === 'PAYMENT' ? 'PAYMENT' : 'DEBT'
+    ev.txType = tx.type === 'PAYMENT' || tx.type === 'WRITE_OFF' ? tx.type : 'DEBT'
     return ev
   }
 
   for (const tx of txs) {
-    const isPayment = tx.type === 'PAYMENT'
-    const ev = describeTx(blank(isPayment ? 'PAYMENT' : 'DEBT', tx.created_at, opName('DEBT_ADD', tx.id)), tx)
+    const kind = tx.type === 'PAYMENT' || tx.type === 'WRITE_OFF' ? tx.type : 'DEBT'
+    const ev = describeTx(blank(kind, tx.created_at, opName('DEBT_ADD', tx.id)), tx)
     ev.amountCents = Number(tx.amount_cents)
     ev.deletedAt = tx.deleted_at
     events.push(ev)

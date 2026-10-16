@@ -708,6 +708,8 @@ export interface DebtTransactionInput {
   expectedDepositVersion?: unknown
   sourceType?: unknown
   sourceKey?: unknown
+  /** 减免原因（type = 'WRITE_OFF' 时必填，固定选项） */
+  writeOffReason?: unknown
   remark?: unknown
 }
 

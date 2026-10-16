@@ -11,6 +11,8 @@ import Textarea from 'primevue/textarea'
 import DatePicker from 'primevue/datepicker'
 import Button from 'primevue/button'
 import { getPaymentMethods } from '../../services/settingsService'
+import { getDebtWriteOffSettings } from '../../services/debtService'
+import { DEBT_WRITE_OFF_REASONS } from '../../domain/ledgerPresentation'
 import { moneyToCents } from '../../utils/money'
 import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto, AccountPaymentReminder } from '../../types'
 
@@ -56,12 +58,14 @@ interface FormState {
   expectedDepositVersion: number | null
   date: Date
   remark: string
+  /** 减免原因（固定选项） */
+  writeOffReason: string
 }
 
 const form = reactive<FormState>({
   debtType: 'order', orderSeq: '', orderDate: new Date(), expenseCategory: '运费',
   amount: null, method: '微信', depositOrderNo: '', depositId: null, expectedDepositVersion: null,
-  date: new Date(), remark: '',
+  date: new Date(), remark: '', writeOffReason: '抹零',
 })
 // Internal tab state - initialized from prop, but user can switch freely
 const currentMode = ref<DebtTxType>(props.mode)
@@ -77,6 +81,12 @@ const remarkInput = ref<any>(null)
 const amountErr = ref(false)
 const orderSeqErr = ref(false)
 const methodErr = ref(false)
+const writeOffRemarkErr = ref(false)
+/** 减免原因选项和审核金额：开窗时从设置取，取不到用兜底 */
+const writeOffReasons = ref<string[]>([...DEBT_WRITE_OFF_REASONS])
+const writeOffThreshold = ref<number | null>(null)
+/** 对着每日流水待办的收款、定金抵扣，都只能是收款 */
+const writeOffLocked = computed(() => isReminderEdit.value || isDepositDeduction.value)
 let focusTimer: number | null = null
 const orderDateLocked = ref(Boolean(sessionLockedOrderDate))
 
@@ -122,6 +132,7 @@ function resetForm(resetMode = false) {
   amountErr.value = false
   orderSeqErr.value = false
   methodErr.value = false
+  writeOffRemarkErr.value = false
   if (props.editingTx) {
     currentMode.value = props.editingTx.type
     const orderNo = props.editingTx.orderNo || ''
@@ -140,6 +151,7 @@ function resetForm(resetMode = false) {
     form.expectedDepositVersion = props.editingTx.expectedDepositVersion ?? null
     form.date = new Date(`${props.editingTx.date}T00:00:00`)
     form.remark = props.editingTx.remark || ''
+    form.writeOffReason = props.editingTx.writeOffReason || writeOffReasons.value[0] || '抹零'
   } else {
     if (resetMode) currentMode.value = props.mode
     form.debtType = 'order'
@@ -153,6 +165,7 @@ function resetForm(resetMode = false) {
     form.expectedDepositVersion = null
     form.date = new Date()
     form.remark = ''
+    form.writeOffReason = writeOffReasons.value[0] || '抹零'
   }
 }
 
@@ -248,7 +261,15 @@ watch(() => props.visible, async (v) => {
     focusTimer = null
     return
   }
-  paymentMethods.value = await getPaymentMethods()
+  const [methods, writeOff] = await Promise.all([
+    getPaymentMethods(),
+    getDebtWriteOffSettings().catch(() => null),
+  ])
+  paymentMethods.value = methods
+  if (writeOff) {
+    if (writeOff.reasons?.length) writeOffReasons.value = writeOff.reasons
+    writeOffThreshold.value = writeOff.reviewThreshold
+  }
   resetForm(true)
   /*
    * 开窗和写入 prefill 发生在同一 tick，而这个 watch 是 async 的：上面的 await 会把
@@ -281,14 +302,20 @@ watch(() => props.paymentPrefill?.key, () => {
 // Switching tabs resets the volatile fields but keeps date/remark/amount for convenience
 function switchMode(m: DebtTxType) {
   if (isReminderEdit.value && m !== 'PAYMENT') return
+  if (m === 'WRITE_OFF' && writeOffLocked.value) return
   if (currentMode.value === m) return
   currentMode.value = m
 }
 
+const MODE_ORDER: DebtTxType[] = ['DEBT', 'PAYMENT', 'WRITE_OFF']
+
 function onModeTabKeydown(event: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
   event.preventDefault()
-  const nextMode = event.key === 'ArrowRight' || event.key === 'End' ? 'PAYMENT' : 'DEBT'
+  const index = MODE_ORDER.indexOf(currentMode.value)
+  const nextMode = event.key === 'Home' ? MODE_ORDER[0]
+    : event.key === 'End' ? MODE_ORDER[MODE_ORDER.length - 1]
+      : MODE_ORDER[(index + (event.key === 'ArrowRight' ? 1 : MODE_ORDER.length - 1)) % MODE_ORDER.length]
   switchMode(nextMode)
   nextTick(() => {
     document.querySelector<HTMLButtonElement>(`.tx-tab[data-mode="${nextMode}"]`)?.focus()
@@ -298,6 +325,15 @@ function onModeTabKeydown(event: KeyboardEvent) {
 function selectExpenseCategory(category: string) {
   form.expenseCategory = category
 }
+
+function selectWriteOffReason(reason: string) {
+  form.writeOffReason = reason
+  if (reason !== '其他') writeOffRemarkErr.value = false
+}
+
+/** 这笔减免保存后要不要复核：超过审核金额的要（0 = 每笔都要） */
+const writeOffNeedsReview = computed(() =>
+  writeOffThreshold.value != null && moneyToCents(form.amount) > moneyToCents(writeOffThreshold.value))
 
 function selectPaymentMethod(method: string) {
   if (isDepositDeduction.value) return
@@ -369,6 +405,7 @@ const previewDelta = computed(() => {
 
 const currentTabKey = computed(() => {
   if (currentMode.value === 'PAYMENT') return 'payment'
+  if (currentMode.value === 'WRITE_OFF') return 'writeoff'
   return form.debtType === 'expense' ? 'expense' : 'order'
 })
 
@@ -407,11 +444,13 @@ function toIsoDate(d: Date) {
 function doSave(closeAfterSave: boolean) {
   if (!props.ledger) return
   const amt = Number(form.amount) || 0
-  amountErr.value = (currentMode.value === 'PAYMENT' && amt <= 0) || (currentMode.value === 'DEBT' && amt === 0)
+  amountErr.value = (currentMode.value !== 'DEBT' && amt <= 0) || (currentMode.value === 'DEBT' && amt === 0)
   orderSeqErr.value = currentMode.value === 'DEBT' && form.debtType === 'order' && !form.orderSeq.trim()
   methodErr.value = currentMode.value === 'PAYMENT' && !form.method
+  writeOffRemarkErr.value = currentMode.value === 'WRITE_OFF' && form.writeOffReason === '其他' && !form.remark.trim()
 
   if (amountErr.value) { focusInput(amountInput); return }
+  if (writeOffRemarkErr.value) { focusInput(remarkInput); return }
   if (currentMode.value === 'DEBT' && form.debtType === 'order' && (orderSeqErr.value || orderSeqInvalid.value)) {
     focusInput(orderSeqInput)
     return
@@ -428,6 +467,8 @@ function doSave(closeAfterSave: boolean) {
   if (currentMode.value === 'DEBT') {
     if (form.debtType === 'order') base.orderNo = generatedOrderNo.value
     else base.orderNo = `[${form.expenseCategory}]`
+  } else if (currentMode.value === 'WRITE_OFF') {
+    base.writeOffReason = form.writeOffReason
   } else {
     base.method = form.method
     if (form.depositOrderNo) base.depositOrderNo = form.depositOrderNo
@@ -456,7 +497,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
         <div class="dtx-header-text">
           <h2 class="dtx-title">流水管理</h2>
           <p class="dtx-subtitle">
-            {{ editingTx ? '编辑当前流水记录' : (currentMode === 'DEBT' ? '为该账本登记一笔欠款' : '为该账本登记一笔收款') }}
+            {{ editingTx ? '编辑当前流水记录' : (currentMode === 'DEBT' ? '为该账本登记一笔欠款' : currentMode === 'WRITE_OFF' ? '为该账本登记一笔减免（抹零 / 优惠 / 折让）' : '为该账本登记一笔收款') }}
           </p>
         </div>
       </div>
@@ -536,6 +577,17 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
             <FluentIcon name="money" :size="16" class="dtx-tab-icon" />
             <span>记收款</span>
           </button>
+          <!-- 减免不是钱：不挂收款方式、不进每日流水，超过审核金额要复核 -->
+          <button type="button" class="tx-tab dtx-seg-btn tab-writeoff" data-mode="WRITE_OFF" role="tab"
+                  :aria-selected="currentMode === 'WRITE_OFF'"
+                  :tabindex="currentMode === 'WRITE_OFF' ? 0 : -1"
+                  :class="{ active: currentMode === 'WRITE_OFF' }"
+                  :disabled="writeOffLocked"
+                  @keydown="onModeTabKeydown"
+                  @click="switchMode('WRITE_OFF')">
+            <FluentIcon name="tag" :size="16" class="dtx-tab-icon" />
+            <span>记减免</span>
+          </button>
         </div>
       </div>
 
@@ -555,7 +607,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
         <div class="dtx-amount-wrap" :class="{ 'is-invalid': amountErr }">
           <span class="dtx-amount-yen">¥</span>
           <InputNumber ref="amountInput" v-model="form.amount"
-                       :min="currentMode === 'PAYMENT' ? 0 : undefined" :max-fraction-digits="2"
+                       :min="currentMode !== 'DEBT' ? 0 : undefined" :max-fraction-digits="2"
                        placeholder="输入金额" mode="decimal" :use-grouping="false"
                        :show-buttons="false" class="dtx-amount-num"
                        :disabled="isReminderEdit || isDepositDeduction"
@@ -640,6 +692,33 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
             </div>
           </div>
 
+          <!-- Panel 4: Write-off reasons (减免原因) -->
+          <div v-else-if="currentTabKey === 'writeoff'" key="tab-writeoff" class="dtx-tab-panel">
+            <!-- 提示和标题同一行：放在原因下面会让这个标签页比别的高，切换时弹窗跟着跳 -->
+            <div class="dtx-writeoff-lbl-row">
+              <label class="dtx-lbl">减免原因 <span class="dtx-req">*</span></label>
+              <small v-if="writeOffNeedsReview" class="dtx-writeoff-hint"
+                     :title="`超过 ¥${writeOffThreshold!.toLocaleString()}，保存后要管理员在地址账本复核`">
+                <FluentIcon name="info" :size="12" />
+                <span>超过 ¥{{ writeOffThreshold!.toLocaleString() }}，保存后要管理员在地址账本复核</span>
+              </small>
+              <small v-else-if="writeOffThreshold != null" class="dtx-writeoff-hint is-muted"
+                     :title="`减免不算收款、不进每日流水；单笔超过 ¥${writeOffThreshold.toLocaleString()} 要复核`">
+                <span>减免不算收款、不进每日流水；单笔超过 ¥{{ writeOffThreshold.toLocaleString() }} 要复核</span>
+              </small>
+            </div>
+            <div class="dtx-pill-grid" role="radiogroup" aria-label="减免原因">
+              <button v-for="r in writeOffReasons" :key="r" type="button"
+                      :class="['dtx-pill', 'writeoff-pill', { active: form.writeOffReason === r }]"
+                      role="radio" :aria-checked="form.writeOffReason === r"
+                      :tabindex="form.writeOffReason === r ? 0 : -1"
+                      @keydown="onOptionRadioKeydown($event, writeOffReasons, r, selectWriteOffReason, '.writeoff-pill')"
+                      @click="selectWriteOffReason(r)">
+                {{ r }}
+              </button>
+            </div>
+          </div>
+
           <!-- Panel 3: Payment Methods (收款方式) -->
           <div v-else-if="currentTabKey === 'payment'" key="tab-payment" class="dtx-tab-panel">
             <label class="dtx-lbl">收款方式（可以在系统设置中管理）<span class="dtx-req">*</span></label>
@@ -666,10 +745,18 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
       <!-- Remarks -->
       <div class="dtx-field">
-        <label class="dtx-lbl">备注 <span class="dtx-lbl-hint">(选填)</span></label>
-        <Textarea ref="remarkInput" v-model="form.remark" placeholder="经手人 / 货品概要..." rows="4"
-                  auto-resize class="dtx-full"
+        <label class="dtx-lbl">
+          备注
+          <span v-if="currentMode === 'WRITE_OFF' && form.writeOffReason === '其他'" class="dtx-req">*</span>
+          <span v-else class="dtx-lbl-hint">(选填)</span>
+        </label>
+        <Textarea ref="remarkInput" v-model="form.remark"
+                  :placeholder="currentMode === 'WRITE_OFF' ? '减免说明，如：尾数抹零、破损两片折让…' : '经手人 / 货品概要...'" rows="4"
+                  auto-resize class="dtx-full" :class="{ 'p-invalid': writeOffRemarkErr }"
                   @keydown.enter.prevent="focusNextTxInput('remark')" />
+        <small v-if="writeOffRemarkErr" class="dtx-order-error">
+          <FluentIcon name="warning" :size="12" />减免原因选「其他」时请写明说明
+        </small>
       </div>
     </div>
 
@@ -1013,7 +1100,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-seg {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 4px;
   position: relative;
 }
@@ -1091,6 +1178,53 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-seg-btn.tab-payment.active .dtx-tab-icon {
   color: #FFFFFF;
 }
+
+/* ── 记减免 (WRITE_OFF - 警示琥珀：不是钱，和收款的绿区分开) ── */
+.dtx-seg-btn.tab-writeoff:hover:not(.active):not(:disabled) {
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+}
+
+.dtx-seg-btn.tab-writeoff.active {
+  background-color: var(--fui-warning-fg);
+  color: var(--fui-on-brand);
+  border-color: var(--fui-warning-fg);
+  font-weight: 600;
+}
+
+.dtx-seg-btn.tab-writeoff.active .dtx-tab-icon {
+  color: var(--fui-on-brand);
+}
+
+/* 标题和提示同一行，提示过长时省略、不换行 —— 换行一样会把弹窗撑高 */
+.dtx-writeoff-lbl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dtx-writeoff-lbl-row .dtx-lbl { flex-shrink: 0; }
+
+.dtx-writeoff-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fui-warning-fg);
+  font-size: var(--fui-fs-xs);
+  white-space: nowrap;
+}
+
+.dtx-writeoff-hint > i { flex-shrink: 0; }
+
+.dtx-writeoff-hint > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dtx-writeoff-hint.is-muted { color: var(--fui-text-3); }
 
 /* ── 6. Big Amount Input (Taller Height & Clear Prominence) ── */
 .dtx-amount-wrap {

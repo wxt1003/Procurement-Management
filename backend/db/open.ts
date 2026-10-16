@@ -54,6 +54,7 @@ import {
   seedAccountDayRevisions,
   upgradeSalesOrderEventsTable,
   upgradeStockMovementTypes,
+  upgradeDebtWriteOffType,
 } from './migrations'
 import { seedPurchaseFeeNames } from './purchaseFee'
 import {
@@ -252,6 +253,7 @@ export function runApiMigrations(
   assertDebtDepositUniqueness(db)
   migrateAccountMoneyToCents(db, dbPath, existingSchemaVersion, migrationBackupPath)
   migrateAccountPaymentSeparation(db, existingSchemaVersion)
+  upgradeDebtWriteOffType(db)
 
   db.exec(options.indexesSql ?? CREATE_API_INDEXES_SQL)
 

@@ -83,19 +83,9 @@
     "color": 14,
     "font-weight": 2
   },
-  "src/components/debt/LedgerDetailOverview.vue": {
-    "spacing": 19,
-    "color": 8,
-    "important": 4
-  },
   "src/components/debt/LedgerListPanel.vue": {
     "spacing": 14,
     "important": 1
-  },
-  "src/components/debt/LedgerPaymentReminderPanel.vue": {
-    "color": 8,
-    "spacing": 2,
-    "font-weight": 1
   },
   "src/components/debt/LedgerPrintSheets.vue": {
     "important": 8,
@@ -114,8 +104,7 @@
     "important": 5
   },
   "src/components/debt/LedgerTransactionPanel.vue": {
-    "spacing": 6,
-    "important": 2
+    "spacing": 1
   },
   "src/components/frappe/FbComboboxInput.vue": {
     "spacing": 1,

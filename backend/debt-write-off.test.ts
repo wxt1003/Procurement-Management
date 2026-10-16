@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import {
+  addPaymentMethod,
+  createDebtTransaction,
+  getDebtDashboardStats,
+  getDebtLedgerTransactions,
+  getDebtWriteOffSettings,
+  getPendingDebtReviews,
+  getPaymentMethods,
+  openAppDatabase,
+  reviewDebtTransaction,
+  setDebtWriteOffThreshold,
+  updateDebtTransaction,
+  type AppDatabase,
+} from './db'
+import { upgradeDebtWriteOffType } from './db/migrations'
+
+// 地址账本「减免」（2026-10-16）：抹零 / 优惠不再借付款方式记成收款，单列一种流水类型，
+// 原因固定选项，单笔超过审核金额要复核。
+const tempDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'procurement-debt-write-off-'))
+const db: AppDatabase = openAppDatabase(path.join(tempDir, 'write-off.db'))
+const one = (sql: string, ...params: unknown[]) => db.prepare(sql).get(...params) as Record<string, unknown>
+
+try {
+  db.prepare("INSERT INTO app_settings(key, value) VALUES ('debt_review_start_date', '2026-08-01')").run()
+  db.prepare("INSERT INTO app_settings(key, value) VALUES ('debt_review_enabled_at', '2026-08-01 00:00:00')").run()
+  db.prepare("INSERT INTO app_settings(key, value) VALUES ('debt_review_sales_start_date', '2026-08-01')").run()
+  db.prepare(`
+    INSERT INTO debt_customers(type, name, phone, remark, status, created_at)
+    VALUES ('INDIVIDUAL', '减免测试客户', '', '', 'ACTIVE', '2026-08-01 09:00:00')
+  `).run()
+  const ledgerId = Number(db.prepare(`
+    INSERT INTO debt_ledgers(customer_id, address, recipient, recipient_phone, status, created_at, remark)
+    VALUES (1, '减免测试地址', '', '', 'ACTIVE', '2026-08-01 09:00:00', '')
+  `).run().lastInsertRowid)
+  const txOf = (id: number | string) => getDebtLedgerTransactions(db, ledgerId).find(tx => tx.id === Number(id))!
+  const ledgerTotal = () => Number(one(`
+    SELECT COALESCE(SUM(CASE WHEN type = 'DEBT' THEN amount_cents ELSE -amount_cents END), 0) AS n
+    FROM debt_transactions WHERE ledger_id = ? AND deleted_at = ''
+  `, ledgerId).n)
+
+  /* ── 1. 老库升级：表重建放开类型约束，借付款方式记的抹零转成减免，付款方式没人用了就删掉 ── */
+  const legacySql = String(one("SELECT sql FROM sqlite_master WHERE name = 'debt_transactions'").sql)
+    .replace("'DEBT', 'PAYMENT', 'WRITE_OFF'", "'DEBT', 'PAYMENT'")
+  assert.ok(!legacySql.includes('WRITE_OFF'))
+  db.exec('ALTER TABLE debt_transactions RENAME TO debt_transactions_old')
+  db.exec(legacySql)
+  db.exec('INSERT INTO debt_transactions SELECT * FROM debt_transactions_old; DROP TABLE debt_transactions_old')
+  assert.throws(
+    () => db.prepare("INSERT INTO debt_transactions(ledger_id, type, amount_cents, date, created_at) VALUES (?, 'WRITE_OFF', 1, '2026-08-01', '')").run(ledgerId),
+    /CHECK/, '老表不认 WRITE_OFF',
+  )
+  addPaymentMethod(db, '微信')
+  db.prepare("INSERT INTO payment_methods(name, sort_order) VALUES ('抹零/优惠', 99)").run()
+  const legacyInsert = db.prepare(`
+    INSERT INTO debt_transactions(ledger_id, type, amount_cents, date, method, remark, source_type, deleted_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, '2026-07-01 10:00:00')
+  `)
+  legacyInsert.run(ledgerId, 'DEBT', 100000, '2026-07-01', null, '', '', '')
+  const legacyDiscount = Number(legacyInsert.run(ledgerId, 'PAYMENT', 3000, '2026-07-02', '抹零/优惠', '客户老熟人优惠30', '', '').lastInsertRowid)
+  const legacyDeleted = Number(legacyInsert.run(ledgerId, 'PAYMENT', 500, '2026-07-03', '抹零/优惠', '', '', '2026-07-04 10:00:00').lastInsertRowid)
+  const legacyCash = Number(legacyInsert.run(ledgerId, 'PAYMENT', 20000, '2026-07-03', '微信', '', '', '').lastInsertRowid)
+  const totalBefore = ledgerTotal()
+
+  upgradeDebtWriteOffType(db)
+  assert.ok(String(one("SELECT sql FROM sqlite_master WHERE name = 'debt_transactions'").sql).includes("'WRITE_OFF'"))
+  assert.equal(txOf(legacyDiscount).type, 'WRITE_OFF', '借付款方式记的抹零转成减免')
+  assert.equal(txOf(legacyDiscount).writeOffReason, '抹零')
+  assert.equal(txOf(legacyDiscount).method, undefined, '减免不再挂付款方式')
+  assert.equal(txOf(legacyDiscount).remark, '客户老熟人优惠30', '备注原样保留')
+  assert.equal(String(one('SELECT type FROM debt_transactions WHERE id = ?', legacyDeleted).type), 'WRITE_OFF', '软删除的也转，否则付款方式一直被它占着')
+  assert.equal(txOf(legacyCash).type, 'PAYMENT', '真收款不动')
+  assert.equal(ledgerTotal(), totalBefore, '欠款余额不变')
+  assert.ok(!getPaymentMethods(db).includes('抹零/优惠'), '没人用了的「抹零/优惠」付款方式删掉')
+  assert.ok(getPaymentMethods(db).includes('微信'))
+  upgradeDebtWriteOffType(db)  // 幂等
+
+  // 还被每日流水用着的，留着（设置页照常显示被谁引用）
+  db.prepare("INSERT INTO payment_methods(name, sort_order) VALUES ('优惠券', 100)").run()
+  db.prepare(`
+    INSERT INTO account_entries(sync_key, date, direction, entry_type, subject, payment_method, amount_cents, remark, created_at, updated_at)
+    VALUES ('wo-keep', '2026-07-05', 'INCOME', '其他', '测试', '优惠券', 100, '', '2026-07-05 10:00:00', '2026-07-05 10:00:00')
+  `).run()
+  upgradeDebtWriteOffType(db)
+  assert.ok(getPaymentMethods(db).includes('优惠券'), '还有引用的不删')
+
+  /* ── 2. 付款方式里不能再建抹零 / 优惠 ── */
+  assert.throws(() => addPaymentMethod(db, '抹零'), /不是付款方式/)
+  assert.throws(() => addPaymentMethod(db, '老客户优惠'), /不是付款方式/)
+  assert.throws(
+    () => createDebtTransaction(db, { ledgerId, type: 'PAYMENT', amount: 5, date: '2026-08-02', method: '抹零' }),
+    /请用「减免」登记/,
+  )
+
+  /* ── 3. 记减免：原因必选、「其他」要写备注、金额要大于 0、不挂付款方式 / 定金 / 资金流水 ── */
+  const base = { ledgerId, type: 'WRITE_OFF' as const, date: '2026-08-02' }
+  assert.throws(() => createDebtTransaction(db, { ...base, amount: 5 }), /请选择减免原因/)
+  assert.throws(() => createDebtTransaction(db, { ...base, amount: 5, writeOffReason: '随便' }), /请选择减免原因/)
+  assert.throws(() => createDebtTransaction(db, { ...base, amount: 5, writeOffReason: '其他' }), /写明/)
+  assert.throws(() => createDebtTransaction(db, { ...base, amount: 0, writeOffReason: '抹零' }), /大于 0/)
+  assert.throws(() => createDebtTransaction(db, { ...base, amount: 5, writeOffReason: '抹零', sourceType: 'ACCOUNT_PAYMENT_REMINDER', sourceKey: 'x' }), /不能关联资金流水/)
+  const before = ledgerTotal()
+  const small = createDebtTransaction(db, { ...base, amount: 5, writeOffReason: '抹零', method: '微信', orderNo: 'XSCKD-1' })
+  assert.equal(small.type, 'WRITE_OFF')
+  assert.equal(small.method, undefined, '减免不记付款方式')
+  assert.equal(small.orderNo, undefined)
+  assert.equal(ledgerTotal(), before - 500, '减免让欠款变少')
+  assert.equal(small.missingAccountEntry, false, '减免不进每日流水缺失提醒')
+  const other = createDebtTransaction(db, { ...base, amount: 8, writeOffReason: '其他', remark: '店庆活动' })
+  assert.equal(other.writeOffReason, '其他')
+
+  /* ── 4. 审核金额：默认 ¥50，超过才复核；管理员可改；0 = 每笔都复核 ── */
+  assert.equal(getDebtWriteOffSettings(db).reviewThreshold, 50)
+  assert.deepEqual(getDebtWriteOffSettings(db).reasons, ['抹零', '优惠让利', '质量折让', '坏账核销', '其他'])
+  assert.equal(small.needsReview, false, '¥5 不用复核')
+  const atLimit = createDebtTransaction(db, { ...base, amount: 50, writeOffReason: '优惠让利' })
+  assert.equal(atLimit.needsReview, false, '正好等于审核金额不用复核')
+  const big = createDebtTransaction(db, { ...base, amount: 300, writeOffReason: '质量折让' })
+  assert.equal(big.needsReview, true, '超过审核金额要复核')
+  const pending = getPendingDebtReviews(db).find(item => item.transactionId === Number(big.id))
+  assert.equal(pending?.type, 'WRITE_OFF')
+  assert.equal(pending?.writeOffReason, '质量折让')
+  setDebtWriteOffThreshold(db, 500)
+  assert.equal(txOf(big.id).needsReview, false, '审核金额调到 ¥500，¥300 不用复核了')
+  setDebtWriteOffThreshold(db, 0)
+  assert.equal(txOf(small.id).needsReview, true, '审核金额 0：每笔都要复核')
+  assert.throws(() => setDebtWriteOffThreshold(db, -1), /不能为负数/)
+  assert.throws(() => setDebtWriteOffThreshold(db, ''), /请填写/)
+  setDebtWriteOffThreshold(db, 50)
+  assert.equal(txOf(legacyDiscount).needsReview, false, '起算日之前的历史减免不追溯')
+  reviewDebtTransaction(db, Number(big.id), '质检单已核对', '老板')
+  assert.equal(txOf(big.id).needsReview, false)
+  assert.equal(txOf(big.id).reviewedBy, '老板')
+  // 改了金额，复核作废
+  updateDebtTransaction(db, big.id, { ...base, amount: 320, writeOffReason: '质量折让' })
+  assert.equal(txOf(big.id).needsReview, true, '复核后改金额要重新复核')
+  // 收款改成减免同样落在复核口径里
+  const cash = createDebtTransaction(db, { ledgerId, type: 'PAYMENT', amount: 120, date: '2026-08-03', method: '微信' })
+  updateDebtTransaction(db, cash.id, { ledgerId, type: 'WRITE_OFF', amount: 120, date: '2026-08-03', writeOffReason: '坏账核销' })
+  assert.equal(txOf(cash.id).type, 'WRITE_OFF')
+  assert.equal(txOf(cash.id).needsReview, true)
+  assert.equal(txOf(cash.id).method, undefined)
+
+  /* ── 5. 月度统计：减免单列，不算回款 ── */
+  const stats = getDebtDashboardStats(db, '2026-08')
+  assert.equal(stats.monthPayment, 0, '减免不算回款')
+  assert.equal(stats.monthWriteOff, 5 + 8 + 50 + 320 + 120)
+  assert.equal(stats.monthWriteOffCount, 5)
+
+  console.log('地址账本减免测试通过')
+} finally {
+  db.close()
+  fs.rmSync(tempDir, { recursive: true, force: true })
+}

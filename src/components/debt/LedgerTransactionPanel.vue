@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
-import { debtTransactionAmountText, debtTransactionAmountClass, debtTransactionMetaText } from '../../domain/ledgerPresentation'
+import { debtTransactionAmountText, debtTransactionAmountClass, debtTransactionMetaText, debtTxTypeLabel } from '../../domain/ledgerPresentation'
 import type { DebtTransaction } from '../../types'
 
 const {
@@ -15,13 +15,20 @@ const {
   openReviewDialog,
 } = useLedgerWorkspace()
 
+/** 退货冲减对不上退货单、减免超过审核金额会待复核；收款对不上每日流水的在每日流水页提醒 */
 function reviewHint(tx: DebtTransaction) {
-  const what = tx.type === 'DEBT' ? '销售业务里没有金额一致的退货单' : '每日流水里没有这笔收款'
+  const what = tx.type === 'WRITE_OFF' ? '减免超过审核金额' : '销售业务里没有金额一致的退货单'
   return canReviewDebt.value ? `${what}，点击复核` : `${what}，待管理员复核`
 }
 
+/** 收款上的 reviewedAt 是在每日流水页「忽略」留下的（或改版前的复核） */
+function reviewedLabel(tx: DebtTransaction) {
+  return tx.type === 'PAYMENT' ? '已确认' : '已复核'
+}
+
 function reviewedHint(tx: DebtTransaction) {
-  return `${tx.reviewedBy || '管理员'} 于 ${tx.reviewedAt} 复核${tx.reviewNote ? `：${tx.reviewNote}` : ''}`
+  const action = tx.type === 'PAYMENT' ? '确认这笔不用记进每日流水' : '复核'
+  return `${tx.reviewedBy || '管理员'} 于 ${tx.reviewedAt} ${action}${tx.reviewNote ? `：${tx.reviewNote}` : ''}`
 }
 </script>
 
@@ -68,10 +75,10 @@ function reviewedHint(tx: DebtTransaction) {
               <div class="tx-main">
                 <div class="tx-line">
                   <span class="tx-meta">{{ debtTransactionMetaText(tx) }}</span>
-                  <span class="tx-type">{{ tx.type === 'DEBT' ? '欠款' : '收款' }}</span>
+                  <span class="tx-type" :class="{ 'tx-type--writeoff': tx.type === 'WRITE_OFF' }">{{ debtTxTypeLabel(tx) }}</span>
                   <span v-if="tx.sourceType === 'ACCOUNT_ENTRY'" class="tx-sync-source">资金流水同步</span>
                   <span v-else-if="tx.sourceType === 'ACCOUNT_PAYMENT_REMINDER'" class="tx-sync-source">流水记录同步</span>
-                  <!-- 没有资金流水作证：所有人都看得见，只有复核权限的人点得动 -->
+                  <!-- 退货冲减对不上退货单：所有人都看得见，只有复核权限的人点得动 -->
                   <button
                     v-if="tx.needsReview && canReviewDebt"
                     type="button"
@@ -87,7 +94,7 @@ function reviewedHint(tx: DebtTransaction) {
                     :aria-label="reviewHint(tx)"
                     v-tooltip.top="reviewHint(tx)"
                   >!</span>
-                  <span v-else-if="tx.reviewedAt" class="tx-reviewed" v-tooltip.top="reviewedHint(tx)">已复核</span>
+                  <span v-else-if="tx.reviewedAt" class="tx-reviewed" v-tooltip.top="reviewedHint(tx)">{{ reviewedLabel(tx) }}</span>
                 </div>
                 <div class="tx-sub">
                   <span v-if="tx.remark" class="tx-remark" :title="tx.remark">{{ tx.remark }}</span>
@@ -154,7 +161,7 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
 }
 
 .pv-empty {
-  padding: 40px;
+  padding: 48px;
   text-align: center;
   color: var(--fui-text-3, #616161);
   font-family: inherit;
@@ -182,7 +189,7 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
   min-height: 52px;
   justify-content: space-between;
   align-items: center;
-  padding: 8px 18px;
+  padding: 8px 20px;
   border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
   background: var(--fui-neutral-bg-1, #FFFFFF);
 }
@@ -207,7 +214,7 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
 }
 
 .ledger-header p {
-  margin: 1px 0 0;
+  margin: 2px 0 0;
   color: var(--fui-text-3, #616161);
   font-size: var(--fui-fs-sm);
   line-height: 16px;
@@ -440,7 +447,7 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
   max-width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   overflow: hidden;
 }
 
@@ -492,6 +499,13 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
   color: var(--fui-success-fg, #0E700E);
   background: var(--fui-success-bg, #DFF6DD);
   border: 1px solid var(--fui-success-stroke, #B1E5AF);
+}
+
+/* 减免不是钱：琥珀色，和收款的绿区分开 */
+.tx-paid .tx-type.tx-type--writeoff {
+  color: var(--fui-warning-fg);
+  background: var(--fui-warning-bg);
+  border-color: var(--fui-warning-stroke);
 }
 
 .tx-sync-source {
@@ -588,8 +602,8 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
 
 .tx-actions.tx-actions-placeholder {
   visibility: hidden;
-  opacity: 0 !important;
-  pointer-events: none !important;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .ip-tx:hover .tx-actions:not(.tx-actions-placeholder) {
@@ -636,7 +650,7 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   padding-top: 10px;
   color: var(--fui-text-3, #616161);
   font-family: inherit;

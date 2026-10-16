@@ -13,7 +13,9 @@ import {
 } from '../../services/remoteConfigService'
 import type { ConnectionTestResult, RemoteConfigState } from '../../services/remoteConfigService'
 import { errMsg } from '../../utils/errors'
+import { useSectionCollapse } from './useSectionCollapse'
 
+const { sectionOpen, toggleSection } = useSectionCollapse()
 const toast = useToast()
 
 const remoteSupported = isDesktopRuntime()
@@ -123,112 +125,116 @@ onMounted(loadRemoteConfig)
 </script>
 
 <template>
-  <section class="settings-section">
-    <div class="section-header">
+  <section class="settings-section" :class="{ 'is-collapsed': !sectionOpen }">
+    <div class="section-header section-header--toggle" role="button" tabindex="0" :aria-expanded="sectionOpen" @click="toggleSection" @keydown.enter.prevent="toggleSection" @keydown.space.prevent="toggleSection">
       <div class="section-icon remote-icon"><FluentIcon name="desktop" :size="20" /></div>
       <div class="section-info">
         <h2 class="section-title">远程连接</h2>
         <p class="section-desc">开启后本机不再启动数据服务，直接连接局域网内的服务端；修改后需重启软件生效</p>
       </div>
+      <FluentIcon :name="sectionOpen ? 'chevron-down' : 'chevron-right'" :size="16" class="section-chevron" />
     </div>
+    <!-- display: contents：展开时版面和没有这层一样；收起时 v-show 整块藏掉 -->
+    <div v-show="sectionOpen" class="section-body">
 
-    <div v-if="!remoteSupported" class="remote-unsupported">
-      <FluentIcon name="info" :size="16" />
-      <span>当前运行环境不支持修改远程连接配置（仅桌面客户端可用）。</span>
-    </div>
-
-    <div v-else class="remote-panel">
-      <div class="remote-status">
-        <div class="remote-status-row">
-          <span class="remote-status-label">当前运行模式</span>
-          <span class="remote-status-value">{{ activeModeText }}</span>
-        </div>
-        <div class="remote-status-hint">{{ remoteSourceText }}</div>
+      <div v-if="!remoteSupported" class="remote-unsupported">
+        <FluentIcon name="info" :size="16" />
+        <span>当前运行环境不支持修改远程连接配置（仅桌面客户端可用）。</span>
       </div>
 
-      <div v-if="remoteEnabled" class="remote-form">
-        <div class="field remote-field-host">
-          <label class="field-label">服务器 IP</label>
-          <InputText
-            v-model="remoteHost"
-            placeholder="例如 192.168.31.117"
-            size="small"
-            class="full"
-            @keyup.enter="doTestConnection"
+      <div v-else class="remote-panel">
+        <div class="remote-status">
+          <div class="remote-status-row">
+            <span class="remote-status-label">当前运行模式</span>
+            <span class="remote-status-value">{{ activeModeText }}</span>
+          </div>
+          <div class="remote-status-hint">{{ remoteSourceText }}</div>
+        </div>
+
+        <div v-if="remoteEnabled" class="remote-form">
+          <div class="field remote-field-host">
+            <label class="field-label">服务器 IP</label>
+            <InputText
+              v-model="remoteHost"
+              placeholder="例如 192.168.31.117"
+              size="small"
+              class="full"
+              @keyup.enter="doTestConnection"
+            />
+          </div>
+          <div class="field remote-field-port">
+            <label class="field-label">端口</label>
+            <InputText
+              v-model="remotePort"
+              :placeholder="String(DEFAULT_API_PORT)"
+              size="small"
+              class="full"
+              @keyup.enter="doTestConnection"
+            />
+          </div>
+        </div>
+
+        <div v-if="remoteEnabled && targetApiBaseUrl" class="remote-preview">
+          将连接：<code>{{ targetApiBaseUrl }}</code>
+        </div>
+
+        <div
+          v-if="remoteTest"
+          class="remote-test-result"
+          :class="remoteTest.ok && remoteTest.versionMatches ? 'is-ok' : remoteTest.ok ? 'is-warn' : 'is-error'"
+        >
+          <FluentIcon
+            :name="remoteTest.ok && remoteTest.versionMatches
+              ? 'checkmark-circle'
+              : remoteTest.ok ? 'warning' : 'dismiss-circle'"
+            :size="16"
           />
-        </div>
-        <div class="field remote-field-port">
-          <label class="field-label">端口</label>
-          <InputText
-            v-model="remotePort"
-            :placeholder="String(DEFAULT_API_PORT)"
-            size="small"
-            class="full"
-            @keyup.enter="doTestConnection"
-          />
-        </div>
-      </div>
-
-      <div v-if="remoteEnabled && targetApiBaseUrl" class="remote-preview">
-        将连接：<code>{{ targetApiBaseUrl }}</code>
-      </div>
-
-      <div
-        v-if="remoteTest"
-        class="remote-test-result"
-        :class="remoteTest.ok && remoteTest.versionMatches ? 'is-ok' : remoteTest.ok ? 'is-warn' : 'is-error'"
-      >
-        <FluentIcon
-          :name="remoteTest.ok && remoteTest.versionMatches
-            ? 'checkmark-circle'
-            : remoteTest.ok ? 'warning' : 'dismiss-circle'"
-          :size="16"
-        />
-        <span>{{ remoteTest.message }}</span>
-      </div>
-
-      <small v-if="remoteErr" class="form-err">{{ remoteErr }}</small>
-
-      <div v-if="remoteRestartRequired" class="remote-restart-banner">
-        <FluentIcon name="warning" :size="16" />
-        <span>配置已保存但尚未生效，重启软件后开始使用新的连接方式。</span>
-        <Button size="small" @click="doRestartApp">
-          <FluentIcon name="arrow-clockwise" :size="14" />
-          <span>立即重启</span>
-        </Button>
-      </div>
-
-      <!-- Bottom Footer Bar (Switch on Left, Buttons on Right) -->
-      <div class="remote-bottom-bar">
-        <div class="remote-toggle-row">
-          <ToggleSwitch v-model="remoteEnabled" input-id="remote-enabled" />
-          <label for="remote-enabled" class="remote-toggle-label">
-            <span>连接远程服务端</span>
-            <small>关闭则使用本机数据库</small>
-          </label>
+          <span>{{ remoteTest.message }}</span>
         </div>
 
-        <div class="remote-actions">
-          <Button
-            severity="secondary"
-            outlined
-            size="small"
-            :loading="remoteTesting"
-            :disabled="remoteTesting || !remoteEnabled"
-            @click="doTestConnection"
-          >
-            <FluentIcon :name="remoteTesting ? 'sync' : 'flash'" :size="14" :class="{ spin: remoteTesting }" />
-            <span>测试连接</span>
+        <small v-if="remoteErr" class="form-err">{{ remoteErr }}</small>
+
+        <div v-if="remoteRestartRequired" class="remote-restart-banner">
+          <FluentIcon name="warning" :size="16" />
+          <span>配置已保存但尚未生效，重启软件后开始使用新的连接方式。</span>
+          <Button size="small" @click="doRestartApp">
+            <FluentIcon name="arrow-clockwise" :size="14" />
+            <span>立即重启</span>
           </Button>
-          <Button
-            size="small"
-            :loading="remoteSaving"
-            :disabled="remoteSaving || !remoteDirty"
-            @click="doSaveRemoteConfig"
-          >
-            <FluentIcon :name="remoteSaving ? 'sync' : 'save'" :size="14" :class="{ spin: remoteSaving }" />
-            <span>保存配置</span>
-          </Button>
+        </div>
+
+        <!-- Bottom Footer Bar (Switch on Left, Buttons on Right) -->
+        <div class="remote-bottom-bar">
+          <div class="remote-toggle-row">
+            <ToggleSwitch v-model="remoteEnabled" input-id="remote-enabled" />
+            <label for="remote-enabled" class="remote-toggle-label">
+              <span>连接远程服务端</span>
+              <small>关闭则使用本机数据库</small>
+            </label>
+          </div>
+
+          <div class="remote-actions">
+            <Button
+              severity="secondary"
+              outlined
+              size="small"
+              :loading="remoteTesting"
+              :disabled="remoteTesting || !remoteEnabled"
+              @click="doTestConnection"
+            >
+              <FluentIcon :name="remoteTesting ? 'sync' : 'flash'" :size="14" :class="{ spin: remoteTesting }" />
+              <span>测试连接</span>
+            </Button>
+            <Button
+              size="small"
+              :loading="remoteSaving"
+              :disabled="remoteSaving || !remoteDirty"
+              @click="doSaveRemoteConfig"
+            >
+              <FluentIcon :name="remoteSaving ? 'sync' : 'save'" :size="14" :class="{ spin: remoteSaving }" />
+              <span>保存配置</span>
+            </Button>
+          </div>
         </div>
       </div>
     </div>

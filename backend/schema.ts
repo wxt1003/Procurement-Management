@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261015
+export const CURRENT_SCHEMA_VERSION = 20261016
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -113,9 +113,10 @@ export const CREATE_DEBT_TRANSACTIONS_TABLE_SQL = `
       reviewed_at TEXT   NOT NULL DEFAULT '',
       reviewed_by TEXT   NOT NULL DEFAULT '',
       review_note TEXT   NOT NULL DEFAULT '',
+      write_off_reason TEXT NOT NULL DEFAULT '',
       FOREIGN KEY (ledger_id) REFERENCES debt_ledgers(id) ON DELETE CASCADE,
       FOREIGN KEY (deposit_id) REFERENCES deposit_records(id),
-      CHECK (type IN ('DEBT', 'PAYMENT')),
+      CHECK (type IN ('DEBT', 'PAYMENT', 'WRITE_OFF')),
       CHECK (typeof(amount_cents) = 'integer'),
       CHECK (typeof(balance_cents) = 'integer'),
       CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
@@ -1174,6 +1175,7 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'debt_transactions', column: 'reviewed_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'debt_transactions', column: 'reviewed_by', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'debt_transactions', column: 'review_note', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'debt_transactions', column: 'write_off_reason', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'purchase_records', column: 'fee_rate', definition: 'REAL NOT NULL DEFAULT 0' },
   { table: 'purchase_records', column: 'fee_unit', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'purchase_records', column: 'fee_amount', definition: 'REAL NOT NULL DEFAULT 0' },

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { DebtTransaction, Ledger, LedgerStatus, CustomerType } from '../../types'
-import { debtTransactionMetaText } from '../../domain/ledgerPresentation'
+import { computed } from 'vue'
+import { debtTransactionMetaText, debtTxTypeLabel } from '../../domain/ledgerPresentation'
+import { sumMoney } from '../../utils/money'
 
 type PrintMode = 'ledger' | 'summary'
 
@@ -39,8 +41,11 @@ function signedMoneyText(tx: DebtTransaction) {
 }
 
 function txTypeLabel(tx: DebtTransaction) {
-  return tx.type === 'DEBT' ? '欠款' : '收款'
+  return debtTxTypeLabel(tx)
 }
+
+/** 累计减免：有才打出来，「累计欠款 − 累计收款 − 累计减免 = 当前余额」才对得上 */
+const accWriteOff = computed(() => sumMoney(props.transactions.filter(tx => tx.type === 'WRITE_OFF').map(tx => tx.amount)))
 
 function txSubject(tx: DebtTransaction) {
   return debtTransactionMetaText(tx)
@@ -73,6 +78,7 @@ function txSubject(tx: DebtTransaction) {
     <div class="print-summary-grid">
       <div class="summary-cell debt"><span>累计欠款</span><strong>{{ moneyText(props.inlineAccDebt) }}</strong></div>
       <div class="summary-cell paid"><span>累计收款</span><strong>{{ moneyText(props.inlineAccPaid) }}</strong></div>
+      <div v-if="accWriteOff > 0" class="summary-cell paid"><span>累计减免</span><strong>{{ moneyText(accWriteOff) }}</strong></div>
       <div class="summary-cell count"><span>流水条数</span><strong>{{ props.transactions.length }}</strong></div>
       <div class="summary-cell balance"><span>当前余额</span><strong>{{ props.ledger.total < 0 ? '结余 ' + moneyText(Math.abs(props.ledger.total)) : moneyText(props.ledger.total) }}</strong></div>
     </div>
@@ -211,7 +217,7 @@ function txSubject(tx: DebtTransaction) {
   .print-meta-grid div { min-height: 13mm; padding: 2.5mm 3mm; border-right: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; }
   .print-meta-grid span, .summary-cell span { display: block; color: #64748b; font-size: 8.5pt; font-weight: 700; }
   .print-meta-grid strong, .summary-cell strong { display: block; margin-top: 1.5mm; color: #111827; font-size: 10.5pt; line-height: 1.3; word-break: break-word; }
-  .print-summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin-top: 5mm; }
+  .print-summary-grid { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3mm; margin-top: 5mm; }
   .summary-cell { padding: 3mm; border: 1px solid #cbd5e1; border-radius: 2mm; background: #f8fafc; }
   .summary-cell strong { font-size: 13pt; font-variant-numeric: tabular-nums; }
   .summary-cell.debt strong { color: #b91c1c; }

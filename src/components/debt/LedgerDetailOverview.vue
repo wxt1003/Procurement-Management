@@ -9,19 +9,25 @@ const {
   inlineTx,
   inlineAccDebt,
   inlineAccPaid,
+  inlineAccWriteOff,
   openTxForm,
   onArchiveLedger,
   copyLedgerText,
   isSettledAmount,
 } = useLedgerWorkspace()
 
-/** 账本余额归零、且没有待审核（待复核）的流水，才能归档；后端同样会拦。归档不要额外权限 */
+/**
+ * 账本余额归零、没有待审核的退货冲减、收款也都记进了每日流水（或已忽略），才能归档；
+ * 后端同样会拦。归档不要额外权限
+ */
 const pendingReviewCount = computed(() => inlineTx.value.filter(tx => tx.needsReview).length)
+const missingAccountCount = computed(() => inlineTx.value.filter(tx => tx.missingAccountEntry).length)
 const settled = computed(() => isSettledAmount(inlineLedger.value?.total ?? 0))
-const canArchive = computed(() => settled.value && pendingReviewCount.value === 0)
+const canArchive = computed(() => settled.value && pendingReviewCount.value === 0 && missingAccountCount.value === 0)
 const archiveTitle = computed(() => {
   if (!settled.value) return '账本余额归零后才可归档'
   if (pendingReviewCount.value) return `还有 ${pendingReviewCount.value} 笔待审核的流水，审核完才能归档`
+  if (missingAccountCount.value) return `还有 ${missingAccountCount.value} 笔收款在每日流水里没有记录，请先在每日流水补记或忽略`
   return '归档账本：归档后账本只读保存'
 })
 
@@ -87,6 +93,11 @@ function handleArchive() {
             <span class="label"><FluentIcon name="trending-down" :size="12" />累计收款</span>
             <span class="value num-clear">¥{{ inlineAccPaid.toLocaleString() }}</span>
           </div>
+          <!-- 有过减免才显示：累计欠款 − 累计收款 − 累计减免 = 当前欠款，三个数要能对上 -->
+          <div v-if="inlineAccWriteOff > 0" class="balance-stat-item">
+            <span class="label"><FluentIcon name="tag" :size="12" />累计减免</span>
+            <span class="value num-clear">¥{{ inlineAccWriteOff.toLocaleString() }}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -140,16 +151,16 @@ function handleArchive() {
   gap: 12px;
   flex: 0 0 auto;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
-  background: var(--fui-neutral-bg-2, #FAFAFA);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
 }
 
 .profile-summary-card,
 .profile-action-card {
   min-width: 0;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-lg, 8px);
-  background: var(--fui-neutral-bg-1, #FFFFFF);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
   box-shadow: var(--fui-shadow-card);
 }
 
@@ -163,7 +174,7 @@ function handleArchive() {
   min-width: 0;
   border: 0;
   border-radius: 0;
-  background: var(--fui-neutral-bg-1, #FFFFFF);
+  background: var(--fui-neutral-bg-1);
   box-shadow: none;
 }
 .profile-summary-card .profile-balance-card {
@@ -178,17 +189,17 @@ function handleArchive() {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 9px 14px;
+  padding: 10px 16px;
   gap: 6px;
 }
 .profile-identity-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
 }
 
-.profile-info-wrap { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.profile-info-wrap { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .profile-addr {
   overflow: hidden;
   margin: 0;
@@ -204,7 +215,7 @@ function handleArchive() {
 .profile-cust {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   max-width: 100%;
   width: fit-content;
   margin-top: 2px;
@@ -220,7 +231,7 @@ function handleArchive() {
 .profile-cust i { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .profile-cust span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-cust-copy { flex: 0 0 auto; opacity: 0; transition: opacity .15s ease; }
-.profile-cust:hover { color: var(--fui-brand, #0F6CBD); }
+.profile-cust:hover { color: var(--fui-brand); }
 .profile-cust:hover .profile-cust-copy { opacity: .65; }
 
 .profile-status-pill {
@@ -228,7 +239,7 @@ function handleArchive() {
   align-items: center;
   gap: 4px;
   align-self: center;
-  padding: 3px 6px;
+  padding: 4px 6px;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs);
   font-weight: 500;
@@ -243,7 +254,7 @@ function handleArchive() {
   display: grid;
   gap: 2px;
   margin-top: 6px;
-  padding-top: 5px;
+  padding-top: 6px;
   border-top: 1px solid var(--fui-stroke-2);
 }
 .profile-info-row {
@@ -252,7 +263,7 @@ function handleArchive() {
   gap: 8px;
   width: 100%;
   min-height: 22px;
-  padding: 1px 0;
+  padding: 2px 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -266,12 +277,12 @@ button.profile-info-row {
   cursor: pointer;
   transition: all .15s ease;
 }
-button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 0, .04)); color: var(--fui-brand, #0F6CBD); }
+button.profile-info-row:hover { background: var(--fui-neutral-hover); color: var(--fui-brand); }
 .profile-info-row .info-label {
   display: inline-flex;
   flex: 0 0 72px;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
   font-weight: 500;
@@ -295,23 +306,23 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 9px 14px;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-lg, 8px);
-  background: var(--fui-neutral-bg-1, #FFFFFF);
+  padding: 10px 16px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
   box-shadow: var(--fui-shadow-card);
 }
 .profile-balance-card.debt {
   border-color: var(--fui-danger-stroke);
-  background: linear-gradient(145deg, var(--fui-neutral-bg-1, #FFFFFF) 28%, var(--fui-danger-bg, #FDF3F4) 100%);
+  background: linear-gradient(145deg, var(--fui-neutral-bg-1) 28%, var(--fui-danger-bg) 100%);
 }
 .profile-balance-card.credit {
-  border-color: var(--fui-brand-border, #B4D6FA);
-  background: linear-gradient(145deg, var(--fui-neutral-bg-1, #FFFFFF) 28%, var(--fui-brand-subtle, #EBF3FC) 100%);
+  border-color: var(--fui-brand-border);
+  background: linear-gradient(145deg, var(--fui-neutral-bg-1) 28%, var(--fui-brand-subtle) 100%);
 }
 .profile-balance-card.clear {
   border-color: var(--fui-success-stroke);
-  background: linear-gradient(145deg, var(--fui-neutral-bg-1, #FFFFFF) 28%, var(--fui-success-bg, #DFF6DD) 100%);
+  background: linear-gradient(145deg, var(--fui-neutral-bg-1) 28%, var(--fui-success-bg) 100%);
 }
 .profile-balance-card .balance-label {
   font-family: inherit;
@@ -322,11 +333,11 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   letter-spacing: 0.02em;
 }
 .profile-balance-card.debt .balance-label { color: var(--fui-danger-fg); }
-.profile-balance-card.credit .balance-label { color: var(--fui-brand, #0F6CBD); }
+.profile-balance-card.credit .balance-label { color: var(--fui-brand); }
 .profile-balance-card.clear .balance-label { color: var(--fui-success-fg); }
 
 .profile-balance-card .balance-value {
-  margin: 3px 0 1px;
+  margin: 4px 0 0;
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-display);
@@ -335,7 +346,7 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   font-variant-numeric: tabular-nums;
 }
 .profile-balance-card.debt .balance-value { color: var(--fui-danger-fg); }
-.profile-balance-card.credit .balance-value { color: var(--fui-brand, #0F6CBD); }
+.profile-balance-card.credit .balance-value { color: var(--fui-brand); }
 .profile-balance-card.clear .balance-value { color: var(--fui-success-fg); }
 
 .profile-balance-card .balance-sub {
@@ -357,9 +368,9 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
 .balance-stats-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  gap: 8px;
   margin-top: 6px;
-  padding-top: 5px;
+  padding-top: 6px;
   border-top: 1px solid var(--fui-stroke-2);
 }
 .balance-stat-item {
@@ -370,13 +381,13 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   gap: 2px;
   font-size: var(--fui-fs-sm);
 }
-.balance-stat-item .label { display: inline-flex; align-items: center; gap: 3px; color: var(--fui-text-2); font-size: var(--fui-fs-sm); }
+.balance-stat-item .label { display: inline-flex; align-items: center; gap: 4px; color: var(--fui-text-2); font-size: var(--fui-fs-sm); }
 .balance-stat-item .label i { font-size: var(--fui-fs-sm); }
 .balance-stat-item .value { max-width: 100%; overflow: hidden; font-family: var(--fui-font-number); font-size: var(--fui-fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Action card */
 /*
- * 内边距（9px 14px）和 justify-content 都跟左边的身份卡 / 余额卡保持一致：
+ * 内边距（10px 16px）和 justify-content 都跟左边的身份卡 / 余额卡保持一致：
  * 标题顶对齐、按钮底对齐，三张卡的上下留白才是同一条线。原来这里是
  * 8px 12px + center，内容被挤在中间，看上去比左边窄一圈又矮一截。
  */
@@ -384,7 +395,7 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 9px 14px;
+  padding: 10px 16px;
   gap: 6px;
 }
 .profile-action-heading {
@@ -397,7 +408,7 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
 .profile-action-title-group {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 .profile-action-title {
@@ -428,38 +439,38 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   height: 24px;
   padding: 0;
   flex-shrink: 0;
-  border: 1px solid var(--fui-brand-border, #B4D6FA);
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-brand-subtle, #EBF3FC);
-  color: var(--fui-brand, #0F6CBD);
+  border: 1px solid var(--fui-brand-border);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
   cursor: pointer;
   transition: all 0.12s ease;
 }
 .profile-archive-btn:hover {
-  border-color: var(--fui-brand, #0F6CBD);
-  background: var(--fui-brand-subtle-hover, #CFE4FA);
-  color: var(--fui-brand-pressed, #0C3B5E);
+  border-color: var(--fui-brand);
+  background: var(--fui-brand-subtle-hover);
+  color: var(--fui-brand-pressed);
 }
 .profile-archive-btn:active {
   transform: scale(0.94);
 }
 .profile-archive-btn:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1, #0F6CBD);
+  outline: 2px solid var(--fui-stroke-focus-1);
   outline-offset: 1px;
 }
 
 .profile-archive-btn.is-locked {
   border-style: dashed;
-  border-color: var(--fui-stroke-2, #E0E0E0);
+  border-color: var(--fui-stroke-2);
   background: transparent;
-  color: var(--fui-text-disabled, #BDBDBD);
+  color: var(--fui-text-disabled);
   cursor: not-allowed;
 }
 /* 锁住时 hover 只微提一点亮度，表明「我知道你想点」，但不假装可用 */
 .profile-archive-btn.is-locked:hover {
-  border-color: var(--fui-stroke-1, #D1D1D1);
+  border-color: var(--fui-stroke-1);
   background: transparent;
-  color: var(--fui-text-3, #616161);
+  color: var(--fui-text-3);
 }
 
 /* 分隔线与左边 .profile-info-list / .balance-stats-list 同一规格，
@@ -469,7 +480,7 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   flex-direction: column;
   gap: 6px;
   margin-top: 0;
-  padding-top: 5px;
+  padding-top: 6px;
   border-top: 1px solid var(--fui-stroke-2);
 }
 .profile-actions :deep(.p-button) {
@@ -478,33 +489,34 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   justify-content: center;
   gap: 6px;
   padding: 0 10px;
-  border-radius: var(--fui-radius-md, 4px);
+  border-radius: var(--fui-radius-md);
   font-family: inherit;
   font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 .profile-actions :deep(.p-button-icon) { font-size: var(--fui-fs-sm); }
+/* 悬停加深：选择器比 PrimeVue 的 .p-button:not(:disabled):hover 更具体，不需要 !important */
 .profile-actions :deep(.p-button.btn-debt) {
   border-color: var(--fui-danger-fg);
   background: var(--fui-danger-fg);
-  color: #fff;
+  color: var(--fui-on-brand);
   box-shadow: none;
 }
-.profile-actions :deep(.p-button.btn-debt:hover) {
-  border-color: #A20D1A !important;
-  background: #A20D1A !important;
-  color: #fff;
+.profile-actions :deep(.p-button.btn-debt:not(:disabled):hover) {
+  border-color: color-mix(in srgb, var(--fui-danger-fg) 86%, var(--fui-text-1));
+  background: color-mix(in srgb, var(--fui-danger-fg) 86%, var(--fui-text-1));
+  color: var(--fui-on-brand);
 }
 .profile-actions :deep(.p-button.btn-paid) {
   border-color: var(--fui-success-fg);
   background: var(--fui-success-fg);
-  color: #fff;
+  color: var(--fui-on-brand);
   box-shadow: none;
 }
-.profile-actions :deep(.p-button.btn-paid:hover) {
-  border-color: #0B5A0B !important;
-  background: #0B5A0B !important;
-  color: #fff;
+.profile-actions :deep(.p-button.btn-paid:not(:disabled):hover) {
+  border-color: color-mix(in srgb, var(--fui-success-fg) 86%, var(--fui-text-1));
+  background: color-mix(in srgb, var(--fui-success-fg) 86%, var(--fui-text-1));
+  color: var(--fui-on-brand);
 }
 .profile-archived-banner {
   display: flex;
@@ -512,25 +524,25 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   justify-content: center;
   gap: 6px;
   height: 64px;
-  border: 1px dashed var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-md, 4px);
-  color: var(--fui-text-3, #616161);
+  border: 1px dashed var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-3);
   font-family: inherit;
   font-size: var(--fui-fs-sm);
   font-weight: 500;
-  background: var(--fui-neutral-bg-2, #FAFAFA);
+  background: var(--fui-neutral-bg-2);
 }
 
 /* Number utilities */
 .num { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 600; }
 .num-debt { color: var(--fui-danger-fg); }
 .num-clear { color: var(--fui-success-fg); }
-.num-credit { color: var(--fui-brand, #0F6CBD); }
+.num-credit { color: var(--fui-brand); }
 
 @media (max-width: 1420px) {
   .ip-overview { grid-template-columns: minmax(260px, 1.2fr) minmax(210px, .8fr); }
   .profile-summary-card { grid-column: 1 / -1; }
-  .profile-action-card { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 14px; padding: 9px 14px; }
+  .profile-action-card { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 16px; padding: 10px 16px; }
   .profile-action-heading { min-width: 140px; }
   /* 横排时那条分隔线没有意义，撤掉 */
   .profile-actions { flex: 1; display: flex; flex-direction: row; margin-top: 0; padding-top: 0; border-top: 0; }
@@ -543,6 +555,6 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover, rgba(0, 0, 
   .profile-summary-card .profile-balance-card { border-width: 1px 0 0; }
   .profile-action-card { grid-column: 1; flex-direction: column; align-items: stretch; }
   .profile-action-heading { min-width: 0; }
-  .profile-actions { flex-direction: column; padding-top: 5px; border-top: 1px solid var(--fui-stroke-2); }
+  .profile-actions { flex-direction: column; padding-top: 6px; border-top: 1px solid var(--fui-stroke-2); }
 }
 </style>

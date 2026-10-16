@@ -64,6 +64,37 @@
   margin: 0;
 }
 
+/* 折叠（useSectionCollapse）：默认收起，点标题行展开。
+ * 收起时只剩标题行，去掉它下面的分隔线和留白；内容层 display: contents，展开时版面不变。 */
+.section-header--toggle {
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--fui-radius-md);
+}
+
+.section-header--toggle:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: 4px;
+}
+
+.section-header--toggle:hover .section-title { color: var(--fui-brand); }
+
+.section-chevron {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--fui-text-3);
+}
+
+.section-header--toggle:hover .section-chevron { color: var(--fui-text-1); }
+
+.settings-section.is-collapsed .section-header {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.section-body { display: contents; }
+
 .password-form {
   display: flex;
   flex-direction: column;

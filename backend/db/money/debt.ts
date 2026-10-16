@@ -45,12 +45,20 @@ export const ACCOUNT_PAYMENT_REMINDER_SOURCE = 'ACCOUNT_PAYMENT_REMINDER'
  * 只看账本是发现不了的。能作证的只有每日流水 —— 所以一笔「让欠款变少」的账本流水，
  * 要么对得上一条资金流水，要么就得有复核权限的人看过点头。
  *
- * 要复核的是：
- *   · 收款，且没有资金流水作证：没关联「欠款入账」、关联的那条已删 / 金额或地址对不上了、
- *     也不是定金抵扣（定金本身走每日流水）。「抹零/优惠」同样在内 —— 对欠款的效果和假收款一样；
- *   · 负数欠款（退货冲减），且对不上销售业务里的退货单：同单号、同地址、已过账未红冲、
- *     金额一致的退货单本身就是作证（2026-10-13 用户定），对不上的（手填单号、金额改过、
- *     退货单被红冲）照样要复核；流水日期在进销存启用日（salesStartDate）之前的不复核。
+ * 两类，处理方式不同：
+ *   · 收款，且没有资金流水作证（DEBT_PAYMENT_MISSING_ACCOUNT_SQL）：没关联「欠款入账」、
+ *     关联的那条已删 / 金额或地址对不上了、也不是定金抵扣（定金本身走每日流水）。
+ *     **不再走账本页复核**（2026-10-16 用户定）：改由每日流水页横幅 + 工具栏通知提醒补记，
+ *     补记后自动接上；确实不用记的，任何能编辑每日流水的人都能「忽略」（留痕、可恢复）。
+ *     「抹零/优惠」本来就没有资金进账，不提醒；
+ *   · 负数欠款（退货冲减），且对不上销售业务里的退货单（DEBT_TX_NEEDS_REVIEW_SQL）：同单号、
+ *     同地址、已过账未红冲、金额一致的退货单本身就是作证（2026-10-13 用户定），对不上的
+ *     （手填单号、金额改过、退货单被红冲）要有复核权限的人在账本页放行；
+ *     流水日期在进销存启用日（salesStartDate）之前的不复核；
+ *   · 减免（type = 'WRITE_OFF'，抹零 / 优惠 / 折让等，2026-10-16）：没有资金进账却让欠款变少，
+ *     单笔超过「减免审核阈值」的要复核（DEBT_TX_NEEDS_REVIEW_SQL），阈值在系统字段管理里设；
+ *     减免本来就不是钱，不进每日流水缺失提醒。
+ * 共用 reviewed_at / reviewed_by / review_note 记「谁看过」：退货冲减、减免是复核，收款是忽略。
  * 删除欠款、改小欠款不打标记，直接要权限（assertCanReduceDebt）。
  */
 
@@ -120,14 +128,55 @@ export function setDebtReviewSalesStartDate(db: AppDatabase, date: unknown) {
   return getDebtReviewWindow(db)
 }
 
-/** DEBT_TX_NEEDS_REVIEW_SQL 的三个参数，顺序固定 */
+/** 减免原因：固定选项，选「其他」要写备注 */
+export const DEBT_WRITE_OFF_REASONS = ['抹零', '优惠让利', '质量折让', '坏账核销', '其他'] as const
+export type DebtWriteOffReason = typeof DEBT_WRITE_OFF_REASONS[number]
+
+/**
+ * 付款方式名字里带这些字的，多半是想把减免当收款记 —— 付款方式里不让再建，统一走「减免」。
+ * 迁移（upgradeDebtWriteOffType）也按这个认历史数据。
+ */
+export const WRITE_OFF_LIKE_METHOD_PATTERN = /抹零|优惠|减免|折让/
+
+export const DEBT_WRITE_OFF_THRESHOLD_SETTING = 'debt_write_off_review_threshold_cents'
+/** 默认 ¥50：抹个尾数不用麻烦人，再大就要有人看过 */
+export const DEFAULT_DEBT_WRITE_OFF_THRESHOLD_CENTS = 5000
+
+/** 单笔减免超过这个金额（分）要复核；0 = 每笔都要复核 */
+export function getDebtWriteOffThresholdCents(db: AppDatabase) {
+  const raw = getSetting(db, DEBT_WRITE_OFF_THRESHOLD_SETTING).trim()
+  const cents = Number(raw)
+  return raw !== '' && Number.isInteger(cents) && cents >= 0 ? cents : DEFAULT_DEBT_WRITE_OFF_THRESHOLD_CENTS
+}
+
+export function getDebtWriteOffSettings(db: AppDatabase) {
+  return {
+    reviewThreshold: centsToMoney(getDebtWriteOffThresholdCents(db)),
+    reasons: [...DEBT_WRITE_OFF_REASONS],
+  }
+}
+
+export function setDebtWriteOffThreshold(db: AppDatabase, amount: unknown) {
+  if (amount === null || amount === undefined || String(amount).trim() === '') {
+    throw createValidationError('请填写减免审核金额')
+  }
+  const cents = moneyToCents(amount)
+  if (cents < 0) throw createValidationError('减免审核金额不能为负数')
+  const before = getDebtWriteOffThresholdCents(db)
+  setSetting(db, DEBT_WRITE_OFF_THRESHOLD_SETTING, String(cents))
+  writeLog(db, `修改减免审核金额：¥${centsToMoney(before)} → ¥${centsToMoney(cents)}`, 'system')
+  return getDebtWriteOffSettings(db)
+}
+
+/** DEBT_TX_NEEDS_REVIEW_SQL 的四个参数，顺序固定 */
 export function debtReviewParams(db: AppDatabase) {
   const { startDate, enabledAt, salesStartDate } = getDebtReviewWindow(db)
-  return [startDate, enabledAt, salesStartDate] as const
+  return [startDate, enabledAt, salesStartDate, getDebtWriteOffThresholdCents(db)] as const
 }
 
 /**
- * 「这条流水要复核」的判定，表别名 t，带三个参数：debtReviewParams(db)。
+ * 「这条流水要复核」的判定，表别名 t，带四个参数：debtReviewParams(db)。
+ * 退货冲减对不上退货单、减免超过阈值；收款对不上每日流水的改走 DEBT_PAYMENT_MISSING_ACCOUNT_SQL。
  */
 export const DEBT_TX_NEEDS_REVIEW_SQL = `(
   COALESCE(t.deleted_at, '') = ''
@@ -149,19 +198,42 @@ export const DEBT_TX_NEEDS_REVIEW_SQL = `(
       )
     )
     OR (
-      t.type = 'PAYMENT'
-      AND t.deposit_id IS NULL
-      AND t.source_type <> '${ACCOUNT_ENTRY_DEBT_SOURCE}'
-      AND NOT (
-        t.source_type = '${ACCOUNT_PAYMENT_REMINDER_SOURCE}'
-        AND EXISTS (
-          SELECT 1 FROM account_entries a
-          WHERE a.sync_key = t.source_key
-            AND a.entry_type = '欠款入账'
-            AND a.debt_ledger_id = t.ledger_id
-            AND a.amount_cents = t.amount_cents
-        )
-      )
+      t.type = 'WRITE_OFF'
+      AND t.amount_cents > ?
+    )
+  )
+)`
+
+/** DEBT_PAYMENT_MISSING_ACCOUNT_SQL 的两个参数，顺序固定 */
+export function debtMissingAccountParams(db: AppDatabase) {
+  const { startDate, enabledAt } = getDebtReviewWindow(db)
+  return [startDate, enabledAt] as const
+}
+
+/**
+ * 「账本记了收款，每日流水里找不到对应的欠款入账」，表别名 t，带两个参数：debtMissingAccountParams(db)。
+ *
+ * 对应关系靠 source_key 接上：先记流水再记账本时账本那侧认领（findClaimableAccountPaymentReminderKey），
+ * 先记账本再记流水时保存流水那侧按同地址、同金额、±7 天找（autoLinkAccountDebtEntries）。
+ * 接不上的就是这里要提醒的。不含忽略状态 —— 调用方按 t.reviewed_at 自己分「待处理 / 已忽略」。
+ * 口径的起算和复核一样（startDate / enabledAt），起算前的老收款本来就没有流水可对。
+ */
+export const DEBT_PAYMENT_MISSING_ACCOUNT_SQL = `(
+  COALESCE(t.deleted_at, '') = ''
+  AND t.type = 'PAYMENT'
+  AND t.deposit_id IS NULL
+  AND COALESCE(t.method, '') NOT LIKE '%抹零%'
+  AND COALESCE(t.method, '') NOT LIKE '%优惠%'
+  AND (t.date >= ? OR MAX(COALESCE(t.created_at, ''), COALESCE(t.amended_at, '')) >= ?)
+  AND t.source_type <> '${ACCOUNT_ENTRY_DEBT_SOURCE}'
+  AND NOT (
+    t.source_type = '${ACCOUNT_PAYMENT_REMINDER_SOURCE}'
+    AND EXISTS (
+      SELECT 1 FROM account_entries a
+      WHERE a.sync_key = t.source_key
+        AND a.entry_type = '欠款入账'
+        AND a.debt_ledger_id = t.ledger_id
+        AND a.amount_cents = t.amount_cents
     )
   )
 )`
@@ -300,12 +372,13 @@ export function getDebtLedgersByCustomer(db: AppDatabase, customerId: number) {
 export function getDebtLedgerTransactions(db: AppDatabase, ledgerId: number) {
   return (db.prepare(`
     SELECT t.*, d.version AS deposit_version,
-      CASE WHEN ${DEBT_TX_NEEDS_REVIEW_SQL} THEN 1 ELSE 0 END AS needs_review
+      CASE WHEN ${DEBT_TX_NEEDS_REVIEW_SQL} THEN 1 ELSE 0 END AS needs_review,
+      CASE WHEN t.reviewed_at = '' AND ${DEBT_PAYMENT_MISSING_ACCOUNT_SQL} THEN 1 ELSE 0 END AS missing_account_entry
     FROM debt_transactions t
     LEFT JOIN deposit_records d ON d.id = t.deposit_id
     WHERE t.ledger_id = ? AND COALESCE(t.deleted_at, '') = ''
     ORDER BY t.date DESC, t.id DESC
-  `).all(...debtReviewParams(db), ledgerId) as Record<string, unknown>[]).map(rowToDebtTx)
+  `).all(...debtReviewParams(db), ...debtMissingAccountParams(db), ledgerId) as Record<string, unknown>[]).map(rowToDebtTx)
 }
 
 export function getDebtSalesOrders(db: AppDatabase, query: unknown = '') {
@@ -372,6 +445,9 @@ export interface DebtDashboardStats {
   monthDebtCount: number
   monthPayment: number
   monthPaymentCount: number
+  /** 本月减免（抹零 / 优惠 / 折让），不算回款 */
+  monthWriteOff: number
+  monthWriteOffCount: number
   topCustomers: DebtCustomerRank[]
 }
 
@@ -384,7 +460,9 @@ export function getDebtDashboardStats(db: AppDatabase, month?: string): DebtDash
       COALESCE(SUM(CASE WHEN type = 'DEBT' THEN amount_cents ELSE 0 END), 0) AS month_debt_cents,
       COUNT(CASE WHEN type = 'DEBT' THEN 1 END) AS month_debt_count,
       COALESCE(SUM(CASE WHEN type = 'PAYMENT' THEN amount_cents ELSE 0 END), 0) AS month_payment_cents,
-      COUNT(CASE WHEN type = 'PAYMENT' THEN 1 END) AS month_payment_count
+      COUNT(CASE WHEN type = 'PAYMENT' THEN 1 END) AS month_payment_count,
+      COALESCE(SUM(CASE WHEN type = 'WRITE_OFF' THEN amount_cents ELSE 0 END), 0) AS month_write_off_cents,
+      COUNT(CASE WHEN type = 'WRITE_OFF' THEN 1 END) AS month_write_off_count
     FROM debt_transactions
     WHERE (substr(date, 1, 7) = ? OR date LIKE ?) AND COALESCE(deleted_at, '') = ''
   `).get(currentMonth, monthLike) as {
@@ -392,6 +470,8 @@ export function getDebtDashboardStats(db: AppDatabase, month?: string): DebtDash
     month_debt_count: number
     month_payment_cents: number
     month_payment_count: number
+    month_write_off_cents: number
+    month_write_off_count: number
   } | undefined
 
   const ledgerRows = db.prepare(`
@@ -462,6 +542,8 @@ export function getDebtDashboardStats(db: AppDatabase, month?: string): DebtDash
     monthDebtCount: txRow?.month_debt_count ?? 0,
     monthPayment: centsToMoney(txRow?.month_payment_cents ?? 0),
     monthPaymentCount: txRow?.month_payment_count ?? 0,
+    monthWriteOff: centsToMoney(txRow?.month_write_off_cents ?? 0),
+    monthWriteOffCount: txRow?.month_write_off_count ?? 0,
     topCustomers,
   }
 }
@@ -679,8 +761,8 @@ export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInpu
     }
     const result = db.prepare(`
       INSERT INTO debt_transactions
-        (ledger_id, type, amount_cents, date, order_no, method, deposit_order_no, deposit_id, remark, balance_cents, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+        (ledger_id, type, amount_cents, date, order_no, method, deposit_order_no, deposit_id, remark, write_off_reason, balance_cents, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
     `).run(
       clean.ledgerId,
       clean.type,
@@ -691,6 +773,7 @@ export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInpu
       clean.depositOrderNo,
       clean.depositId,
       clean.remark,
+      clean.writeOffReason,
       nowLocal(),
     )
     if (clean.sourceType) {
@@ -732,6 +815,7 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
       throw createValidationError('普通账本流水不能伪造资金流水待办来源')
     }
     if (String(before.source_type ?? '') === ACCOUNT_PAYMENT_REMINDER_SOURCE) {
+      if (clean.type === 'WRITE_OFF') throw createValidationError('这笔收款对着每日流水，不能改成减免')
       assertAccountPaymentReminderSource(db, clean, id)
     }
     const previousDepositId = readPositiveInteger(before.deposit_id) ?? null
@@ -769,7 +853,7 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
     }
     db.prepare(`
       UPDATE debt_transactions
-      SET ledger_id = ?, type = ?, amount_cents = ?, date = ?, order_no = ?, method = ?, deposit_order_no = ?, deposit_id = ?, remark = ?
+      SET ledger_id = ?, type = ?, amount_cents = ?, date = ?, order_no = ?, method = ?, deposit_order_no = ?, deposit_id = ?, remark = ?, write_off_reason = ?
       WHERE id = ?
     `).run(
       clean.ledgerId,
@@ -781,6 +865,7 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
       clean.depositOrderNo,
       clean.depositId,
       clean.remark,
+      clean.writeOffReason,
       id,
     )
     recomputeDebtLedger(db, beforeLedgerId)
@@ -832,11 +917,12 @@ export type NormalizedDebtTransaction = ReturnType<typeof normalizeDebtTransacti
 export function getDebtTransactionRow(db: AppDatabase, id: number) {
   return db.prepare(`
     SELECT t.*, d.version AS deposit_version,
-      CASE WHEN ${DEBT_TX_NEEDS_REVIEW_SQL} THEN 1 ELSE 0 END AS needs_review
+      CASE WHEN ${DEBT_TX_NEEDS_REVIEW_SQL} THEN 1 ELSE 0 END AS needs_review,
+      CASE WHEN t.reviewed_at = '' AND ${DEBT_PAYMENT_MISSING_ACCOUNT_SQL} THEN 1 ELSE 0 END AS missing_account_entry
     FROM debt_transactions t
     LEFT JOIN deposit_records d ON d.id = t.deposit_id
     WHERE t.id = ? AND COALESCE(t.deleted_at, '') = ''
-  `).get(...debtReviewParams(db), id) as Record<string, unknown>
+  `).get(...debtReviewParams(db), ...debtMissingAccountParams(db), id) as Record<string, unknown>
 }
 
 export function claimDepositForDebtTransaction(db: AppDatabase, transaction: NormalizedDebtTransaction) {
@@ -904,6 +990,14 @@ export function archiveDebtLedger(db: AppDatabase, ledgerId: number) {
   `).get(ledgerId, ...debtReviewParams(db)) as { n: number }
   if (Number(pending.n) > 0) {
     throw createValidationError(`这个账本还有 ${pending.n} 笔待审核的流水，审核完才能归档`)
+  }
+  // 收款在每日流水里没记的同理：补记或在每日流水页忽略之后才能归档
+  const missing = db.prepare(`
+    SELECT COUNT(*) AS n FROM debt_transactions t
+    WHERE t.ledger_id = ? AND t.reviewed_at = '' AND ${DEBT_PAYMENT_MISSING_ACCOUNT_SQL}
+  `).get(ledgerId, ...debtMissingAccountParams(db)) as { n: number }
+  if (Number(missing.n) > 0) {
+    throw createValidationError(`这个账本还有 ${missing.n} 笔收款在每日流水里没有记录，请先在每日流水补记或忽略`)
   }
   db.prepare("UPDATE debt_ledgers SET status = 'ARCHIVED' WHERE id = ?").run(ledgerId)
   writeLog(db, `归档欠款账本：<strong>${escapeHtml(ledger.address)}</strong>`, 'other')
@@ -1014,9 +1108,12 @@ export function rowToDebtTx(row: Record<string, unknown>) {
     sourceType: row.source_type == null ? undefined : String(row.source_type),
     sourceKey: row.source_key == null ? undefined : String(row.source_key),
     remark: row.remark ? String(row.remark) : undefined,
+    writeOffReason: row.write_off_reason ? String(row.write_off_reason) : undefined,
     balance: centsToMoney(Number(row.balance_cents ?? 0)),
     createdAt: row.created_at == null ? undefined : String(row.created_at),
     needsReview: Number(row.needs_review ?? 0) === 1,
+    /** 收款在每日流水里找不到对应的欠款入账、也没被忽略：每日流水页会提醒补记 */
+    missingAccountEntry: Number(row.missing_account_entry ?? 0) === 1,
     ...(row.reviewed_at ? {
       reviewedAt: String(row.reviewed_at),
       reviewedBy: String(row.reviewed_by ?? ''),
@@ -1082,9 +1179,25 @@ export function normalizeDebtTransactionInput(data: DebtTransactionInput) {
   const date = String(data.date ?? '').trim()
   if (!ledgerId) throw createValidationError('账本不能为空')
   if (!date) throw createValidationError('流水日期不能为空')
-  if (type !== 'DEBT' && type !== 'PAYMENT') throw createValidationError('流水类型无效')
+  if (type !== 'DEBT' && type !== 'PAYMENT' && type !== 'WRITE_OFF') throw createValidationError('流水类型无效')
   const amountCents = moneyToCents(data.amount)
   if (type === 'PAYMENT' && amountCents <= 0) throw createValidationError('收款金额必须大于 0')
+  // 新录的收款不能再借付款方式记抹零 / 优惠（历史数据启动时已迁成减免）
+  if (type === 'PAYMENT' && WRITE_OFF_LIKE_METHOD_PATTERN.test(String(data.method ?? ''))) {
+    throw createValidationError('抹零、优惠请用「减免」登记，不要记成收款')
+  }
+  const isWriteOff = type === 'WRITE_OFF'
+  const writeOffReason = isWriteOff ? String(data.writeOffReason ?? '').trim() : ''
+  const remark = String(data.remark ?? '').trim()
+  if (isWriteOff) {
+    if (amountCents <= 0) throw createValidationError('减免金额必须大于 0')
+    if (!(DEBT_WRITE_OFF_REASONS as readonly string[]).includes(writeOffReason)) {
+      throw createValidationError('请选择减免原因')
+    }
+    if (writeOffReason === '其他' && !remark) throw createValidationError('减免原因选「其他」时请在备注里写明')
+    if (readNullableString(data.sourceType)) throw createValidationError('减免不能关联资金流水')
+    if (readPositiveInteger(data.depositId)) throw createValidationError('减免不能抵扣定金')
+  }
   const depositId = type === 'PAYMENT' ? readPositiveInteger(data.depositId) ?? null : null
   const expectedDepositVersion = depositId
     ? requirePositiveVersion(data.expectedDepositVersion, '定金版本')
@@ -1103,14 +1216,16 @@ export function normalizeDebtTransactionInput(data: DebtTransactionInput) {
     amount: centsToMoney(amountCents),
     amountCents,
     date: requireIsoDate(date, '流水日期'),
-    orderNo: readNullableString(data.orderNo),
-    method: readNullableString(data.method),
+    // 减免没有单号、也不走任何资金渠道
+    orderNo: isWriteOff ? null : readNullableString(data.orderNo),
+    method: isWriteOff ? null : readNullableString(data.method),
     depositOrderNo: type === 'PAYMENT' ? readNullableString(data.depositOrderNo) : null,
     depositId,
     expectedDepositVersion,
     sourceType,
     sourceKey,
-    remark: String(data.remark ?? '').trim(),
+    writeOffReason,
+    remark,
   }
 }
 
@@ -1190,17 +1305,33 @@ export function findLikelyRecordedLedgerPayment(
   date: string,
 ) {
   if (!ledgerId || amountCents <= 0) return null
+  // 候选不只是「从没关联过」的收款：关联过、但那条资金流水后来被删了 / 改了金额或地址的，
+  // 关联已经失效，也要能重新认领。否则删掉流水再按另一天重记一遍，两边会各自挂着提醒
+  // （每日流水页说账本这笔没进流水，账本页说流水这笔没进账本），其实是同一笔钱。
+  // 还有效的关联不碰。
   const row = db.prepare(`
-    SELECT id, date, method, remark
-    FROM debt_transactions
-    WHERE ledger_id = ?
-      AND type = 'PAYMENT'
-      AND amount_cents = ?
-      AND COALESCE(deleted_at, '') = ''
-      AND TRIM(COALESCE(source_type, '')) = ''
-      AND deposit_id IS NULL
-      AND ABS(julianday(date) - julianday(?)) <= ?
-    ORDER BY ABS(julianday(date) - julianday(?)) ASC, id ASC
+    SELECT t.id, t.date, t.method, t.remark
+    FROM debt_transactions t
+    WHERE t.ledger_id = ?
+      AND t.type = 'PAYMENT'
+      AND t.amount_cents = ?
+      AND COALESCE(t.deleted_at, '') = ''
+      AND t.deposit_id IS NULL
+      AND (
+        TRIM(COALESCE(t.source_type, '')) = ''
+        OR (
+          t.source_type = '${ACCOUNT_PAYMENT_REMINDER_SOURCE}'
+          AND NOT EXISTS (
+            SELECT 1 FROM account_entries a
+            WHERE a.sync_key = t.source_key
+              AND a.entry_type = '欠款入账'
+              AND a.debt_ledger_id = t.ledger_id
+              AND a.amount_cents = t.amount_cents
+          )
+        )
+      )
+      AND ABS(julianday(t.date) - julianday(?)) <= ?
+    ORDER BY ABS(julianday(t.date) - julianday(?)) ASC, t.id ASC
     LIMIT 1
   `).get(
     ledgerId,

@@ -1,6 +1,9 @@
 /**
- * 地址账本复核：每日流水对不上的收款、退货冲减，由有「复核地址账本」权限的人看过后放行。
+ * 地址账本复核：对不上销售退货单的退货冲减，由有「复核地址账本」权限的人看过后放行。
  * 判定口径在 debt.ts 的 DEBT_TX_NEEDS_REVIEW_SQL，这里只管列清单和落复核记录。
+ *
+ * 账本记了收款、每日流水里没有对应欠款入账的，不走复核，在每日流水页提醒补记 / 忽略
+ * （口径 DEBT_PAYMENT_MISSING_ACCOUNT_SQL，2026-10-16 用户定），清单和忽略也放在这里。
  */
 import {
   type AppDatabase,
@@ -12,7 +15,9 @@ import {
 } from '../core'
 import { writeLog } from '../log'
 import {
+  DEBT_PAYMENT_MISSING_ACCOUNT_SQL,
   DEBT_TX_NEEDS_REVIEW_SQL,
+  debtMissingAccountParams,
   debtReviewParams,
   getDebtTransactionRow,
   rowToDebtTx,
@@ -24,10 +29,12 @@ export interface PendingDebtReview {
   ledgerAddress: string
   ledgerStatus: 'ACTIVE' | 'ARCHIVED'
   customer: string
-  type: 'DEBT' | 'PAYMENT'
+  type: 'DEBT' | 'PAYMENT' | 'WRITE_OFF'
   amount: number
   date: string
   method: string
+  /** 减免原因（只有减免有） */
+  writeOffReason: string
   remark: string
   createdAt: string
 }
@@ -35,7 +42,7 @@ export interface PendingDebtReview {
 /** 全部待复核的流水，含已归档地址 —— 假收款冲平欠款后顺手归档，正是最需要被看见的那种 */
 export function getPendingDebtReviews(db: AppDatabase): PendingDebtReview[] {
   const rows = db.prepare(`
-    SELECT t.id, t.ledger_id, t.type, t.amount_cents, t.date, t.method, t.remark, t.created_at,
+    SELECT t.id, t.ledger_id, t.type, t.amount_cents, t.date, t.method, t.remark, t.created_at, t.write_off_reason,
       l.address AS ledger_address, l.status AS ledger_status, c.name AS customer
     FROM debt_transactions t
     JOIN debt_ledgers l ON l.id = t.ledger_id
@@ -49,7 +56,8 @@ export function getPendingDebtReviews(db: AppDatabase): PendingDebtReview[] {
     ledgerAddress: String(row.ledger_address ?? ''),
     ledgerStatus: String(row.ledger_status ?? 'ACTIVE') === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
     customer: String(row.customer ?? ''),
-    type: String(row.type ?? '') === 'DEBT' ? 'DEBT' : 'PAYMENT',
+    type: (['DEBT', 'WRITE_OFF'] as const).find(type => type === String(row.type ?? '')) ?? 'PAYMENT',
+    writeOffReason: String(row.write_off_reason ?? ''),
     amount: centsToMoney(Number(row.amount_cents ?? 0)),
     date: String(row.date ?? ''),
     method: row.method == null ? '' : String(row.method),
@@ -81,7 +89,7 @@ export function reviewDebtTransaction(db: AppDatabase, txId: number, note: unkno
     }
     db.prepare('UPDATE debt_transactions SET reviewed_at = ?, reviewed_by = ?, review_note = ? WHERE id = ?')
       .run(nowLocal(), reviewerName, cleanNote, txId)
-    const kind = String(row.type) === 'DEBT' ? '退货冲减' : '收款'
+    const kind = String(row.type) === 'DEBT' ? '退货冲减' : String(row.type) === 'WRITE_OFF' ? '减免' : '收款'
     writeLog(
       db,
       `复核账本${kind}：<strong>${escapeHtml(String(row.ledger_address ?? ''))}</strong> ${escapeHtml(String(row.date ?? ''))} `
@@ -89,5 +97,117 @@ export function reviewDebtTransaction(db: AppDatabase, txId: number, note: unkno
       'other',
     )
     return rowToDebtTx(getDebtTransactionRow(db, txId))
+  })()
+}
+
+export interface MissingAccountEntry {
+  transactionId: number
+  ledgerId: number
+  ledgerAddress: string
+  ledgerStatus: 'ACTIVE' | 'ARCHIVED'
+  customer: string
+  amount: number
+  date: string
+  method: string
+  remark: string
+  createdAt: string
+  /** 只有已忽略的才有 */
+  ignoredAt?: string
+  ignoredBy?: string
+  ignoreNote?: string
+}
+
+/** 已忽略的只列最近这些：留条回头路就够了，历史上复核放行过的老收款也都算在里面 */
+const IGNORED_MISSING_LIMIT = 50
+
+/**
+ * 账本里记了收款、每日流水里找不到对应「欠款入账」的清单，给每日流水页的横幅和通知用。
+ * 含已归档地址 —— 冲平欠款后顺手归档的假收款，正是最需要被看见的那种。
+ */
+export function getMissingAccountEntries(db: AppDatabase): { pending: MissingAccountEntry[], ignored: MissingAccountEntry[] } {
+  const select = (ignored: boolean) => db.prepare(`
+    SELECT t.id, t.ledger_id, t.amount_cents, t.date, t.method, t.remark, t.created_at,
+      t.reviewed_at, t.reviewed_by, t.review_note,
+      l.address AS ledger_address, l.status AS ledger_status, c.name AS customer
+    FROM debt_transactions t
+    JOIN debt_ledgers l ON l.id = t.ledger_id
+    JOIN debt_customers c ON c.id = l.customer_id
+    WHERE ${DEBT_PAYMENT_MISSING_ACCOUNT_SQL}
+      AND t.reviewed_at ${ignored ? "<> ''" : "= ''"}
+    ORDER BY ${ignored ? 't.reviewed_at DESC, t.id DESC' : 't.date ASC, t.id ASC'}
+    ${ignored ? `LIMIT ${IGNORED_MISSING_LIMIT}` : ''}
+  `).all(...debtMissingAccountParams(db)) as Record<string, unknown>[]
+  const toItem = (row: Record<string, unknown>): MissingAccountEntry => ({
+    transactionId: Number(row.id),
+    ledgerId: Number(row.ledger_id ?? 0),
+    ledgerAddress: String(row.ledger_address ?? ''),
+    ledgerStatus: String(row.ledger_status ?? 'ACTIVE') === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
+    customer: String(row.customer ?? ''),
+    amount: centsToMoney(Number(row.amount_cents ?? 0)),
+    date: String(row.date ?? ''),
+    method: row.method == null ? '' : String(row.method),
+    remark: String(row.remark ?? ''),
+    createdAt: String(row.created_at ?? ''),
+    ...(row.reviewed_at ? {
+      ignoredAt: String(row.reviewed_at),
+      ignoredBy: String(row.reviewed_by ?? ''),
+      ignoreNote: String(row.review_note ?? ''),
+    } : {}),
+  })
+  return { pending: select(false).map(toItem), ignored: select(true).map(toItem) }
+}
+
+function getMissingAccountRow(db: AppDatabase, txId: number) {
+  return db.prepare(`
+    SELECT t.id, t.amount_cents, t.date, t.reviewed_at, l.address AS ledger_address,
+      CASE WHEN ${DEBT_PAYMENT_MISSING_ACCOUNT_SQL} THEN 1 ELSE 0 END AS missing
+    FROM debt_transactions t
+    JOIN debt_ledgers l ON l.id = t.ledger_id
+    WHERE t.id = ? AND COALESCE(t.deleted_at, '') = ''
+  `).get(...debtMissingAccountParams(db), txId) as Record<string, unknown> | undefined
+}
+
+/**
+ * 忽略一笔「每日流水里没有」的收款：确认这笔不用记进每日流水（比如钱走了别的账、或已在别处核对过）。
+ * 只认当前确实缺流水、还没被忽略的；已经被补记接上或别人刚忽略过的报冲突让前端刷新。
+ * 改了金额会清掉忽略（updateDebtTransaction 里和复核一起作废），重新提醒。
+ */
+export function ignoreMissingAccountEntry(db: AppDatabase, txId: number, note: unknown, operatorName: string) {
+  const cleanNote = String(note ?? '').trim()
+  if (cleanNote.length > 200) throw createValidationError('忽略说明不能超过 200 字')
+  return db.transaction(() => {
+    const row = getMissingAccountRow(db, txId)
+    if (!row) throw createValidationError('流水不存在')
+    if (Number(row.missing) !== 1 || String(row.reviewed_at ?? '') !== '') {
+      throw createConflictError('这笔收款已不需要处理，请刷新后查看', 'MISSING_ACCOUNT_NOT_PENDING')
+    }
+    db.prepare('UPDATE debt_transactions SET reviewed_at = ?, reviewed_by = ?, review_note = ? WHERE id = ?')
+      .run(nowLocal(), operatorName, cleanNote, txId)
+    writeLog(
+      db,
+      `忽略每日流水缺失提醒：<strong>${escapeHtml(String(row.ledger_address ?? ''))}</strong> ${escapeHtml(String(row.date ?? ''))} `
+        + `收款 ¥${centsToMoney(Number(row.amount_cents ?? 0))}${cleanNote ? `（${escapeHtml(cleanNote)}）` : ''}`,
+      'other',
+    )
+    return { transactionId: txId }
+  })()
+}
+
+/** 恢复提醒：撤销忽略，这笔收款重新出现在每日流水页的提醒里 */
+export function restoreMissingAccountEntry(db: AppDatabase, txId: number) {
+  return db.transaction(() => {
+    const row = getMissingAccountRow(db, txId)
+    if (!row) throw createValidationError('流水不存在')
+    if (Number(row.missing) !== 1 || String(row.reviewed_at ?? '') === '') {
+      throw createConflictError('这笔收款没有被忽略，请刷新后查看', 'MISSING_ACCOUNT_NOT_IGNORED')
+    }
+    db.prepare("UPDATE debt_transactions SET reviewed_at = '', reviewed_by = '', review_note = '' WHERE id = ?").run(txId)
+    writeLog(
+      db,
+      `恢复每日流水缺失提醒：<strong>${escapeHtml(String(row.ledger_address ?? ''))}</strong> ${escapeHtml(String(row.date ?? ''))} `
+        + `收款 ¥${centsToMoney(Number(row.amount_cents ?? 0))}`,
+      'other',
+    )
+    return { transactionId: txId }
   })()
 }

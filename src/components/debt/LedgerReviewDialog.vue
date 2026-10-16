@@ -26,6 +26,8 @@ const note = ref('')
 watch(() => props.item?.transactionId, () => { note.value = '' })
 
 const isReturn = computed(() => props.item?.type === 'DEBT')
+const isWriteOff = computed(() => props.item?.type === 'WRITE_OFF')
+const kindName = computed(() => (isReturn.value ? '退货冲减' : isWriteOff.value ? '减免' : '账本收款'))
 const amountText = computed(() => `¥${Math.abs(props.item?.amount ?? 0).toLocaleString()}`)
 </script>
 
@@ -39,8 +41,8 @@ const amountText = computed(() => `¥${Math.abs(props.item?.amount ?? 0).toLocal
   >
     <template #header>
       <div class="lrv-header">
-        <div class="lrv-title">复核{{ isReturn ? '退货冲减' : '账本收款' }}</div>
-        <p class="lrv-desc">每日流水里没有对应的进账，确认无误后放行</p>
+        <div class="lrv-title">复核{{ kindName }}</div>
+        <p class="lrv-desc">{{ isReturn ? '销售业务里没有金额一致的退货单' : isWriteOff ? '减免金额超过审核金额' : '每日流水里没有对应的进账' }}，确认无误后放行</p>
       </div>
     </template>
 
@@ -53,9 +55,9 @@ const amountText = computed(() => `¥${Math.abs(props.item?.amount ?? 0).toLocal
         </dd>
         <dt>客户</dt>
         <dd>{{ props.item.customer || '—' }}</dd>
-        <dt>{{ isReturn ? '冲减' : '收款' }}</dt>
+        <dt>{{ isReturn ? '冲减' : isWriteOff ? '减免' : '收款' }}</dt>
         <dd class="lrv-amount tnum">
-          {{ amountText }}<template v-if="props.item.method"> · {{ props.item.method }}</template>
+          {{ amountText }}<template v-if="isWriteOff && props.item.writeOffReason"> · {{ props.item.writeOffReason }}</template><template v-else-if="props.item.method"> · {{ props.item.method }}</template>
           · {{ props.item.date }}
         </dd>
         <dt>备注</dt>
@@ -74,6 +76,10 @@ const amountText = computed(() => `¥${Math.abs(props.item?.amount ?? 0).toLocal
         <ul v-if="isReturn" class="lrv-list">
           <li>客户确实退了货，退货单号对得上。</li>
           <li>退货金额和实际退回的货品一致。</li>
+        </ul>
+        <ul v-else-if="isWriteOff" class="lrv-list">
+          <li>这笔减免经过同意（谁批的、为什么减），原因和备注写得清楚。</li>
+          <li>不是收了钱没进账、再用减免把欠款冲平。</li>
         </ul>
         <ul v-else class="lrv-list">
           <li>这笔钱确实进了公司账户（转账记录、收款截图、现金交接）。</li>

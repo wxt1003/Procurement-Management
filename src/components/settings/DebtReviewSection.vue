@@ -13,7 +13,9 @@ import Button from 'primevue/button'
 import DatePicker from 'primevue/datepicker'
 import { getDebtReviewWindow, setDebtReviewDates, type DebtReviewWindow } from '../../services/debtService'
 import { errMsg } from '../../utils/errors'
+import { useSectionCollapse } from './useSectionCollapse'
 
+const { sectionOpen, toggleSection } = useSectionCollapse()
 const toast = useToast()
 const reviewWindow = ref<DebtReviewWindow | null>(null)
 const startDate = ref<Date | null>(null)
@@ -59,55 +61,59 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="settings-section">
-    <div class="section-header">
+  <section class="settings-section" :class="{ 'is-collapsed': !sectionOpen }">
+    <div class="section-header section-header--toggle" role="button" tabindex="0" :aria-expanded="sectionOpen" @click="toggleSection" @keydown.enter.prevent="toggleSection" @keydown.space.prevent="toggleSection">
       <div class="section-icon"><FluentIcon name="receipt" :size="20" /></div>
       <div class="section-info">
         <h2 class="section-title">地址账本复核</h2>
-        <p class="section-desc">账本里减少欠款、但每日流水没有对应进账的收款，以及对不上销售退货单金额的退货冲减，需要有「复核地址账本」权限的人确认</p>
+        <p class="section-desc">对不上销售退货单金额的退货冲减，需要有「复核地址账本」权限的人确认；账本收款在每日流水里没有对应进账的，在每日流水页提醒补记</p>
       </div>
+      <FluentIcon :name="sectionOpen ? 'chevron-down' : 'chevron-right'" :size="16" class="section-chevron" />
     </div>
+    <!-- display: contents：展开时版面和没有这层一样；收起时 v-show 整块藏掉 -->
+    <div v-show="sectionOpen" class="section-body">
 
-    <form class="settings-body" @submit.prevent="save">
-      <div class="field">
-        <label class="field-label" for="debt-review-start">历史数据起始日期</label>
-        <DatePicker
-          v-model="startDate"
-          input-id="debt-review-start"
-          date-format="yy-mm-dd"
-          size="small"
-          show-icon
-          class="drs-date"
-        />
-        <small class="drs-hint">
-          功能启用前录入的账本流水，只复核流水日期在这天及之后的。
-          <template v-if="reviewWindow">
-            {{ reviewWindow.enabledAt }} 启用之后新录入、或改过金额的流水，不论日期一律复核。
-          </template>
-        </small>
-      </div>
-      <div class="field">
-        <label class="field-label" for="debt-review-sales-start">进销存启用日期</label>
-        <DatePicker
-          v-model="salesStartDate"
-          input-id="debt-review-sales-start"
-          date-format="yy-mm-dd"
-          size="small"
-          show-icon
-          class="drs-date"
-        />
-        <small class="drs-hint">
-          这天之前的退货冲减，单号来自外部进销存，本系统里没有退货单可对，不进复核。
-          这天及之后的，要和销售业务里的退货单（同单号、同地址、金额一致）对上才免复核。
-        </small>
-      </div>
-      <div class="drs-actions">
-        <Button type="submit" size="small" :loading="saving" :disabled="!startDate || !salesStartDate">
-          <FluentIcon name="checkmark" :size="14" />
-          <span>保存</span>
-        </Button>
-      </div>
-    </form>
+      <form class="settings-body" @submit.prevent="save">
+        <div class="field">
+          <label class="field-label" for="debt-review-start">历史数据起始日期</label>
+          <DatePicker
+            v-model="startDate"
+            input-id="debt-review-start"
+            date-format="yy-mm-dd"
+            size="small"
+            show-icon
+            class="drs-date"
+          />
+          <small class="drs-hint">
+            功能启用前录入的账本流水，只复核 / 提醒流水日期在这天及之后的。
+            <template v-if="reviewWindow">
+              {{ reviewWindow.enabledAt }} 启用之后新录入、或改过金额的流水，不论日期一律纳入。
+            </template>
+          </small>
+        </div>
+        <div class="field">
+          <label class="field-label" for="debt-review-sales-start">进销存启用日期</label>
+          <DatePicker
+            v-model="salesStartDate"
+            input-id="debt-review-sales-start"
+            date-format="yy-mm-dd"
+            size="small"
+            show-icon
+            class="drs-date"
+          />
+          <small class="drs-hint">
+            这天之前的退货冲减，单号来自外部进销存，本系统里没有退货单可对，不进复核。
+            这天及之后的，要和销售业务里的退货单（同单号、同地址、金额一致）对上才免复核。
+          </small>
+        </div>
+        <div class="drs-actions">
+          <Button type="submit" size="small" :loading="saving" :disabled="!startDate || !salesStartDate">
+            <FluentIcon name="checkmark" :size="14" />
+            <span>保存</span>
+          </Button>
+        </div>
+      </form>
+    </div>
   </section>
 </template>
 

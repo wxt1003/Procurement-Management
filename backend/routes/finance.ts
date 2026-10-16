@@ -21,6 +21,7 @@ import {
   getDebtLedgers,
   getDebtLedgersByCustomer,
   getDebtReviewWindow,
+  getDebtWriteOffSettings,
   getDebtSalesOrders,
   getDepositRecord,
   getDepositRecords,
@@ -29,16 +30,20 @@ import {
   getPaymentBalancesBeforeDate,
   getPaymentInitialBalanceStatus,
   getPaymentInitialBalances,
+  getMissingAccountEntries,
   getPendingDebtReviews,
+  ignoreMissingAccountEntry,
   ignoreAccountPaymentReminder,
   patchAccountEntry,
   reorderAccountEntries,
   restoreAccountPaymentReminder,
+  restoreMissingAccountEntry,
   reviewDebtTransaction,
   saveAccountEntriesForDate,
   setDebtCustomerActive,
   setDebtReviewSalesStartDate,
   setDebtReviewStartDate,
+  setDebtWriteOffThreshold,
   setPaymentInitialBalances,
   updateDebtCustomer,
   updateDebtLedger,
@@ -81,6 +86,13 @@ export const financeRoutes: RouteDef[] = [
   {
     method: 'PUT', path: '/api/settings/payment-initial-balances', auth: 'admin',
     handler: async ({ body, db }) => setPaymentInitialBalances(db, (await body())?.balances),
+  },
+
+  /* ── 地址账本减免：原因选项谁都要用（记账表单），审核金额只有管理员能改 ── */
+  { method: 'GET', path: '/api/settings/debt-write-off', auth: 'user', handler: ({ db }) => getDebtWriteOffSettings(db) },
+  {
+    method: 'PUT', path: '/api/settings/debt-write-off', auth: 'admin',
+    handler: async ({ body, db }) => setDebtWriteOffThreshold(db, (await body() as { reviewThreshold?: unknown } | null)?.reviewThreshold),
   },
 
   /* ── 账本复核起始日 ── */
@@ -222,6 +234,20 @@ export const financeRoutes: RouteDef[] = [
   {
     method: 'POST', path: '/api/debt/payment-reminders/restore', auth: 'user',
     handler: async ({ body, db }) => restoreAccountPaymentReminder(db, (await body() as { syncKey?: unknown })?.syncKey),
+  },
+
+  /* ── 账本收款在每日流水里没有记录（每日流水页横幅 / 通知）：谁都能看，忽略要能编辑每日流水 ── */
+  { method: 'GET', path: '/api/debt/missing-account-entries', auth: 'user', handler: ({ db }) => getMissingAccountEntries(db) },
+  {
+    method: 'POST', path: '/api/debt/transactions/:id/ignore-missing-account', auth: ACCOUNT_EDIT,
+    handler: async ({ body, db, id, user }) => {
+      const data = await body() as { note?: unknown } | null
+      return ignoreMissingAccountEntry(db, id(), data?.note, user.displayName || user.username)
+    },
+  },
+  {
+    method: 'POST', path: '/api/debt/transactions/:id/restore-missing-account', auth: ACCOUNT_EDIT,
+    handler: ({ db, id }) => restoreMissingAccountEntry(db, id()),
   },
 
   /* ── 定金 ── */

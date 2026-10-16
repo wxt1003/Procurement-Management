@@ -12,6 +12,7 @@ import draggable from 'vuedraggable'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
 import { errMsg } from '../../utils/errors'
 import type { IconName } from '../common/icons'
+import { useSectionCollapse } from './useSectionCollapse'
 
 export interface DictionaryUsage {
   inUse: boolean
@@ -28,6 +29,7 @@ export interface DictionaryApi {
   reorder: (names: string[]) => Promise<string[]>
 }
 
+const { sectionOpen, toggleSection } = useSectionCollapse()
 const props = withDefaults(defineProps<{
   /** 名词，用来拼提示文案：「付款方式」「库位」「费用名称」 */
   noun: string
@@ -151,85 +153,89 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="settings-section">
-    <div class="section-header">
+  <section class="settings-section" :class="{ 'is-collapsed': !sectionOpen }">
+    <div class="section-header section-header--toggle" role="button" tabindex="0" :aria-expanded="sectionOpen" @click="toggleSection" @keydown.enter.prevent="toggleSection" @keydown.space.prevent="toggleSection">
       <div class="section-icon"><FluentIcon :name="icon" :size="20" /></div>
       <div class="section-info">
         <h2 class="section-title">{{ title }}</h2>
         <p class="section-desc">{{ desc }}</p>
       </div>
+      <FluentIcon :name="sectionOpen ? 'chevron-down' : 'chevron-right'" :size="16" class="section-chevron" />
     </div>
+    <!-- display: contents：展开时版面和没有这层一样；收起时 v-show 整块藏掉 -->
+    <div v-show="sectionOpen" class="section-body">
 
-    <draggable
-      v-model="items"
-      :item-key="(name: string) => name"
-      class="method-list"
-      handle=".method-drag"
-      ghost-class="method-ghost"
-      drag-class="method-dragging"
-      :animation="150"
-      :disabled="orderSaving"
-      @end="persistOrder"
-    >
-      <template #item="{ element: name }">
-        <div
-          class="method-item"
-          :class="{ 'is-locked': isLocked(name) }"
-          :title="itemTitle(name)"
-        >
-          <button
-            type="button"
-            class="method-drag"
-            title="拖动调整顺序"
-            :aria-label="`拖动调整「${name}」的顺序`"
+      <draggable
+        v-model="items"
+        :item-key="(name: string) => name"
+        class="method-list"
+        handle=".method-drag"
+        ghost-class="method-ghost"
+        drag-class="method-dragging"
+        :animation="150"
+        :disabled="orderSaving"
+        @end="persistOrder"
+      >
+        <template #item="{ element: name }">
+          <div
+            class="method-item"
+            :class="{ 'is-locked': isLocked(name) }"
+            :title="itemTitle(name)"
           >
-            <FluentIcon name="arrow-sort" :size="14" />
-          </button>
-          <span class="method-name">{{ name }}</span>
-          <span v-if="isLocked(name)" class="method-lock">
-            <FluentIcon name="lock" :size="12" />
-          </span>
-          <button
-            v-else
-            type="button"
-            class="method-remove"
-            title="删除"
-            @click="askDelete(name)"
-          >
-            <FluentIcon name="dismiss" :size="12" />
-          </button>
-        </div>
-      </template>
+            <button
+              type="button"
+              class="method-drag"
+              title="拖动调整顺序"
+              :aria-label="`拖动调整「${name}」的顺序`"
+            >
+              <FluentIcon name="arrow-sort" :size="14" />
+            </button>
+            <span class="method-name">{{ name }}</span>
+            <span v-if="isLocked(name)" class="method-lock">
+              <FluentIcon name="lock" :size="12" />
+            </span>
+            <button
+              v-else
+              type="button"
+              class="method-remove"
+              title="删除"
+              @click="askDelete(name)"
+            >
+              <FluentIcon name="dismiss" :size="12" />
+            </button>
+          </div>
+        </template>
 
-      <!-- 添加入口放在 footer 里跟着胶囊排版走；vuedraggable 只把 item 插槽的元素标成可拖动，footer 不参与排序 -->
-      <template #footer>
-        <div v-if="!adding" class="method-add" @click="adding = true">
-          <FluentIcon name="add" :size="14" class="method-icon" />
-          <span class="method-name">添加{{ noun }}</span>
-        </div>
-        <div v-else class="method-add-row">
-          <InputText
-            v-model="newName"
-            :placeholder="placeholder"
-            size="small"
-            class="method-add-input"
-            :class="{ 'p-invalid': !!error }"
-            autofocus
-            @keyup.enter="doAdd"
-            @keyup.esc="cancelAdd"
-          />
-          <Button label="添加" size="small" @click="doAdd" />
-          <Button text rounded size="small" severity="secondary" @click="cancelAdd">
-            <FluentIcon name="dismiss" :size="14" />
-          </Button>
-        </div>
-        <small v-if="error" class="method-err">{{ error }}</small>
-      </template>
-    </draggable>
+        <!-- 添加入口放在 footer 里跟着胶囊排版走；vuedraggable 只把 item 插槽的元素标成可拖动，footer 不参与排序 -->
+        <template #footer>
+          <div v-if="!adding" class="method-add" @click="adding = true">
+            <FluentIcon name="add" :size="14" class="method-icon" />
+            <span class="method-name">添加{{ noun }}</span>
+          </div>
+          <div v-else class="method-add-row">
+            <InputText
+              v-model="newName"
+              :placeholder="placeholder"
+              size="small"
+              class="method-add-input"
+              :class="{ 'p-invalid': !!error }"
+              autofocus
+              @keyup.enter="doAdd"
+              @keyup.esc="cancelAdd"
+            />
+            <Button label="添加" size="small" @click="doAdd" />
+            <Button text rounded size="small" severity="secondary" @click="cancelAdd">
+              <FluentIcon name="dismiss" :size="14" />
+            </Button>
+          </div>
+          <small v-if="error" class="method-err">{{ error }}</small>
+        </template>
+      </draggable>
 
-    <div v-for="hint in hints" :key="hint" class="method-hint">
-      <FluentIcon name="info" :size="14" />
-      <span>{{ hint }}</span>
+      <div v-for="hint in hints" :key="hint" class="method-hint">
+        <FluentIcon name="info" :size="14" />
+        <span>{{ hint }}</span>
+      </div>
     </div>
   </section>
 </template>

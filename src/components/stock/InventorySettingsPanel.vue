@@ -20,7 +20,9 @@ import {
 import { useAppToast } from '../../composables/useAppToast'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
 import type { PriceTier } from '../../types'
+import { useSectionCollapse } from '../settings/useSectionCollapse'
 
+const { sectionOpen, toggleSection } = useSectionCollapse()
 const appToast = useAppToast()
 const { confirmDanger } = useConfirmDialog()
 
@@ -115,8 +117,8 @@ onMounted(async () => {
 
 <template>
   <!-- ── 销售价位 ── -->
-  <section class="settings-section">
-    <div class="section-header">
+  <section class="settings-section" :class="{ 'is-collapsed': !sectionOpen }">
+    <div class="section-header section-header--toggle" role="button" tabindex="0" :aria-expanded="sectionOpen" @click="toggleSection" @keydown.enter.prevent="toggleSection" @keydown.space.prevent="toggleSection">
       <div class="section-icon"><FluentIcon name="tag" :size="20" /></div>
       <div class="section-info">
         <h2 class="section-title">销售价位</h2>
@@ -124,89 +126,93 @@ onMounted(async () => {
           档数不限，加一档只是插一行数据；在商品档案里给各档填售价，在客户档案里给客户指定用哪一档
         </p>
       </div>
+      <FluentIcon :name="sectionOpen ? 'chevron-down' : 'chevron-right'" :size="16" class="section-chevron" />
     </div>
+    <!-- display: contents：展开时版面和没有这层一样；收起时 v-show 整块藏掉 -->
+    <div v-show="sectionOpen" class="section-body">
 
-    <div v-if="tiersLoading" class="tier-loading">
-      <FluentIcon name="sync" :size="16" class="spin" />
-      <span>正在加载...</span>
-    </div>
+      <div v-if="tiersLoading" class="tier-loading">
+        <FluentIcon name="sync" :size="16" class="spin" />
+        <span>正在加载...</span>
+      </div>
 
-    <div v-else class="tier-list">
-      <div
-        v-for="tier in tiers"
-        :key="tier.code"
-        class="tier-item"
-        :class="{ 'is-off': !tier.isActive }"
-      >
-        <span class="tier-code tnum">{{ tier.code }}</span>
-        <input
-          class="tier-label"
-          :value="tier.label"
-          :disabled="busyCode === tier.code"
-          @change="renameTier(tier, ($event.target as HTMLInputElement).value)"
-        />
-        <span class="tier-usage">
-          {{ tier.pricedGoodsCount }} 个商品 · {{ tier.customerCount }} 个客户
+      <div v-else class="tier-list">
+        <div
+          v-for="tier in tiers"
+          :key="tier.code"
+          class="tier-item"
+          :class="{ 'is-off': !tier.isActive }"
+        >
+          <span class="tier-code tnum">{{ tier.code }}</span>
+          <input
+            class="tier-label"
+            :value="tier.label"
+            :disabled="busyCode === tier.code"
+            @change="renameTier(tier, ($event.target as HTMLInputElement).value)"
+          />
+          <span class="tier-usage">
+            {{ tier.pricedGoodsCount }} 个商品 · {{ tier.customerCount }} 个客户
+          </span>
+          <span v-if="!tier.isActive" class="tier-off-pill">已停用</span>
+          <button
+            type="button" class="tier-btn"
+            :title="tier.isActive ? '停用后不再参与开单取价，已有数据保持可查' : '重新启用'"
+            :disabled="busyCode === tier.code"
+            @click="toggleActive(tier)"
+          >
+            <FluentIcon :name="tier.isActive ? 'eye-off' : 'eye'" :size="13" />
+            <span>{{ tier.isActive ? '停用' : '启用' }}</span>
+          </button>
+          <button
+            type="button" class="tier-btn tier-btn--danger"
+            :disabled="busyCode === tier.code || tier.pricedGoodsCount > 0 || tier.customerCount > 0"
+            :title="tier.pricedGoodsCount > 0 || tier.customerCount > 0
+              ? '已被商品或客户引用，不能删除；如需停止使用请改为停用'
+              : '删除'"
+            @click="askDeleteTier(tier)"
+          >
+            <FluentIcon name="delete" :size="13" />
+          </button>
+        </div>
+
+        <div v-if="!adding" class="tier-add" @click="adding = true">
+          <FluentIcon name="add" :size="14" />
+          <span>添加价位</span>
+        </div>
+        <div v-else class="tier-add-row">
+          <InputText
+            v-model="newTier.code"
+            placeholder="标识 如 C"
+            size="small"
+            class="tier-add-code"
+            autofocus
+            @keyup.enter="doAddTier"
+          />
+          <InputText
+            v-model="newTier.label"
+            placeholder="显示名 如 工程价"
+            size="small"
+            class="tier-add-label"
+            @keyup.enter="doAddTier"
+          />
+          <Button label="添加" size="small" @click="doAddTier" />
+          <Button
+            text rounded size="small" severity="secondary"
+            @click="adding = false; newTier = { code: '', label: '' }"
+          >
+            <FluentIcon name="dismiss" :size="14" />
+          </Button>
+        </div>
+      </div>
+
+      <div class="tier-hint">
+        <FluentIcon name="info" :size="14" />
+        <span>
+          客户没指定价位时，开单取该客户对该编号的最近成交价；都没有就留空手填。
+          指定了价位的客户，他们的成交记录不参与「最近成交价」的计算——
+          否则一次手工改价会渗进散客的取价。
         </span>
-        <span v-if="!tier.isActive" class="tier-off-pill">已停用</span>
-        <button
-          type="button" class="tier-btn"
-          :title="tier.isActive ? '停用后不再参与开单取价，已有数据保持可查' : '重新启用'"
-          :disabled="busyCode === tier.code"
-          @click="toggleActive(tier)"
-        >
-          <FluentIcon :name="tier.isActive ? 'eye-off' : 'eye'" :size="13" />
-          <span>{{ tier.isActive ? '停用' : '启用' }}</span>
-        </button>
-        <button
-          type="button" class="tier-btn tier-btn--danger"
-          :disabled="busyCode === tier.code || tier.pricedGoodsCount > 0 || tier.customerCount > 0"
-          :title="tier.pricedGoodsCount > 0 || tier.customerCount > 0
-            ? '已被商品或客户引用，不能删除；如需停止使用请改为停用'
-            : '删除'"
-          @click="askDeleteTier(tier)"
-        >
-          <FluentIcon name="delete" :size="13" />
-        </button>
       </div>
-
-      <div v-if="!adding" class="tier-add" @click="adding = true">
-        <FluentIcon name="add" :size="14" />
-        <span>添加价位</span>
-      </div>
-      <div v-else class="tier-add-row">
-        <InputText
-          v-model="newTier.code"
-          placeholder="标识 如 C"
-          size="small"
-          class="tier-add-code"
-          autofocus
-          @keyup.enter="doAddTier"
-        />
-        <InputText
-          v-model="newTier.label"
-          placeholder="显示名 如 工程价"
-          size="small"
-          class="tier-add-label"
-          @keyup.enter="doAddTier"
-        />
-        <Button label="添加" size="small" @click="doAddTier" />
-        <Button
-          text rounded size="small" severity="secondary"
-          @click="adding = false; newTier = { code: '', label: '' }"
-        >
-          <FluentIcon name="dismiss" :size="14" />
-        </Button>
-      </div>
-    </div>
-
-    <div class="tier-hint">
-      <FluentIcon name="info" :size="14" />
-      <span>
-        客户没指定价位时，开单取该客户对该编号的最近成交价；都没有就留空手填。
-        指定了价位的客户，他们的成交记录不参与「最近成交价」的计算——
-        否则一次手工改价会渗进散客的取价。
-      </span>
     </div>
   </section>
 </template>
@@ -338,4 +344,34 @@ onMounted(async () => {
 .tier-hint :deep(svg) { flex-shrink: 0; margin-top: 2px; }
 
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+/* 折叠（useSectionCollapse）：默认收起，点标题行展开。
+ * 收起时只剩标题行，去掉它下面的分隔线和留白；内容层 display: contents，展开时版面不变。 */
+.section-header--toggle {
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--fui-radius-md);
+}
+
+.section-header--toggle:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: 4px;
+}
+
+.section-header--toggle:hover .section-title { color: var(--fui-brand); }
+
+.section-chevron {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--fui-text-3);
+}
+
+.section-header--toggle:hover .section-chevron { color: var(--fui-text-1); }
+
+.settings-section.is-collapsed .section-header {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.section-body { display: contents; }
 </style>

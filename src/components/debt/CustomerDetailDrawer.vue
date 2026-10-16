@@ -225,7 +225,10 @@ const TX_KIND_OPTIONS: Array<{ value: DebtTxType | ''; label: string }> = [
   { value: '', label: '全部' },
   { value: 'DEBT', label: '赊销欠款' },
   { value: 'PAYMENT', label: '收款核销' },
+  { value: 'WRITE_OFF', label: '减免' },
 ]
+
+const TX_KIND_LABEL: Record<DebtTxType, string> = { DEBT: '形成欠款', PAYMENT: '收款核销', WRITE_OFF: '减免' }
 
 const scopeText = computed(() =>
   activeLedger.value ? `当前聚焦：「${activeLedger.value.address}」` : '全部送货地址合并',
@@ -239,6 +242,7 @@ function txDescription(tx: DebtTransaction): string {
   if (tx.remark) return tx.orderNo ? `${tx.remark} · ${tx.orderNo}` : tx.remark
   if (tx.orderNo) return `销售单 ${tx.orderNo}`
   if (tx.type === 'DEBT') return '商品销售出库单 (赊销)'
+  if (tx.type === 'WRITE_OFF') return tx.writeOffReason ? `减免 · ${tx.writeOffReason}` : '减免'
   return tx.method ? `${tx.method}收款核销` : '往来收款'
 }
 
@@ -528,7 +532,7 @@ onBeforeUnmount(() => {
                     <td class="tnum" :title="tx.date">{{ smartDate(tx.date) }}</td>
                     <td>
                       <span class="kind-tag" :class="tx.type === 'DEBT' ? 'kind-debt' : 'kind-payment'">
-                        {{ tx.type === 'DEBT' ? '形成欠款' : '收款核销' }}
+                        {{ TX_KIND_LABEL[tx.type] }}
                       </span>
                     </td>
                     <td class="tx-desc">
@@ -624,7 +628,7 @@ onBeforeUnmount(() => {
           <tr v-for="tx in transactions.slice(0, 10)" :key="tx.id">
             <td class="tnum">{{ tx.date }}</td>
             <td>{{ txDescription(tx) }}</td>
-            <td>{{ tx.type === 'DEBT' ? '赊销欠款' : '收款核销' }}</td>
+            <td>{{ tx.type === 'DEBT' ? '赊销欠款' : TX_KIND_LABEL[tx.type] }}</td>
             <td class="tnum sheet-num" :class="tx.type === 'DEBT' ? 'text-danger' : 'text-success'">
               {{ tx.type === 'DEBT' ? '+' : '-' }}¥{{ fmtMoney(tx.amount) }}
             </td>

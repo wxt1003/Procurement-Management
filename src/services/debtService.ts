@@ -2,7 +2,7 @@ import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
   Customer, Ledger, DebtTransaction,
   CreateCustomerDto, CreateLedgerDto, CustomerProfileDto, CustomerProfileResult, CreateDebtTxDto, DebtSalesOrder, AccountPaymentReminder,
-  AccountPaymentReminderIgnoreResult, DebtDashboardStats, PendingDebtReview,
+  AccountPaymentReminderIgnoreResult, DebtDashboardStats, MissingAccountEntries, PendingDebtReview,
 } from '../types'
 
 export async function getDebtStats(month?: string): Promise<DebtDashboardStats> {
@@ -16,6 +16,8 @@ export async function getDebtStats(month?: string): Promise<DebtDashboardStats> 
       monthDebtCount: 0,
       monthPayment: 0,
       monthPaymentCount: 0,
+      monthWriteOff: 0,
+      monthWriteOffCount: 0,
       topCustomers: [],
     }
   }
@@ -124,9 +126,39 @@ export async function setDebtReviewDates(dates: { startDate: string, salesStartD
   return apiPut<DebtReviewWindow>('/api/settings/debt-review', dates)
 }
 
+export interface DebtWriteOffSettings {
+  /** 单笔减免超过这个金额（元）要复核；0 = 每笔都要复核 */
+  reviewThreshold: number
+  /** 减免原因的固定选项 */
+  reasons: string[]
+}
+
+export async function getDebtWriteOffSettings(): Promise<DebtWriteOffSettings> {
+  return apiGet<DebtWriteOffSettings>('/api/settings/debt-write-off')
+}
+
+/** 只有系统管理员能改 */
+export async function setDebtWriteOffThreshold(reviewThreshold: number): Promise<DebtWriteOffSettings> {
+  return apiPut<DebtWriteOffSettings>('/api/settings/debt-write-off', { reviewThreshold })
+}
+
 /** 待复核的账本流水。只有「复核地址账本」权限能调 */
 export async function getPendingDebtReviews(): Promise<PendingDebtReview[]> {
   return apiGet<PendingDebtReview[]>('/api/debt/reviews')
+}
+
+/** 账本记了收款、每日流水里没有对应欠款入账的清单（每日流水页横幅 / 通知用） */
+export async function getMissingAccountEntries(): Promise<MissingAccountEntries> {
+  return apiGet<MissingAccountEntries>('/api/debt/missing-account-entries')
+}
+
+/** 忽略：这笔收款不用记进每日流水。要「编辑每日流水」权限 */
+export async function ignoreMissingAccountEntry(txId: number, note = ''): Promise<{ transactionId: number }> {
+  return apiPost<{ transactionId: number }>(`/api/debt/transactions/${txId}/ignore-missing-account`, { note })
+}
+
+export async function restoreMissingAccountEntry(txId: number): Promise<{ transactionId: number }> {
+  return apiPost<{ transactionId: number }>(`/api/debt/transactions/${txId}/restore-missing-account`, {})
 }
 
 export async function reviewDebtTransaction(txId: number | string, note: string): Promise<DebtTransaction> {

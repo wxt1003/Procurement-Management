@@ -38,6 +38,7 @@ function styleOf(event: SalesTimelineEvent): { tone: Tone; icon: IconName } {
       if (event.doc?.docType === 'REVERSAL') return { tone: 'danger', icon: 'arrow-undo' }
       return { tone: 'stock', icon: 'box' }
     case 'PAID': case 'DEBT': case 'PAYMENT': return { tone: 'money', icon: 'money' }
+    case 'WRITE_OFF': return { tone: 'money', icon: 'tag' }
     case 'TX_EDIT': return { tone: 'money', icon: 'edit' }
     case 'TX_DELETE': return { tone: 'danger', icon: 'delete' }
     case 'VOID': return { tone: 'danger', icon: 'dismiss-circle' }
@@ -48,6 +49,7 @@ function styleOf(event: SalesTimelineEvent): { tone: Tone; icon: IconName } {
 /** 流水的叫法：记欠款 / 冲减 / 收款 */
 function txName(event: SalesTimelineEvent) {
   if (event.txType === 'PAYMENT') return '收款'
+  if (event.txType === 'WRITE_OFF') return '减免'
   return event.amountCents < 0 ? '冲减' : '欠款'
 }
 
@@ -94,9 +96,10 @@ const rows = computed(() => shown.value.map((event, index) => ({
                 {{ row.event.amountCents < 0 ? '冲减欠款' : '记入欠款' }} {{ signed(row.event.amountCents) }}
               </template>
               <template v-else-if="row.event.kind === 'PAYMENT'">收款 {{ yuan(row.event.amountCents) }}</template>
+              <template v-else-if="row.event.kind === 'WRITE_OFF'">减免 {{ yuan(row.event.amountCents) }}</template>
               <template v-else-if="row.event.kind === 'TX_EDIT'">修改{{ txName(row.event) }}流水</template>
               <template v-else-if="row.event.kind === 'TX_DELETE'">
-                删除{{ txName(row.event) }}流水 <s class="sdt-struck">{{ row.event.txType === 'PAYMENT' ? yuan(row.event.amountCents) : signed(row.event.amountCents) }}</s>
+                删除{{ txName(row.event) }}流水 <s class="sdt-struck">{{ row.event.txType === 'DEBT' ? signed(row.event.amountCents) : yuan(row.event.amountCents) }}</s>
               </template>
               <template v-else-if="row.event.kind === 'LEDGER'">
                 现在 ·
@@ -150,16 +153,17 @@ const rows = computed(() => shown.value.map((event, index) => ({
 
               <!-- 账本流水：挂的单据 / 旧系统单号、收款方式、过账后几天、已删除 -->
               <template v-else>
-                <template v-if="row.event.kind === 'TX_EDIT'"> · 改后 <span class="sdt-amt">{{ row.event.txType === 'PAYMENT' ? yuan(row.event.amountCents) : signed(row.event.amountCents) }}</span></template>
+                <template v-if="row.event.kind === 'TX_EDIT'"> · 改后 <span class="sdt-amt">{{ row.event.txType === 'DEBT' ? signed(row.event.amountCents) : yuan(row.event.amountCents) }}</span></template>
                 <template v-if="row.event.doc">
                   · 挂 <router-link :to="`/sales-orders/${row.event.doc.id}`" class="sdt-link">{{ row.event.doc.orderNo }}</router-link>
                 </template>
                 <template v-else-if="row.event.refNo"> · 挂单号 {{ row.event.refNo }}<span class="sdt-muted">（旧系统单号）</span></template>
+                <template v-if="row.event.kind === 'WRITE_OFF' && row.event.method"> · {{ row.event.method }}</template>
                 <template v-if="row.event.kind === 'PAYMENT' && (row.event.method || row.event.deposit)">
                   · {{ [row.event.method, row.event.deposit ? '定金抵扣' : ''].filter(Boolean).join(' · ') }}
                 </template>
-                <template v-if="(row.event.kind === 'DEBT' || row.event.kind === 'PAYMENT') && row.event.daysAfterPost"> · 过账后 {{ row.event.daysAfterPost }} 天</template>
-                <template v-if="(row.event.kind === 'DEBT' || row.event.kind === 'PAYMENT') && row.event.deletedAt"> · {{ row.event.deletedAt.slice(5, 16) }} 已删除</template>
+                <template v-if="(row.event.kind === 'DEBT' || row.event.kind === 'PAYMENT' || row.event.kind === 'WRITE_OFF') && row.event.daysAfterPost"> · 过账后 {{ row.event.daysAfterPost }} 天</template>
+                <template v-if="(row.event.kind === 'DEBT' || row.event.kind === 'PAYMENT' || row.event.kind === 'WRITE_OFF') && row.event.deletedAt"> · {{ row.event.deletedAt.slice(5, 16) }} 已删除</template>
               </template>
             </template>
           </div>

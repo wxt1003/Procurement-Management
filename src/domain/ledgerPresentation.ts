@@ -15,6 +15,16 @@ export function customerTypeLabel(t: CustomerType): string {
   return t === 'COMPANY' ? '公司客户' : t === 'RETAIL' ? '零售客户' : '个人客户'
 }
 
+/** 减免原因的兜底选项：正常从 /api/settings/debt-write-off 取，取不到时用这份（和后端 DEBT_WRITE_OFF_REASONS 一致） */
+export const DEBT_WRITE_OFF_REASONS = ['抹零', '优惠让利', '质量折让', '坏账核销', '其他']
+
+/** 流水类型的短名：欠款 / 收款 / 减免 */
+export function debtTxTypeLabel(tx: Pick<DebtTransaction, 'type'>): string {
+  if (tx.type === 'DEBT') return '欠款'
+  if (tx.type === 'WRITE_OFF') return '减免'
+  return '收款'
+}
+
 export function debtTransactionAmountText(tx: DebtTransaction): string {
   const sign = tx.type === 'DEBT'
     ? (tx.amount < 0 ? '−' : '+')
@@ -23,7 +33,7 @@ export function debtTransactionAmountText(tx: DebtTransaction): string {
 }
 
 export function debtTransactionAmountClass(tx: DebtTransaction): string {
-  if (tx.type === 'PAYMENT' || tx.amount < 0) return 'num-clear'
+  if (tx.type === 'PAYMENT' || tx.type === 'WRITE_OFF' || tx.amount < 0) return 'num-clear'
   return 'num-debt'
 }
 
@@ -43,6 +53,9 @@ export function isDepositDeductionTx(tx: DebtTransaction): boolean {
 export function debtTransactionMetaText(tx: DebtTransaction): string {
   if (tx.type === 'DEBT') {
     return tx.orderNo || '欠款记录'
+  }
+  if (tx.type === 'WRITE_OFF') {
+    return tx.writeOffReason ? `减免 · ${tx.writeOffReason}` : '减免'
   }
   if (isDepositDeductionTx(tx)) {
     return '定金抵扣'

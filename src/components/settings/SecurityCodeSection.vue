@@ -10,7 +10,9 @@ import {
   changeAttendanceSalaryPassword,
 } from '../../services/attendanceService'
 import { errMsg } from '../../utils/errors'
+import { useSectionCollapse } from './useSectionCollapse'
 
+const { sectionOpen, toggleSection } = useSectionCollapse()
 const toast = useToast()
 
 const logPwdStatus = ref({ passwordSet: false })
@@ -70,41 +72,45 @@ onMounted(checkLogPwdStatus)
 </script>
 
 <template>
-  <section class="settings-section">
-    <div class="section-header">
+  <section class="settings-section" :class="{ 'is-collapsed': !sectionOpen }">
+    <div class="section-header section-header--toggle" role="button" tabindex="0" :aria-expanded="sectionOpen" @click="toggleSection" @keydown.enter.prevent="toggleSection" @keydown.space.prevent="toggleSection">
       <div class="section-icon"><FluentIcon name="shield" :size="20" /></div>
       <div class="section-info">
         <h2 class="section-title">系统安全码管理</h2>
         <p class="section-desc">修改操作日志清空及考勤工资查看验证的管理密码</p>
       </div>
+      <FluentIcon :name="sectionOpen ? 'chevron-down' : 'chevron-right'" :size="16" class="section-chevron" />
     </div>
+    <!-- display: contents：展开时版面和没有这层一样；收起时 v-show 整块藏掉 -->
+    <div v-show="sectionOpen" class="section-body">
 
-    <form @submit.prevent="doChangeLogPassword" class="settings-body">
-      <div v-if="!logPwdStatus.passwordSet" class="password-unset-hint">
-        <FluentIcon name="info" :size="14" />
-        <span>当前系统尚未设置管理密码，可在此直接设置初始密码。</span>
-      </div>
+      <form @submit.prevent="doChangeLogPassword" class="settings-body">
+        <div v-if="!logPwdStatus.passwordSet" class="password-unset-hint">
+          <FluentIcon name="info" :size="14" />
+          <span>当前系统尚未设置管理密码，可在此直接设置初始密码。</span>
+        </div>
 
-      <div v-if="logPwdStatus.passwordSet" class="field">
-        <label class="field-label">原管理密码 <span class="req">*</span></label>
-        <InputText v-model="logPwdForm.oldPassword" type="password" size="small" class="full" required />
-      </div>
-      <div class="field">
-        <label class="field-label">{{ logPwdStatus.passwordSet ? '新管理密码 (至少 6 位)' : '设置管理密码 (至少 6 位)' }} <span class="req">*</span></label>
-        <InputText v-model="logPwdForm.newPassword" type="password" size="small" class="full" required />
-      </div>
-      <div class="field">
-        <label class="field-label">确认新密码 <span class="req">*</span></label>
-        <InputText v-model="logPwdForm.confirmPassword" type="password" size="small" class="full" required />
-      </div>
-      <small v-if="logPwdErr" class="form-err">{{ logPwdErr }}</small>
-      <div class="pwd-actions">
-        <Button type="submit" size="small" :loading="logPwdBusy">
-          <FluentIcon :name="logPwdBusy ? 'sync' : 'checkmark'" :size="14" :class="{ spin: logPwdBusy }" />
-          <span>{{ logPwdStatus.passwordSet ? '修改密码' : '设置密码' }}</span>
-        </Button>
-      </div>
-    </form>
+        <div v-if="logPwdStatus.passwordSet" class="field">
+          <label class="field-label">原管理密码 <span class="req">*</span></label>
+          <InputText v-model="logPwdForm.oldPassword" type="password" size="small" class="full" required />
+        </div>
+        <div class="field">
+          <label class="field-label">{{ logPwdStatus.passwordSet ? '新管理密码 (至少 6 位)' : '设置管理密码 (至少 6 位)' }} <span class="req">*</span></label>
+          <InputText v-model="logPwdForm.newPassword" type="password" size="small" class="full" required />
+        </div>
+        <div class="field">
+          <label class="field-label">确认新密码 <span class="req">*</span></label>
+          <InputText v-model="logPwdForm.confirmPassword" type="password" size="small" class="full" required />
+        </div>
+        <small v-if="logPwdErr" class="form-err">{{ logPwdErr }}</small>
+        <div class="pwd-actions">
+          <Button type="submit" size="small" :loading="logPwdBusy">
+            <FluentIcon :name="logPwdBusy ? 'sync' : 'checkmark'" :size="14" :class="{ spin: logPwdBusy }" />
+            <span>{{ logPwdStatus.passwordSet ? '修改密码' : '设置密码' }}</span>
+          </Button>
+        </div>
+      </form>
+    </div>
   </section>
 </template>
 

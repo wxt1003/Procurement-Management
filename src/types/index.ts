@@ -149,6 +149,9 @@ export interface DebtDashboardStats {
   monthDebtCount: number
   monthPayment: number
   monthPaymentCount: number
+  /** 本月减免，不算回款 */
+  monthWriteOff: number
+  monthWriteOffCount: number
   topCustomers: DebtCustomerRank[]
 }
 
@@ -1417,7 +1420,7 @@ export interface SalesMoreInfo extends SalesMoreInfoDto {
 }
 
 /** 地址时间线的一条。规则见 backend/db/salesTimeline.ts */
-export type SalesTimelineKind = 'POST' | 'PAID' | 'VOID' | 'DEBT' | 'PAYMENT' | 'TX_EDIT' | 'TX_DELETE' | 'LEDGER'
+export type SalesTimelineKind = 'POST' | 'PAID' | 'VOID' | 'DEBT' | 'PAYMENT' | 'WRITE_OFF' | 'TX_EDIT' | 'TX_DELETE' | 'LEDGER'
 
 export interface SalesTimelineEvent {
   kind: SalesTimelineKind
@@ -1439,7 +1442,7 @@ export interface SalesTimelineEvent {
   sources: Array<{ id: number; orderNo: string }>
   /** 账本流水挂的单号在系统里找不到单据（旧系统迁来的） */
   refNo: string
-  txType: 'DEBT' | 'PAYMENT' | ''
+  txType: 'DEBT' | 'PAYMENT' | 'WRITE_OFF' | ''
   method: string
   deposit: boolean
   fromAccount: boolean
@@ -1849,7 +1852,8 @@ export interface PermissionDefinition {
 export type CustomerType = 'COMPANY' | 'INDIVIDUAL' | 'RETAIL'
 export type CustomerStatus = 'ACTIVE' | 'INACTIVE'
 export type LedgerStatus = 'ACTIVE' | 'ARCHIVED'
-export type DebtTxType = 'DEBT' | 'PAYMENT'
+/** WRITE_OFF：减免（抹零 / 优惠 / 折让），没有资金进账却让欠款变少，不算回款 */
+export type DebtTxType = 'DEBT' | 'PAYMENT' | 'WRITE_OFF'
 
 export interface Customer {
   id: number
@@ -1903,8 +1907,12 @@ export interface DebtTransaction {
   remark?: string
   balance: number
   createdAt?: string
-  /** 让欠款变少、却没有资金流水作证（无关联的收款 / 退货冲减），等「复核地址账本」的人放行 */
+  /** 减免原因（只有减免有，固定选项） */
+  writeOffReason?: string
+  /** 退货冲减对不上销售退货单、或减免超过审核金额，等「复核地址账本」的人放行 */
   needsReview?: boolean
+  /** 收款在每日流水里找不到对应的欠款入账、也没被忽略：每日流水页会提醒补记 */
+  missingAccountEntry?: boolean
   reviewedAt?: string
   reviewedBy?: string
   reviewNote?: string
@@ -1921,8 +1929,34 @@ export interface PendingDebtReview {
   amount: number
   date: string
   method: string
+  /** 减免原因（只有减免有） */
+  writeOffReason: string
   remark: string
   createdAt: string
+}
+
+/** 账本记了收款、每日流水里找不到对应「欠款入账」的（跨地址，含已归档地址） */
+export interface MissingAccountEntry {
+  transactionId: number
+  ledgerId: number
+  ledgerAddress: string
+  ledgerStatus: LedgerStatus
+  customer: string
+  amount: number
+  date: string
+  method: string
+  remark: string
+  createdAt: string
+  /** 以下只有已忽略的才有 */
+  ignoredAt?: string
+  ignoredBy?: string
+  ignoreNote?: string
+}
+
+export interface MissingAccountEntries {
+  pending: MissingAccountEntry[]
+  /** 最近忽略的若干条，留条回头路 */
+  ignored: MissingAccountEntry[]
 }
 
 export interface DebtSalesOrder {

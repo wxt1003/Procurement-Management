@@ -168,6 +168,8 @@ function createLedgerWorkspaceController() {
 
   const inlineAccDebt = computed(() => sumMoney(inlineTx.value.filter(t => t.type === 'DEBT').map(t => t.amount)))
   const inlineAccPaid = computed(() => sumMoney(inlineTx.value.filter(t => t.type === 'PAYMENT').map(t => t.amount)))
+  /** 减免（抹零 / 优惠 / 折让）单独累计：不是钱，不算进「累计收款」 */
+  const inlineAccWriteOff = computed(() => sumMoney(inlineTx.value.filter(t => t.type === 'WRITE_OFF').map(t => t.amount)))
   const totalReceivable = computed(() => sumMoney(ledgers.value.filter(l => l.status === 'ACTIVE' && l.total > 0).map(l => l.total)))
   const debtLedgerCount = computed(() => ledgers.value.filter(l => moneyToCents(l.total) > 0 && l.status === 'ACTIVE').length)
   const activeLedgerCount = computed(() => ledgers.value.filter(l => l.status === 'ACTIVE').length)
@@ -466,6 +468,7 @@ function createLedgerWorkspaceController() {
       amount: tx.amount,
       date: tx.date,
       method: tx.method ?? '',
+      writeOffReason: tx.writeOffReason ?? '',
       remark: tx.remark ?? '',
       createdAt: tx.createdAt ?? '',
     }
@@ -592,11 +595,13 @@ function createLedgerWorkspaceController() {
         const detail = autoClaimed
           ? '金额与地址对上了资金流水的欠款入账，已一并销掉该笔收款待办'
           : created?.needsReview
-            ? '每日流水里还没有这笔钱，已标记待复核；记上对应的欠款入账后会自动消除'
-            : undefined
+            ? (created.type === 'WRITE_OFF' ? '超过减免审核金额，已标记待复核' : '对不上销售退货单，已标记待复核')
+            : created?.missingAccountEntry
+              ? '每日流水里还没有这笔钱，会在每日流水页提醒补记；记上对应的欠款入账后自动消除'
+              : undefined
         showToast({
           severity: 'success',
-          summary: data.type === 'DEBT' ? '已记欠款' : '已记收款',
+          summary: data.type === 'DEBT' ? '已记欠款' : data.type === 'WRITE_OFF' ? '已记减免' : '已记收款',
           detail,
           life: detail ? 3200 : 2000,
         })
@@ -745,6 +750,7 @@ function createLedgerWorkspaceController() {
     // KPI computed
     inlineAccDebt,
     inlineAccPaid,
+    inlineAccWriteOff,
     totalReceivable,
     monthDebt,
     monthDebtCount,
