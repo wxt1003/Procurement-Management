@@ -16,6 +16,7 @@ import {
   type AppDatabase,
 } from './core'
 import { writeLog } from './log'
+import { WRITE_OFF_LIKE_METHOD_PATTERN } from './money/debt'
 
 export const DEFAULT_QUOTE_COMPANY_INFO = {
   name: '1+1 瓷砖仓库集合店',
@@ -120,8 +121,8 @@ export function setQuoteCompanyInfo(db: AppDatabase, input: unknown) {
 export function addPaymentMethod(db: AppDatabase, name: unknown) {
   const clean = String(name ?? '').trim()
   if (!clean) throw createValidationError('付款方式不能为空')
-  // 抹零 / 优惠不是资金渠道，地址账本里用「减免」记（2026-10-16）；和 debt.ts 的 WRITE_OFF_LIKE_METHOD_PATTERN 一致
-  if (/抹零|优惠|减免|折让/.test(clean)) {
+  // 抹零 / 优惠不是资金渠道，地址账本里用「减免」记（2026-10-16）
+  if (WRITE_OFF_LIKE_METHOD_PATTERN.test(clean)) {
     throw createValidationError('抹零、优惠、折让不是付款方式，请在地址账本里用「减免」登记')
   }
   // 新增的排在最后，不去打扰已经排好的顺序；重名时 OR IGNORE 会保留原有位置

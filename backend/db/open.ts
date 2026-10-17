@@ -223,6 +223,7 @@ export function runApiMigrations(
   migrationBackupPath: string | null,
   options: { columnMigrations?: ColumnMigration[]; indexesSql?: string } = {},
 ) {
+  const indexesSql = options.indexesSql ?? CREATE_API_INDEXES_SQL
   for (const migration of options.columnMigrations ?? COLUMN_MIGRATIONS) {
     addColumnIfMissing(db, migration.table, migration.column, migration.definition)
   }
@@ -251,11 +252,11 @@ export function runApiMigrations(
   releaseRejectedPurchaseRecords(db)
   migrateSpecProfileUnits(db)
   assertDebtDepositUniqueness(db)
-  migrateAccountMoneyToCents(db, dbPath, existingSchemaVersion, migrationBackupPath)
+  migrateAccountMoneyToCents(db, dbPath, existingSchemaVersion, migrationBackupPath, indexesSql)
   migrateAccountPaymentSeparation(db, existingSchemaVersion)
   upgradeDebtWriteOffType(db)
 
-  db.exec(options.indexesSql ?? CREATE_API_INDEXES_SQL)
+  db.exec(indexesSql)
 
   migrateSupplierTypeValues(db)
   seedDefaultLookupData(db)

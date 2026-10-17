@@ -134,9 +134,11 @@ export type DebtWriteOffReason = typeof DEBT_WRITE_OFF_REASONS[number]
 
 /**
  * 付款方式名字里带这些字的，多半是想把减免当收款记 —— 付款方式里不让再建，统一走「减免」。
- * 迁移（upgradeDebtWriteOffType）也按这个认历史数据。
+ * 迁移（upgradeDebtWriteOffType）也按这份关键字认历史数据——两边必须一致，否则迁移漏转的老收款
+ * 留着这种付款方式，再编辑时会被这里的校验拦住，连备注都改不了。
  */
-export const WRITE_OFF_LIKE_METHOD_PATTERN = /抹零|优惠|减免|折让/
+export const WRITE_OFF_LIKE_METHOD_KEYWORDS = ['抹零', '优惠', '减免', '折让'] as const
+export const WRITE_OFF_LIKE_METHOD_PATTERN = new RegExp(WRITE_OFF_LIKE_METHOD_KEYWORDS.join('|'))
 
 export const DEBT_WRITE_OFF_THRESHOLD_SETTING = 'debt_write_off_review_threshold_cents'
 /** 默认 ¥50：抹个尾数不用麻烦人，再大就要有人看过 */

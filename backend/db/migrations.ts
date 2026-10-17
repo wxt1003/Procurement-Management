@@ -27,6 +27,7 @@ import {
 import {
   syncInboundStatus,
 } from './inboundStatus'
+import { WRITE_OFF_LIKE_METHOD_KEYWORDS } from './money/debt'
 import { getPaymentMethodUsage } from './settings'
 
 export function migrateAccountEntryLineMetadata(db: AppDatabase, existingSchemaVersion: number) {
@@ -85,6 +86,12 @@ export function backfillPaymentMethodSortOrder(db: AppDatabase) {
  * 为什么冻结而不是让它们进队列：520 条历史记录的 stock_status 是人工点出来的，
  * 既无实收量也无色号，拿它们回填库存只会造出一堆假账。库存的起点是盘点建账。
  *
+ * **例外：采购单上还没提完货的备货行不冻结。** 切换日之前开单、之后才提货的那部分货，
+ * 盘点建账时还在供应商那里、盘不进去；冻结了又进不了入库审核——会永远在库存外面。
+ * 这些行切换前已提到手的量（picked_qty）在店里、算在期初盘点里，记成已入（received_qty），
+ * 不再进队列；之后再提的货照常由 syncInboundStatus 放进待审核，入满开单量后到「已入库」。
+ * 这里写的 received_qty 没有对应的入库单，库存一致性审计按入库单明细算，不受影响。
+ *
  * 幂等靠 app_settings 标记 + 只更新 submit_status = 0 的行——
  * 重跑不会把切换日之后正常流转中的单据也冻掉。
  */
@@ -94,11 +101,17 @@ export function freezeLegacyPurchaseRecords(db: AppDatabase) {
   if (getSetting(db, 'inventory_cutover_date')) return
 
   const cutover = nowLocal().slice(0, 10)
+  const openStocking = 'order_id IS NOT NULL AND picked_qty < qty'
   db.transaction(() => {
     db.prepare(`
       UPDATE purchase_records
+      SET received_qty = picked_qty
+      WHERE submit_status = 0 AND date < ? AND ${openStocking} AND received_qty = 0
+    `).run(cutover)
+    db.prepare(`
+      UPDATE purchase_records
       SET submit_status = 9
-      WHERE submit_status = 0 AND date < ?
+      WHERE submit_status = 0 AND date < ? AND NOT (${openStocking})
     `).run(cutover)
     setSetting(db, 'inventory_cutover_date', cutover)
   })()
@@ -448,11 +461,17 @@ export function readMigrationCents(
   return cents
 }
 
+/**
+ * indexesSql：换表后在同一事务里重建的索引，和 runApiMigrations 收尾用的是同一份。
+ * 门店库（多门店后）只有业务表，账号表在 ATTACH 进来的账号库里，必须传业务索引——
+ * 用 CREATE_API_INDEXES_SQL 会去建 users 上的索引，报 no such table: main.users，整个库打不开。
+ */
 export function migrateAccountMoneyToCents(
   db: AppDatabase,
   dbPath: string,
   existingSchemaVersion: number,
   migrationBackupPath: string | null,
+  indexesSql: string = CREATE_API_INDEXES_SQL,
 ) {
   const accountColumns = tableColumns(db, 'account_entries')
   const depositColumns = tableColumns(db, 'deposit_records')
@@ -605,7 +624,7 @@ export function migrateAccountMoneyToCents(
 
       // Create the M2 uniqueness/index constraints before committing the table swap,
       // so an index failure rolls the rebuilt tables back as part of the same transaction.
-      db.exec(CREATE_API_INDEXES_SQL)
+      db.exec(indexesSql)
       successReport = {
         migration: 'ACCOUNT_MONEY_TO_INTEGER_CENTS',
         status: 'SUCCESS',
@@ -983,7 +1002,9 @@ export function upgradeStockMovementTypes(db: AppDatabase) {
  *
  * 1. 类型写在表的 CHECK 里，SQLite 改不了约束，只能建新表 → 照抄数据 → 换名
  *    （和 upgradeStockMovementTypes 同一做法；没有别的表外键引用 debt_transactions）。
- * 2. 历史上用名字带「抹零 / 优惠」的付款方式手录的收款，转成减免，原因记「抹零」，备注原样保留。
+ * 2. 历史上用名字带减免关键字（抹零 / 优惠 / 减免 / 折让，和 debt.ts 的校验共用 WRITE_OFF_LIKE_METHOD_KEYWORDS）
+ *    的付款方式手录的收款，转成减免。原因按名字对上固定选项：抹零 → 抹零、优惠 → 优惠让利、
+ *    折让 → 质量折让，其余（减免）记「其他」；「其他」要有备注，原备注为空时写上原付款方式。
  *    资金流水同步来的（source_type 非空）不动。
  * 3. 那个付款方式转完后如果已经没有任何引用，就从付款方式里删掉；还有引用的留着，设置页照常显示被谁用着。
  * 幂等：每次启动都跑，第二次起什么都不做。
@@ -1005,17 +1026,30 @@ export function upgradeDebtWriteOffType(db: AppDatabase) {
     })()
   }
 
+  const likeAny = (column: string) => WRITE_OFF_LIKE_METHOD_KEYWORDS.map(word => `${column} LIKE '%${word}%'`).join(' OR ')
   db.transaction(() => {
     db.prepare(`
       UPDATE debt_transactions
-      SET type = 'WRITE_OFF', write_off_reason = '抹零', method = NULL
+      SET type = 'WRITE_OFF',
+          write_off_reason = CASE
+            WHEN method LIKE '%抹零%' THEN '抹零'
+            WHEN method LIKE '%优惠%' THEN '优惠让利'
+            WHEN method LIKE '%折让%' THEN '质量折让'
+            ELSE '其他'
+          END,
+          remark = CASE
+            WHEN method NOT LIKE '%抹零%' AND method NOT LIKE '%优惠%' AND method NOT LIKE '%折让%'
+              AND TRIM(remark) = '' THEN '原付款方式：' || method
+            ELSE remark
+          END,
+          method = NULL
       WHERE type = 'PAYMENT'
         AND deposit_id IS NULL
         AND TRIM(COALESCE(source_type, '')) = ''
-        AND (method LIKE '%抹零%' OR method LIKE '%优惠%')
+        AND (${likeAny('method')})
     `).run()
     if (!tableExists(db, 'payment_methods')) return
-    const names = (db.prepare("SELECT name FROM payment_methods WHERE name LIKE '%抹零%' OR name LIKE '%优惠%'")
+    const names = (db.prepare(`SELECT name FROM payment_methods WHERE ${likeAny('name')}`)
       .all() as Array<{ name: string }>).map(item => String(item.name))
     for (const name of names) {
       if (!getPaymentMethodUsage(db, name).inUse) db.prepare('DELETE FROM payment_methods WHERE name = ?').run(name)
