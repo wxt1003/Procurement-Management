@@ -303,72 +303,6 @@ type HealthResponse = {
   }
 }
 
-// A bad address used to be a dead end: the app quit before any window opened, so the user
-// could not reach the settings page to fix it. Always offer a switch back to local mode.
-async function offerLocalModeRecovery(options: {
-  type: 'warning' | 'error'
-  title: string
-  message: string
-  detail: string
-}) {
-  const { response } = await dialog.showMessageBox({
-    type: options.type,
-    title: options.title,
-    message: options.message,
-    detail: `${options.detail}\n\n当前远程地址：${remoteApiBaseUrl}\n配置文件：${resolveWritableConfigPath()}`,
-    buttons: ['改为本地模式并重启', '退出'],
-    defaultId: 0,
-    cancelId: 1,
-    noLink: true,
-  })
-
-  if (response === 0) {
-    try {
-      writeStoredConfig('')
-      relaunchApp()
-      return
-    } catch (error) {
-      await dialog.showMessageBox({
-        type: 'error',
-        title: '无法清除远程配置',
-        message: '写入配置文件失败，请手工删除该文件后重新打开软件。',
-        detail: `${resolveWritableConfigPath()}\n\n${error instanceof Error ? error.message : String(error)}`,
-        buttons: ['退出'],
-        noLink: true,
-      })
-    }
-  }
-
-  quitAfterCleanup = true
-  app.quit()
-}
-
-async function validateRemoteServerVersion(apiBaseUrl: string): Promise<boolean> {
-  const clientVersion = app.getVersion()
-  try {
-    const response = await fetch(`${apiBaseUrl}/api/health`)
-    const payload = await response.json().catch(() => null) as HealthResponse | null
-    const serverVersion = typeof payload?.data?.version === 'string' ? payload.data.version.trim() : ''
-    if (response.ok && payload?.ok === true && serverVersion === clientVersion) return true
-
-    await offerLocalModeRecovery({
-      type: 'warning',
-      title: '版本不一致',
-      message: '客户端与服务端版本不一致，请升级客户端后重新打开软件。',
-      detail: `客户端版本：${clientVersion}\n服务端版本：${serverVersion || '未知'}`,
-    })
-  } catch (error) {
-    console.error('[api] remote version check failed:', error)
-    await offerLocalModeRecovery({
-      type: 'error',
-      title: '连接服务器失败',
-      message: '无法连接到远程服务器，请确认服务端已启动且地址正确。',
-      detail: error instanceof Error ? error.message : String(error),
-    })
-  }
-
-  return false
-}
 function migrateDbLocation(targetPath: string) {
   if (fs.existsSync(targetPath)) return
   const legacyPaths = [
@@ -401,7 +335,8 @@ app.whenReady().then(async () => {
       remoteApiBaseUrl = stored.apiBaseUrl
       activeMode = 'remote'
       console.log(`[api] remote client mode: ${remoteApiBaseUrl} (from ${stored.source} config)`)
-      if (!(await validateRemoteServerVersion(remoteApiBaseUrl))) return
+      // 不在这里检查服务端：以前连不上 / 版本不一致就在开窗前弹原生对话框，只能改回本地模式或退出，
+      // 改不了地址。现在照常开窗，登录页底部显示连接状态（版本不一致时禁止登录），并有「连接设置」入口
       createWindow()
       return
     }

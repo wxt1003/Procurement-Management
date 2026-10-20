@@ -27,6 +27,14 @@ const {
   handleDepositDialogHide,
 } = useAccountWorkspace()
 
+// 编辑的定金用的方式后来被停用了：补一个胶囊，仍显示成选中
+const depositPaymentOptions = computed(() => {
+  const current = depositForm.value.paymentMethod
+  return current && !paymentOptions.value.some(opt => opt.value === current)
+    ? [...paymentOptions.value, { label: current, value: current }]
+    : paymentOptions.value
+})
+
 const depositDateModel = computed<Date | null>({
   get() {
     const raw: unknown = depositForm.value.date
@@ -139,7 +147,7 @@ function applyQuickReason(text: string) {
           <label class="f-label">付款方式 <span class="f-req">*</span></label>
           <div class="f-payment-chips" role="radiogroup" aria-label="付款方式">
             <button
-              v-for="opt in paymentOptions"
+              v-for="opt in depositPaymentOptions"
               :key="opt.value"
               type="button"
               role="radio"

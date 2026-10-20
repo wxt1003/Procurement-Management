@@ -93,7 +93,7 @@ function validatePlan(db: AppDatabase, plan: PaymentPlan, totalCents: number, is
   for (const payment of plan.payments) {
     if (!payment.method) throw createValidationError(`请选择${word}方式`)
     if (!known.has(payment.method)) {
-      throw createValidationError(`付款方式「${payment.method}」不存在，请到系统设置里添加，或重新选择`)
+      throw createValidationError(`付款方式「${payment.method}」不存在或已停用，请重新选择`)
     }
     if (seen.has(payment.method)) throw createValidationError(`「${payment.method}」记了两笔，同一种方式只能记一笔`)
     seen.add(payment.method)

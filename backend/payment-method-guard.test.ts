@@ -15,11 +15,15 @@ import {
   deleteDepositRecord,
   deletePaymentMethod,
   deleteDebtTransaction,
+  getAllPaymentMethods,
+  getPaymentInitialBalances,
   getPaymentMethodUsage,
   getPaymentMethodUsageMap,
   getPaymentMethods,
   openAppDatabase,
+  reorderPaymentMethods,
   setPaymentInitialBalances,
+  setPaymentMethodActive,
   type AppDatabase,
 } from './db'
 
@@ -41,7 +45,7 @@ function assertBlocked(database: AppDatabase, name: string, expectInMessage: str
       return true
     },
   )
-  assert.ok(getPaymentMethods(database).includes(name), `被拒绝后「${name}」仍在列表里`)
+  assert.ok(getAllPaymentMethods(database).includes(name), `被拒绝后「${name}」仍在列表里`)
 }
 
 try {
@@ -156,6 +160,44 @@ try {
   // 9. 边界：空名字与不存在的名字
   assert.throws(() => deletePaymentMethod(db!, '   '), /付款方式不能为空/)
   assert.throws(() => deletePaymentMethod(db!, '根本没有这个方式'), /付款方式不存在/)
+
+  // 10. 停用：删不掉又不想再用的，从各处选项里拿掉，历史记录照旧
+  // 10a. 账上还有钱的不能停用（流水方式记了 -100，期初方式有 1200）
+  assert.throws(() => setPaymentMethodActive(db!, '流水方式', false), /账上还有 -100\.00 元/)
+  assert.throws(() => setPaymentMethodActive(db!, '期初方式', false), /账上还有 1200\.00 元/)
+  assert.ok(getPaymentMethods(db).includes('流水方式'), '被拒绝后仍是启用的')
+
+  // 10b. 只被进货付款用着、账上没钱的可以停用
+  setPaymentMethodActive(db, '进货方式', false)
+  assert.ok(!getPaymentMethods(db).includes('进货方式'), '停用后新记录的选项里没有它')
+  assert.ok(getAllPaymentMethods(db).includes('进货方式'), '完整列表里还在')
+  assert.equal(getPaymentMethodUsageMap(db)['进货方式'].disabled, true, '设置页能看出它停用了')
+  assert.equal(getPaymentMethodUsageMap(db)['进货方式'].inUse, true, '引用照旧统计')
+  assertBlocked(db, '进货方式', '进货付款 1 条')
+  assert.throws(() => addPaymentMethod(db!, '进货方式'), /已停用，请在列表里重新启用/, '同名再加要提示去启用')
+
+  // 10c. 排序带上停用的，顺序不丢
+  const fullOrder = getAllPaymentMethods(db)
+  const reordered = [fullOrder[fullOrder.length - 1], ...fullOrder.slice(0, -1)]
+  assert.deepEqual(reorderPaymentMethods(db, reordered), reordered, '停用的也参与排序')
+  assert.deepEqual(getAllPaymentMethods(db), reordered)
+
+  // 10d. 期初余额里停用的那项保留（引用统计靠它），重新启用后一切照旧
+  assert.ok('进货方式' in getPaymentInitialBalances(db))
+  setPaymentMethodActive(db, '进货方式', true)
+  assert.ok(getPaymentMethods(db).includes('进货方式'), '重新启用')
+  setPaymentMethodActive(db, '进货方式', true)  // 重复启用不报错
+
+  // 10e. 至少留一个启用的；不存在的报错
+  assert.throws(() => setPaymentMethodActive(db!, '根本没有这个方式', false), /付款方式不存在/)
+  const solo = openAppDatabase(path.join(tempDir, 'solo.db'))
+  try {
+    const [last, ...rest] = getPaymentMethods(solo)
+    for (const name of rest) setPaymentMethodActive(solo, name, false)
+    assert.throws(() => setPaymentMethodActive(solo, last, false), /至少要保留一个启用的付款方式/)
+  } finally {
+    solo.close()
+  }
 
   console.log('✅ 付款方式删除保护测试全数通过！')
 } finally {

@@ -6,7 +6,7 @@
  */
 import { ref } from 'vue'
 import {
-  getPaymentMethods, addPaymentMethod, deletePaymentMethod, getPaymentMethodUsage, reorderPaymentMethods,
+  getAllPaymentMethods, addPaymentMethod, deletePaymentMethod, getPaymentMethodUsage, reorderPaymentMethods, setPaymentMethodActive,
   getStorageLocations, addStorageLocation, deleteStorageLocation, reorderStorageLocations, getStorageLocationUsage,
   getSalesFeeNames, addSalesFeeName, deleteSalesFeeName, reorderSalesFeeNames, getSalesFeeNameUsage,
   getPurchaseFeeNames, addPurchaseFeeName, deletePurchaseFeeName, reorderPurchaseFeeNames, getPurchaseFeeNameUsage,
@@ -30,11 +30,13 @@ const activeTab = ref<'general' | 'fields' | 'print' | 'database'>('general')
 const isAdmin = isSystemAdmin()
 
 const paymentMethodApi: DictionaryApi = {
-  list: getPaymentMethods,
+  // 设置页要看到停用的，才能重新启用
+  list: getAllPaymentMethods,
   usage: getPaymentMethodUsage,
   add: addPaymentMethod,
   remove: deletePaymentMethod,
   reorder: reorderPaymentMethods,
+  setActive: setPaymentMethodActive,
 }
 const storageLocationApi: DictionaryApi = {
   list: getStorageLocations,
@@ -119,7 +121,7 @@ const purchaseFeeNameApi: DictionaryApi = {
       <DictionarySection
         noun="付款方式"
         title="付款方式管理"
-        desc="全系统共用的付款方式；拖动可调整各处显示顺序，已产生往来记录或期初余额的不能删除"
+        desc="全系统共用的付款方式；拖动可调整各处显示顺序，已产生往来记录或期初余额的不能删除，不再使用可以停用"
         icon="payment"
         placeholder="输入新付款方式"
         unused-text="暂无往来记录，可以删除"
@@ -129,6 +131,7 @@ const purchaseFeeNameApi: DictionaryApi = {
         :hints="[
           '这里的先后顺序会同步到每日流水、进货记录和地址账本里的付款方式选项，排在第一位的是新记录的默认付款方式。',
           '带锁的付款方式已被每日流水、定金、欠款流水或进货付款引用（或已记过期初余额）， 删除会让这些记录失去对应账户，因此不允许删除。',
+          '不再使用的可以停用：新记录里不再出现，已有记录照旧显示原来的名字，随时可以重新启用。账上还有余额的要先在每日流水里转到别的账户再停用。',
           '抹零、优惠、折让不是付款方式，不要在这里新建；地址账本里请用「记减免」登记。',
         ]"
       />

@@ -25,8 +25,9 @@ const app = createApp(App)
 app.component('FluentIcon', FluentIcon)
 app.use(router)
 // 主题预设可能要异步加载（上次选过非默认预设时），装好再挂载。
-// 还要等首次导航完成：守卫里要先异步查初始化状态，期间 route 是空的起始路由，
-// App.vue 判不出是登录页，会先把侧边栏/顶栏渲染出来再跳登录页，看起来像闪了一下主界面
+// 还要等首次导航完成：导航完成前 route 是空的起始路由，App.vue 判不出是登录页，
+// 会先把侧边栏/顶栏渲染出来再跳登录页，看起来像闪了一下主界面。
+// 守卫不访问服务端（连接状态由登录页在后台查），所以这里不会因为网络卡住
 Promise.all([
   installPrimeVue(app),
   router.isReady().catch(() => {}),

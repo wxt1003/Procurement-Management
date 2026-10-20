@@ -31,7 +31,24 @@ export const DEFAULT_QUOTE_COMPANY_INFO = {
  * 用 rowid 兜底维持它们原来的先后（正常启动时 backfillPaymentMethodSortOrder 已补齐）。
  */
 export function getPaymentMethods(db: AppDatabase) {
+  const rows = db.prepare('SELECT name FROM payment_methods WHERE is_active = 1 ORDER BY sort_order, rowid')
+    .all() as { name: string }[]
+  return rows.map(row => row.name).filter(Boolean)
+}
+
+/**
+ * 含停用的完整列表：设置页、排序、期初余额、引用统计用。
+ * 新记录的选项一律用 getPaymentMethods（只有启用的）。
+ */
+export function getAllPaymentMethods(db: AppDatabase) {
   const rows = db.prepare('SELECT name FROM payment_methods ORDER BY sort_order, rowid').all() as { name: string }[]
+  return rows.map(row => row.name).filter(Boolean)
+}
+
+/** 停用的付款方式名 */
+export function getDisabledPaymentMethods(db: AppDatabase) {
+  const rows = db.prepare('SELECT name FROM payment_methods WHERE is_active = 0 ORDER BY sort_order, rowid')
+    .all() as { name: string }[]
   return rows.map(row => row.name).filter(Boolean)
 }
 
@@ -42,7 +59,7 @@ export function getPaymentInitialBalances(db: AppDatabase) {
     ? parsed as Record<string, unknown>
     : {}
   const result: Record<string, number> = {}
-  for (const method of getPaymentMethods(db)) {
+  for (const method of getAllPaymentMethods(db)) {
     const value = Number(balances[method] ?? 0)
     result[method] = Number.isFinite(value) ? value : 0
   }
@@ -64,7 +81,7 @@ export function setPaymentInitialBalances(db: AppDatabase, balances: unknown) {
     ? balances as Record<string, unknown>
     : {}
   const clean: Record<string, number> = {}
-  for (const method of getPaymentMethods(db)) {
+  for (const method of getAllPaymentMethods(db)) {
     const value = Number(input[method] ?? 0)
     clean[method] = Number.isFinite(value) ? value : 0
   }
@@ -125,6 +142,10 @@ export function addPaymentMethod(db: AppDatabase, name: unknown) {
   if (WRITE_OFF_LIKE_METHOD_PATTERN.test(clean)) {
     throw createValidationError('抹零、优惠、折让不是付款方式，请在地址账本里用「减免」登记')
   }
+  const existing = db.prepare('SELECT is_active FROM payment_methods WHERE name = ?').get(clean) as { is_active: number } | undefined
+  if (existing && Number(existing.is_active) === 0) {
+    throw createValidationError(`付款方式「${clean}」已停用，请在列表里重新启用`)
+  }
   // 新增的排在最后，不去打扰已经排好的顺序；重名时 OR IGNORE 会保留原有位置
   const nextRow = db.prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 AS next_sort FROM payment_methods')
     .get() as { next_sort: number } | undefined
@@ -143,7 +164,7 @@ export function addPaymentMethod(db: AppDatabase, name: unknown) {
 export function reorderPaymentMethods(db: AppDatabase, names: unknown) {
   if (!Array.isArray(names) || names.length === 0) throw createValidationError('请提供付款方式顺序')
 
-  const existing = getPaymentMethods(db)
+  const existing = getAllPaymentMethods(db)
   const known = new Set(existing)
   const ordered: string[] = []
   const seen = new Set<string>()
@@ -212,6 +233,8 @@ export interface PaymentMethodUsage {
   initialBalance: number
   /** 「每日流水 12 条、期初余额 1200.00 元」；没有引用时是空串 */
   summary: string
+  /** 已停用：新记录里不能再选 */
+  disabled: boolean
 }
 
 function emptyPaymentMethodUsage(name: string): PaymentMethodUsage {
@@ -221,6 +244,7 @@ function emptyPaymentMethodUsage(name: string): PaymentMethodUsage {
     items: PAYMENT_METHOD_USAGE_SOURCES.map(source => ({ label: source.label, count: 0, deletedCount: 0 })),
     initialBalance: 0,
     summary: '',
+    disabled: false,
   }
 }
 
@@ -236,6 +260,7 @@ function summarizePaymentMethodUsage(usage: PaymentMethodUsage) {
 
 function buildPaymentMethodUsage(db: AppDatabase, names: string[]) {
   const balances = getPaymentInitialBalances(db)
+  const disabled = new Set(getDisabledPaymentMethods(db))
   const map: Record<string, PaymentMethodUsage> = {}
   for (const name of names) map[name] = emptyPaymentMethodUsage(name)
 
@@ -265,13 +290,14 @@ function buildPaymentMethodUsage(db: AppDatabase, names: string[]) {
     usage.inUse = usage.initialBalance !== 0
       || usage.items.some(item => item.count > 0 || item.deletedCount > 0)
     usage.summary = summarizePaymentMethodUsage(usage)
+    usage.disabled = disabled.has(usage.name)
   }
   return map
 }
 
 /** 全部付款方式的引用情况，设置页用它决定哪些还能删。 */
 export function getPaymentMethodUsageMap(db: AppDatabase) {
-  return buildPaymentMethodUsage(db, getPaymentMethods(db))
+  return buildPaymentMethodUsage(db, getAllPaymentMethods(db))
 }
 
 export function getPaymentMethodUsage(db: AppDatabase, name: unknown) {
@@ -294,6 +320,49 @@ export function deletePaymentMethod(db: AppDatabase, name: unknown) {
   const result = db.prepare('DELETE FROM payment_methods WHERE name = ?').run(clean)
   if (result.changes === 0) throw createValidationError('付款方式不存在')
   writeLog(db, `删除付款方式：<strong>${escapeHtml(clean)}</strong>`, 'system')
+}
+
+/** 现在账上还剩多少（分）：期初余额 + 全部每日流水。只有每日流水动余额，定金、欠款、进货付款不算 */
+export function getPaymentMethodBalanceCents(db: AppDatabase, name: string) {
+  const initial = moneyToCents(getPaymentInitialBalances(db)[name] ?? 0)
+  const row = db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS cents FROM account_entries WHERE payment_method = ?')
+    .get(name) as { cents: number | null } | undefined
+  return initial + Number(row?.cents ?? 0)
+}
+
+/**
+ * 停用 / 重新启用付款方式。被记录引用着删不掉、又不想再用的（典型是老版本的「抹零/优惠」）就停用：
+ * 新记录的选项里不再出现，历史记录照旧显示名字，对账和审计都不受影响。
+ *
+ * · 账上还有钱的不能停用：停用后每日流水的余额条里就没有它了，这笔钱会从合计里凭空消失。
+ * · 至少留一个启用的：新记录的默认付款方式取第一个启用的。
+ * · 名字带抹零 / 优惠 / 折让的不能再启用：它们不是付款方式（启动迁移也会把它们停用）。
+ */
+export function setPaymentMethodActive(db: AppDatabase, name: unknown, active: unknown) {
+  const clean = String(name ?? '').trim()
+  if (!clean) throw createValidationError('付款方式不能为空')
+  const row = db.prepare('SELECT is_active FROM payment_methods WHERE name = ?').get(clean) as { is_active: number } | undefined
+  if (!row) throw createValidationError('付款方式不存在')
+  const nextActive = active === true || active === 1 || active === '1'
+  if ((Number(row.is_active) === 1) === nextActive) return
+
+  if (nextActive) {
+    if (WRITE_OFF_LIKE_METHOD_PATTERN.test(clean)) {
+      throw createValidationError('抹零、优惠、折让不是付款方式，不能启用；地址账本里请用「减免」登记')
+    }
+  } else {
+    if (getPaymentMethods(db).length <= 1) throw createValidationError('至少要保留一个启用的付款方式')
+    const balanceCents = getPaymentMethodBalanceCents(db, clean)
+    if (balanceCents !== 0) {
+      throw createConflictError(
+        `「${clean}」账上还有 ${centsToMoney(balanceCents).toFixed(2)} 元，先在每日流水里转到别的账户、余额为 0 后再停用`,
+        'PAYMENT_METHOD_HAS_BALANCE',
+      )
+    }
+  }
+
+  db.prepare('UPDATE payment_methods SET is_active = ? WHERE name = ?').run(nextActive ? 1 : 0, clean)
+  writeLog(db, `${nextActive ? '启用' : '停用'}付款方式：<strong>${escapeHtml(clean)}</strong>`, 'system')
 }
 
 export function hasPaymentInitialBalances(db: AppDatabase) {

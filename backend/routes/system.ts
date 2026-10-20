@@ -27,6 +27,7 @@ import {
   listDotMatrixPresets,
   getLogs,
   getPaymentMethodUsageMap,
+  getAllPaymentMethods,
   getPaymentMethods,
   getQuoteCompanyInfo,
   getPurchaseFeeNameUsageMap,
@@ -38,6 +39,7 @@ import {
   getTodoTasks,
   rebuildDatabase,
   reorderPaymentMethods,
+  setPaymentMethodActive,
   reorderPurchaseFeeNames,
   reorderSalesFeeNames,
   reorderStorageLocations,
@@ -62,6 +64,8 @@ import type { RouteDef } from '../router'
 export const systemRoutes: RouteDef[] = [
   /* ── 字典：付款方式、库位、单据费用名称（店员日常维护） ── */
   { method: 'GET', path: '/api/settings/payment-methods', auth: 'user', handler: ({ db }) => getPaymentMethods(db) },
+  // 含停用的完整列表，只给设置页用；其余各处一律用上面那条（只有启用的）
+  { method: 'GET', path: '/api/settings/payment-methods/all', auth: 'user', handler: ({ db }) => getAllPaymentMethods(db) },
   { method: 'GET', path: '/api/settings/payment-methods/usage', auth: 'user', handler: ({ db }) => getPaymentMethodUsageMap(db) },
   {
     method: 'POST', path: '/api/settings/payment-methods', auth: 'user',
@@ -70,6 +74,13 @@ export const systemRoutes: RouteDef[] = [
   {
     method: 'PUT', path: '/api/settings/payment-methods/order', auth: 'user',
     handler: async ({ body, db }) => reorderPaymentMethods(db, (await body())?.names),
+  },
+  {
+    method: 'PUT', path: '/api/settings/payment-methods/active', auth: 'user',
+    handler: async ({ body, db }) => {
+      const input = await body()
+      setPaymentMethodActive(db, input?.name, input?.active)
+    },
   },
   {
     method: 'DELETE', path: '/api/settings/payment-methods/*name', auth: 'user',

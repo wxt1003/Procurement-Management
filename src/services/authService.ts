@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost, apiPut } from './api'
+import { apiDelete, apiGet, apiPost, apiPut, type ApiRequestOptions } from './api'
 import { setAuthSession, setAuthUser, clearAuthSession } from './authSession'
 import { restartDataSync, stopDataSync } from './dataSync'
 import type {
@@ -21,8 +21,8 @@ export interface AuthResponseData {
   expiresAt: string
 }
 
-export async function getAuthStatus(): Promise<AuthStatusResult> {
-  return apiGet<AuthStatusResult>('/api/auth/status')
+export async function getAuthStatus(options: ApiRequestOptions = {}): Promise<AuthStatusResult> {
+  return apiGet<AuthStatusResult>('/api/auth/status', options)
 }
 
 export async function setupInitialAdmin(input: AuthSetupInput): Promise<AuthResponseData> {
@@ -32,8 +32,11 @@ export async function setupInitialAdmin(input: AuthSetupInput): Promise<AuthResp
   return result
 }
 
+// 登录不该等满默认的 60 秒：服务端连不上时用户会以为软件卡死了
+const LOGIN_TIMEOUT_MS = 15_000
+
 export async function login(input: LoginInput): Promise<AuthResponseData> {
-  const result = await apiPost<AuthResponseData>('/api/auth/login', input)
+  const result = await apiPost<AuthResponseData>('/api/auth/login', input, { timeoutMs: LOGIN_TIMEOUT_MS })
   setAuthSession(result.token, result.user)
   restartDataSync()
   return result

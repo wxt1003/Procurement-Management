@@ -75,7 +75,7 @@
             <span>{{ errorMessage }}</span>
           </p>
 
-          <button type="submit" class="submit-button" :disabled="loading">
+          <button type="submit" class="submit-button" :disabled="loading || versionBlocked">
             <span v-if="loading" class="spinner"></span>
             <span>{{ loading ? '正在登录…' : '登录' }}</span>
           </button>
@@ -88,15 +88,60 @@
         v{{ appVersion }}
       </p>
     </main>
+
+    <!-- 连接状态栏：启动不等服务端，连不上 / 版本不一致都在这里说明，并给出修改服务端地址的入口 -->
+    <footer class="auth-statusbar" :class="`is-${serverStatus.connection}`">
+      <div class="status-text" :title="serverStatus.error || undefined">
+        <span class="status-dot"></span>
+        <span>{{ statusText }}</span>
+      </div>
+      <div class="status-actions">
+        <button
+          v-if="serverStatus.connection === 'unreachable'"
+          type="button"
+          class="status-button"
+          @click="checkServerStatus"
+        >
+          <FluentIcon name="arrow-clockwise" :size="14" />
+          <span>重试</span>
+        </button>
+        <button
+          v-if="canEditConnection"
+          type="button"
+          class="status-button"
+          @click="connectionDialogVisible = true"
+        >
+          <FluentIcon name="settings" :size="14" />
+          <span>连接设置</span>
+        </button>
+      </div>
+    </footer>
+
+    <Dialog
+      v-model:visible="connectionDialogVisible"
+      modal
+      :draggable="false"
+      header="连接设置"
+      :base-z-index="DIALOG_BASE_Z_INDEX"
+      :style="{ width: '520px' }"
+    >
+      <RemoteConnectionPanel :dialog-base-z-index="DIALOG_BASE_Z_INDEX" />
+    </Dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import Dialog from 'primevue/dialog'
+import RemoteConnectionPanel from '../components/settings/RemoteConnectionPanel.vue'
 import { login } from '../services/authService'
+import { serverStatus, checkServerStatus } from '../services/serverStatus'
+import { isDesktopRuntime } from '../services/remoteConfigService'
 
 const REMEMBER_KEY = 'pm_remembered_username'
+// 登录页整页 z-index 9999（--fui-z-auth），弹窗默认层级会被盖在下面
+const DIALOG_BASE_Z_INDEX = 10000
 
 const router = useRouter()
 const route = useRoute()
@@ -111,6 +156,33 @@ const showPassword = ref(false)
 const loading = ref(false)
 const errorMessage = ref('')
 const rememberMe = ref(false)
+const connectionDialogVisible = ref(false)
+const canEditConnection = isDesktopRuntime()
+
+// 版本不一致时服务端会拒绝写操作，登录进去也用不了，直接拦在登录页
+const versionBlocked = computed(() => serverStatus.connection === 'version-mismatch')
+
+const statusText = computed(() => {
+  const target = serverStatus.isRemote ? `远程服务端 ${serverStatus.apiBaseUrl}` : '本机数据服务'
+  switch (serverStatus.connection) {
+    case 'checking':
+      return `正在连接${target}…`
+    case 'ok':
+      return `已连接${target}`
+    case 'version-mismatch':
+      return `版本不一致：客户端 ${serverStatus.clientVersion}，服务端 ${serverStatus.serverVersion || '未知'}，请升级到同一版本后再登录`
+    case 'unreachable':
+      return serverStatus.isRemote
+        ? `无法连接${target}，请确认服务端已启动、地址正确`
+        : `无法连接${target}，请重启软件`
+  }
+})
+
+async function refreshServerStatus() {
+  await checkServerStatus()
+  // 守卫不等服务端就放到了登录页；查到还没建管理员，再转去初始化页
+  if (serverStatus.setupRequired) router.replace('/setup')
+}
 
 onMounted(() => {
   const saved = localStorage.getItem(REMEMBER_KEY)
@@ -123,6 +195,7 @@ onMounted(() => {
   // 数据分析页（登录后默认落地页）是懒加载的，等登录成功再拉要多等几百毫秒；
   // 趁用户输入账号密码时先拉下来，失败也无妨，跳转时会再拉
   import('./AnalyticsView.vue').catch(() => {})
+  void refreshServerStatus()
 })
 
 function handleClose() {
@@ -130,6 +203,10 @@ function handleClose() {
 }
 
 async function handleLogin() {
+  if (versionBlocked.value) {
+    errorMessage.value = '客户端与服务端版本不一致，请升级到同一版本后再登录'
+    return
+  }
   if (!form.username.trim()) {
     errorMessage.value = '请输入用户名'
     return
@@ -165,6 +242,7 @@ async function handleLogin() {
       errorMessage.value = '用户名或密码错误'
     } else if (err?.code === 'NETWORK_ERROR') {
       errorMessage.value = '无法连接到服务端，请检查网络设置'
+      void refreshServerStatus()
     } else {
       errorMessage.value = err?.message || '登录失败，请稍后重试'
     }
@@ -456,6 +534,96 @@ async function handleLogin() {
 
 .footer-dot {
   margin: 0 6px;
+}
+
+/* ── 底部连接状态栏 ── */
+.auth-statusbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  padding: 4px 16px;
+  box-sizing: border-box;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+}
+
+.status-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-text-disabled);
+}
+
+.is-checking .status-dot {
+  background: var(--fui-brand);
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+
+.is-ok .status-dot {
+  background: var(--fui-success-fg);
+}
+
+.is-version-mismatch .status-dot {
+  background: var(--fui-warning-fg);
+}
+
+.is-version-mismatch .status-text {
+  color: var(--fui-warning-fg);
+}
+
+.is-unreachable .status-dot {
+  background: var(--fui-danger-fg);
+}
+
+.is-unreachable .status-text {
+  color: var(--fui-danger-fg);
+}
+
+.status-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.status-button {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-2);
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  cursor: pointer;
+}
+
+.status-button:hover {
+  background: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
+}
+
+.status-button:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: -2px;
+}
+
+@keyframes pulse {
+  to { opacity: 0.3; }
 }
 
 @keyframes spin {

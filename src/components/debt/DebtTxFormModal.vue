@@ -265,7 +265,9 @@ watch(() => props.visible, async (v) => {
     getPaymentMethods(),
     getDebtWriteOffSettings().catch(() => null),
   ])
-  paymentMethods.value = methods
+  // 编辑的那笔用的方式后来被停用了：仍要显示成选中，不然看着像没选、保存时也会被当成改了方式
+  const editingMethod = props.editingTx?.type === 'PAYMENT' ? props.editingTx.method || '' : ''
+  paymentMethods.value = editingMethod && !methods.includes(editingMethod) ? [...methods, editingMethod] : methods
   if (writeOff) {
     if (writeOff.reasons?.length) writeOffReasons.value = writeOff.reasons
     writeOffThreshold.value = writeOff.reviewThreshold

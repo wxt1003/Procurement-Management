@@ -2,6 +2,7 @@
 /**
  * 「名称字典」区块：付款方式、库位、单据费用名称三处共用。
  * 都是同一套交互：拖动排序后落库、被业务记录引用过的锁住不能删、底部就地添加。
+ * 给了 api.setActive 的（目前只有付款方式）还能停用：锁住删不掉的也能从各处选项里拿掉。
  * 以前这三块在 SettingsView 里各抄了一遍模板和逻辑（约 250 行），改一处要改三处。
  */
 import { onMounted, ref } from 'vue'
@@ -18,6 +19,8 @@ export interface DictionaryUsage {
   inUse: boolean
   /** 服务端拼好的引用说明，如「每日流水 12 条」 */
   summary: string
+  /** 已停用（只有支持停用的字典才有） */
+  disabled?: boolean
 }
 
 export interface DictionaryApi {
@@ -27,6 +30,8 @@ export interface DictionaryApi {
   add: (name: string) => Promise<string>
   remove: (name: string) => Promise<unknown>
   reorder: (names: string[]) => Promise<string[]>
+  /** 停用 / 重新启用；不给就没有停用入口 */
+  setActive?: (name: string, active: boolean) => Promise<unknown>
 }
 
 const { sectionOpen, toggleSection } = useSectionCollapse()
@@ -56,7 +61,7 @@ const props = withDefaults(defineProps<{
 })
 
 const toast = useToast()
-const { confirmDanger } = useConfirmDialog()
+const { confirmDanger, askConfirm } = useConfirmDialog()
 
 const items = ref<string[]>([])
 /** null = 使用情况还没读到；这时不显示「可删除」的假象，交给服务端拦截 */
@@ -70,10 +75,23 @@ function isLocked(name: string) {
   return usage.value?.[name]?.inUse === true
 }
 
+function isDisabled(name: string) {
+  return usage.value?.[name]?.disabled === true
+}
+
 function itemTitle(name: string) {
   const current = usage.value?.[name]
   if (!current) return `${name}（使用情况读取中…）`
-  if (current.inUse) return `${name}：已有 ${current.summary}，不能删除`
+  if (current.disabled) {
+    return current.inUse
+      ? `${name}：已停用，新记录里不能再选；已有 ${current.summary}，历史记录照旧显示`
+      : `${name}：已停用，没有往来记录，可以删除`
+  }
+  if (current.inUse) {
+    return props.api.setActive
+      ? `${name}：已有 ${current.summary}，不能删除；不再使用可以停用`
+      : `${name}：已有 ${current.summary}，不能删除`
+  }
   return `${name}：${props.unusedText}`
 }
 
@@ -136,6 +154,26 @@ function askDelete(name: string) {
   })
 }
 
+function askDisable(name: string) {
+  askConfirm({
+    header: `停用${props.noun}`,
+    message: `确定停用「${name}」吗？停用后新记录里不能再选它，已有的记录照旧显示，之后也可以重新启用。`,
+    acceptLabel: '停用',
+  }).then(ok => { if (ok) void doSetActive(name, false) })
+}
+
+async function doSetActive(name: string, active: boolean) {
+  if (!props.api.setActive) return
+  try {
+    await props.api.setActive(name, active)
+    toast.add({ severity: 'info', summary: `已${active ? '启用' : '停用'}${props.noun}`, detail: name, life: 2000 })
+  } catch (err) {
+    toast.add({ severity: 'error', summary: `${active ? '启用' : '停用'}失败`, detail: errMsg(err), life: 5000 })
+  } finally {
+    await loadUsage()
+  }
+}
+
 async function doDelete(name: string) {
   try {
     await props.api.remove(name)
@@ -179,7 +217,7 @@ onMounted(load)
         <template #item="{ element: name }">
           <div
             class="method-item"
-            :class="{ 'is-locked': isLocked(name) }"
+            :class="{ 'is-locked': isLocked(name) && !isDisabled(name), 'is-disabled': isDisabled(name) }"
             :title="itemTitle(name)"
           >
             <button
@@ -191,6 +229,29 @@ onMounted(load)
               <FluentIcon name="arrow-sort" :size="14" />
             </button>
             <span class="method-name">{{ name }}</span>
+            <span v-if="isDisabled(name)" class="method-tag">已停用</span>
+            <!-- 停用的：随时可以重新启用 -->
+            <button
+              v-if="isDisabled(name) && api.setActive"
+              type="button"
+              class="method-action"
+              title="重新启用"
+              :aria-label="`重新启用「${name}」`"
+              @click="doSetActive(name, true)"
+            >
+              <FluentIcon name="eye" :size="12" />
+            </button>
+            <!-- 用着的：删不掉，但不再用可以停用 -->
+            <button
+              v-else-if="isLocked(name) && api.setActive"
+              type="button"
+              class="method-action"
+              title="停用"
+              :aria-label="`停用「${name}」`"
+              @click="askDisable(name)"
+            >
+              <FluentIcon name="eye-off" :size="12" />
+            </button>
             <span v-if="isLocked(name)" class="method-lock">
               <FluentIcon name="lock" :size="12" />
             </span>
@@ -368,6 +429,57 @@ onMounted(load)
 }
 
 .method-lock i { font-size: var(--fui-fs-sm); }
+
+/* 停用 / 启用：和删除按钮一样平时隐藏、hover 胶囊才出现，锁住的胶囊上也要能点 */
+
+.method-action {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: all .12s;
+  flex-shrink: 0;
+}
+
+.method-item:hover .method-action,
+.method-action:focus-visible { opacity: 1; }
+
+.method-action:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+
+/* 已停用：名字划掉、整体压暗，一眼看出新记录里不会再出现 */
+
+.method-item.is-disabled {
+  background: var(--fui-neutral-bg-2);
+  border-style: dashed;
+  color: var(--fui-text-3);
+}
+
+.method-item.is-disabled:hover {
+  border-color: var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+}
+
+.method-item.is-disabled .method-name {
+  text-decoration: line-through;
+  font-weight: 500;
+}
+
+.method-tag {
+  padding: 0 6px;
+  border-radius: var(--fui-radius-sm);
+  background: var(--fui-neutral-bg-4);
+  font-size: var(--fui-fs-xs);
+  line-height: 18px;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
 
 .method-hint {
   display: flex;

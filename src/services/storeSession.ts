@@ -31,6 +31,23 @@ export function setCurrentStoreId(id: number) {
   try { window.localStorage.setItem(storeKey(user.id), String(id)) } catch { /* 存不下就回到自己所在的门店 */ }
 }
 
+/**
+ * 记住的门店已经不存在（换了另一台电脑的账号库、门店被删）：清掉选择，回到自己所在的门店。
+ * 记住的就是自己的门店时不清——那是账号本身的问题，清了也没用，还会反复刷新。返回是否清了。
+ */
+export function resetMissingStore(): boolean {
+  const user = getAuthUser()
+  if (!user?.isSystemAdmin) return false
+  try {
+    const stored = Number(window.localStorage.getItem(storeKey(user.id))) || 0
+    if (!stored || stored === (Number(user.organizationId) || 0)) return false
+    window.localStorage.removeItem(storeKey(user.id))
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** 按门店分开的本地键；还没登录（没有门店）时用原键 */
 export function storeScopedKey(base: string): string {
   const id = getCurrentStoreId()

@@ -8,8 +8,11 @@ import {
   getDebtLedgerTransactions,
   getDebtWriteOffSettings,
   getPendingDebtReviews,
+  getAllPaymentMethods,
+  getPaymentMethodUsageMap,
   getPaymentMethods,
   openAppDatabase,
+  setPaymentMethodActive,
   reviewDebtTransaction,
   setDebtWriteOffThreshold,
   updateDebtTransaction,
@@ -84,7 +87,21 @@ try {
     VALUES ('wo-keep', '2026-07-05', 'INCOME', '其他', '测试', '优惠券', 100, '', '2026-07-05 10:00:00', '2026-07-05 10:00:00')
   `).run()
   upgradeDebtWriteOffType(db)
-  assert.ok(getPaymentMethods(db).includes('优惠券'), '还有引用的不删')
+  assert.ok(getPaymentMethods(db).includes('优惠券'), '还有引用、账上还有钱的不删也不停用，免得余额条里少一块')
+
+  // 只被进货付款用着、账上没钱的：删不掉就停用（老版本用户的「抹零/优惠」多半是这样）
+  db.prepare("INSERT INTO payment_methods(name, sort_order) VALUES ('抹零/优惠', 101)").run()
+  db.prepare(`
+    INSERT INTO purchase_records (date, code, spec, supplier_name, qty, price, subtotal, pay_status, pay_amount, pay_date, pay_method)
+    VALUES ('2026-07-06', 'WO-1', '800x800', '某供应商', 2, 28, 56, 1, 56, '2026-07-06', '抹零/优惠')
+  `).run()
+  upgradeDebtWriteOffType(db)
+  assert.ok(!getPaymentMethods(db).includes('抹零/优惠'), '停用后各处选项里不再出现')
+  assert.ok(getAllPaymentMethods(db).includes('抹零/优惠'), '但还留在完整列表里，进货记录照旧指向它')
+  assert.equal(getPaymentMethodUsageMap(db)['抹零/优惠'].disabled, true)
+  assert.throws(() => setPaymentMethodActive(db, '抹零/优惠', true), /不能启用/, '这类名字不能再启用')
+  upgradeDebtWriteOffType(db)  // 幂等
+  assert.ok(!getPaymentMethods(db).includes('抹零/优惠'))
 
   /* ── 2. 付款方式里不能再建抹零 / 优惠 ── */
   assert.throws(() => addPaymentMethod(db, '抹零'), /不是付款方式/)

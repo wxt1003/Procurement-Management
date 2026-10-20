@@ -71,6 +71,16 @@ export async function getPaymentMethods(): Promise<string[]> {
   catch (e) { console.error('[settings:getPaymentMethods] failed:', e); return ['微信', '支付宝', '现金', '农业银行'] }
 }
 
+/** 含停用的完整列表，只给设置页用；新记录的选项一律用 getPaymentMethods（只有启用的） */
+export async function getAllPaymentMethods(): Promise<string[]> {
+  return apiGet<string[]>('/api/settings/payment-methods/all')
+}
+
+/** 停用 / 重新启用：被记录引用着删不掉、又不想再用的付款方式就停用 */
+export async function setPaymentMethodActive(name: string, active: boolean): Promise<void> {
+  return apiPut<void>('/api/settings/payment-methods/active', { name, active })
+}
+
 export async function addPaymentMethod(name: string): Promise<string> {
   return apiPost<string>('/api/settings/payment-methods', { name })
 }
@@ -103,6 +113,8 @@ export interface PaymentMethodUsage {
   initialBalance: number
   /** 服务端拼好的说明，如「每日流水 12 条、期初余额 1200.00 元」 */
   summary: string
+  /** 已停用：新记录里不能再选 */
+  disabled: boolean
 }
 
 /**

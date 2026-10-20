@@ -1,6 +1,6 @@
 import packageJson from '../../package.json'
 import { getAuthToken, clearAuthSession } from './authSession'
-import { getCurrentStoreId, storeScopedKey } from './storeSession'
+import { getCurrentStoreId, resetMissingStore, storeScopedKey } from './storeSession'
 import { readStorage, writeStorage } from '../utils/safeStorage'
 
 type ApiSuccess<T> = {
@@ -184,6 +184,10 @@ async function apiRequest<T>(
     if (error.code === 'DATABASE_GENERATION_CHANGED' || error.code === 'DATABASE_GENERATION_REQUIRED') {
       const generation = String((error.details as { currentGeneration?: unknown } | undefined)?.currentGeneration ?? '').trim()
       if (generation) writeStorage(storeScopedKey(DATABASE_GENERATION_KEY), generation)
+    }
+    // 本机记住的门店在这个服务端上不存在：回到自己所在的门店，整页刷新让同步、页面都按新门店重来
+    if (error.code === 'STORE_NOT_FOUND' && resetMissingStore() && typeof window !== 'undefined') {
+      window.location.reload()
     }
     throw new ApiError(error.message || `API request failed: ${response.status}`, response.status, error.code, error.details)
   }

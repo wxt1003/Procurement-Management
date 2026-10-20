@@ -604,7 +604,7 @@ watch(warehouseId, () => { void load(true) })
           <div v-if="stats.awaitingPickupLines > 0" class="pickup">
             <FluentIcon name="vehicle-truck" :size="18" />
             <div>
-              <b>备货型采购单待提货</b>
+              <b>采购单待提货</b>
               <span>还有 <b class="tnum">{{ stats.awaitingPickupLines }}</b> 个编号等提货，登记提货后会自动排进这里</span>
             </div>
             <Button size="small" class="fui-btn-primary" @click="$router.push('/purchase')">去看采购单</Button>

@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261016
+export const CURRENT_SCHEMA_VERSION = 20261020
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -255,9 +255,11 @@ export const CREATE_BUSINESS_TABLES_SQL = `
     -- sort_order 决定全系统各处下拉/胶囊的显示顺序，也决定新记录的默认付款方式。
     -- 从 1 开始；0 表示「还没排过序」（加列迁移的默认值），
     -- backfillPaymentMethodSortOrder 会按原有顺序补齐。
+    -- is_active = 0 是停用：被记录引用着删不掉、又不想再用的方式，新记录的选项里不再出现，历史记录照旧显示名字。
     CREATE TABLE IF NOT EXISTS payment_methods (
       name       TEXT PRIMARY KEY,
-      sort_order INTEGER NOT NULL DEFAULT 0
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active  INTEGER NOT NULL DEFAULT 1
     );
 
     -- 库位字典，在「设置 → 系统字段管理」维护，入库审核时从这里选。
@@ -1185,6 +1187,7 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'purchase_records', column: 'color_code', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'goods', column: 'brand', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'payment_methods', column: 'sort_order', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'payment_methods', column: 'is_active', definition: 'INTEGER NOT NULL DEFAULT 1' },
   // ── M2 采购入库审核流 ────────────────────────────────────────────────
   // 已入库汇总，回写模式与 picked_qty 一致（purchaseOrder.ts 已在生产验证）
   { table: 'purchase_records', column: 'received_qty', definition: 'REAL NOT NULL DEFAULT 0' },

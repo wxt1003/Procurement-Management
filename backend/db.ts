@@ -126,7 +126,7 @@ export type { SalesDebtState, SalesDocType, SalesGoodsOption, SalesLedgerOption,
 export { createSalesReturn, prepareLedgerReturn, previewSalesReversal, reverseSalesOrder, updateSalesReturn } from './db/salesReturn'
 export type { LedgerReturnable, LedgerReturnableLine, ReturnSourceLine, SalesReversalPreview } from './db/salesReturn'
 export { isSecurityCodeSet } from './db/security'
-export { addPaymentMethod, deletePaymentMethod, getPaymentBalancesBeforeDate, getPaymentInitialBalanceStatus, getPaymentInitialBalances, getPaymentMethodUsage, getPaymentMethodUsageMap, getPaymentMethods, getQuoteCompanyInfo, reorderPaymentMethods, setPaymentInitialBalances, setQuoteCompanyInfo } from './db/settings'
+export { addPaymentMethod, deletePaymentMethod, getPaymentBalancesBeforeDate, getPaymentInitialBalanceStatus, getPaymentInitialBalances, getPaymentMethodUsage, getAllPaymentMethods, getPaymentMethodBalanceCents, getPaymentMethodUsageMap, getPaymentMethods, getQuoteCompanyInfo, reorderPaymentMethods, setPaymentInitialBalances, setPaymentMethodActive, setQuoteCompanyInfo } from './db/settings'
 export type { PaymentMethodUsage, PaymentMethodUsageItem } from './db/settings'
 export { SPEC_RENAME_SECURITY_THRESHOLD, createSpecProfile, deleteSpecProfile, getSpecProfiles, getSpecSizeCoverage, previewRenameSpecSize, renameSpecSize, setDefaultSpecProfile, updateSpecProfile } from './db/specProfile'
 export type { SpecSizeRenamePlan } from './db/specProfile'

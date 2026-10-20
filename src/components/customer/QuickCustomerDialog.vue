@@ -259,7 +259,7 @@ const phoneMissing = computed(() => !form.value.phone.trim())
 const addressMissing = computed(() => !form.value.address.trim())
 const canSubmit = computed(() => !busy.value && !dup.value && !nameMissing.value && !phoneMissing.value && !addressMissing.value)
 
-const tip = '点击左下角「编辑完整信息」可以补充更多信息。'
+const tip = '点击左下角「更多信息」可以补充更多信息。'
 
 /** 电话属于老客户：到详细建档页给 TA 新增送货地址 */
 function addAddressForExisting() {
@@ -308,7 +308,7 @@ async function submit() {
   }
 }
 
-/** 回车提交；焦点在按钮（比如「给 TA 新增送货地址」「编辑完整信息」）上时回车就是点它，别抢 */
+/** 回车提交；焦点在按钮（比如「给 TA 新增送货地址」「更多信息」）上时回车就是点它，别抢 */
 function onEnter(event: KeyboardEvent) {
   if ((event.target as HTMLElement | null)?.tagName === 'BUTTON') return
   event.preventDefault()
@@ -471,7 +471,7 @@ function onUpdateVisible(value: boolean) {
     <template #footer>
       <div class="qc-footer">
         <button type="button" class="qc-btn qc-btn-ghost" @click="openFullProfile">
-          <span>编辑完整信息</span>
+          <span>更多信息</span>
         </button>
         <span class="qc-footer-gap"></span>
         <button type="button" class="qc-btn qc-btn-sec" @click="emit('close')">取消</button>

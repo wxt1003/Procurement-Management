@@ -28,7 +28,7 @@ import {
   syncInboundStatus,
 } from './inboundStatus'
 import { WRITE_OFF_LIKE_METHOD_KEYWORDS } from './money/debt'
-import { getPaymentMethodUsage } from './settings'
+import { getPaymentMethodBalanceCents, getPaymentMethodUsage } from './settings'
 
 export function migrateAccountEntryLineMetadata(db: AppDatabase, existingSchemaVersion: number) {
   if (!tableExists(db, 'account_entries')) return
@@ -1006,7 +1006,9 @@ export function upgradeStockMovementTypes(db: AppDatabase) {
  *    的付款方式手录的收款，转成减免。原因按名字对上固定选项：抹零 → 抹零、优惠 → 优惠让利、
  *    折让 → 质量折让，其余（减免）记「其他」；「其他」要有备注，原备注为空时写上原付款方式。
  *    资金流水同步来的（source_type 非空）不动。
- * 3. 那个付款方式转完后如果已经没有任何引用，就从付款方式里删掉；还有引用的留着，设置页照常显示被谁用着。
+ * 3. 那个付款方式转完后如果已经没有任何引用，就从付款方式里删掉；还有引用的（如进货付款记过它）删不掉，
+ *    就停用（2026-10-20）：各处选项里不再出现，历史记录照旧显示名字，设置页照常显示被谁用着。
+ *    账上还有钱的不停用，免得每日流水余额条里少一块（setPaymentMethodActive 同一规则）。
  * 幂等：每次启动都跑，第二次起什么都不做。
  */
 export function upgradeDebtWriteOffType(db: AppDatabase) {
@@ -1052,7 +1054,11 @@ export function upgradeDebtWriteOffType(db: AppDatabase) {
     const names = (db.prepare(`SELECT name FROM payment_methods WHERE ${likeAny('name')}`)
       .all() as Array<{ name: string }>).map(item => String(item.name))
     for (const name of names) {
-      if (!getPaymentMethodUsage(db, name).inUse) db.prepare('DELETE FROM payment_methods WHERE name = ?').run(name)
+      if (!getPaymentMethodUsage(db, name).inUse) {
+        db.prepare('DELETE FROM payment_methods WHERE name = ?').run(name)
+      } else if (getPaymentMethodBalanceCents(db, name) === 0) {
+        db.prepare('UPDATE payment_methods SET is_active = 0 WHERE name = ?').run(name)
+      }
     }
   })()
 }

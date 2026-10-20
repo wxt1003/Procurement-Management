@@ -100,6 +100,8 @@ const USER_WRITE_ROUTES = [
   'PUT /api/settings/doc-print',
   // 针式打印四联排版：和单据打印设置同一级别，登录即可改
   'PUT /api/settings/dot-matrix/:kind',
+  // 停用 / 启用付款方式：和增删、排序同级（字典是日常维护）
+  'PUT /api/settings/payment-methods/active',
   'PUT /api/settings/payment-methods/order',
   'PUT /api/settings/quote-company-info',
   'PUT /api/settings/purchase-fee-names/order',

@@ -1,5 +1,5 @@
 import { createRouter, createWebHashHistory, type RouteLocation } from 'vue-router'
-import { getAuthStatus } from '../services/authService'
+import { serverStatus } from '../services/serverStatus'
 import { isAuthenticated, isSystemAdmin } from '../services/authSession'
 
 /*
@@ -221,21 +221,10 @@ const router = createRouter({
   routes,
 })
 
-let checkedSetupStatus = false
-let isSetupRequired = false
-
-router.beforeEach(async (to, _from, next) => {
-  try {
-    if (!checkedSetupStatus) {
-      const status = await getAuthStatus()
-      isSetupRequired = Boolean(status?.setupRequired)
-      checkedSetupStatus = true
-    }
-  } catch (err) {
-    console.error('获取系统初始化状态失败:', err)
-  }
-
-  if (isSetupRequired) {
+// 不在这里等服务端：每次启动都没有会话、必然先到登录页，登录页在后台查连接状态，
+// 查到还没初始化就跳 /setup。以前首次导航要等这次请求，连不上时启动页会一直转圈
+router.beforeEach((to, _from, next) => {
+  if (serverStatus.setupRequired) {
     if (to.path !== '/setup') {
       return next({ path: '/setup' })
     }

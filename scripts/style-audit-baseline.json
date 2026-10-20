@@ -170,9 +170,6 @@
     "color": 1,
     "spacing": 1
   },
-  "src/components/settings/RemoteConnectionSection.vue": {
-    "spacing": 1
-  },
   "src/components/settings/settings-section.css": {
     "font-weight": 1
   },
