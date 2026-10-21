@@ -175,6 +175,8 @@ export interface LegacyBillRow {
   contact: string
   phone: string
   addr: string
+  /** 单据备注：老系统里出货地址常写在这里 */
+  remark: string
   qty: number
   amount: number
   goodsSummary: string
@@ -273,6 +275,7 @@ export function listLegacyBills(storeDb: AppDatabase, storeDbPath: string, query
       contact: row.contact,
       phone: row.phone,
       addr: row.addr,
+      remark: row.remark ?? '',
       qty: row.qty,
       amount: row.amount,
       goodsSummary: row.goods_summary,

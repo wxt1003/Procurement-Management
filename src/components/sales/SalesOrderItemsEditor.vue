@@ -505,7 +505,7 @@ defineExpose({ focusCode })
     <div class="sd-grid-foot">
       <button type="button" class="sd-add-row" @click="addRow">
         <FluentIcon name="add" :size="12" />
-        <span>新增行</span>
+        <span>新的行</span>
       </button>
       <span class="sd-hint">点编号可换商品；数量、单价在行里修改；空白行保存时自动丢弃</span>
     </div>

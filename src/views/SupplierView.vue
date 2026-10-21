@@ -1117,7 +1117,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   padding: 2px 4px;
   border-radius: var(--fui-radius-sm);
   background-color: var(--fui-neutral-bg-1);
-  backdrop-filter: blur(4px);
   border: 1px solid var(--fui-stroke-2);
   box-shadow: var(--fui-shadow-flyout);
   opacity: 0;
@@ -1131,7 +1130,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 .fui-card-actions.has-selection {
   opacity: 1;
   pointer-events: auto;
-  transform: translateY(0);
+  transform: none;
 }
 
 .fui-card-actions :deep(.p-checkbox) {

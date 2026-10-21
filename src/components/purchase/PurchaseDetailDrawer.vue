@@ -511,8 +511,8 @@ onBeforeUnmount(() => {
 .fui-drawer-overlay {
   position: fixed;
   inset: 0;
-  background-color: var(--fui-dialog-overlay, rgba(0, 0, 0, 0.32));
-  backdrop-filter: blur(2px);
+  background-color: var(--fui-dialog-overlay);
+  /* 不加 backdrop-filter：它把整个抽屉提成合成层，里面的字从 ClearType 降成灰度抗锯齿，小字发虚 */
   z-index: var(--fui-z-drawer);
   display: flex;
   justify-content: flex-end;
@@ -542,8 +542,9 @@ onBeforeUnmount(() => {
   color: var(--fui-text-1);
 }
 
+/* 停稳后是 none 而不是 translateX(0)：同上，免得面板一直占着合成层 */
 .fui-drawer-overlay.is-active .fui-drawer-panel {
-  transform: translateX(0);
+  transform: none;
 }
 
 /* ── Header ── */

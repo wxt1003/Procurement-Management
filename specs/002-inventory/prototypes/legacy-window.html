@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>老系统单据浮窗</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<script src="legacy-bills-data.js"></script>
+<!--
+  开单时的老系统单据浮窗（/legacy-window，LegacyBillsView compact）单独拎出来的 demo。
+  对应 src/views/LegacyBillsView.vue 2026-10-21 的样子：
+  · 日期默认「近 6 个月」，按当前单据匹配也只在这 6 个月里找；开单页换客户时日期回到近 6 个月
+  · 「联系人 / 电话」「地址 / 备注」两列每项前面用图标标类型，不写「备注」这类文字
+  · 不显示商品摘要、不显示每行的命中 chip（电话 / 地址）
+  数据：legacy-bills-data.js（lk361_archive.db 只读导出的 160 张真实样本）。左边是模拟的开单页。
+-->
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; background: var(--fui-neutral-bg-3); color: var(--fui-text-1);
+  font-family: var(--fui-font-base); font-size: var(--fui-fs-sm);
+}
+button, input { font: inherit; }
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.ico { width: 12px; height: 12px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ── 舞台：左边模拟开单页，右边浮窗 ── */
+.stage { display: flex; gap: 24px; align-items: flex-start; padding: 24px; flex-wrap: wrap; }
+.sim {
+  width: 300px; flex-shrink: 0; padding: 16px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+}
+.sim h2 { margin: 0 0 4px; font-size: var(--fui-fs-md); font-weight: 600; }
+.sim p { margin: 0 0 12px; color: var(--fui-text-3); font-size: var(--fui-fs-xs); line-height: 1.6; }
+.sim label { display: block; margin-bottom: 8px; color: var(--fui-text-3); font-size: var(--fui-fs-xs); }
+.sim input[type=text] {
+  display: block; width: 100%; height: 28px; margin-top: 2px; padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
+}
+.sim input[type=text]:focus { outline: none; border-color: var(--fui-stroke-focus-1); }
+.sim-actions { display: flex; gap: 8px; margin: 12px 0 16px; }
+.btn {
+  height: 28px; padding: 0 12px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); cursor: pointer;
+}
+.btn:hover { background: var(--fui-neutral-hover); }
+.btn.is-primary { border-color: var(--fui-brand); background: var(--fui-brand); color: var(--fui-on-brand); }
+.sim-h { margin: 0 0 6px; color: var(--fui-text-3); font-size: var(--fui-fs-xs); }
+.sim-picks { display: flex; flex-direction: column; gap: 4px; }
+.sim-pick {
+  display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); text-align: left; cursor: pointer;
+}
+.sim-pick:hover { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); }
+.sim-pick span { color: var(--fui-text-3); font-size: var(--fui-fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-notes { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--fui-stroke-2); }
+.sim-notes ul { margin: 0; padding-left: 16px; color: var(--fui-text-2); font-size: var(--fui-fs-xs); line-height: 1.8; }
+
+/* ── 浮窗 ── */
+.lgw {
+  width: 760px; max-width: 100%; height: 680px; display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-size: var(--fui-fs-sm);
+  box-shadow: var(--fui-shadow-dialog);
+}
+.lgw-titlebar {
+  height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding-left: 12px;
+  border-bottom: 1px solid var(--fui-stroke-2); user-select: none;
+}
+.lgw-title-icon { width: 14px; height: 14px; color: var(--fui-brand); }
+.lgw-title { font-weight: 600; white-space: nowrap; }
+.lgw-title-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.lgw-spacer { flex: 1; }
+.lgw-winctl { display: inline-flex; align-self: stretch; }
+.lgw-winbtn { width: 40px; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; color: var(--fui-text-2); cursor: default; }
+.lgw-winbtn:hover { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+.lgw-winbtn.is-close:hover { background: var(--fui-danger-fg); color: var(--fui-on-brand); }
+
+.lgw-match {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 12px; flex-shrink: 0;
+  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-xs); color: var(--fui-text-3);
+}
+.lgw-chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 22px; padding: 0 8px;
+  border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-full);
+  background: var(--fui-brand-subtle); color: var(--fui-brand); font-size: var(--fui-fs-xs); cursor: pointer;
+}
+.lgw-chip b { font-weight: 600; }
+.lgw-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+.lgw-chip.is-off { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-1); color: var(--fui-text-3); text-decoration: line-through; }
+.lgw-link { border: 0; background: transparent; padding: 0 4px; color: var(--fui-brand); font-size: var(--fui-fs-xs); cursor: pointer; }
+.lgw-link:hover { text-decoration: underline; }
+.lgw-follow { display: inline-flex; align-items: center; gap: 4px; color: var(--fui-text-2); cursor: pointer; white-space: nowrap; }
+.lgw-follow input { margin: 0; accent-color: var(--fui-brand); }
+
+.lgw-tabs { display: flex; gap: 16px; padding: 0 12px; border-bottom: 1px solid var(--fui-stroke-2); flex-shrink: 0; }
+.lgw-tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 8px 0; color: var(--fui-text-2); cursor: pointer; }
+.lgw-tabs button.is-on { color: var(--fui-brand); border-bottom-color: var(--fui-brand); font-weight: 600; }
+
+/* 筛选栏：分段 + 日期 + 红冲开关，下面整行搜索 */
+.lgw-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-2); flex-shrink: 0; }
+.seg { display: inline-flex; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); overflow: hidden; }
+.seg button { height: 26px; padding: 0 8px; border: 0; border-right: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1); color: var(--fui-text-2); cursor: pointer; white-space: nowrap; }
+.seg button:last-child { border-right: 0; }
+.seg button:hover { background: var(--fui-neutral-hover); }
+.seg button.is-on { background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+.seg i { margin-left: 4px; font-style: normal; color: var(--fui-text-3); font-family: var(--fui-font-number); }
+.seg button.is-on i { color: var(--fui-brand); }
+.toggle { display: inline-flex; align-items: center; gap: 4px; color: var(--fui-text-2); cursor: pointer; white-space: nowrap; }
+.toggle input { margin: 0; accent-color: var(--fui-brand); }
+.fclear { border: 0; background: transparent; color: var(--fui-brand); cursor: pointer; padding: 0 4px; }
+.fclear:hover { text-decoration: underline; }
+
+.dr { position: relative; display: inline-flex; }
+.dr-trigger {
+  height: 28px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px;
+  border: 1px dashed var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-2); cursor: pointer;
+}
+.dr-trigger:hover { border-style: solid; border-color: var(--fui-brand); color: var(--fui-brand); }
+.dr-tag {
+  height: 28px; padding: 0 4px 0 0; display: inline-flex; align-items: center;
+  border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-md); background: var(--fui-brand-subtle);
+}
+.dr-tag-body { height: 100%; padding: 0 6px 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--fui-text-1); cursor: pointer; }
+.dr-tag-body em { font-style: normal; color: var(--fui-text-3); }
+.dr-tag-body b { font-weight: 600; }
+.dr-x { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--fui-radius-sm); background: transparent; color: var(--fui-text-3); cursor: pointer; }
+.dr-x:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.dr-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 220px; padding: 4px;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-flyout);
+}
+.dr-item { width: 100%; height: 32px; padding: 0 10px; display: flex; align-items: center; border: 0; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-1); text-align: left; cursor: pointer; }
+.dr-item:hover { background: var(--fui-neutral-hover); }
+.dr-item.is-on { color: var(--fui-brand); font-weight: 600; }
+
+.search {
+  flex: 1 1 100%; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-3);
+}
+.search:focus-within { border-color: var(--fui-stroke-focus-1); }
+.search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--fui-text-1); }
+
+.lgw-list { flex: 1; min-height: 0; overflow: auto; }
+.lgw-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.lgw-table .w-date { width: 88px; }
+.lgw-table .w-code { width: 168px; }
+.lgw-table .w-who { width: 132px; }
+.lgw-table .w-amount { width: 96px; }
+.lgw-table th {
+  position: sticky; top: 0; z-index: 1; padding: 6px 8px; background: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-2); color: var(--fui-text-3); font-size: var(--fui-fs-xs); font-weight: 600; text-align: left; white-space: nowrap;
+}
+.lgw-table td { padding: 6px 8px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: top; }
+.lgw-table tbody tr { cursor: pointer; }
+.lgw-table tbody tr:hover td { background: var(--fui-neutral-hover); }
+.lgw-table tbody tr.is-red td { color: var(--fui-text-3); }
+.num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.neg { color: var(--fui-danger-fg); }
+.lgw-date { color: var(--fui-text-2); white-space: nowrap; }
+.lgw-code { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lgw-sub { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+.lgw-amount { font-weight: 600; }
+/* 联系人、电话、地址、备注各占一行，前面用图标标明是哪项 */
+.lgw-line { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
+.lgw-line + .lgw-line { margin-top: 2px; }
+.lgw-line .ico { margin-top: 3px; color: var(--fui-text-3); }
+.lgw-phone, .lgw-remark { color: var(--fui-text-2); }
+.lgw-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lgw-wrap { min-width: 0; overflow-wrap: anywhere; }
+.lgw-none { color: var(--fui-text-3); }
+.lgw-foot {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 6px 12px; flex-shrink: 0;
+  border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); color: var(--fui-text-3); font-size: var(--fui-fs-xs);
+}
+.lgw-foot .btn { height: 24px; padding: 0 8px; font-size: var(--fui-fs-xs); }
+.lgw-foot .btn:disabled { color: var(--fui-text-disabled); cursor: not-allowed; background: var(--fui-neutral-bg-1); }
+.lgw-empty { padding: 48px 20px; text-align: center; color: var(--fui-text-3); line-height: 1.8; }
+
+.lg-type { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--fui-radius-sm); border: 1px solid transparent; font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap; }
+.lg-type.is-out { background: var(--fui-info-bg); color: var(--fui-info-fg); border-color: var(--fui-info-stroke); }
+.lg-type.is-ret { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.lg-type.is-in { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.lg-type.is-other { background: var(--fui-neutral-bg-3); color: var(--fui-text-2); border-color: var(--fui-stroke-2); }
+.lg-red { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--fui-radius-sm); border: 1px solid var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap; }
+.muted { color: var(--fui-text-3); }
+
+/* ── 明细（替换列表） ── */
+.lbd { flex: 1; min-height: 0; overflow: auto; padding: 12px; }
+.lbd-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.lbd-back { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-2); cursor: pointer; }
+.lbd-back:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.lbd-code { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; font-family: var(--fui-font-number); }
+.lbd-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0 0 12px; padding: 12px 0; border-top: 1px solid var(--fui-stroke-2); border-bottom: 1px solid var(--fui-stroke-2); }
+.lbd-kv div { min-width: 0; }
+.lbd-kv .is-wide { grid-column: 1 / -1; }
+.lbd-kv dt { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.lbd-kv dd { margin: 0; overflow-wrap: anywhere; }
+.lbd-table, .lgp-table { width: 100%; border-collapse: collapse; }
+.lbd-table th, .lgp-table th { padding: 6px 8px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); color: var(--fui-text-3); font-size: var(--fui-fs-xs); font-weight: 600; text-align: left; white-space: nowrap; }
+.lbd-table td, .lgp-table td { padding: 6px 8px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: top; }
+.lbd-sum { display: flex; justify-content: flex-end; gap: 16px; padding: 8px; color: var(--fui-text-3); }
+.lbd-sum b { color: var(--fui-text-1); font-weight: 600; font-family: var(--fui-font-number); }
+
+/* ── 商品价格 ── */
+.lgp { flex: 1; min-height: 0; overflow: auto; padding: 12px; }
+.lgp-search { position: relative; display: flex; margin-bottom: 12px; }
+.lgp-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 20; margin-top: 4px; max-height: 280px; overflow: auto; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-flyout); }
+.lgp-result { display: flex; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: transparent; color: var(--fui-text-1); text-align: left; cursor: pointer; }
+.lgp-result:hover { background: var(--fui-neutral-hover); }
+.lgp-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.lgp-title b { font-size: var(--fui-fs-md); font-weight: 600; }
+.lgp-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.lgp-card { padding: 8px 10px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); }
+.lgp-k { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.lgp-v { margin-top: 2px; font-size: var(--fui-fs-md); font-weight: 600; font-family: var(--fui-font-number); }
+.lgp-s { margin-top: 2px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.lgp-table tr.is-mine td { background: var(--fui-brand-subtle); }
+.lg-hit { display: inline-flex; align-items: center; height: 16px; padding: 0 4px; border-radius: var(--fui-radius-sm); background: var(--fui-brand-subtle); color: var(--fui-brand); font-size: var(--fui-fs-xs); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <aside class="sim" aria-label="模拟开单页">
+    <h2>模拟开单页</h2>
+    <p>浮窗按开单页的收货电话、地址、客户找这位客户的老单。改下面的内容后点「推送到浮窗」，相当于开单页换了客户（浮窗开着「跟随开单页」才会跟着换）。</p>
+    <label>收货电话<input id="simPhone" type="text"></label>
+    <label>收货地址<input id="simAddr" type="text"></label>
+    <label>客户<input id="simCust" type="text" placeholder="零售"></label>
+    <div class="sim-actions">
+      <button type="button" class="btn is-primary" id="simOpen">打开老单</button>
+      <button type="button" class="btn" id="simPush">推送到浮窗</button>
+    </div>
+    <div class="sim-h">样本里的客户（点一下填进上面）</div>
+    <div class="sim-picks" id="simPicks"></div>
+    <div class="sim-notes">
+      <div class="sim-h">这一版的规则（2026-10-21）</div>
+      <ul>
+        <li>日期默认「近 6 个月」，按当前单据匹配也只在 6 个月里找</li>
+        <li>开单页换客户：日期回到近 6 个月</li>
+        <li>6 个月里没有：提示把日期改成「全部日期」</li>
+        <li>联系人 / 电话 / 地址 / 备注用图标区分，不写文字</li>
+        <li>列表不显示商品摘要、不显示每行的命中 chip</li>
+      </ul>
+    </div>
+  </aside>
+
+  <div class="lgw" id="win"></div>
+</div>
+
+<script>
+const D = window.LEGACY
+const TYPE_LABEL = { 501: '进货', 502: '进货退货', 601: '出库', 602: '退货', 603: '换货', 705: '报损', 706: '报溢', 707: '成本调价', 802: '付款' }
+const SEGMENTS = { out: [601], ret: [602], in: [501, 502], other: [603, 705, 706, 707, 802] }
+const HIT_LABEL = { phone: '电话', addr: '地址', cust: '客户' }
+const RED_LABEL = { 1: '已红冲', 2: '红冲单' }
+const PAGE_SIZE = 25
+const MIN_PHONE = 7
+const MIN_ADDR = 6
+
+/* 图标：Fluent 风格的简笔线条 */
+const ICON = {
+  history: '<path d="M3 8a5 5 0 1 0 1.5-3.6M3 3v2.5h2.5M8 5.5V8l1.8 1.2"/>',
+  person: '<circle cx="8" cy="5" r="2.6"/><path d="M3 13.5c.6-2.4 2.6-3.8 5-3.8s4.4 1.4 5 3.8"/>',
+  phone: '<path d="M5.2 2.5h-1.6A1.1 1.1 0 0 0 2.5 3.7c.3 5.3 4.5 9.5 9.8 9.8a1.1 1.1 0 0 0 1.2-1.1v-1.6l-2.6-1-1.4 1.3a7.5 7.5 0 0 1-3-3l1.3-1.4z"/>',
+  location: '<path d="M8 14s4.5-4.2 4.5-7.5a4.5 4.5 0 0 0-9 0C3.5 9.8 8 14 8 14z"/><circle cx="8" cy="6.5" r="1.6"/>',
+  note: '<path d="M3.5 2.5h9v7l-3 4h-6z"/><path d="M9.5 13.5v-4h3M5.5 5.5h5M5.5 8h3"/>',
+  back: '<path d="M13 8H3M7 4L3 8l4 4"/>',
+  dismiss: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  calendar: '<rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/>',
+  search: '<circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/>',
+  min: '<path d="M4 8h8"/>',
+  max: '<rect x="4" y="4" width="8" height="8" rx="1"/>',
+}
+const icon = (name, size = 12, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 16 16" style="width:${size}px;height:${size}px" aria-hidden="true">${ICON[name]}</svg>`
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const money = (v) => (v == null ? '' : `¥${Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+const qty = (v) => (v == null ? '' : Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 }))
+const tone = (t) => (t === 601 ? 'is-out' : t === 602 ? 'is-ret' : t === 501 || t === 502 ? 'is-in' : 'is-other')
+const who = (b) => b.contactor || (b.partner_name && b.partner_name !== '零售' ? b.partner_name : '') || b.partner_name || ''
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const shift = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return iso(d) }
+
+const PRESETS = [
+  { key: 'month', label: '本月', range: () => { const n = new Date(); return { from: iso(new Date(n.getFullYear(), n.getMonth(), 1)), to: shift(0) } } },
+  { key: '90d', label: '近 3 个月', range: () => ({ from: shift(-89), to: shift(0) }) },
+  { key: '180d', label: '近 6 个月', range: () => ({ from: shift(-179), to: shift(0) }) },
+  { key: 'year', label: '今年', range: () => ({ from: `${new Date().getFullYear()}-01-01`, to: shift(0) }) },
+  { key: 'last-year', label: '去年', range: () => { const y = new Date().getFullYear() - 1; return { from: `${y}-01-01`, to: `${y}-12-31` } } },
+]
+const recentRange = () => PRESETS[2].range()
+
+/* ── 匹配：同后端 normalizeMatch / matchSql ── */
+const digits = (s) => String(s ?? '').replace(/\D/g, '')
+const addrNorm = (s) => String(s ?? '').replace(/\s+/g, '')
+function normalizeMatch(m) {
+  const phone = String(m.phone ?? '').split(/[/,，、;；]+/).map(digits).sort((a, b) => b.length - a.length)[0] ?? ''
+  const addr = addrNorm(m.addr)
+  const cust = String(m.cust ?? '').trim()
+  const n = { phone: phone.length >= MIN_PHONE ? phone : '', addr: addr.length >= MIN_ADDR ? addr : '', cust: cust && cust !== '零售' ? cust : '' }
+  return n.phone || n.addr || n.cust ? n : null
+}
+function hitsOf(b, m) {
+  if (!m) return []
+  const hits = []
+  const a = addrNorm(b.addr)
+  if (m.phone && digits(b.phone).includes(m.phone)) hits.push('phone')
+  if (m.addr && a.length >= MIN_ADDR && (a.includes(m.addr) || m.addr.includes(a))) hits.push('addr')
+  if (m.cust && b.partner_name === m.cust) hits.push('cust')
+  return hits
+}
+
+/* ── 状态 ── */
+const st = {
+  context: {},
+  matchOn: { phone: true, addr: true, cust: true },
+  matchActive: true,
+  follow: true,
+  tab: 'bills',
+  filters: { segment: '', ...recentRange(), showRed: false, search: '' },
+  page: 1,
+  sel: null,
+  drOpen: false,
+  goods: { search: '', results: [], picked: null },
+}
+
+const matchFields = () => {
+  const c = st.context
+  return {
+    phone: digits(c.phone).length >= MIN_PHONE ? c.phone : '',
+    addr: addrNorm(c.addr).length >= MIN_ADDR ? c.addr : '',
+    cust: c.cust && c.cust !== '零售' ? c.cust : '',
+  }
+}
+const hasMatchFields = () => { const f = matchFields(); return Boolean(f.phone || f.addr || f.cust) }
+function currentMatch() {
+  if (!st.matchActive || !hasMatchFields()) return null
+  const f = matchFields()
+  return normalizeMatch({ phone: st.matchOn.phone ? f.phone : '', addr: st.matchOn.addr ? f.addr : '', cust: st.matchOn.cust ? f.cust : '' })
+}
+
+function applyContext(next) {
+  st.context = next
+  st.matchOn = { phone: true, addr: true, cust: true }
+  st.matchActive = true
+  Object.assign(st.filters, recentRange()) // 换了客户：日期回到近 6 个月
+  st.sel = null
+  st.page = 1
+  st.goods = { search: '', results: [], picked: null }
+  render()
+}
+
+/* ── 列表数据：同 listLegacyBills ── */
+function query() {
+  const f = st.filters
+  const m = currentMatch()
+  const search = f.search.trim().toLowerCase()
+  const base = D.bills.filter((b) => {
+    if (!f.showRed && b.ifred === 2) return false
+    if (f.from && b.billdate < f.from) return false
+    if (f.to && b.billdate > f.to) return false
+    if (m && !hitsOf(b, m).length) return false
+    if (search) {
+      const hay = [b.billcode, b.contactor, b.phone, b.addr, b.remark, b.partner_name, ...b.lines.flatMap((l) => [l.name, l.gcode])].join('\n').toLowerCase()
+      if (!hay.includes(search)) return false
+    }
+    return true
+  })
+  const counts = { all: base.length, out: 0, ret: 0, in: 0, other: 0 }
+  for (const b of base) for (const [k, types] of Object.entries(SEGMENTS)) if (types.includes(b.billtype)) counts[k]++
+  const rows = (f.segment ? base.filter((b) => SEGMENTS[f.segment].includes(b.billtype)) : base)
+    .sort((a, b) => (b.billdate + b.postdate).localeCompare(a.billdate + a.postdate))
+  return { rows, counts, match: m }
+}
+
+/* ── 渲染 ── */
+const $win = document.getElementById('win')
+
+function titleSub(m) {
+  const search = st.filters.search.trim()
+  const w = m ? (st.context.label || st.context.phone || st.context.addr || st.context.cust || '当前客户') : ''
+  if (st.tab === 'goods') return w
+  if (w && search) return `${w} · 搜索「${search}」`
+  return w || (search ? `搜索「${search}」` : '全部单据')
+}
+
+function matchBar(m) {
+  const f = matchFields()
+  const left = (m || (st.matchActive && hasMatchFields()))
+    ? `<span>按当前单据匹配：</span>${['phone', 'addr', 'cust'].filter((k) => f[k]).map((k) => `
+        <button type="button" class="lgw-chip ${st.matchOn[k] ? '' : 'is-off'}" data-chip="${k}" title="${st.matchOn[k] ? '点一下不按这一项匹配' : '点一下恢复'}"><b>${HIT_LABEL[k]}</b><span>${esc(f[k])}</span></button>`).join('')}
+       <button type="button" class="lgw-link" data-act="match-off">清除筛选</button>`
+    : `<span>${hasMatchFields() ? '显示全部老单据' : '当前单据没有可匹配的电话 / 地址，显示全部老单据'}</span>
+       ${hasMatchFields() ? '<button type="button" class="lgw-link" data-act="match-on">按当前单据匹配</button>' : ''}`
+  return `<div class="lgw-match">${left}<span class="lgw-spacer"></span>
+    <label class="lgw-follow" title="开单页换了客户，这里跟着换"><input type="checkbox" data-act="follow" ${st.follow ? 'checked' : ''}>跟随开单页</label></div>`
+}
+
+function dateFilter() {
+  const f = st.filters
+  const active = PRESETS.find((p) => { const r = p.range(); return r.from === f.from && r.to === f.to })
+  const has = f.from || f.to
+  const summary = active ? active.label : `${f.from || '…'} ~ ${f.to || '…'}`
+  const trigger = has
+    ? `<span class="dr-tag"><button type="button" class="dr-tag-body" data-act="dr"><em>日期</em><b>${esc(summary)}</b></button><button type="button" class="dr-x" data-act="dr-clear" title="清除日期">×</button></span>`
+    : `<button type="button" class="dr-trigger" data-act="dr">${icon('calendar', 13)}<span>单据日期</span></button>`
+  const panel = st.drOpen ? `<div class="dr-panel">
+      <button type="button" class="dr-item ${has ? '' : 'is-on'}" data-preset="">全部日期</button>
+      ${PRESETS.map((p) => `<button type="button" class="dr-item ${active?.key === p.key ? 'is-on' : ''}" data-preset="${p.key}">${p.label}</button>`).join('')}
+    </div>` : ''
+  return `<div class="dr">${trigger}${panel}</div>`
+}
+
+function filterBar(counts) {
+  const f = st.filters
+  const segs = [['', '全部', counts.all], ['out', '出库', counts.out], ['ret', '退货', counts.ret], ['in', '进货', counts.in], ['other', '其他', counts.other]]
+  const dirty = f.segment || f.from || f.to || f.showRed || f.search
+  return `<div class="lgw-filters">
+    <div class="seg" role="group" aria-label="单据类型">${segs.map(([v, l, n]) => `<button type="button" class="${f.segment === v ? 'is-on' : ''}" data-seg="${v}">${l}<i>${n}</i></button>`).join('')}</div>
+    ${dateFilter()}
+    <label class="toggle"><input type="checkbox" data-act="red" ${f.showRed ? 'checked' : ''}>显示红冲单</label>
+    ${dirty ? '<button type="button" class="fclear" data-act="clear">清除</button>' : ''}
+    <div class="search">${icon('search', 13)}<input id="q" type="text" placeholder="单号 / 联系人 / 电话 / 地址 / 备注 / 编号 / 货号" value="${esc(f.search)}"></div>
+  </div>`
+}
+
+function table(rows, m) {
+  if (!rows.length) {
+    const msg = m && (st.filters.from || st.filters.to)
+      ? '这段时间里没有这位客户的老单据<br>可以把日期改成「全部日期」再看'
+      : m ? '老系统里没有这位客户的单据<br>可以点上面「清除筛选」再搜索' : '没有符合条件的老单据'
+    return `<div class="lgw-list"><div class="lgw-empty">${msg}</div></div>`
+  }
+  const pageRows = rows.slice((st.page - 1) * PAGE_SIZE, st.page * PAGE_SIZE)
+  const body = pageRows.map((b) => `
+    <tr class="${b.ifred ? 'is-red' : ''}" data-bill="${b.billid}" tabindex="0">
+      <td class="tnum lgw-date">${b.billdate}</td>
+      <td>
+        <div class="lgw-code tnum">${esc(b.billcode)}</div>
+        <div class="lgw-sub"><span class="lg-type ${tone(b.billtype)}">${TYPE_LABEL[b.billtype] ?? b.billtype}</span>${b.ifred ? `<span class="lg-red">${RED_LABEL[b.ifred]}</span>` : ''}</div>
+      </td>
+      <td>
+        <div class="lgw-line" title="联系人">${icon('person')}<span class="lgw-clip">${esc(who(b))}</span></div>
+        ${b.phone ? `<div class="lgw-line lgw-phone" title="电话">${icon('phone')}<span class="tnum lgw-clip">${esc(b.phone)}</span></div>` : ''}
+      </td>
+      <td>
+        ${b.addr ? `<div class="lgw-line" title="地址">${icon('location')}<span class="lgw-wrap">${esc(b.addr)}</span></div>` : ''}
+        ${b.remark ? `<div class="lgw-line lgw-remark" title="单据备注">${icon('note')}<span class="lgw-wrap">${esc(b.remark)}</span></div>` : ''}
+        ${!b.addr && !b.remark ? '<div class="lgw-none">—</div>' : ''}
+      </td>
+      <td class="num lgw-amount ${b.amount < 0 ? 'neg' : ''}">${money(b.amount)}</td>
+    </tr>`).join('')
+  const pages = Math.ceil(rows.length / PAGE_SIZE)
+  const foot = rows.length > PAGE_SIZE ? `<footer class="lgw-foot">
+      <span>第 ${st.page} / ${pages} 页 · 每页 ${PAGE_SIZE} 张</span>
+      <button type="button" class="btn" data-page="${st.page - 1}" ${st.page <= 1 ? 'disabled' : ''}>上一页</button>
+      <button type="button" class="btn" data-page="${st.page + 1}" ${st.page >= pages ? 'disabled' : ''}>下一页</button>
+    </footer>` : ''
+  return `<div class="lgw-list"><table class="lgw-table">
+      <colgroup><col class="w-date"><col class="w-code"><col class="w-who"><col><col class="w-amount"></colgroup>
+      <thead><tr><th>日期</th><th>单号</th><th>联系人 / 电话</th><th>地址 / 备注</th><th class="num">金额</th></tr></thead>
+      <tbody>${body}</tbody></table></div>${foot}`
+}
+
+function detail(b) {
+  const sumQty = b.lines.reduce((s, l) => s + (l.qty || 0), 0)
+  const sumMoney = b.lines.reduce((s, l) => s + (l.money || 0), 0)
+  return `<div class="lbd">
+    <div class="lbd-top">
+      <button type="button" class="lbd-back" data-act="back">${icon('back', 14)}<span>返回列表</span></button>
+      <h3 class="lbd-code">${esc(b.billcode)}</h3>
+      <span class="lg-type ${tone(b.billtype)}">${TYPE_LABEL[b.billtype] ?? b.billtype}</span>
+      ${b.ifred ? `<span class="lg-red">${RED_LABEL[b.ifred]}</span>` : ''}
+    </div>
+    <dl class="lbd-kv">
+      <div><dt>单据日期</dt><dd>${b.billdate}</dd></div>
+      <div><dt>过账时间</dt><dd>${esc(b.postdate || '—')}</dd></div>
+      <div><dt>结算</dt><dd>${esc(b.settled_text || '—')}</dd></div>
+      <div><dt>客户</dt><dd>${esc(b.partner_name || '—')}</dd></div>
+      <div><dt>联系人</dt><dd>${esc(b.contactor || '—')}</dd></div>
+      <div><dt>电话</dt><dd>${esc(b.phone || '—')}</dd></div>
+      <div class="is-wide"><dt>地址</dt><dd>${esc(b.addr || '—')}</dd></div>
+      <div><dt>经手人</dt><dd>${esc(b.employee || '—')}</dd></div>
+      <div><dt>仓库</dt><dd>${esc(b.store_out || b.store_in || '—')}</dd></div>
+      ${b.remark ? `<div class="is-wide"><dt>备注</dt><dd>${esc(b.remark)}</dd></div>` : ''}
+    </dl>
+    <table class="lbd-table">
+      <thead><tr><th>编号</th><th>色号</th><th class="num">数量</th><th class="num">单价</th><th class="num">金额</th><th>备注</th></tr></thead>
+      <tbody>${b.lines.map((l) => `<tr>
+        <td><div>${esc(l.name)}</div><div class="muted">${esc([l.gcode, l.spec, l.brand].filter(Boolean).join(' · '))}</div></td>
+        <td>${esc(l.pattern)}</td>
+        <td class="num">${qty(l.qty)} <span class="muted">${esc(l.unit)}</span></td>
+        <td class="num">${money(l.price)}</td>
+        <td class="num ${(l.money || 0) < 0 ? 'neg' : ''}">${money(l.money)}</td>
+        <td>${esc(l.remark)}</td></tr>`).join('')}</tbody>
+    </table>
+    <div class="lbd-sum"><span>数量 <b>${qty(sumQty)}</b></span><span>金额 <b>${money(sumMoney)}</b></span></div>
+  </div>`
+}
+
+/* ── 商品价格：默认是这位客户最近一张出库单里第一个有价格记录的商品 ── */
+const ALL_GOODS = (() => {
+  const map = new Map()
+  for (const b of D.bills) for (const l of b.lines) if (!map.has(l.gid) && D.hist[l.gid]) map.set(l.gid, { gid: l.gid, name: l.name, gcode: l.gcode, spec: l.spec })
+  return [...map.values()]
+})()
+function defaultGoods(m) {
+  const bills = D.bills.filter((b) => b.billtype === 601 && (!m || hitsOf(b, m).length)).sort((a, b) => b.billdate.localeCompare(a.billdate))
+  for (const b of bills) for (const l of b.lines) if (D.hist[l.gid]) return ALL_GOODS.find((g) => g.gid === l.gid)
+  return ALL_GOODS[0]
+}
+function goodsPanel(m) {
+  const g = st.goods.picked || defaultGoods(m)
+  const rows = (D.hist[g.gid] || []).map((r) => ({ ...r, mine: m ? hitsOf({ phone: r.phone, addr: r.addr, partner_name: r.partner }, m).length > 0 : false }))
+  const sales = rows.filter((r) => r.type === 601 && r.price > 0)
+  const mine = sales.find((r) => r.mine)
+  const recent = sales.slice(0, 10).map((r) => r.price)
+  const results = st.goods.results.length ? `<div class="lgp-results">${st.goods.results.map((o) => `<button type="button" class="lgp-result" data-goods="${o.gid}"><span>${esc(o.name)}</span><span class="muted">${esc([o.gcode, o.spec].filter(Boolean).join(' · '))}</span></button>`).join('')}</div>` : ''
+  return `<div class="lgp">
+    <div class="lgp-search"><div class="search">${icon('search', 13)}<input id="gq" type="text" placeholder="搜老编号 / 货号" value="${esc(st.goods.search)}"></div>${results}</div>
+    <div class="lgp-title"><b>${esc(g.name)}</b><span class="muted">货号</span><span class="muted tnum">${esc(g.gcode)}</span>${g.spec ? `<span class="muted">· ${esc(g.spec)}</span>` : ''}</div>
+    <div class="lgp-cards">
+      <div class="lgp-card"><div class="lgp-k">这位客户上次</div><div class="lgp-v">${mine ? money(mine.price) : '—'}</div><div class="lgp-s">${mine ? `${mine.date} · ${qty(mine.qty)} ${esc(mine.unit)}` : m ? '没买过' : '未按客户匹配'}</div></div>
+      <div class="lgp-card"><div class="lgp-k">最近一次售价</div><div class="lgp-v">${sales[0] ? money(sales[0].price) : '—'}</div><div class="lgp-s">${sales[0]?.date ?? ''}</div></div>
+      <div class="lgp-card"><div class="lgp-k">最近 ${recent.length || 10} 次区间</div><div class="lgp-v">${recent.length ? `${money(Math.min(...recent))} ~ ${money(Math.max(...recent))}` : '—'}</div><div class="lgp-s">不含 0 元</div></div>
+    </div>
+    ${rows.length ? `<table class="lgp-table">
+      <thead><tr><th>日期</th><th>类型</th><th>客户 / 联系人</th><th>色号</th><th class="num">数量</th><th class="num">单价</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr class="${r.mine ? 'is-mine' : ''}" title="${esc(r.code)}">
+        <td class="tnum">${r.date}</td><td><span class="lg-type ${tone(r.type)}">${TYPE_LABEL[r.type] ?? r.type}</span></td>
+        <td>${esc(r.contactor || r.partner || '')} ${r.mine ? '<span class="lg-hit">这位客户</span>' : ''}</td>
+        <td>${esc(r.pattern)}</td><td class="num">${qty(r.qty)}</td><td class="num">${money(r.price)}</td></tr>`).join('')}</tbody>
+    </table>` : '<div class="lgw-empty">老系统里没卖过这个商品</div>'}
+  </div>`
+}
+
+function render() {
+  const focusId = document.activeElement?.id
+  const caret = document.activeElement?.selectionStart
+  const { rows, counts, match } = query()
+  const sub = titleSub(match)
+  const selBill = st.sel ? D.bills.find((b) => b.billid === st.sel) : null
+  const main = st.tab === 'goods'
+    ? goodsPanel(match)
+    : selBill ? detail(selBill) : `${filterBar(counts)}${table(rows, match)}`
+  $win.innerHTML = `
+    <header class="lgw-titlebar">
+      ${icon('history', 14, 'lgw-title-icon')}
+      <span class="lgw-title">老系统单据</span>
+      <span class="lgw-title-sub" title="${esc(sub)}">来肯云商 · 只读${sub ? ` · ${esc(sub)}` : ''}</span>
+      <span class="lgw-spacer"></span>
+      <div class="lgw-winctl">
+        <button type="button" class="lgw-winbtn" title="收起到主窗口右下角">${icon('min')}</button>
+        <button type="button" class="lgw-winbtn" title="最大化">${icon('max')}</button>
+        <button type="button" class="lgw-winbtn is-close" title="关闭">${icon('dismiss')}</button>
+      </div>
+    </header>
+    ${matchBar(match)}
+    <div class="lgw-tabs" role="tablist">
+      <button type="button" role="tab" data-tab="bills" class="${st.tab === 'bills' ? 'is-on' : ''}">单据 <span class="tnum">${rows.length}</span></button>
+      <button type="button" role="tab" data-tab="goods" class="${st.tab === 'goods' ? 'is-on' : ''}">商品价格</button>
+    </div>
+    ${main}`
+  if (focusId) {
+    const el = document.getElementById(focusId)
+    if (el) { el.focus(); if (caret != null) el.setSelectionRange(caret, caret) }
+  }
+}
+
+/* ── 事件 ── */
+$win.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-act],[data-chip],[data-seg],[data-preset],[data-tab],[data-bill],[data-page],[data-goods]')
+  if (!t) { if (st.drOpen && !e.target.closest('.dr')) { st.drOpen = false; render() } return }
+  const d = t.dataset
+  if (d.chip) { st.matchOn[d.chip] = !st.matchOn[d.chip]; st.page = 1 }
+  else if (d.seg != null) { st.filters.segment = d.seg; st.page = 1 }
+  else if (d.preset != null) {
+    const p = PRESETS.find((x) => x.key === d.preset)
+    Object.assign(st.filters, p ? p.range() : { from: '', to: '' })
+    st.drOpen = false; st.page = 1
+  } else if (d.tab) { st.tab = d.tab }
+  else if (d.bill) { st.sel = Number(d.bill) }
+  else if (d.page) { st.page = Number(d.page); $win.querySelector('.lgw-list')?.scrollTo(0, 0) }
+  else if (d.goods) {
+    st.goods.picked = ALL_GOODS.find((g) => g.gid === Number(d.goods))
+    st.goods.search = st.goods.picked?.name ?? ''
+    st.goods.results = []
+  } else switch (d.act) {
+    case 'match-off': st.matchActive = false; st.page = 1; break
+    case 'match-on': st.matchActive = true; st.page = 1; break
+    case 'dr': st.drOpen = !st.drOpen; break
+    case 'dr-clear': Object.assign(st.filters, { from: '', to: '' }); st.page = 1; break
+    case 'clear': Object.assign(st.filters, { segment: '', from: '', to: '', showRed: false, search: '' }); st.page = 1; break
+    case 'back': st.sel = null; break
+    case 'follow': case 'red': return
+  }
+  render()
+})
+$win.addEventListener('change', (e) => {
+  const d = e.target.dataset
+  if (d.act === 'follow') st.follow = e.target.checked
+  if (d.act === 'red') { st.filters.showRed = e.target.checked; st.page = 1; render() }
+})
+$win.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.dataset?.bill) { st.sel = Number(e.target.dataset.bill); render() }
+})
+let timer = 0
+$win.addEventListener('input', (e) => {
+  clearTimeout(timer)
+  if (e.target.id === 'q') timer = setTimeout(() => { st.filters.search = e.target.value; st.page = 1; render() }, 300)
+  if (e.target.id === 'gq') timer = setTimeout(() => {
+    const v = e.target.value.trim().toLowerCase()
+    st.goods.search = e.target.value
+    if (!v) { st.goods.picked = null; st.goods.results = [] }
+    else st.goods.results = ALL_GOODS.filter((g) => g.name.toLowerCase().includes(v) || String(g.gcode).toLowerCase().includes(v)).slice(0, 20)
+    render()
+  }, 300)
+})
+
+/* ── 模拟开单页 ── */
+const $ = (id) => document.getElementById(id)
+const simContext = () => {
+  const phone = $('simPhone').value.trim(), addr = $('simAddr').value.trim(), cust = $('simCust').value.trim()
+  return { phone, addr, cust, label: [cust && cust !== '零售' ? cust : '', phone].filter(Boolean).join(' · ') || addr }
+}
+$('simOpen').addEventListener('click', () => applyContext(simContext())) // 点按钮：一定换
+$('simPush').addEventListener('click', () => { if (st.follow) applyContext(simContext()) }) // 自动推送：开着「跟随」才换
+
+// 样本客户：出库单里电话出现次数最多的几位；第一位的最近一单在半年前，演示「近 6 个月里没有」
+const customers = (() => {
+  const map = new Map()
+  for (const b of D.bills) {
+    if (b.billtype !== 601 || digits(b.phone).length < MIN_PHONE) continue
+    const k = digits(b.phone)
+    const c = map.get(k) || { phone: b.phone, addr: b.addr, cust: b.partner_name, who: who(b), n: 0, last: '' }
+    c.n++; if (b.billdate > c.last) { c.last = b.billdate; c.addr = b.addr || c.addr }
+    map.set(k, c)
+  }
+  const list = [...map.values()].sort((a, b) => b.n - a.n || b.last.localeCompare(a.last))
+  const old = list.find((c) => c.last < shift(-179))
+  return [...(old ? [old] : []), ...list.filter((c) => c !== old).slice(0, 5)]
+})()
+$('simPicks').innerHTML = customers.map((c, i) => `<button type="button" class="sim-pick" data-i="${i}">
+  <b>${esc(c.who)} · ${esc(c.phone)}</b><span>${c.n} 张 · 最近 ${c.last}${c.last < shift(-179) ? '（半年前）' : ''} · ${esc(c.addr || '无地址')}</span></button>`).join('')
+$('simPicks').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-i]')
+  if (!b) return
+  const c = customers[Number(b.dataset.i)]
+  $('simPhone').value = c.phone; $('simAddr').value = c.addr || ''; $('simCust').value = c.cust || ''
+})
+
+// 打开时就带着最常来的那位
+const first = customers.find((c) => c.last >= shift(-179)) || customers[0]
+if (first) { $('simPhone').value = first.phone; $('simAddr').value = first.addr || ''; $('simCust').value = first.cust || '' }
+applyContext(simContext())
+</script>
+</body>
+</html>

@@ -211,31 +211,6 @@
 .sd-span-2 { grid-column: span 2; }
 .sd-span-3 { grid-column: 1 / -1; }
 
-/* ── 客户类型开关：客户开单 | 散客 ── */
-.sd-party-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
-.sd-party-seg {
-  display: inline-grid;
-  grid-template-columns: repeat(2, 84px);
-  overflow: hidden;
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
-}
-.sd-party-seg button {
-  height: 32px;
-  border: none;
-  background: transparent;
-  color: var(--fui-text-2);
-  font: inherit;
-  font-size: var(--fui-fs-base);
-  cursor: pointer;
-  transition: background-color 0.12s, color 0.12s;
-}
-.sd-party-seg button + button { border-left: 1px solid var(--fui-stroke-1); }
-.sd-party-seg button:hover:not(.on):not(:disabled) { background: var(--fui-neutral-hover); }
-.sd-party-seg button:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: -2px; }
-.sd-party-seg button.on { background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
-.sd-party-seg button:disabled { color: var(--fui-text-disabled); cursor: not-allowed; }
 .sd-link-btn {
   display: inline-flex;
   align-items: center;
@@ -250,20 +225,6 @@
   cursor: pointer;
 }
 .sd-link-btn:hover { text-decoration: underline; }
-.sd-walkin {
-  min-height: 32px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 12px;
-  border: 1px dashed var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-2);
-  font-size: var(--fui-fs-base);
-  color: var(--fui-text-1);
-}
-.sd-walkin .sd-desc { flex: 1; min-width: 0; }
-.sd-walkin .sd-link-btn { flex: none; }
 .sd-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .sd-field > label { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); }
 .sd-req { color: var(--fui-danger-fg); }

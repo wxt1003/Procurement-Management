@@ -23,7 +23,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import SplitButton from 'primevue/splitbutton'
-import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
 import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
 import SalesCashierCard from '../components/sales/SalesCashierCard.vue'
@@ -60,7 +59,7 @@ import type {
   SalesOrder,
 } from '../types'
 import SalesGoodsAdvancedSearch from '../components/sales/SalesGoodsAdvancedSearch.vue'
-import SalesWalkInTag from '../components/sales/SalesWalkInTag.vue'
+import SalesPartySelect from '../components/sales/SalesPartySelect.vue'
 import SalesColorSelect from '../components/sales/SalesColorSelect.vue'
 import SalesMoreInfoForm from '../components/sales/SalesMoreInfoForm.vue'
 import { getAttendanceEmployees } from '../services/attendanceService'
@@ -1034,40 +1033,23 @@ onBeforeUnmount(() => {
 
         <div v-show="activeTab === 'detail'">
           <section class="sd-body">
-            <!-- 散客：零散购买、现场结清的顾客，不建档。编辑草稿时不能换（地址不能改） -->
-            <div v-if="!editing" class="sd-party-bar">
-              <div class="sd-party-seg" role="radiogroup" aria-label="客户类型">
-                <button type="button" role="radio" :class="{ on: !isWalkIn }" :aria-checked="!isWalkIn" @click="switchToCustomer">客户退货</button>
-                <button
-                  type="button" role="radio" :class="{ on: isWalkIn }" :aria-checked="isWalkIn"
-                  title="零售散客退货，现场退款，不用建客户档案" @click="switchToWalkIn"
-                >散客</button>
-              </div>
-              <span v-if="isWalkIn" class="sd-desc">零散购买、现场退款：不建档、不冲欠款</span>
-            </div>
             <div class="sd-grid">
-              <!-- 散客：客户格放类型标签；地址现场填（散客不建档，地址只记在这张单上），排版同客户退货的「客户 | 送货地址」 -->
-              <div v-if="isWalkIn" class="sd-field">
-                <label>客户</label>
-                <div class="sd-walkin">
-                  <SalesWalkInTag />
-                </div>
-                <span class="sd-desc">不限是否买过、不限数量，请核对实物；在下方输入编号从商品库添加</span>
+              <!-- 客户格：散客是下拉的第一项（零散购买、现场退款，不建档）。编辑草稿时不能换（地址不能改） -->
+              <div class="sd-field">
+                <label>客户 <span class="sd-req">*</span></label>
+                <SalesPartySelect
+                  v-model:customer-id="customerId" :options="customerOptions" :is-walk-in="isWalkIn" :disabled="Boolean(editing)"
+                  walk-in-hint="零散现退 · 不建档、不冲欠款"
+                  @change="onCustomerChange" @walk-in="switchToWalkIn" @customer="switchToCustomer"
+                />
+                <span v-if="isWalkIn" class="sd-desc">不限是否买过、不限数量，请核对实物；在下方输入编号从商品库添加</span>
               </div>
+              <!-- 散客的地址现场填（不建档，地址只记在这张单上） -->
               <div v-if="isWalkIn" class="sd-field">
                 <label>送货地址 <span class="sd-req">*</span></label>
                 <input ref="walkInAddressRef" v-model="walkInAddress" class="sd-input" maxlength="100" placeholder="送货地址">
               </div>
-              <div v-if="!isWalkIn" class="sd-field">
-                <!-- 0 = 未选。下拉只把 null / 空串当「没选」，直接传 0 会显示成「0」 -->
-                <label>客户 <span class="sd-req">*</span></label>
-                <FbSearchSelect
-                  :model-value="customerId || null" :options="customerOptions" :allow-custom="false" :disabled="Boolean(editing)"
-                  @update:model-value="value => customerId = Number(value) || 0"
-                  placeholder="选择客户…" search-placeholder="输入客户名或电话…" @change="onCustomerChange"
-                />
-              </div>
-              <div v-if="!isWalkIn" class="sd-field">
+              <div v-else class="sd-field">
                 <label>送货地址 <span class="sd-req">*</span></label>
                 <SalesLedgerSelect
                   ref="ledgerSelectRef" :selected="selectedLedger" :customer-id="customerId" :customer-name="selectedCustomerName"

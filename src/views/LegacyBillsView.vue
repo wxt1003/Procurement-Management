@@ -40,17 +40,25 @@ import {
   type LegacyWindowContext,
 } from '../services/legacyWindow'
 import { errMsg } from '../utils/errors'
+import { dateToIso } from '../utils/date'
 import { HIT_LABEL, RED_LABEL, legacyCustomerName, legacyMoney, legacyQty, legacyTypeTone, legacyWho } from '../components/legacy/legacyFormat'
 
 const props = defineProps<{ compact?: boolean }>()
 const route = useRoute()
 
-const DATE_PRESETS = ['month', '90d', 'year', 'last-year']
+const DATE_PRESETS = ['month', '90d', '180d', 'year', 'last-year']
 const FOLLOW_KEY = 'legacy.followSalesDoc'
+
+/** 浮窗默认只看近 6 个月（同 DateRangeFilter 的「近 6 个月」）：查老客户绝大多数在这个范围里，不用全量加载 */
+function recentRange() {
+  const from = new Date()
+  from.setDate(from.getDate() - 179)
+  return { from: dateToIso(from), to: dateToIso(new Date()) }
+}
 
 const status = ref<LegacyStatus | null>(null)
 const statusError = ref('')
-const filters = reactive({ segment: '', from: '', to: '', showRed: false, search: '' })
+const filters = reactive({ segment: '', from: '', to: '', showRed: false, search: '', ...(props.compact ? recentRange() : {}) })
 const page = ref(1)
 const pageSize = ref(props.compact ? 25 : 50)
 const result = ref<LegacyBillPage | null>(null)
@@ -95,6 +103,8 @@ function applyContext(next: LegacyWindowContext) {
   matchOn.addr = true
   matchOn.cust = true
   matchActive.value = true
+  // 换了客户：日期回到近 6 个月
+  Object.assign(filters, recentRange())
   selectedId.value = null
   if (next.tab) tab.value = next.tab
   focusGoodsId.value = next.goodsId
@@ -253,7 +263,7 @@ const descText = computed(() => {
           >
             <b>{{ HIT_LABEL[key] }}</b><span>{{ matchFields[key] }}</span>
           </button>
-          <button type="button" class="lgw-link" @click="matchActive = false">看全部</button>
+          <button type="button" class="lgw-link" @click="matchActive = false">清除筛选</button>
         </template>
         <template v-else>
           <span class="lgw-match-label">{{ hasMatchFields ? '显示全部老单据' : '当前单据没有可匹配的电话 / 地址，显示全部老单据' }}</span>
@@ -283,7 +293,7 @@ const descText = computed(() => {
               <DateRangeFilter :from="filters.from" :to="filters.to" :presets="DATE_PRESETS" @change="setDateRange" />
               <FilterToggle v-model="filters.showRed" label="显示红冲单" />
               <template #search>
-                <SearchBox v-model="filters.search" placeholder="单号 / 联系人 / 电话 / 地址 / 编号 / 货号" :debounce="300" @search="reload" />
+                <SearchBox v-model="filters.search" placeholder="单号 / 联系人 / 电话 / 地址 / 备注 / 编号 / 货号" :debounce="300" @search="reload" />
               </template>
             </FilterBar>
           </div>
@@ -291,7 +301,8 @@ const descText = computed(() => {
             <div v-if="loadError" class="lgw-empty is-error">{{ loadError }}</div>
             <div v-else-if="loading && !result" class="lgw-empty">正在读取…</div>
             <div v-else-if="!rows.length" class="lgw-empty">
-              <template v-if="match">老系统里没有这位客户的单据<br>可以点上面「看全部」再搜</template>
+              <template v-if="match && (filters.from || filters.to)">这段时间里没有这位客户的老单据<br>可以把日期改成「全部日期」再看</template>
+              <template v-else-if="match">老系统里没有这位客户的单据<br>可以点上面「清除筛选」再搜索</template>
               <template v-else>没有符合条件的老单据</template>
             </div>
             <table v-else class="lgw-table">
@@ -299,7 +310,7 @@ const descText = computed(() => {
                 <col class="w-date"><col class="w-code"><col class="w-who"><col><col class="w-amount">
               </colgroup>
               <thead>
-                <tr><th>日期</th><th>单号</th><th>联系人 / 电话</th><th>地址</th><th class="lg-num">金额</th></tr>
+                <tr><th>日期</th><th>单号</th><th>联系人 / 电话</th><th>地址 / 备注</th><th class="lg-num">金额</th></tr>
               </thead>
               <tbody>
                 <tr
@@ -315,15 +326,21 @@ const descText = computed(() => {
                     </div>
                   </td>
                   <td>
-                    <div class="lgw-clip">{{ legacyWho(row) }}</div>
-                    <div class="lgw-sub tnum lgw-clip">{{ row.phone }}</div>
+                    <div class="lgw-line" title="联系人">
+                      <FluentIcon name="person" :size="12" class="lgw-line-icon" /><span class="lgw-clip">{{ legacyWho(row) }}</span>
+                    </div>
+                    <div v-if="row.phone" class="lgw-line lgw-phone" title="电话">
+                      <FluentIcon name="phone" :size="12" class="lgw-line-icon" /><span class="tnum lgw-clip">{{ row.phone }}</span>
+                    </div>
                   </td>
                   <td>
-                    <div class="lgw-addr">{{ row.addr || '—' }}</div>
-                    <div class="lgw-sub">
-                      <span v-for="hit in row.hits" :key="hit" class="lg-hit">{{ HIT_LABEL[hit] }}</span>
-                      <span class="lgw-clip lgw-goods" :title="row.goodsSummary">{{ row.goodsSummary }}</span>
+                    <div v-if="row.addr" class="lgw-line" title="地址">
+                      <FluentIcon name="location" :size="12" class="lgw-line-icon" /><span class="lgw-wrap">{{ row.addr }}</span>
                     </div>
+                    <div v-if="row.remark" class="lgw-line lgw-remark" title="单据备注">
+                      <FluentIcon name="note" :size="12" class="lgw-line-icon" /><span class="lgw-wrap">{{ row.remark }}</span>
+                    </div>
+                    <div v-if="!row.addr && !row.remark" class="lgw-none">—</div>
                   </td>
                   <td class="lg-num lgw-amount" :class="{ 'lg-neg': row.amount < 0 }">{{ legacyMoney(row.amount) }}</td>
                 </tr>
@@ -366,7 +383,7 @@ const descText = computed(() => {
         <DateRangeFilter :from="filters.from" :to="filters.to" :presets="DATE_PRESETS" @change="setDateRange" />
         <FilterToggle v-model="filters.showRed" label="显示红冲单" title="红冲单是老系统冲销时生成的负数单，默认不列；被冲的原单照常列，标「已红冲」" />
         <template #search>
-          <SearchBox v-model="filters.search" placeholder="搜索单号 / 联系人 / 电话 / 地址 / 编号 / 货号" :debounce="300" @search="reload" />
+          <SearchBox v-model="filters.search" placeholder="搜索单号 / 联系人 / 电话 / 地址 / 备注 / 编号 / 货号" :debounce="300" @search="reload" />
         </template>
       </FilterBar>
 
@@ -396,6 +413,7 @@ const descText = computed(() => {
                   <th class="c-who">客户 / 联系人</th>
                   <th class="c-phone c-side">电话</th>
                   <th class="c-wide">地址</th>
+                  <th class="c-wide">备注</th>
                   <th class="c-wide">商品摘要</th>
                   <th class="num c-qty c-side">数量</th>
                   <th class="num c-amount">金额</th>
@@ -419,6 +437,7 @@ const descText = computed(() => {
                   </td>
                   <td class="tnum muted lgv-clip c-side" :title="row.phone">{{ row.phone }}</td>
                   <td class="muted c-wide"><div class="lgv-clip" :title="row.addr">{{ row.addr }}</div></td>
+                  <td class="muted c-wide"><div class="lgv-clip" :title="row.remark">{{ row.remark }}</div></td>
                   <td class="c-wide"><div class="lgv-clip" :title="row.goodsSummary">{{ row.goodsSummary }}</div></td>
                   <td class="num c-side">{{ legacyQty(row.qty) }}</td>
                   <td class="num" :class="{ 'lg-neg': row.amount < 0 }">{{ legacyMoney(row.amount) }}</td>
@@ -516,7 +535,7 @@ const descText = computed(() => {
 .lgw-filters :deep(.fbar-search .pm-search-box) { max-width: none; }
 .lgw-list { flex: 1; min-height: 0; overflow: auto; }
 .lgw-detail { flex: 1; min-height: 0; overflow: auto; }
-/* 单据表格：日期 | 单号（下面类型）| 联系人 / 电话 | 地址（下面命中项、商品）| 金额 */
+/* 单据表格：日期 | 单号（下面类型）| 联系人 / 电话 | 地址 / 备注 | 金额 */
 .lgw-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--fui-fs-sm); }
 .lgw-table .w-date { width: 88px; }
 .lgw-table .w-code { width: 168px; }
@@ -537,9 +556,14 @@ const descText = computed(() => {
 .lgw-code { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lgw-sub { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 2px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 .lgw-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lgw-goods { flex: 1; }
-/* 地址是认人的主要依据，写全，长的折行 */
-.lgw-addr { overflow-wrap: anywhere; }
+/* 联系人、电话、地址、备注各占一行，前面用图标标明是哪项 */
+.lgw-line { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
+.lgw-line + .lgw-line { margin-top: 2px; }
+.lgw-line-icon { margin-top: 2px; color: var(--fui-text-3); }
+.lgw-phone, .lgw-remark { color: var(--fui-text-2); }
+/* 地址是认人的主要依据，备注里也常写着出货地址：都写全，长的折行 */
+.lgw-wrap { min-width: 0; overflow-wrap: anywhere; }
+.lgw-none { color: var(--fui-text-3); }
 .lgw-amount { font-weight: 600; }
 .lgw-foot { padding: 6px 12px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); flex-shrink: 0; }
 .lgw-empty { padding: 48px 20px; text-align: center; color: var(--fui-text-3); line-height: 1.8; }

@@ -11,7 +11,7 @@ defineProps<{ compact?: boolean }>()
 <template>
   <span
     class="walkin-tag" :class="{ 'is-compact': compact }"
-    title="散客单：零散现结，不建档、不记欠款" :aria-label="compact ? '散客' : undefined"
+    title="散客单：零散现结，不建档、不允许欠款" :aria-label="compact ? '散客' : undefined"
   >
     <FluentIcon name="person" :size="12" />
     <span v-if="!compact">散客</span>

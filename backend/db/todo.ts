@@ -19,9 +19,23 @@ import {
   writeLog,
 } from './log'
 
-export function getTodoTasks(db: AppDatabase, filters: TodoFilters = {}) {
+/**
+ * 待办只给创建人自己看（2026-10-21 用户定，系统管理员也一样只看自己的）。
+ * created_by = 0 是加创建人之前的老待办，归系统管理员。
+ */
+export interface TodoOwner {
+  id: number
+  isSystemAdmin: boolean
+}
+
+function ownerWhere(owner: TodoOwner, params: unknown[]) {
+  params.push(owner.id)
+  return owner.isSystemAdmin ? '(created_by = ? OR created_by = 0)' : 'created_by = ?'
+}
+
+export function getTodoTasks(db: AppDatabase, owner: TodoOwner, filters: TodoFilters = {}) {
   const params: unknown[] = []
-  let where = "WHERE COALESCE(deleted_at, '') = ''"
+  let where = `WHERE COALESCE(deleted_at, '') = '' AND ${ownerWhere(owner, params)}`
 
   const search = String(filters.search ?? '').trim()
   if (search) {
@@ -75,22 +89,22 @@ export function getTodoTasks(db: AppDatabase, filters: TodoFilters = {}) {
   `).all(...params) as Record<string, unknown>[]).map(rowToTodoTask)
 }
 
-export function createTodoTask(db: AppDatabase, data: TodoTaskInput) {
+export function createTodoTask(db: AppDatabase, owner: TodoOwner, data: TodoTaskInput) {
   const clean = normalizeTodoTaskInput(data, true)
   const now = nowLocal()
-  const sortOrder = clean.sortOrder ?? nextTodoSortOrder(db, clean.status)
+  const sortOrder = clean.sortOrder ?? nextTodoSortOrder(db, owner, clean.status)
   const completedAt = clean.status === 'DONE' ? now : null
   const result = db.prepare(`
     INSERT INTO todo_tasks
-      (title, description, status, priority, assignee, due_date, sort_order, created_at, updated_at, completed_at, deleted_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
-  `).run(clean.title, clean.description, clean.status, clean.priority, clean.assignee, clean.dueDate, sortOrder, now, now, completedAt)
+      (title, description, status, priority, assignee, due_date, sort_order, created_at, updated_at, completed_at, deleted_at, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+  `).run(clean.title, clean.description, clean.status, clean.priority, clean.assignee, clean.dueDate, sortOrder, now, now, completedAt, owner.id)
   writeLog(db, `新增待办任务：<strong>${escapeHtml(clean.title)}</strong>`, 'system')
-  return getTodoTask(db, Number(result.lastInsertRowid))
+  return getTodoTask(db, owner, Number(result.lastInsertRowid))
 }
 
-export function updateTodoTask(db: AppDatabase, id: number, data: TodoTaskInput) {
-  const before = getTodoTask(db, id)
+export function updateTodoTask(db: AppDatabase, owner: TodoOwner, id: number, data: TodoTaskInput) {
+  const before = getTodoTask(db, owner, id)
   const clean = normalizeTodoTaskInput({ ...before, ...data }, true)
   const now = nowLocal()
   const completedAt = clean.status === 'DONE'
@@ -113,18 +127,18 @@ export function updateTodoTask(db: AppDatabase, id: number, data: TodoTaskInput)
     completedAt,
     id,
   )
-  return getTodoTask(db, id)
+  return getTodoTask(db, owner, id)
 }
 
-export function deleteTodoTask(db: AppDatabase, id: number) {
-  const before = getTodoTask(db, id)
+export function deleteTodoTask(db: AppDatabase, owner: TodoOwner, id: number) {
+  const before = getTodoTask(db, owner, id)
   db.prepare("UPDATE todo_tasks SET deleted_at = ?, updated_at = ? WHERE id = ? AND COALESCE(deleted_at, '') = ''")
     .run(nowLocal(), nowLocal(), id)
   writeLog(db, `删除待办任务：<strong>${escapeHtml(before.title)}</strong>`, 'system')
   return null
 }
 
-export function reorderTodoTasks(db: AppDatabase, items: unknown) {
+export function reorderTodoTasks(db: AppDatabase, owner: TodoOwner, items: unknown) {
   const rows = Array.isArray(items) ? items : []
   const cleanRows = rows.map(item => {
     const row = item && typeof item === 'object' ? item as TodoReorderInput : {}
@@ -137,6 +151,8 @@ export function reorderTodoTasks(db: AppDatabase, items: unknown) {
     }
   })
   const tx = db.transaction(() => {
+    // 只动自己的待办：别人的 id 混进来也不会被改
+    const ownerParams: unknown[] = []
     const update = db.prepare(`
       UPDATE todo_tasks
       SET status = ?, sort_order = ?, updated_at = ?,
@@ -145,22 +161,24 @@ export function reorderTodoTasks(db: AppDatabase, items: unknown) {
             WHEN ? <> 'DONE' THEN NULL
             ELSE completed_at
           END
-      WHERE id = ? AND COALESCE(deleted_at, '') = ''
+      WHERE id = ? AND COALESCE(deleted_at, '') = '' AND ${ownerWhere(owner, ownerParams)}
     `)
     const now = nowLocal()
     for (const row of cleanRows) {
-      update.run(row.status, row.sortOrder, now, row.status, now, row.status, row.id)
+      update.run(row.status, row.sortOrder, now, row.status, now, row.status, row.id, ...ownerParams)
     }
   })
   tx()
-  return getTodoTasks(db)
+  return getTodoTasks(db, owner)
 }
 
-export function getTodoTask(db: AppDatabase, id: number) {
+/** 别人的待办当作不存在，不透露它有没有 */
+export function getTodoTask(db: AppDatabase, owner: TodoOwner, id: number) {
+  const params: unknown[] = [id]
   const row = db.prepare(`
     SELECT * FROM todo_tasks
-    WHERE id = ? AND COALESCE(deleted_at, '') = ''
-  `).get(id) as Record<string, unknown> | undefined
+    WHERE id = ? AND COALESCE(deleted_at, '') = '' AND ${ownerWhere(owner, params)}
+  `).get(...params) as Record<string, unknown> | undefined
   if (!row) throw createValidationError('待办任务不存在')
   return rowToTodoTask(row)
 }
@@ -221,11 +239,12 @@ export function normalizeOptionalTodoPriority(value: unknown): TodoPriority | ''
   return normalizeTodoPriority(text)
 }
 
-export function nextTodoSortOrder(db: AppDatabase, status: TodoStatus) {
+export function nextTodoSortOrder(db: AppDatabase, owner: TodoOwner, status: TodoStatus) {
+  const params: unknown[] = [status]
   const row = db.prepare(`
     SELECT COALESCE(MAX(sort_order), 0) AS max_sort
     FROM todo_tasks
-    WHERE status = ? AND COALESCE(deleted_at, '') = ''
-  `).get(status) as { max_sort?: number } | undefined
+    WHERE status = ? AND COALESCE(deleted_at, '') = '' AND ${ownerWhere(owner, params)}
+  `).get(...params) as { max_sort?: number } | undefined
   return Number(row?.max_sort ?? 0) + 1000
 }

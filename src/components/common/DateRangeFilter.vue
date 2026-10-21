@@ -61,6 +61,7 @@ const ALL_PRESETS: Preset[] = [
   },
   // 往前看得远的（老系统单据用）
   { key: '90d', label: '近 3 个月', range: () => ({ from: shift(-89), to: shift(0) }) },
+  { key: '180d', label: '近 6 个月', range: () => ({ from: shift(-179), to: shift(0) }) },
   { key: 'year', label: '今年', range: () => ({ from: `${new Date().getFullYear()}-01-01`, to: shift(0) }) },
   {
     key: 'last-year', label: '去年',

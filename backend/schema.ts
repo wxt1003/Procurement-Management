@@ -947,7 +947,9 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       created_at  TEXT NOT NULL,
       updated_at  TEXT NOT NULL,
       completed_at TEXT,
-      deleted_at  TEXT NOT NULL DEFAULT ''
+      deleted_at  TEXT NOT NULL DEFAULT '',
+      -- 创建人（accounts.db 的 users.id）：待办只给创建人自己看。0 = 加这一列之前的老待办，只给系统管理员看
+      created_by  INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS attendance_employees (
@@ -1157,6 +1159,7 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'deposit_records', column: 'deleted_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'todo_tasks', column: 'completed_at', definition: 'TEXT' },
   { table: 'todo_tasks', column: 'deleted_at', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'todo_tasks', column: 'created_by', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'attendance_employees', column: 'employee_no', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'attendance_employees', column: 'deleted_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'debt_customers', column: 'status', definition: "TEXT NOT NULL DEFAULT 'ACTIVE'" },
@@ -1357,6 +1360,7 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
     CREATE INDEX IF NOT EXISTS idx_todo_tasks_priority ON todo_tasks(priority);
     CREATE INDEX IF NOT EXISTS idx_todo_tasks_due_date ON todo_tasks(due_date);
     CREATE INDEX IF NOT EXISTS idx_todo_tasks_deleted_at ON todo_tasks(deleted_at);
+    CREATE INDEX IF NOT EXISTS idx_todo_tasks_created_by ON todo_tasks(created_by);
     CREATE INDEX IF NOT EXISTS idx_attendance_employees_deleted_at ON attendance_employees(deleted_at);
     CREATE INDEX IF NOT EXISTS idx_attendance_records_date ON attendance_records(date);
     CREATE INDEX IF NOT EXISTS idx_attendance_records_employee_date ON attendance_records(employee_id, date);

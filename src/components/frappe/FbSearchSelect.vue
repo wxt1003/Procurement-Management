@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import type { IconName } from '../common/icons'
 
-/** keywords：只参与搜索、不显示的文字（比如另一个电话） */
-export type SearchSelectOption = string | { label: string; value: any; subtext?: string; keywords?: string }
+/**
+ * keywords：只参与搜索、不显示的文字（比如另一个电话）。
+ * icon：标签前的小图标；divider：这一项下面画一道分隔线（置顶的特殊项和普通项隔开，如开单的「散客」）
+ */
+export type SearchSelectOption = string | {
+  label: string; value: any; subtext?: string; keywords?: string; icon?: IconName; divider?: boolean
+}
 
 const props = withDefaults(defineProps<{
   modelValue: string | number | null | undefined
@@ -57,13 +63,15 @@ const highlightedIndex = ref(0)
 const normalizedOptions = computed(() => {
   return props.options.map(opt => {
     if (typeof opt === 'string' || typeof opt === 'number') {
-      return { label: String(opt), value: opt, subtext: '', keywords: '' }
+      return { label: String(opt), value: opt, subtext: '', keywords: '', icon: undefined, divider: false }
     }
     return {
       label: opt.label,
       value: opt.value,
       subtext: opt.subtext || '',
       keywords: opt.keywords || '',
+      icon: opt.icon,
+      divider: Boolean(opt.divider),
     }
   })
 })
@@ -349,11 +357,14 @@ onBeforeUnmount(() => {
               'is-selected': opt.value === modelValue,
               'is-highlighted': idx === highlightedIndex,
               'is-stacked': stacked,
+              'has-divider': opt.divider,
             }"
             @click="selectOption(opt)"
             @mouseenter="highlightedIndex = idx"
           >
-            <span class="fb-search-select-opt-label">{{ opt.label }}</span>
+            <span class="fb-search-select-opt-label">
+              <FluentIcon v-if="opt.icon" :name="opt.icon" :size="12" class="fb-search-select-opt-icon" />{{ opt.label }}
+            </span>
             <span v-if="opt.subtext" class="fb-search-select-opt-sub">{{ opt.subtext }}</span>
             <FluentIcon v-if="opt.value === modelValue" name="checkmark" :size="12" class="fb-search-select-check" />
           </div>
@@ -368,6 +379,11 @@ onBeforeUnmount(() => {
               <span>{{ loading ? '正在搜索…' : '未找到匹配的选项' }}</span>
             </template>
           </div>
+        </div>
+
+        <!-- 列表下面固定的一条（如「＋ 新建客户」）：close 用来点完收起下拉 -->
+        <div v-if="$slots['dropdown-footer']" class="fb-search-select-footer">
+          <slot name="dropdown-footer" :close="closeDropdown" />
         </div>
       </div>
     </Teleport>
@@ -571,6 +587,32 @@ onBeforeUnmount(() => {
 .fb-search-select-opt-sub {
   font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
+}
+
+.fb-search-select-opt-icon {
+  margin-right: 6px;
+  color: var(--fui-text-3);
+}
+.fb-search-select-option.is-selected .fb-search-select-opt-icon { color: inherit; }
+
+/* 置顶的特殊项（散客）和普通客户之间的分隔线 */
+.fb-search-select-option.has-divider {
+  position: relative;
+  margin-bottom: 8px;
+}
+.fb-search-select-option.has-divider::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+
+.fb-search-select-footer {
+  padding: 4px;
+  border-top: 1px solid var(--fui-stroke-2);
+  background-color: var(--fui-neutral-bg-2);
 }
 
 /* 两行：主行 label、副行 subtext，对勾占右侧两行居中 */

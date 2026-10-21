@@ -134,6 +134,7 @@ declare module 'vue' {
     SalesLedgerSelect: typeof import('./components/sales/SalesLedgerSelect.vue')['default']
     SalesMoreInfoForm: typeof import('./components/sales/SalesMoreInfoForm.vue')['default']
     SalesOrderItemsEditor: typeof import('./components/sales/SalesOrderItemsEditor.vue')['default']
+    SalesPartySelect: typeof import('./components/sales/SalesPartySelect.vue')['default']
     SalesPayPopover: typeof import('./components/sales/SalesPayPopover.vue')['default']
     SalesPrintSheet: typeof import('./components/print/SalesPrintSheet.vue')['default']
     SalesStatusDot: typeof import('./components/sales/SalesStatusDot.vue')['default']

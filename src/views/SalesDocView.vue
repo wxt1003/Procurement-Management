@@ -13,7 +13,7 @@
  * 共用过一次的结果是退货反而给客户加了欠款，生产库 debt_transactions #447）。
  * 走地址账本的常规接口，不碰每日流水。
  *
- * 散客（零散购买、现场结清）：新建单据时客户行上方有「客户开单 | 散客」开关。散客不建档，
+ * 散客（零散购买、现场结清）：客户下拉的第一项就是「散客」（SalesPartySelect）。散客不建档，
  * 单据挂系统内置的「散客」地址账本；收银台和普通单一样默认「未付款」，但散客必须收款：
  * 未付款可以存草稿；过账时还是未付款会被拦下并提示，由用户自己到收银台点「已付款」、选付款方式和实收金额（后端过账时也拦）。
  * 发现是常客时切回「客户开单」选客户，或点「新建客户」现场建档。
@@ -22,7 +22,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import SplitButton from 'primevue/splitbutton'
-import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
 import SalesStatusDot from '../components/sales/SalesStatusDot.vue'
 import SalesDebtBadge from '../components/sales/SalesDebtBadge.vue'
 import SalesDocTimeline from '../components/sales/SalesDocTimeline.vue'
@@ -32,6 +31,7 @@ import SalesOrderItemsEditor from '../components/sales/SalesOrderItemsEditor.vue
 import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
 import SalesCashierCard from '../components/sales/SalesCashierCard.vue'
 import SalesWalkInTag from '../components/sales/SalesWalkInTag.vue'
+import SalesPartySelect from '../components/sales/SalesPartySelect.vue'
 import SalesMoreInfoForm from '../components/sales/SalesMoreInfoForm.vue'
 import QuickCustomerDialog from '../components/customer/QuickCustomerDialog.vue'
 import ReversalConfirmModal from '../components/common/ReversalConfirmModal.vue'
@@ -1378,48 +1378,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <template v-if="editable">
           <div v-show="activeTab === 'detail'">
             <section class="sd-body">
-              <!-- 散客：零散购买、现场结清，不建档。发现是常客就切回「客户开单」 -->
-              <div class="sd-party-bar">
-                <div class="sd-party-seg" role="radiogroup" aria-label="客户类型">
-                  <button type="button" role="radio" :class="{ on: !isWalkIn }" :aria-checked="!isWalkIn" @click="switchToCustomer">客户开单</button>
-                  <button
-                    type="button" role="radio" :class="{ on: isWalkIn }" :aria-checked="isWalkIn"
-                    title="零散购买、现场结清，不用建客户档案"
-                    @click="switchToWalkIn"
-                  >散客</button>
-                </div>
-                <span v-if="isWalkIn" class="sd-desc">零散购买、现场结清：不建档、不记欠款</span>
-                <button v-else type="button" class="sd-link-btn" @click="quickVisible = true">
-                  <FluentIcon name="add" :size="12" />
-                  <span>新建客户</span>
-                </button>
-              </div>
               <div class="sd-grid">
-                <!-- 散客：客户格放类型标签；地址现场填（散客不建档，地址只记在这张单上），排版同客户开单的「客户 | 送货地址」 -->
-                <div v-if="isWalkIn" class="sd-field">
-                  <label>客户</label>
-                  <div class="sd-walkin">
-                    <SalesWalkInTag />
-                  </div>
-                  <span class="sd-desc">不建档，以后查出货记录靠称呼、电话、地址，请填完整</span>
+                <!-- 客户格：散客是下拉的第一项（零散购买、现场结清，不建档）；选了散客客户格显示散客标签，× 改回按客户开单 -->
+                <div class="sd-field">
+                  <label>客户 <span class="sd-req">*</span></label>
+                  <SalesPartySelect
+                    v-model:customer-id="form.customerId" :options="customerOptions" :is-walk-in="isWalkIn"
+                    walk-in-hint="零散现结 · 不建档、不记欠款" creatable
+                    @change="onCustomerChange" @walk-in="switchToWalkIn" @customer="switchToCustomer" @create="quickVisible = true"
+                  />
+                  <span v-if="isWalkIn" class="sd-desc">不建档，以后查出货记录靠称呼、电话、地址，请填完整</span>
+                  <span v-else-if="selectedCustomer" class="sd-desc">
+                    {{ selectedCustomer.priceTier ? `价位 ${selectedCustomer.priceTier} · 按价位取价` : '无价位 · 按最近成交价取价' }}
+                  </span>
                 </div>
+                <!-- 散客的地址现场填（不建档，地址只记在这张单上） -->
                 <div v-if="isWalkIn" class="sd-field">
                   <label>送货地址 <span class="sd-req">*</span></label>
                   <input ref="walkInAddressRef" v-model="form.address" class="sd-input" maxlength="100" placeholder="送货地址">
                 </div>
-                <div v-if="!isWalkIn" class="sd-field">
-                  <!-- 0 = 未选。下拉只把 null / 空串当「没选」，直接传 0 会显示成「0」 -->
-                  <label>客户 <span class="sd-req">*</span></label>
-                  <FbSearchSelect
-                    :model-value="form.customerId || null" :options="customerOptions" :allow-custom="false"
-                    @update:model-value="value => form.customerId = Number(value) || 0"
-                    placeholder="选择客户…" search-placeholder="输入客户名或电话…" @change="onCustomerChange"
-                  />
-                  <span v-if="selectedCustomer" class="sd-desc">
-                    {{ selectedCustomer.priceTier ? `价位 ${selectedCustomer.priceTier} · 按价位取价` : '无价位 · 按最近成交价取价' }}
-                  </span>
-                </div>
-                <div v-if="!isWalkIn" class="sd-field">
+                <div v-else class="sd-field">
                   <label>送货地址 <span class="sd-req">*</span></label>
                   <SalesLedgerSelect
                     ref="ledgerSelectRef" :selected="selectedLedger" :customer-id="form.customerId"

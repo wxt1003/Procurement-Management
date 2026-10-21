@@ -79,6 +79,14 @@ function reset() {
   searched.value = false
 }
 
+/** 编号框尾部的 ×：清空编号连同四个下拉和结果（下拉的候选项本来就来自编号的搜索结果），「只看有库存」留着 */
+function clearCode() {
+  const inStock = filters.value.inStock
+  reset()
+  filters.value.inStock = inStock
+  codeInput.value?.focus()
+}
+
 watch(() => props.visible, open => {
   if (!open) return
   reset()
@@ -101,22 +109,22 @@ function onUpdateVisible(value: boolean) {
     <template #header>
       <div class="as-header">
         <div class="as-title">高级搜索</div>
-        <p class="as-desc">先按编号搜索（含这段文字），再用品牌、供货商、规格、色号下拉收窄结果，点结果行加入明细</p>
+        <p class="as-desc">先按编号搜索，再用品牌、供货商、规格、色号下拉收窄结果，点结果行加入明细</p>
       </div>
     </template>
 
     <div class="as-body" @keydown.enter.prevent="search">
       <div class="as-divider" role="separator"></div>
 
-      <div class="as-search-row">
-        <div class="as-field as-field-code">
-          <label>编号</label>
-          <input ref="codeInput" v-model="filters.code" class="as-input tnum">
-        </div>
-        <button type="button" class="as-clear" title="重置所有筛选条件" @click="reset">
-          <FluentIcon name="filter-dismiss" :size="13" />
-          <span>清除筛选</span>
-        </button>
+      <div class="as-field">
+        <label for="as-code">编号</label>
+        <span class="as-code-box">
+          <input id="as-code" ref="codeInput" v-model="filters.code" class="as-input tnum">
+          <!-- 鼠标点的清空按钮，不进 Tab 顺序：焦点在它上面时回车会被 as-body 拿去搜索 -->
+          <button v-if="filters.code" type="button" class="as-code-clear" tabindex="-1" title="清空编号和筛选" aria-label="清空编号和筛选" @click="clearCode">
+            <FluentIcon name="dismiss" :size="12" />
+          </button>
+        </span>
       </div>
       <div class="as-filters">
         <div class="as-field">
@@ -145,21 +153,20 @@ function onUpdateVisible(value: boolean) {
         <table class="as-table">
           <thead>
             <tr>
-              <th class="num">#</th><th>色号</th><th>编号</th><th>规格</th><th>库位</th><th class="num">单价</th><th class="num">可用量</th><th>品牌 · 供货商</th>
+              <th>编号</th><th>规格</th><th>色号</th><th>库位</th><th class="num">单价</th><th class="num">可用量</th><th>品牌 · 供货商</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-if="loading" class="empty"><td colspan="8">正在搜索…</td></tr>
-            <tr v-else-if="!searched" class="empty"><td colspan="8">填好条件，回车或点「搜索」</td></tr>
-            <tr v-else-if="!results.length" class="empty"><td colspan="8">没有符合条件的商品</td></tr>
+            <tr v-if="loading" class="empty"><td colspan="7">正在搜索…</td></tr>
+            <tr v-else-if="!searched" class="empty"><td colspan="7">填好条件，回车或点「搜索」</td></tr>
+            <tr v-else-if="!results.length" class="empty"><td colspan="7">没有符合条件的商品</td></tr>
             <tr
-              v-for="(option, index) in results" v-else :key="`${option.goodsId}|${option.colorCode}`"
+              v-for="option in results" v-else :key="`${option.goodsId}|${option.colorCode}`"
               class="as-row" tabindex="0" @click="emit('pick', option)" @keydown.enter.stop.prevent="emit('pick', option)"
             >
-              <td class="num muted">{{ index + 1 }}</td>
-              <td><span class="as-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span></td>
               <td class="strong tnum">{{ option.code }}</td>
               <td class="ellipsis" :title="option.spec">{{ option.spec || '—' }}</td>
+              <td><span class="as-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span></td>
               <td>{{ option.location || '未记库位' }}</td>
               <td class="num tnum">{{ option.priceCents == null ? '无参考价' : `¥${formatMoney(option.priceCents / 100)}` }}</td>
               <td class="num tnum" :class="{ 'is-zero': option.availableQty <= 0 }">{{ option.availableQty }} {{ option.unit }}</td>
@@ -195,16 +202,16 @@ function onUpdateVisible(value: boolean) {
 .as-desc { margin: 2px 0 0; font-size: var(--fui-fs-sm); line-height: 17px; color: var(--fui-text-3); }
 
 .as-body { display: flex; flex-direction: column; gap: 12px; }
-.as-search-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
-/* 编号框占前三列：右边框和「规格」下拉对齐，「清除筛选」落在第四列 */
-.as-field-code { grid-column: 1 / 4; }
-.as-clear {
-  justify-self: start;
-  display: inline-flex; align-items: center; gap: 4px; height: 32px;
-  border: none; background: transparent; padding: 4px 8px; border-radius: var(--fui-radius-md);
-  font-family: inherit; font-size: var(--fui-fs-sm); color: var(--fui-brand); cursor: pointer; white-space: nowrap;
+/* 编号框占满整行；有内容时尾部出 ×，输入框右边留出它的位置 */
+.as-code-box { position: relative; display: flex; }
+.as-code-box .as-input { padding-right: 32px; }
+.as-code-clear {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; border: none; border-radius: var(--fui-radius-sm); background: transparent;
+  color: var(--fui-text-3); cursor: pointer;
 }
-.as-clear:hover { background-color: var(--fui-brand-subtle); }
+.as-code-clear:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
 .as-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
 .as-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .as-field > label { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); }
@@ -246,13 +253,13 @@ function onUpdateVisible(value: boolean) {
   border-bottom: 1px solid var(--fui-stroke-2);
   white-space: nowrap;
 }
-.as-table th:nth-child(1) { width: 44px; }
-.as-table th:nth-child(2) { width: 70px; }
-.as-table th:nth-child(3) { width: 130px; }
+/* 编号 | 规格（不定宽）| 色号 | 库位 | 单价 | 可用量 | 品牌 · 供货商 */
+.as-table th:nth-child(1) { width: 130px; }
+.as-table th:nth-child(3) { width: 70px; }
+.as-table th:nth-child(4) { width: 90px; }
 .as-table th:nth-child(5) { width: 90px; }
 .as-table th:nth-child(6) { width: 90px; }
-.as-table th:nth-child(7) { width: 90px; }
-.as-table th:nth-child(8) { width: 160px; }
+.as-table th:nth-child(7) { width: 160px; }
 .as-table td { padding: 8px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); color: var(--fui-text-2); }
 .as-table .num { text-align: right; }
 .as-table .strong { font-weight: 600; color: var(--fui-text-1); }

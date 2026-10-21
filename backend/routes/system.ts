@@ -175,17 +175,18 @@ export const systemRoutes: RouteDef[] = [
   { method: 'DELETE', path: '/api/logs', auth: 'admin', handler: async ({ body, db }) => clearLogs(db, (await body())?.password) },
 
   /* ── 待办 ── */
-  { method: 'GET', path: '/api/todos', auth: 'user', handler: ({ db, url }) => getTodoTasks(db, readTodoFilters(url)) },
-  { method: 'POST', path: '/api/todos', auth: 'user', handler: async ({ body, db }) => createTodoTask(db, await body()) },
-  { method: 'PUT', path: '/api/todos/reorder', auth: 'user', handler: async ({ body, db }) => reorderTodoTasks(db, (await body())?.tasks) },
+  /* ── 待办：只看、只改自己创建的（user 就是 TodoOwner：id + isSystemAdmin） ── */
+  { method: 'GET', path: '/api/todos', auth: 'user', handler: ({ db, url, user }) => getTodoTasks(db, user, readTodoFilters(url)) },
+  { method: 'POST', path: '/api/todos', auth: 'user', handler: async ({ body, db, user }) => createTodoTask(db, user, await body()) },
+  { method: 'PUT', path: '/api/todos/reorder', auth: 'user', handler: async ({ body, db, user }) => reorderTodoTasks(db, user, (await body())?.tasks) },
   {
     method: 'PUT', path: '/api/todos/:id', auth: 'user',
-    handler: async ({ body, db, id }) => {
+    handler: async ({ body, db, id, user }) => {
       const taskId = id()
-      return updateTodoTask(db, taskId, await body())
+      return updateTodoTask(db, user, taskId, await body())
     },
   },
-  { method: 'DELETE', path: '/api/todos/:id', auth: 'user', handler: ({ db, id }) => deleteTodoTask(db, id()) },
+  { method: 'DELETE', path: '/api/todos/:id', auth: 'user', handler: ({ db, id, user }) => deleteTodoTask(db, user, id()) },
 
   /* ── 考勤与工资 ──
      看 / 改工资要系统安全码；设置、修改系统安全码只给管理员——

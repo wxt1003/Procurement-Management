@@ -178,10 +178,6 @@ function clearFocus() {
   activeLedgerId.value = null
 }
 
-const activeLedger = computed<Ledger | null>(
-  () => props.ledgers.find((l) => l.id === activeLedgerId.value) ?? null,
-)
-
 /* 送货地址行：按欠款金额降序；账本多于一个时另置顶一条汇总行，
    它同时充当「取消聚焦」的落点。 */
 const addressRows = computed(() => {
@@ -230,9 +226,6 @@ const TX_KIND_OPTIONS: Array<{ value: DebtTxType | ''; label: string }> = [
 
 const TX_KIND_LABEL: Record<DebtTxType, string> = { DEBT: '形成欠款', PAYMENT: '收款核销', WRITE_OFF: '减免' }
 
-const scopeText = computed(() =>
-  activeLedger.value ? `当前聚焦：「${activeLedger.value.address}」` : '全部送货地址合并',
-)
 
 function ledgerAddress(ledgerId: number): string {
   return props.ledgers.find((l) => l.id === ledgerId)?.address ?? ''
@@ -495,8 +488,6 @@ onBeforeUnmount(() => {
               <div class="section-head">
                 <h6>往来交易流水明细</h6>
                 <span class="count-chip tnum">{{ displayTransactions.length }} 笔</span>
-                <span class="section-scope">{{ scopeText }}</span>
-                <button v-if="activeLedger" type="button" class="link-btn" @click="clearFocus">显示全部地址</button>
                 <div class="tx-kind-pills" role="radiogroup" aria-label="流水类型筛选">
                   <button
                     v-for="opt in TX_KIND_OPTIONS"
@@ -537,7 +528,8 @@ onBeforeUnmount(() => {
                     </td>
                     <td class="tx-desc">
                       <div class="tnum">{{ txDescription(tx) }}</div>
-                      <div v-if="activeLedgerId === null" class="tx-addr">
+                      <!-- 聚焦某个地址时地址行不显示，但仍占位：行高和「全部地址」时一致 -->
+                      <div class="tx-addr" :class="{ 'is-hidden': activeLedgerId !== null }" :aria-hidden="activeLedgerId !== null">
                         <FluentIcon name="location" :size="11" />
                         <span>{{ ledgerAddress(tx.ledgerId) }}</span>
                       </div>
@@ -673,7 +665,7 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   background-color: var(--fui-dialog-overlay);
-  backdrop-filter: blur(2px);
+  /* 不加 backdrop-filter：它把整个抽屉提成合成层，里面的字从 ClearType 降成灰度抗锯齿，小字发虚 */
   z-index: var(--fui-z-drawer);
   display: flex;
   justify-content: flex-end;
@@ -704,8 +696,9 @@ onBeforeUnmount(() => {
   font-size: var(--fui-fs-base);
 }
 
+/* 停稳后是 none 而不是 translateX(0)：同上，免得面板一直占着合成层 */
 .fui-drawer-overlay.is-active .fui-drawer-panel {
-  transform: translateX(0);
+  transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1026,8 +1019,7 @@ onBeforeUnmount(() => {
   color: var(--fui-text-2);
 }
 
-.section-hint,
-.section-scope {
+.section-hint {
   font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
@@ -1037,20 +1029,6 @@ onBeforeUnmount(() => {
   font-size: var(--fui-fs-xs);
   font-weight: 600;
   color: var(--fui-text-2);
-}
-
-.link-btn {
-  border: none;
-  background: var(--fui-brand-subtle);
-  padding: 2px 6px;
-  font-size: var(--fui-fs-xs);
-  font-weight: 500;
-  color: var(--fui-brand);
-  cursor: pointer;
-  border-radius: var(--fui-radius-sm);
-}
-.link-btn:hover {
-  background-color: var(--fui-brand-subtle-hover);
 }
 
 /* ── 送货地址账本 ── */
@@ -1281,6 +1259,9 @@ onBeforeUnmount(() => {
 .tx-addr span {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.tx-addr.is-hidden {
+  visibility: hidden;
 }
 
 /* 金额 / 余额列：选择器要比 .tx-table td 更具体，否则颜色会被单元格的正文色盖掉 */
