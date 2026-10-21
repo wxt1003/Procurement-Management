@@ -88,6 +88,7 @@ import type {
   StockNegativePolicy,
 } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
+import LegacyMatchButton from '../components/legacy/LegacyMatchButton.vue'
 
 const { colorLabel } = useColorLabel()
 
@@ -417,6 +418,31 @@ const customerOptions = computed(() => customers.value.map(c => ({
   subtext: [c.phone, c.priceTier ? `价位 ${c.priceTier}` : ''].filter(Boolean).join(' · '),
 })))
 const selectedCustomer = computed(() => customers.value.find(c => c.id === form.customerId) ?? null)
+
+/* ── 老系统（lk361）单据：按这张单的收货电话 / 地址 / 客户匹配，见 LegacyMatchButton ── */
+const legacyButtonRef = ref<InstanceType<typeof LegacyMatchButton> | null>(null)
+const legacyEditMatch = computed(() => ({
+  phone: form.recipientPhone,
+  addr: isWalkIn.value ? form.address : (selectedLedger.value?.address ?? ''),
+  cust: isWalkIn.value ? '' : (selectedCustomer.value?.name ?? ''),
+  label: form.recipient || (isWalkIn.value ? '' : selectedCustomer.value?.name ?? ''),
+  goodsIds: items.value.map(item => item.goodsId),
+}))
+const legacyViewMatch = computed(() => {
+  const target = order.value
+  if (!target) return {}
+  return {
+    phone: target.recipientPhone,
+    addr: target.address,
+    cust: target.isWalkIn ? '' : target.customerName,
+    label: target.recipient || (target.isWalkIn ? '' : target.customerName),
+    goodsIds: (target.items ?? []).map(item => item.goodsId),
+  }
+})
+/** 明细行上的「老价」：打开浮窗的「商品价格」页签并定位到这个商品 */
+function openLegacyPrice(goodsId: number) {
+  void legacyButtonRef.value?.open('goods', goodsId)
+}
 /** 选了客户、但他名下的地址全都归档了：提示去地址账本恢复 */
 const allLedgersArchived = ref(false)
 
@@ -1425,6 +1451,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <div class="sd-field">
                   <label>收货电话</label>
                   <input v-model="form.recipientPhone" class="sd-input tnum" :placeholder="isWalkIn ? '' : ''">
+                  <span class="sd-legacy"><LegacyMatchButton ref="legacyButtonRef" v-bind="legacyEditMatch" /></span>
                 </div>
                 <div class="sd-field">
                   <label>出库仓库</label>
@@ -1437,7 +1464,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               </div>
             </section>
 
-            <SalesOrderItemsEditor ref="editorRef" v-model="items" :customer-id="form.customerId" :warehouse-id="form.warehouseId" />
+            <SalesOrderItemsEditor
+              ref="editorRef" v-model="items" :customer-id="form.customerId" :warehouse-id="form.warehouseId"
+              :legacy-price="legacyButtonRef?.available ?? false" @legacy-price="openLegacyPrice"
+            />
 
             <section class="sd-totals">
               <div>
@@ -1480,7 +1510,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <div class="sd-field"><label>送货地址</label><div class="sd-val">{{ order.address || '—' }}</div></div>
                 <div class="sd-field"><label>日期</label><div class="sd-val tnum">{{ order.date }}</div></div>
                 <div class="sd-field"><label>{{ order.isWalkIn ? '收货人 / 称呼' : '收货人' }}</label><div class="sd-val">{{ order.recipient || '—' }}</div></div>
-                <div class="sd-field"><label>联系电话</label><div class="sd-val tnum">{{ order.recipientPhone || '—' }}</div></div>
+                <div class="sd-field">
+                  <label>联系电话</label>
+                  <div class="sd-val tnum sd-val-legacy">
+                    <span>{{ order.recipientPhone || '—' }}</span>
+                    <LegacyMatchButton v-bind="legacyViewMatch" />
+                  </div>
+                </div>
                 <div class="sd-field">
                   <label>{{ order.docType === 'OUT' ? '出库仓库' : '入库仓库' }}</label>
                   <div class="sd-val">{{ order.warehouseName || '—' }}</div>
@@ -1735,4 +1771,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
  */
 .sd-rows-scroll { max-height: max(240px, calc(100vh - 460px)); overflow-y: auto; }
 .sd-rows-scroll .sd-table th { position: sticky; top: 0; z-index: 1; }
+/* 收货电话下面的「老系统 N 张」；本门店没有老系统数据时按钮不渲染，这一格不占高度 */
+.sd-legacy { display: flex; }
+.sd-legacy:empty { display: none; }
+.sd-val-legacy { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 </style>

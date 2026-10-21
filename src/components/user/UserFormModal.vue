@@ -406,8 +406,8 @@ function onUpdateVisible(v: boolean) {
   flex-shrink: 0;
 }
 .f-header-badge.is-edit {
-  background: #F0F4F8;
-  color: #2B579A;
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-brand);
 }
 
 .f-header-text {
@@ -417,7 +417,7 @@ function onUpdateVisible(v: boolean) {
 
 .f-title {
   font-size: var(--fui-fs-lg);
-  font-weight: 650;
+  font-weight: 600;
   color: var(--fui-text-1, #242424);
   line-height: 22px;
 }
@@ -495,7 +495,7 @@ function onUpdateVisible(v: boolean) {
 .f-label {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   color: var(--fui-text-2, #424242);
   font-size: var(--fui-fs-sm);
   font-weight: 600;
@@ -504,8 +504,8 @@ function onUpdateVisible(v: boolean) {
 
 .f-req {
   color: var(--fui-danger-fg, #BC1010);
-  font-weight: 700;
-  margin-left: 1px;
+  font-weight: 600;
+  margin-left: 2px;
 }
 
 /* ── 3. Filled Subtle Input Controls & Select ── */
@@ -521,7 +521,7 @@ function onUpdateVisible(v: boolean) {
 .f-avatar-wrap {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   padding: 10px 12px;
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-md, 4px);
@@ -586,10 +586,10 @@ function onUpdateVisible(v: boolean) {
 }
 .f-avatar-btn.remove {
   color: var(--fui-danger-fg, #BC1010);
-  border-color: #FECACA;
+  border-color: var(--fui-danger-stroke);
 }
 .f-avatar-btn.remove:hover {
-  background: #FEF2F2;
+  background: var(--fui-danger-bg);
   border-color: var(--fui-danger-fg, #BC1010);
 }
 
@@ -670,7 +670,7 @@ function onUpdateVisible(v: boolean) {
 }
 
 .f-sole-admin-warn {
-  color: #D97706;
+  color: var(--fui-warning-fg);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -688,7 +688,7 @@ function onUpdateVisible(v: boolean) {
 .f-footer-hint {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--fui-text-3, #616161);
   font-size: var(--fui-fs-sm);
   font-weight: 500;

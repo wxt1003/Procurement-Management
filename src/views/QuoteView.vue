@@ -130,16 +130,14 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
       </div>
 
       <div class="page-actions">
-        <Button
+        <Button size="small"
           severity="secondary"
-          class="fui-btn-secondary"
           @click="openCompanyInfoDialog"
         >
           <FluentIcon name="settings" :size="14" />
           <span>公司信息</span>
         </Button>
-        <Button
-          class="fui-btn-primary"
+        <Button size="small"
           @click="router.push('/quote/new')"
         >
           <FluentIcon name="add" :size="14" />
@@ -186,7 +184,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
             <Button
               v-if="!hasFilters"
               size="small"
-              class="fui-btn-primary empty-btn"
+              class="empty-btn"
               @click="router.push('/quote/new')"
             >
               <FluentIcon name="add" :size="14" />
@@ -349,7 +347,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
     </div>
     <template #footer>
       <div class="f-dialog-actions">
-        <Button
+        <Button size="small"
           label="取消"
           severity="secondary"
           text
@@ -357,7 +355,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
           class="fui-dialog-btn-secondary"
           @click="companyInfoDialogVisible = false"
         />
-        <Button
+        <Button size="small"
           :loading="savingCompanyInfo"
           class="fui-dialog-btn-primary"
           @click="saveCompanyInfo"
@@ -475,7 +473,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 .stat-chip.is-hoverable {
   cursor: default;
   border-bottom: 1px dashed var(--fui-stroke-1);
-  padding-bottom: 1px;
+  padding-bottom: 2px;
 }
 
 .stat-chip.is-hoverable:hover .stat-value,
@@ -493,7 +491,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 .stat-value {
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-base);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fui-text-1);
   white-space: nowrap;
 }
@@ -595,7 +593,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   display: inline-flex;
   white-space: nowrap;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   padding: 0 8px;
   height: 22px;
   border-radius: var(--fui-radius-full);
@@ -735,7 +733,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
    COMPANY SETTINGS DIALOG
 ═══════════════════════════════════════════════════ */
 .company-settings-tip {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   color: var(--fui-text-3);
   font-size: var(--fui-fs-sm);
   line-height: 1.6;

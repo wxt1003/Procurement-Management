@@ -1,6 +1,7 @@
 import { apiDelete, apiGet, apiPost, apiPut, type ApiRequestOptions } from './api'
 import { setAuthSession, setAuthUser, clearAuthSession } from './authSession'
 import { restartDataSync, stopDataSync } from './dataSync'
+import { closeLegacyWindow } from './legacyWindow'
 import type {
   AuthSetupInput,
   LoginInput,
@@ -54,6 +55,8 @@ export async function logout(): Promise<void> {
   } finally {
     clearAuthSession()
     stopDataSync()
+    // 老系统单据浮窗用的是这次登录的令牌，一起关掉
+    void closeLegacyWindow()
   }
 }
 

@@ -69,7 +69,6 @@ onMounted(() => { void loadSalaryAccessStatus() })
         </Button>
         <Button
           size="small"
-          class="fui-btn-primary"
           :loading="salarySaving"
           :disabled="dirtyRows.length === 0 || salarySaving"
           @click="saveAllSalaries"
@@ -79,7 +78,6 @@ onMounted(() => { void loadSalaryAccessStatus() })
         </Button>
         <Button
           size="small"
-          class="fui-btn-primary"
           @click="openSalarySummaryExport"
         >
           <FluentIcon name="arrow-upload" :size="14" />
@@ -89,7 +87,6 @@ onMounted(() => { void loadSalaryAccessStatus() })
           severity="secondary"
           outlined
           size="small"
-          class="fui-btn-secondary"
           @click="confirmLockSalary"
         >
           <FluentIcon name="lock" :size="14" />
@@ -107,8 +104,8 @@ onMounted(() => { void loadSalaryAccessStatus() })
         <strong>工资数据已启用访问保护</strong>
         <p>{{ salaryPasswordSet ? '输入工资访问密码后，才能查看和修改员工工资数据。' : '首次使用请设置工资访问密码，密码设置后方可进入。' }}</p>
       </div>
-      <Button
-        class="fui-btn-primary salary-unlock-btn"
+      <Button size="small"
+        class="salary-unlock-btn"
         :loading="salaryStatusLoading || loading"
         :disabled="salaryStatusLoading || loading"
         @click="openSalaryAccessDialog"
@@ -305,9 +302,8 @@ onMounted(() => { void loadSalaryAccessStatus() })
       </div>
     </div>
     <template #footer>
-      <Button label="取消" severity="secondary" text class="fui-btn-text" :disabled="salaryAccessBusy" @click="salaryAccessDialogVisible = false" />
-      <Button
-        class="fui-btn-primary"
+      <Button size="small" label="取消" severity="secondary" text :disabled="salaryAccessBusy" @click="salaryAccessDialogVisible = false" />
+      <Button size="small"
         :loading="salaryAccessBusy"
         @click="submitSalaryAccess"
       >
@@ -347,18 +343,17 @@ onMounted(() => { void loadSalaryAccessStatus() })
         <FluentIcon name="lock" :size="12" />
         <span>工资属于内部资料，请妥善保管导出文件</span>
       </span>
-      <Button label="关闭" severity="secondary" outlined class="fui-btn-secondary" @click="salaryExportDialogVisible = false" />
-      <Button
+      <Button size="small" label="关闭" severity="secondary" outlined @click="salaryExportDialogVisible = false" />
+      <Button size="small"
         severity="secondary"
         outlined
-        class="fui-btn-secondary"
         :loading="salaryExportingImage"
         @click="exportSalarySummaryImage"
       >
         <FluentIcon :name="salaryExportingImage ? 'sync' : 'image'" :size="14" :class="{ spin: salaryExportingImage }" />
         <span>导出图片</span>
       </Button>
-      <Button class="fui-btn-primary" @click="printSalarySummaryPdf">
+      <Button size="small" @click="printSalarySummaryPdf">
         <FluentIcon name="document-pdf" :size="14" />
         <span>生成 PDF / 打印</span>
       </Button>
@@ -477,7 +472,7 @@ onMounted(() => { void loadSalaryAccessStatus() })
 }
 
 .salary-locked-text p {
-  margin: 3px 0 0;
+  margin: 4px 0 0;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   line-height: 1.5;
@@ -594,7 +589,7 @@ onMounted(() => { void loadSalaryAccessStatus() })
 .salary-card-id {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .salary-card-id strong {
@@ -764,7 +759,7 @@ onMounted(() => { void loadSalaryAccessStatus() })
 .payable-block {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .payable-label {
@@ -774,7 +769,7 @@ onMounted(() => { void loadSalaryAccessStatus() })
 
 .payable-val {
   font-size: var(--fui-fs-lg);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fui-brand);
   font-family: var(--fui-font-number);
 }

@@ -108,8 +108,8 @@ const pageTotals = computed(() => {
 
       <table v-else class="sk-table po-table" aria-label="备货型采购单">
         <colgroup>
-          <!-- 供货商定宽，剩下的宽度都给提货进度（这个页签最要看的一列） -->
-          <col style="width: 160px"><col style="width: 100px"><col style="width: 200px"><col style="width: 64px">
+          <!-- 供货商定宽，剩下的宽度都给提货进度（这个页签最要看的一列）；单号列留够「已作废」标签的位置 -->
+          <col style="width: 210px"><col style="width: 100px"><col style="width: 200px"><col style="width: 64px">
           <col><col style="width: 128px"><col style="width: 260px">
         </colgroup>
         <thead>
@@ -206,8 +206,8 @@ const pageTotals = computed(() => {
 <style scoped src="../stock/stock-page.css"></style>
 <style scoped src="./purchase-list.css"></style>
 <style scoped>
-/* 定宽列加起来约 910，提货进度吃剩下的（至少留 240）；再窄就横向滚动 */
-.po-table { min-width: 1150px; table-layout: fixed; }
+/* 定宽列加起来约 960，提货进度吃剩下的（至少留 240）；再窄就横向滚动 */
+.po-table { min-width: 1200px; table-layout: fixed; }
 /* 最右一列多留点右边距：表格有纵向滚动条时，已付 / 应付金额不会被滚动条盖住 */
 .po-table th:last-child,
 .po-table td:last-child { padding-right: 24px; }

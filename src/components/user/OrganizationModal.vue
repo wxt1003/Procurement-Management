@@ -328,7 +328,7 @@ function onUpdateVisible(v: boolean) {
 
 .f-title {
   font-size: var(--fui-fs-lg);
-  font-weight: 650;
+  font-weight: 600;
   color: var(--fui-text-1, #242424);
   line-height: 22px;
 }
@@ -380,7 +380,7 @@ function onUpdateVisible(v: boolean) {
 .f-label {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   color: var(--fui-text-2, #424242);
   font-size: var(--fui-fs-sm);
   font-weight: 600;
@@ -389,8 +389,8 @@ function onUpdateVisible(v: boolean) {
 
 .f-req {
   color: var(--fui-danger-fg, #BC1010);
-  font-weight: 700;
-  margin-left: 1px;
+  font-weight: 600;
+  margin-left: 2px;
 }
 
 .f-count-badge {
@@ -399,7 +399,7 @@ function onUpdateVisible(v: boolean) {
   background: var(--fui-neutral-bg-3, #F5F5F5);
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-sm, 3px);
-  padding: 1px 6px;
+  padding: 2px 6px;
 }
 
 /* ── 3. Add Row ── */
@@ -507,14 +507,14 @@ function onUpdateVisible(v: boolean) {
   color: var(--fui-text-1, #242424);
 }
 .f-icon-btn.delete:hover:not(:disabled) {
-  background: #FEF2F2;
+  background: var(--fui-danger-bg);
   color: var(--fui-danger-fg, #BC1010);
 }
 .f-icon-btn.check {
   color: var(--fui-success-fg, #0E700E);
 }
 .f-icon-btn.check:hover:not(:disabled) {
-  background: #EDF7ED;
+  background: var(--fui-success-bg);
 }
 .f-icon-btn.cancel:hover:not(:disabled) {
   background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.05));
@@ -553,7 +553,7 @@ function onUpdateVisible(v: boolean) {
 .f-footer-hint {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--fui-text-3, #616161);
   font-size: var(--fui-fs-sm);
   font-weight: 500;

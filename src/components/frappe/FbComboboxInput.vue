@@ -272,7 +272,7 @@ onBeforeUnmount(() => {
 
 .fb-combobox-input {
   width: 100%;
-  padding-right: 28px;
+  padding-right: 32px;
 }
 
 .fb-combobox-wrap.is-readonly .fb-combobox-input {

@@ -246,7 +246,7 @@ function submit() {
         <button type="button" class="pp-btn" :disabled="props.saving" @click="hide">取消</button>
         <button
           type="button" class="pp-btn" :class="correcting ? 'is-danger' : 'is-primary'" :disabled="!canSubmit"
-          :title="correcting ? '改写累计已付，操作留痕但无法撤销' : '付款登记后无法撤销，请核对金额'"
+          :title="correcting ? '改写累计已付，操作留痕但无法撤销' : '请核对金额；登记错了可在侧栏「撤销付款」'"
           @click="submit"
         >
           <FluentIcon v-if="props.saving" name="sync" :size="13" class="spin" />

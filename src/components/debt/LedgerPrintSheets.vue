@@ -200,7 +200,7 @@ function txSubject(tx: DebtTransaction) {
     width: 100%;
     color: #111827;
     background: #fff;
-    font-family: var(--font-sans);
+    font-family: var(--fui-font-base);
   }
 
   .print-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18mm; padding-bottom: 8mm; border-bottom: 2px solid #111827; }
@@ -237,7 +237,7 @@ function txSubject(tx: DebtTransaction) {
   .print-summary-table th:nth-child(4) { width: 22mm; }
   .print-summary-table th:nth-child(5) { width: 28mm; }
   .print-summary-table th:nth-child(6) { width: 24mm; }
-  .num-col { text-align: right !important; white-space: nowrap; font-family: var(--font-number); font-variant-numeric: tabular-nums; }
+  .num-col { text-align: right !important; white-space: nowrap; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
   .remark-col { color: #334155; }
   .print-type { display: inline-block; min-width: 11mm; padding: .7mm 1.5mm; border-radius: 999px; font-size: 8pt; font-weight: 600; text-align: center; }
   .print-type.debt { background: #fee2e2; color: #991b1b; }

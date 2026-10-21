@@ -44,7 +44,7 @@ function reviewedHint(tx: DebtTransaction) {
         <span class="record-count">{{ inlineTx.length }} 条记录</span>
       </div>
       <div class="header-actions">
-        <Button
+        <Button size="small"
           label="打印对账单"
           severity="secondary"
           outlined
@@ -309,7 +309,8 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
 .ip-month {
   position: relative;
   z-index: 1;
-  padding: 10px 0 4px 64px;
+  /* 与 .ip-tx 第二列对齐：日期列宽 + 列间距 */
+  padding: 10px 0 4px calc(var(--tl-col) + 8px);
   border: 0;
   background: transparent;
   font-family: inherit;

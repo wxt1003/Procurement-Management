@@ -52,7 +52,7 @@
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   box-shadow: var(--fui-shadow-subtle);
-  padding: 12px 14px;
+  padding: 12px 12px;
 }
 
 .kpi-card.c-blue  { border-left: 3px solid var(--fui-info-fg); }
@@ -64,7 +64,7 @@
 .fb-status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 20px;
   padding: 0 6px;
   border-radius: var(--fui-radius-full);
@@ -110,7 +110,7 @@
 /* ── Scrollbars (§25) ── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--fui-stroke-1); border-radius: 3px; }
+::-webkit-scrollbar-thumb { background: var(--fui-stroke-1); border-radius: var(--fui-radius-sm); }
 ::-webkit-scrollbar-thumb:hover { background: var(--fui-text-3); }
 
 /* ── Unified Workspace Canvas ── */

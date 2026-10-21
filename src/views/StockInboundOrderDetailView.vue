@@ -442,7 +442,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 /* ── 顶部导航栏 ── */
@@ -491,13 +491,12 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg, 8px);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 8px 24px -4px rgba(0, 0, 0, 0.03);
   overflow: hidden;
 }
 
 /* 凭单页眉 */
 .sheet-header {
-  padding: 20px 28px 18px;
+  padding: 20px 32px 16px;
   border-bottom: 1px solid var(--fui-stroke-2);
   display: flex;
   align-items: center;
@@ -512,7 +511,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
 .type-tag {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
@@ -520,7 +519,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
 .title-row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 .order-no {
   margin: 0;
@@ -559,7 +558,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
 
 /* 关联关系横幅 */
 .connections-banner {
-  padding: 10px 28px;
+  padding: 10px 32px;
   background: var(--fui-neutral-bg-2);
   border-bottom: 1px solid var(--fui-stroke-2);
   display: flex;
@@ -582,7 +581,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   cursor: pointer;
 }
 .reason-chip {
-  padding: 1px 8px;
+  padding: 2px 8px;
   border-radius: var(--fui-radius-sm, 3px);
   background: var(--fui-neutral-bg-3);
   color: var(--fui-text-3);
@@ -592,18 +591,18 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
 
 /* 单头元数据区 */
 .doc-meta-section {
-  padding: 22px 28px;
+  padding: 24px 32px;
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 .meta-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 16px 36px;
+  gap: 16px 32px;
 }
 .meta-col {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 .meta-field {
   display: flex;
@@ -631,7 +630,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 .section-title-bar {
-  padding: 12px 28px;
+  padding: 12px 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -658,7 +657,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
 }
 .doc-items-table th {
   height: 34px;
-  padding: 0 14px;
+  padding: 0 12px;
   background: var(--fui-neutral-bg-2);
   border-bottom: 1px solid var(--fui-stroke-2);
   font-size: var(--fui-fs-xs);
@@ -667,12 +666,12 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
   text-align: left;
   white-space: nowrap;
 }
-.doc-items-table th:first-child, .doc-items-table td:first-child { padding-left: 28px; }
-.doc-items-table th:last-child, .doc-items-table td:last-child { padding-right: 28px; }
+.doc-items-table th:first-child, .doc-items-table td:first-child { padding-left: 32px; }
+.doc-items-table th:last-child, .doc-items-table td:last-child { padding-right: 32px; }
 
 .doc-items-table td {
   height: 40px;
-  padding: 0 14px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   color: var(--fui-text-2);
   vertical-align: middle;
@@ -718,7 +717,7 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
 
 /* 凭单尾部合计 */
 .doc-totals-footer {
-  padding: 20px 28px;
+  padding: 20px 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;

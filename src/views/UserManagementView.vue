@@ -198,11 +198,11 @@ onMounted(() => fetchUsers())
       </div>
 
       <div class="fui-header-actions">
-        <Button severity="secondary" outlined title="当前门店的仓库：一个门店对应一个仓库，可以改名" @click="showWarehouseModal = true">
+        <Button size="small" severity="secondary" outlined title="当前门店的仓库：一个门店对应一个仓库，可以改名" @click="showWarehouseModal = true">
           <FluentIcon name="box" :size="14" />
           <span>仓库管理</span>
         </Button>
-        <Button class="fui-btn-primary" @click="openCreateModal">
+        <Button size="small" @click="openCreateModal">
           <FluentIcon name="add" :size="14" />
           <span>新建用户</span>
         </Button>
@@ -472,7 +472,7 @@ onMounted(() => fetchUsers())
 .stat-value {
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-base);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fui-text-1);
   white-space: nowrap;
 }
@@ -488,32 +488,6 @@ onMounted(() => fetchUsers())
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.fui-btn-primary {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: var(--fui-radius-sm);
-  background: var(--fui-brand);
-  border: 1px solid var(--fui-brand);
-  color: #ffffff !important;
-  font-size: var(--fui-fs-sm);
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none;
-  transition: all 0.12s ease;
-}
-
-.fui-btn-primary:hover {
-  background: var(--fui-brand-hover) !important;
-  border-color: var(--fui-brand-hover) !important;
-}
-
-.fui-btn-primary:active {
-  background: var(--fui-brand-pressed) !important;
-  border-color: var(--fui-brand-pressed) !important;
 }
 
 /* ── 2. Content Card ── */
@@ -576,7 +550,7 @@ onMounted(() => fetchUsers())
 }
 
 .fui-user-table td {
-  padding: 11px 12px;
+  padding: 12px 12px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   color: var(--fui-text-2);
   vertical-align: middle;
@@ -611,7 +585,7 @@ onMounted(() => fetchUsers())
   display: inline-flex;
   align-items: center;
   height: 19px;
-  padding: 0 7px;
+  padding: 0 8px;
   border-radius: var(--fui-radius-circular, 9999px);
   background: var(--fui-brand-subtle);
   border: 1px solid var(--fui-brand-border);
@@ -633,7 +607,7 @@ onMounted(() => fetchUsers())
   align-items: flex-start;
   gap: 8px;
   margin-bottom: 12px;
-  padding: 9px 14px;
+  padding: 10px 12px;
   border: 1px solid var(--fui-warning-stroke);
   border-radius: var(--fui-radius-lg, 8px);
   background: var(--fui-warning-bg);
@@ -664,7 +638,7 @@ onMounted(() => fetchUsers())
 .user-name-cell {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
 }
 
 .user-avatar {
@@ -721,7 +695,7 @@ onMounted(() => fetchUsers())
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   height: 22px;
   padding: 0 8px;
   border-radius: var(--fui-radius-circular);
@@ -772,7 +746,7 @@ onMounted(() => fetchUsers())
 
 .fui-action-btn {
   height: 26px;
-  padding: 0 7px;
+  padding: 0 8px;
   border-radius: var(--fui-radius-sm);
   font-size: var(--fui-fs-sm);
   font-weight: 500;

@@ -10,8 +10,9 @@
  * · 提货在本页登记：明细行提货图标 → 行内浮层（只提一个编号）；页头「登记提货」→ 弹窗勾选（一车多个编号）。
  *   「提货记录」页签按提货日期分组。有没保存的修改时先保存再提货。
  * · 付款按整张采购单结算，侧栏「登记付款」弹出收款浮层 PurchaseOrderPayPopover（版式同销售收银台，里面能更正已付）。
+ *   付过款的可以「撤销付款」：整张单退回未付款，已付金额、付款日期、付款方式清空（2026-10-21）。
  * · 整单费用名称只能从「设置 → 系统字段管理 → 采购单费用名称」选。
- * · 已开单的不删除，只能「作废」（2026-10-12）：有货入库、已付款的不能作废，要先把已付更正为 0。
+ * · 已开单的不删除，只能「作废」（2026-10-12）：有货入库、已付款的不能作废，要先撤销付款。
  *   作废后单号后面挂「已作废」，整张单只读，明细和提货记录按作废时的样子留档。草稿仍是直接删除。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -39,6 +40,7 @@ import {
   getPurchaseOrder,
   openPurchaseOrder,
   payPurchaseOrder,
+  undoPurchaseOrderPayment,
   updatePurchaseOrder,
   voidPurchaseOrder,
 } from '../services/purchaseOrderService'
@@ -325,7 +327,7 @@ function confirmVoid() {
     return
   }
   if (target.payAmount > 0) {
-    appToast.warn('不能作废', `这张单已付 ${yuan(target.payAmount)}。请先点左侧「${target.unpaidAmount > 0 ? '登记付款' : '修改付款'}」，把已付更正为 0 再作废`, 5000)
+    appToast.warn('不能作废', `这张单已付 ${yuan(target.payAmount)}。请先点左侧「撤销付款」再作废`, 5000)
     return
   }
   ask({
@@ -474,6 +476,28 @@ function confirmPayCorrection(payload: PurchaseOrderPayCorrectionDraft) {
   const target = order.value
   if (target) void runPayment(() => correctPurchaseOrderPayAmount(target.id, payload), '更正失败')
 }
+/** 撤销付款：退回未付款，已付金额、日期、方式都清空 */
+function confirmUndoPayment() {
+  const target = order.value
+  if (!target || target.payAmount <= 0 || blockedByWarehouse()) return
+  ask({
+    header: `撤销 ${target.orderNo} 的付款？`,
+    tone: 'danger',
+    body: `已付 ${yuan(target.payAmount)} 将清零，付款日期、付款方式一并清空，这张单退回「未付款」。撤销会记入操作日志。`,
+    acceptLabel: '撤销付款',
+    onAccept: async () => {
+      paymentSaving.value = true
+      try {
+        absorb(await undoPurchaseOrderPayment(target.id))
+        appToast.info('已撤销付款', target.orderNo, 2500)
+      } catch (err) {
+        appToast.error('撤销付款失败', err)
+      } finally {
+        paymentSaving.value = false
+      }
+    },
+  })
+}
 
 /* ── 就地建档：当前供货商名下没有这个编号 ── */
 const quickAddVisible = ref(false)
@@ -596,6 +620,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <Button v-else size="small" outlined :disabled="warehouseMismatch" title="已结清，可以更正已付金额" @click="openPayment">
               <FluentIcon name="edit" :size="13" />
               <span>修改付款</span>
+            </Button>
+            <Button
+              v-if="order.payAmount > 0" size="small" severity="danger" text
+              :loading="paymentSaving" :disabled="warehouseMismatch"
+              title="退回未付款：已付金额、付款日期、付款方式清空" @click="confirmUndoPayment"
+            >
+              <FluentIcon name="arrow-undo" :size="13" />
+              <span>撤销付款</span>
             </Button>
           </div>
         </template>

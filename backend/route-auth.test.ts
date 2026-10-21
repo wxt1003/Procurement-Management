@@ -22,6 +22,8 @@ const USER_WRITE_ROUTES = [
   'DELETE /api/goods/:id',
   'DELETE /api/price-tiers/*code',
   'DELETE /api/purchase-orders/:id',
+  // 撤销付款：和登记付款、更正已付同级（2026-10-21）
+  'DELETE /api/purchase-orders/:id/payment',
   'DELETE /api/purchase-pickup-batches/:key',
   'DELETE /api/purchase-pickups/:id',
   'DELETE /api/purchases/:id',

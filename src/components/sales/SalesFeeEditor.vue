@@ -278,13 +278,15 @@ onMounted(async () => {
 .fee-name.is-empty { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-1); }
 .fee-name.p-focus { border-color: var(--fui-stroke-focus-1); }
 
-/* 金额：文字和输入框同一套尺寸，切换时不跳；负边距让数字和「¥208.00」右对齐 */
+/* 金额：文字和输入框同一套尺寸，切换时不跳；负边距抵掉内边距，让数字和「¥208.00」右对齐。
+   描边用内阴影画，不占盒宽，负边距才能正好等于内边距 */
 .fee-amount,
 .fee-amount-text {
   height: 26px;
-  margin-right: -7px;
+  margin-right: -6px;
   padding: 0 6px;
-  border: 1px solid transparent;
+  border: none;
+  box-shadow: inset 0 0 0 1px transparent;
   border-radius: var(--fui-radius-md);
   background: transparent;
   color: var(--fui-text-1);
@@ -294,16 +296,16 @@ onMounted(async () => {
   font-size: var(--fui-fs-base);
   text-align: right;
   outline: none;
-  transition: border-color 0.12s, background 0.12s;
+  transition: box-shadow 0.12s, background 0.12s;
 }
 .fee-amount { width: 120px; }
 .fee-amount-text { cursor: text; }
 .fee-amount:hover,
 .fee-amount-text:hover { background: var(--fui-neutral-hover); }
-.fee-amount.is-empty { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-1); }
-.fee-amount:focus { border-color: var(--fui-stroke-focus-1); background: var(--fui-neutral-bg-1); }
-.fee-amount.is-bad { border-color: var(--fui-danger-fg); }
-.fee-amount-text.is-empty { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-1); color: var(--fui-brand); cursor: pointer; }
+.fee-amount.is-empty { box-shadow: inset 0 0 0 1px var(--fui-stroke-2); background: var(--fui-neutral-bg-1); }
+.fee-amount:focus { box-shadow: inset 0 0 0 1px var(--fui-stroke-focus-1); background: var(--fui-neutral-bg-1); }
+.fee-amount.is-bad { box-shadow: inset 0 0 0 1px var(--fui-danger-fg); }
+.fee-amount-text.is-empty { box-shadow: inset 0 0 0 1px var(--fui-stroke-2); background: var(--fui-neutral-bg-1); color: var(--fui-brand); cursor: pointer; }
 
 /* 定金抵扣行：名称后面标出定金的订单号 */
 .fee-deposit-no {
@@ -321,7 +323,7 @@ onMounted(async () => {
   padding: 4px 6px;
   display: inline-flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   border: none;
   border-radius: var(--fui-radius-md);
   background: transparent;

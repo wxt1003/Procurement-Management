@@ -284,7 +284,7 @@ function onUpdateVisible(value: boolean) {
 }
 .gl-box:focus-within { border-color: var(--fui-stroke-focus-1); }
 .gl-input {
-  flex: 1; min-width: 0; height: 100%; padding: 0 9px; border: none; outline: none; background: transparent;
+  flex: 1; min-width: 0; height: 100%; padding: 0 10px; border: none; outline: none; background: transparent;
   color: var(--fui-text-1); font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-size: var(--fui-fs-base);
 }
 .gl-supplier { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fui-fs-sm); color: var(--fui-text-3); margin-right: 2px; }
@@ -312,11 +312,11 @@ function onUpdateVisible(value: boolean) {
   padding: 6px 12px; text-align: left; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3);
   background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
 }
-.gd-table tbody td { padding: 7px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); cursor: pointer; }
+.gd-table tbody td { padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); cursor: pointer; }
 .gd-table tbody tr.is-active td { background: var(--fui-neutral-hover); }
 .gd-code { font-weight: 600; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .gd-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gd-muted { color: var(--fui-text-3); }
-.gd-empty { padding: 40px 12px; text-align: center; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.gd-empty { padding: 32px 12px; text-align: center; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .gd-footer { display: flex; align-items: center; justify-content: space-between; width: 100%; font-size: var(--fui-fs-sm); }
 </style>

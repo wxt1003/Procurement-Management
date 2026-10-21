@@ -7,6 +7,7 @@ import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
 import SalesConfirmDialog from './components/sales/SalesConfirmDialog.vue'
 import { FbCommandPalette } from './components/frappe'
+import LegacyWindowPill from './components/legacy/LegacyWindowPill.vue'
 import { useCommandPalette } from './composables/useCommandPalette'
 import { useCurrentWarehouse } from './composables/useCurrentWarehouse'
 import { prefetchRouteComponents } from './router'
@@ -16,8 +17,10 @@ const { paletteOpen: isPaletteOpen } = useCommandPalette()
 const { noWarehouse } = useCurrentWarehouse()
 const route = useRoute()
 const isAuthView = computed(() => Boolean(route.meta?.public || route.path === '/login' || route.path === '/setup'))
-// 进了主界面（已登录）才预取各页面代码，登录页阶段不抢带宽
-watch(isAuthView, (auth) => { if (!auth) prefetchRouteComponents() }, { immediate: true })
+/** 不带侧边栏和顶栏的独立窗口（老系统单据浮窗） */
+const isBareView = computed(() => Boolean(route.meta?.bare))
+// 进了主界面（已登录）才预取各页面代码，登录页阶段不抢带宽；浮窗只用一个页面，不预取
+watch([isAuthView, isBareView], ([auth, bare]) => { if (!auth && !bare) prefetchRouteComponents() }, { immediate: true })
 
 const cachedViews = [
   'AnalyticsView',
@@ -107,7 +110,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <template v-if="isAuthView">
+  <template v-if="isAuthView || isBareView">
     <router-view />
   </template>
 
@@ -158,6 +161,8 @@ onBeforeUnmount(() => {
   <!-- 销售业务的确认框（group = sales），样式与内容结构见组件 -->
   <SalesConfirmDialog />
   <FbCommandPalette v-model:visible="isPaletteOpen" />
+  <!-- 老系统单据浮窗收起后，主窗口右下角的小条 -->
+  <LegacyWindowPill v-if="!isAuthView && !isBareView" />
 </template>
 
 <style scoped>
@@ -203,25 +208,25 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
-  background: #171717;
-  color: #FFFFFF;
-  border-radius: 6px;
+  padding: 8px 12px;
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  border-radius: var(--fui-radius-md);
   font-size: var(--fui-fs-sm);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: var(--fui-shadow-flyout);
+  border: 1px solid var(--fui-stroke-2);
   min-width: 200px;
   max-width: 420px;
   animation: fbToastFadeIn 150ms ease;
   user-select: none;
 }
 
-.fb-toast-success .fb-toast-icon { color: #59BA8B; }
-.fb-toast-warn { background: #2A1D15; color: #FFF6EE; border: 1px solid #CC5A09; }
-.fb-toast-warn .fb-toast-icon { color: #E86C13; }
-.fb-toast-error { background: #2D1717; color: #FFF1F1; border: 1px solid #E03636; }
-.fb-toast-error .fb-toast-icon { color: #E03636; }
-.fb-toast-info .fb-toast-icon { color: #33A1FF; }
+.fb-toast-success .fb-toast-icon { color: var(--fui-success-fg); }
+.fb-toast-warn { background: var(--fui-warning-bg); border: 1px solid var(--fui-warning-stroke); }
+.fb-toast-warn .fb-toast-icon { color: var(--fui-warning-fg); }
+.fb-toast-error { background: var(--fui-danger-bg); border: 1px solid var(--fui-danger-stroke); }
+.fb-toast-error .fb-toast-icon { color: var(--fui-danger-fg); }
+.fb-toast-info .fb-toast-icon { color: var(--fui-info-fg); }
 
 /* 长提示自动换行，图标和关闭按钮贴在第一行 */
 .fb-toast-icon {
@@ -247,14 +252,14 @@ onBeforeUnmount(() => {
 
 .fb-toast-detail {
   font-size: var(--fui-fs-sm);
-  color: #BDBDBD;
+  color: var(--fui-text-2);
 }
 
 .fb-toast-close {
   padding: 2px;
   border: 0;
   background: transparent;
-  color: #999999;
+  color: var(--fui-text-3);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -266,7 +271,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-toast-close:hover {
-  color: #FFFFFF;
+  color: var(--fui-text-1);
 }
 
 @keyframes fbToastFadeIn {

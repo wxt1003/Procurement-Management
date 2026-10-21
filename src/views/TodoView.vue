@@ -340,7 +340,7 @@ onMounted(() => {
       </div>
 
       <div class="page-actions">
-        <Button class="todo-create-btn" @click="openCreate()">
+        <Button size="small" class="todo-create-btn" @click="openCreate()">
           <FluentIcon name="add" :size="14" />
           <span>新增任务</span>
         </Button>
@@ -733,7 +733,7 @@ onMounted(() => {
 .stat-value {
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-base);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fui-text-1);
   white-space: nowrap;
 }
@@ -762,7 +762,7 @@ onMounted(() => {
 /* ── Board Container ── */
 .todo-board-shell {
   min-width: 0;
-  padding: 14px 16px;
+  padding: 12px 16px;
   overflow-x: auto;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
@@ -797,7 +797,7 @@ onMounted(() => {
 .board-heading > span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--fui-text-3);
   font-size: var(--fui-fs-sm);
   font-weight: 500;
@@ -811,7 +811,7 @@ onMounted(() => {
 .todo-board {
   display: grid;
   grid-template-columns: repeat(3, minmax(270px, 1fr));
-  gap: 14px;
+  gap: 12px;
   min-width: 840px;
   align-items: stretch;
 }
@@ -955,7 +955,7 @@ onMounted(() => {
 /* ── Task Card ── */
 .task-card {
   position: relative;
-  padding: 10px 12px 10px 14px;
+  padding: 10px 12px 10px 12px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
@@ -1153,7 +1153,7 @@ onMounted(() => {
 
 .f-title {
   font-size: var(--fui-fs-lg);
-  font-weight: 650;
+  font-weight: 600;
   color: var(--fui-text-1, #242424);
   line-height: 22px;
 }
@@ -1206,7 +1206,7 @@ onMounted(() => {
 .f-label {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   color: var(--fui-text-2, #424242);
   font-size: var(--fui-fs-sm);
   font-weight: 600;
@@ -1215,8 +1215,8 @@ onMounted(() => {
 
 .f-req {
   color: var(--fui-danger-fg, #BC1010);
-  font-weight: 700;
-  margin-left: 1px;
+  font-weight: 600;
+  margin-left: 2px;
 }
 
 /* ── 3. Filled Subtle Input Controls ── */
@@ -1233,7 +1233,7 @@ onMounted(() => {
 .f-footer-hint {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--fui-text-3, #616161);
   font-size: var(--fui-fs-sm);
   font-weight: 500;
@@ -1288,8 +1288,8 @@ onMounted(() => {
   padding: 0 10px;
 }
 .f-btn-danger:hover:not(:disabled) {
-  background: #FEF2F2;
-  border-color: #FECACA;
+  background: var(--fui-danger-bg);
+  border-color: var(--fui-danger-stroke);
 }
 
 .f-btn:disabled {
@@ -1318,7 +1318,7 @@ onMounted(() => {
 
 @media (max-width: 760px) {
   .todo-page {
-    padding: 0 12px 18px;
+    padding: 0 12px 16px;
   }
   .page-bar {
     margin: 0 -12px 12px;

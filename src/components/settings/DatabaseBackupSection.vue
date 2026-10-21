@@ -148,7 +148,7 @@ onMounted(loadBackupConfig)
         <div class="backup-title">最近备份</div>
         <div class="backup-text">{{ formatBackupPath(lastBackupPath) }}</div>
       </div>
-      <Button
+      <Button size="small"
         :loading="backupBusy"
         :disabled="backupBusy"
         @click="doBackupDatabase"
@@ -272,7 +272,7 @@ onMounted(loadBackupConfig)
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 16px;
+  padding: 12px 16px;
   border: 1px solid var(--fui-success-stroke);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-success-bg);
@@ -346,7 +346,7 @@ onMounted(loadBackupConfig)
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-2);
@@ -366,7 +366,7 @@ onMounted(loadBackupConfig)
 }
 
 .backup-setting-desc {
-  margin-top: 3px;
+  margin-top: 4px;
   font-size: var(--fui-fs-sm);
   line-height: 1.5;
   color: var(--fui-text-3);
@@ -379,7 +379,7 @@ onMounted(loadBackupConfig)
 }
 
 .backup-dir-tag {
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: var(--fui-radius-md);
   background: var(--fui-brand-subtle, #EBF3FC);
   color: var(--fui-brand, #0F6CBD);

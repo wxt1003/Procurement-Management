@@ -364,7 +364,7 @@ onMounted(load)
 }
 
 .method-dragging {
-  box-shadow: 0 6px 16px rgba(32, 21, 21, .16);
+  box-shadow: var(--fui-shadow-flyout);
 }
 
 .method-icon {
@@ -505,7 +505,7 @@ onMounted(load)
   align-items: center;
   gap: 6px;
   height: 34px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 1px dashed var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1);

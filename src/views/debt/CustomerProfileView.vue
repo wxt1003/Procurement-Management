@@ -512,7 +512,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], async () => {
 .cp-bar, .cp-picker, .cp-state, .cp-section { padding-left: var(--cp-gutter); padding-right: var(--cp-gutter); }
 
 /* 页头 */
-.cp-bar { display: flex; align-items: center; gap: 10px; padding-top: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--fui-stroke-2); }
+.cp-bar { display: flex; align-items: center; gap: 10px; padding-top: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--fui-stroke-2); }
 .cp-back {
   height: 28px; padding: 0 10px 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none;
   border: none; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-2);
@@ -521,29 +521,29 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], async () => {
 .cp-back:hover { background: var(--fui-neutral-hover); }
 .cp-back-to { color: var(--fui-brand); }
 .cp-heading { min-width: 0; flex: 1; }
-.cp-heading h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fui-fs-xl); font-weight: 700; line-height: 28px; }
-.cp-picker { display: flex; flex-direction: column; gap: 5px; padding-top: 16px; padding-bottom: 18px; }
+.cp-heading h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fui-fs-xl); font-weight: 600; line-height: 28px; }
+.cp-picker { display: flex; flex-direction: column; gap: 6px; padding-top: 16px; padding-bottom: 16px; }
 .cp-picker > label { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); }
 .cp-badge {
-  padding: 1px 8px; border-radius: 9999px; background: var(--fui-neutral-bg-3);
-  font-size: var(--fui-fs-xs); font-weight: 500; line-height: 18px; color: var(--fui-text-2);
+  padding: 0 8px; border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-3);
+  font-size: var(--fui-fs-xs); font-weight: 500; line-height: 20px; color: var(--fui-text-2);
 }
 .cp-badge.is-on { background: var(--fui-success-bg); color: var(--fui-success-fg); }
 .cp-badge.is-off { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
 .cp-badge.is-dirty { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
 
-.cp-state { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 60px; padding-bottom: 60px; color: var(--fui-text-3); }
+.cp-state { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 48px; padding-bottom: 48px; color: var(--fui-text-3); }
 .cp-spin { animation: cp-spin 1s linear infinite; }
 @keyframes cp-spin { to { transform: rotate(360deg); } }
 
 /* 分组：用分割线，不用卡片 */
-.cp-section { display: flex; flex-direction: column; gap: 14px; padding-top: 22px; padding-bottom: 22px; border-top: 1px solid var(--fui-stroke-2); }
-.cp-section h2 { margin: 0; font-size: var(--fui-fs-md); font-weight: 700; }
+.cp-section { display: flex; flex-direction: column; gap: 12px; padding-top: 24px; padding-bottom: 24px; border-top: 1px solid var(--fui-stroke-2); }
+.cp-section h2 { margin: 0; font-size: var(--fui-fs-md); font-weight: 600; }
 .cp-section-head { display: flex; align-items: center; justify-content: space-between; }
 .cp-count { margin-left: 4px; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); }
 
 /* 控件两列栅格 */
-.cp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; }
+.cp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; }
 .cp-span { grid-column: 1 / -1; }
 .cp-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .cp-field > label { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); }
@@ -559,7 +559,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], async () => {
 .cp-input.tnum { font-family: var(--fui-font-number); }
 .cp-textarea { height: auto; padding: 6px 10px; resize: vertical; line-height: 1.5; }
 
-.cp-seg { display: inline-grid; grid-template-columns: repeat(3, 110px); gap: 4px; padding: 3px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-3); align-self: flex-start; }
+.cp-seg { display: inline-grid; grid-template-columns: repeat(3, 110px); gap: 4px; padding: 4px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-3); align-self: flex-start; }
 .cp-seg button {
   height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   border: none; border-radius: var(--fui-radius-sm); background: transparent;
@@ -596,8 +596,8 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], async () => {
 .cp-ledger-actions { display: flex; gap: 12px; }
 
 /* 行内编辑器：同样不加底色，用上下分割线与列表隔开 */
-.cp-editor { display: flex; flex-direction: column; gap: 14px; width: 100%; padding: 14px 0; border-top: 1px dashed var(--fui-stroke-2); border-bottom: 1px dashed var(--fui-stroke-2); }
-.cp-editor-title { font-size: var(--fui-fs-sm); font-weight: 700; }
+.cp-editor { display: flex; flex-direction: column; gap: 12px; width: 100%; padding: 12px 0; border-top: 1px dashed var(--fui-stroke-2); border-bottom: 1px dashed var(--fui-stroke-2); }
+.cp-editor-title { font-size: var(--fui-fs-sm); font-weight: 600; }
 .cp-editor-foot { display: flex; justify-content: flex-end; gap: 8px; }
 .tnum { font-variant-numeric: tabular-nums; }
 

@@ -114,7 +114,7 @@ const summary = computed(() => {
   border: 1px solid var(--fui-brand, #0F6CBD);
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-brand, #0F6CBD);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
   font-family: inherit;
   font-size: var(--fui-fs-sm);
   font-weight: 600;
@@ -135,8 +135,8 @@ const summary = computed(() => {
 }
 
 .lrb-act.is-delete:hover {
-  border-color: #A80000;
-  background: #A80000;
+  border-color: color-mix(in srgb, var(--fui-danger-fg) 86%, var(--fui-text-1));
+  background: color-mix(in srgb, var(--fui-danger-fg) 86%, var(--fui-text-1));
 }
 
 .lrb-act:focus-visible {
@@ -163,7 +163,7 @@ const summary = computed(() => {
   transition: background-color 0.12s ease;
 }
 
-.lrb-nav:hover { background: rgba(0, 0, 0, .06); }
+.lrb-nav:hover { background: var(--fui-neutral-pressed); }
 
 .lrb-nav:focus-visible {
   outline: 1px solid currentColor;

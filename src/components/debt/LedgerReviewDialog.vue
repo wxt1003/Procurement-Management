@@ -95,8 +95,8 @@ const amountText = computed(() => `¥${Math.abs(props.item?.amount ?? 0).toLocal
     </div>
 
     <template #footer>
-      <Button label="取消" severity="secondary" outlined :disabled="props.busy" @click="emit('close')" />
-      <Button :label="props.busy ? '处理中…' : '确认无误'" :disabled="props.busy" @click="emit('confirm', note.trim())" />
+      <Button size="small" label="取消" severity="secondary" outlined :disabled="props.busy" @click="emit('close')" />
+      <Button size="small" :label="props.busy ? '处理中…' : '确认无误'" :disabled="props.busy" @click="emit('confirm', note.trim())" />
     </template>
   </Dialog>
 </template>

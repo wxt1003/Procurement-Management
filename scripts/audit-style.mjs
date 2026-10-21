@@ -22,6 +22,16 @@ const EXCLUDED_FILES = new Set([
   'src/styles/status-colors.css',
 ])
 
+// 打印模板：纸面固定黑白 / 品牌蓝、按 pt 级小字号排版，不跟亮暗主题走，
+// 颜色、字号、间距、圆角、字重写字面值是本职；旧 token 与 !important 仍然要查
+const PRINT_FILES = new Set([
+  'src/components/attendance/SalarySummaryPrintSheet.vue',
+  'src/components/debt/LedgerPrintSheets.vue',
+  'src/components/quote/QuotePrintSheet.vue',
+  'src/components/print/doc-print.css',
+])
+const PRINT_CHECKED_RULES = new Set(['legacy-token', 'important'])
+
 const FONT_SIZES_PX = new Set([11, 12, 13, 14, 16, 18, 24])
 const FONT_WEIGHTS = new Set(['400', '500', '600', 'normal', 'inherit'])
 const RADII_PX = new Set([0, 2, 4, 8])
@@ -220,7 +230,8 @@ const results = {}
 for (const full of walk(SRC)) {
   const rel = path.relative(ROOT, full).replace(/\\/g, '/')
   if (EXCLUDED_FILES.has(rel)) continue
-  const violations = auditFile(full)
+  let violations = auditFile(full)
+  if (PRINT_FILES.has(rel)) violations = violations.filter(v => PRINT_CHECKED_RULES.has(v.rule))
   if (violations.length) results[rel] = violations
 }
 

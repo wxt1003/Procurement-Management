@@ -98,7 +98,7 @@ onMounted(loadRebuildStatus)
           {{ rebuildPasswordSet ? '执行前必须输入重建密码。' : '首次使用前需要先设置重建密码。' }}
         </div>
       </div>
-      <Button severity="danger" outlined @click="openRebuildFlow">
+      <Button size="small" severity="danger" outlined @click="openRebuildFlow">
         <FluentIcon name="delete" :size="14" />
         <span>重建数据库</span>
       </Button>
@@ -120,8 +120,8 @@ onMounted(loadRebuildStatus)
       <small v-if="setupErr" class="form-err">{{ setupErr }}</small>
     </div>
     <template #footer>
-      <Button label="取消" severity="secondary" text @click="setupPasswordVisible = false" />
-      <Button @click="doSetupPassword">
+      <Button size="small" label="取消" severity="secondary" text @click="setupPasswordVisible = false" />
+      <Button size="small" @click="doSetupPassword">
         <FluentIcon name="lock" :size="14" />
         <span>设置密码</span>
       </Button>
@@ -142,8 +142,8 @@ onMounted(loadRebuildStatus)
       <small v-if="rebuildErr" class="form-err">{{ rebuildErr }}</small>
     </div>
     <template #footer>
-      <Button label="取消" severity="secondary" text :disabled="rebuildBusy" @click="rebuildVisible = false" />
-      <Button severity="danger" :loading="rebuildBusy" @click="doRebuildDatabase">
+      <Button size="small" label="取消" severity="secondary" text :disabled="rebuildBusy" @click="rebuildVisible = false" />
+      <Button size="small" severity="danger" :loading="rebuildBusy" @click="doRebuildDatabase">
         <FluentIcon :name="rebuildBusy ? 'sync' : 'delete'" :size="14" :class="{ spin: rebuildBusy }" />
         <span>确认重建</span>
       </Button>
@@ -170,7 +170,7 @@ onMounted(loadRebuildStatus)
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 16px;
+  padding: 12px 16px;
   border: 1px solid var(--fui-danger-stroke);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-danger-bg);

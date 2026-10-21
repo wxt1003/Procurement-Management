@@ -65,6 +65,7 @@ import { financeRoutes } from './routes/finance'
 import { catalogRoutes } from './routes/catalog'
 import { systemRoutes } from './routes/system'
 import { analyticsRoutes } from './routes/analytics'
+import { legacyRoutes } from './routes/legacy'
 
 export interface ApiServerOptions {
   dbPath: string
@@ -357,6 +358,7 @@ export const ROUTE_DEFINITIONS: ReadonlyArray<RouteDef> = [
   ...catalogRoutes,
   ...systemRoutes,
   ...analyticsRoutes,
+  ...legacyRoutes,
 ]
 
 const ROUTES = compileRoutes([...ROUTE_DEFINITIONS])

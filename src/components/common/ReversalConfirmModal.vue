@@ -256,7 +256,7 @@ function onUpdateVisible(v: boolean) {
 .rv-head-icon {
   display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; flex-shrink: 0;
-  border-radius: 10px; background: var(--fui-danger-fg, #BC1010); color: #fff;
+  border-radius: var(--fui-radius-lg); background: var(--fui-danger-fg, #BC1010); color: var(--fui-on-brand);
 }
 .rv-head-title { font-size: var(--fui-fs-lg); font-weight: 600; color: var(--fui-text-1); line-height: 24px; }
 .rv-head-no {
@@ -280,17 +280,17 @@ function onUpdateVisible(v: boolean) {
   background: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
 }
-.rv-warn ul { margin: 6px 0 0; padding-left: 18px; }
-.rv-warn li { margin-bottom: 3px; }
+.rv-warn ul { margin: 6px 0 0; padding-left: 16px; }
+.rv-warn li { margin-bottom: 4px; }
 .rv-warn code {
   font-family: var(--fui-font-number); font-size: var(--fui-fs-sm);
-  padding: 1px 5px; border-radius: 3px;
+  padding: 2px 6px; border-radius: var(--fui-radius-sm);
   background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
 }
 
 .rv-negative {
-  display: flex; align-items: flex-start; gap: 7px;
-  padding: 9px 11px;
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 10px 12px;
   border: 1px solid var(--fui-danger-stroke);
   border-radius: var(--fui-radius-md, 6px);
   background: var(--fui-danger-bg); color: var(--fui-danger-fg);
@@ -304,12 +304,12 @@ function onUpdateVisible(v: boolean) {
   overflow: hidden;
 }
 .rv-block-head {
-  padding: 7px 11px; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-2);
+  padding: 8px 12px; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-2);
   background: var(--fui-neutral-bg-2);
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 .rv-note {
-  padding: 8px 11px; font-size: var(--fui-fs-xs); line-height: 1.7; color: var(--fui-text-3);
+  padding: 8px 12px; font-size: var(--fui-fs-xs); line-height: 1.7; color: var(--fui-text-3);
   background: var(--fui-neutral-bg-2);
   border-top: 1px solid var(--fui-stroke-subtle);
 }
@@ -321,7 +321,7 @@ function onUpdateVisible(v: boolean) {
   color: var(--fui-text-3); font-size: var(--fui-fs-xs); font-weight: 600;
   text-align: left; white-space: nowrap;
 }
-.rv-table tbody td { padding: 5px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); }
+.rv-table tbody td { padding: 6px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); }
 .rv-table tbody tr:last-child td { border-bottom: none; }
 .rv-table tbody tr.is-negative { background: var(--fui-danger-bg); }
 .rv-table .num, .rv-table th.num {
@@ -333,7 +333,7 @@ function onUpdateVisible(v: boolean) {
 .rv-table .is-in { color: var(--fui-success-fg); }
 .rv-table .is-out { color: var(--fui-danger-fg); }
 
-.rv-field { display: flex; flex-direction: column; gap: 5px; }
+.rv-field { display: flex; flex-direction: column; gap: 6px; }
 .rv-field > label { font-size: var(--fui-fs-sm); color: var(--fui-text-3); font-weight: 500; }
 .req { color: var(--fui-danger-fg); }
 
@@ -354,7 +354,7 @@ function onUpdateVisible(v: boolean) {
 }
 
 .rv-inp {
-  height: 32px; padding: 0 9px; width: 100%;
+  height: 32px; padding: 0 10px; width: 100%;
   border: 1px solid var(--fui-stroke-1);
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-neutral-bg-1); color: var(--fui-text-1);

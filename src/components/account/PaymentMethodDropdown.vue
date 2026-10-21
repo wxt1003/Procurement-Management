@@ -161,7 +161,6 @@ const menuItems = computed<MenuItem[]>(() => {
 .payment-method-dropdown-wrap:hover {
   background: var(--fui-neutral-bg-3, #F5F5F5);
   border-color: var(--fui-stroke-1, #D1D1D1);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .payment-method-dropdown-wrap.is-selected {
@@ -176,7 +175,7 @@ const menuItems = computed<MenuItem[]>(() => {
 .payment-method-dropdown-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 100%;
   padding: 0 6px 0 8px;
   border: none;
@@ -188,7 +187,7 @@ const menuItems = computed<MenuItem[]>(() => {
   cursor: pointer;
   white-space: nowrap;
   min-width: 0;
-  border-radius: 3px;
+  border-radius: calc(var(--fui-radius-md) - 1px);
   transition: background-color 80ms ease;
 }
 

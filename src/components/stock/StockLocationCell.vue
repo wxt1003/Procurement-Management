@@ -100,7 +100,7 @@ async function onChange(event: Event) {
 <style scoped>
 .loc-btn {
   display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
-  padding: 1px 4px; margin: 0 -4px;
+  padding: 0 4px; margin: 0 -4px;
   border: 1px solid transparent; border-radius: var(--fui-radius-md, 4px);
   background: none; font: inherit; color: inherit; cursor: pointer; text-align: left;
 }

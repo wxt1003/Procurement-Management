@@ -8,7 +8,7 @@
 .ledger-workspace .num-clear { color: var(--ledger-success); }
 .ledger-workspace .num-credit { color: var(--ledger-credit); }
 .ledger-workspace .pv-muted { color: var(--fui-text-3); }
-.ledger-workspace .pv-empty { padding: 40px; text-align: center; color: var(--fui-text-3); font-family: inherit; font-size: var(--fui-fs-base); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ledger-workspace .pv-empty { padding: 48px; text-align: center; color: var(--fui-text-3); font-family: inherit; font-size: var(--fui-fs-base); display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .ledger-workspace .pv-empty i { font-size: var(--fui-icon-lg); color: var(--fui-text-3); }
 .ledger-workspace .pv-empty p { margin: 0; }
 

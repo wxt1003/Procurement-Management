@@ -269,8 +269,8 @@ async function moveSelection(delta: number) {
         </div>
 
         <div class="dbp-footer-actions">
-          <Button label="取消" severity="secondary" outlined @click="debtOrderDialogVisible = false" />
-          <Button
+          <Button size="small" label="取消" severity="secondary" outlined @click="debtOrderDialogVisible = false" />
+          <Button size="small"
             :disabled="!debtOrderTargetRow || !selectedDebtLedger"
             @click="applyDebtOrderSelection"
           >
@@ -307,13 +307,13 @@ async function moveSelection(delta: number) {
 .dbp-title {
   margin: 0;
   font-size: var(--fui-fs-lg);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 21px;
   color: var(--fui-text-1, #334155);
 }
 
 .dbp-sub {
-  margin: 1px 0 0;
+  margin: 2px 0 0;
   font-size: var(--fui-fs-sm);
   line-height: 17px;
   color: var(--fui-text-3, #64748b);
@@ -322,10 +322,10 @@ async function moveSelection(delta: number) {
 .dbp-flow-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-shrink: 0;
   max-width: 320px;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border: 1px solid var(--fui-brand-border, #b4d6fa);
   border-radius: var(--fui-radius-md, 4px);
   background: var(--fui-brand-subtle, #ebf3fc);
@@ -357,7 +357,7 @@ async function moveSelection(delta: number) {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 18px 10px;
+  padding: 12px 16px 10px;
 }
 
 .dbp-search {
@@ -365,7 +365,7 @@ async function moveSelection(delta: number) {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   height: 34px;
   padding: 0 10px;
   border: 1px solid var(--fui-stroke-1, #cbd5e1);
@@ -454,21 +454,21 @@ async function moveSelection(delta: number) {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 0 18px 8px;
+  padding: 0 16px 8px;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3, #64748b);
 }
 
 .dbp-count strong {
   color: var(--fui-text-1, #334155);
-  font-weight: 650;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .dbp-filter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   padding: 2px 8px;
   border: 1px solid var(--fui-stroke-2, #e2e8f0);
   border-radius: var(--fui-radius-full, 9999px);
@@ -497,8 +497,8 @@ async function moveSelection(delta: number) {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 0 18px 16px;
+  gap: 8px;
+  padding: 0 16px 16px;
 }
 
 .dbp-row {
@@ -507,9 +507,9 @@ async function moveSelection(delta: number) {
   flex-shrink: 0;
   grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: start;
-  gap: 7px 12px;
+  gap: 8px 12px;
   width: 100%;
-  padding: 10px 13px;
+  padding: 10px 12px;
   border: 1px solid var(--fui-stroke-2, #e2e8f0);
   border-radius: var(--fui-radius-lg, 8px);
   background: var(--fui-neutral-bg-1, #ffffff);
@@ -542,7 +542,7 @@ async function moveSelection(delta: number) {
   justify-content: center;
   width: 18px;
   height: 18px;
-  margin-top: 1px;
+  margin-top: 2px;
   border: 1.5px solid var(--fui-stroke-1, #cbd5e1);
   border-radius: var(--fui-radius-full, 9999px);
   background: var(--fui-neutral-bg-1, #ffffff);
@@ -563,7 +563,7 @@ async function moveSelection(delta: number) {
 .dbp-row-main {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -576,7 +576,7 @@ async function moveSelection(delta: number) {
 
 .dbp-address {
   font-size: var(--fui-fs-base);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 19px;
   color: var(--fui-text-1, #334155);
   word-break: break-word;
@@ -585,7 +585,7 @@ async function moveSelection(delta: number) {
 .dbp-row-meta {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-wrap: wrap;
   font-size: var(--fui-fs-sm);
   line-height: 17px;
@@ -602,7 +602,7 @@ async function moveSelection(delta: number) {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 1px;
+  gap: 2px;
   flex-shrink: 0;
   min-width: 104px;
 }
@@ -610,7 +610,7 @@ async function moveSelection(delta: number) {
 .dbp-amount {
   font-family: var(--fui-font-number, var(--fui-font-number));
   font-size: var(--fui-fs-md);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 19px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -643,7 +643,7 @@ async function moveSelection(delta: number) {
   grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 10px 13px;
+  padding: 10px 12px;
   border: 1px solid var(--fui-stroke-2, #e2e8f0);
   border-radius: var(--fui-radius-lg, 8px);
 }
@@ -748,7 +748,7 @@ async function moveSelection(delta: number) {
 .dbp-footer-address {
   flex: 0 1 auto;
   min-width: 0;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--fui-text-1, #334155);
   white-space: nowrap;
   overflow: hidden;
@@ -768,7 +768,7 @@ async function moveSelection(delta: number) {
 .dbp-footer-amount strong {
   font-family: var(--fui-font-number, var(--fui-font-number));
   font-variant-numeric: tabular-nums;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--fui-text-1, #334155);
 }
 

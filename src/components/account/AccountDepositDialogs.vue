@@ -373,7 +373,7 @@ function applyQuickReason(text: string) {
 
 .f-title {
   font-size: var(--fui-fs-lg);
-  font-weight: 650;
+  font-weight: 600;
   color: var(--fui-text-1, #242424);
   line-height: 22px;
 }
@@ -434,7 +434,7 @@ function applyQuickReason(text: string) {
 .f-label {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   color: var(--fui-text-2, #424242);
   font-size: var(--fui-fs-sm);
   font-weight: 600;
@@ -443,8 +443,8 @@ function applyQuickReason(text: string) {
 
 .f-req {
   color: var(--fui-danger-fg, #BC1010);
-  font-weight: 700;
-  margin-left: 1px;
+  font-weight: 600;
+  margin-left: 2px;
 }
 
 /* ── 快捷原因胶囊按钮组 ── */
@@ -503,7 +503,7 @@ function applyQuickReason(text: string) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   padding: 0 8px;
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   border-radius: var(--fui-radius-md, 4px);

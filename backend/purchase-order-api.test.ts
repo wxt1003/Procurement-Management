@@ -128,15 +128,17 @@ async function main() {
     assert.equal(filledStats.data.totalOrders, 1)
     assert.equal(filledStats.data.pendingQty, 150, '开单量没被改，仍是 200 − 已提 50')
 
-    // 已开单的不能删，只能作废；付过款的先把已付更正为 0
+    // 已开单的不能删，只能作废；付过款的先撤销付款
     const removed = await fetch(`${server.baseUrl}/api/purchase-orders/${orderId}`, { method: 'DELETE', headers })
     assert.equal(removed.status, 422)
     const paidVoid = await fetch(`${server.baseUrl}/api/purchase-orders/${orderId}/void`, { method: 'POST', headers, body: '{}' })
     assert.equal(paidVoid.status, 422)
-    assert.match(String((await readResponse(paidVoid)).error?.message ?? ''), /更正为 0/)
-    await readOk(await fetch(`${server.baseUrl}/api/purchase-orders/${orderId}/payment-correction`, {
-      method: 'PUT', headers, body: JSON.stringify({ paidAmount: 0, date: '2026-09-12', method: null }),
-    }), '已付更正为 0')
+    assert.match(String((await readResponse(paidVoid)).error?.message ?? ''), /撤销付款/)
+    const undonePay = await readOk(await fetch(`${server.baseUrl}/api/purchase-orders/${orderId}/payment`, {
+      method: 'DELETE', headers,
+    }), '撤销付款')
+    assert.equal(undonePay.data.payAmount, 0)
+    assert.equal(undonePay.data.payMethod, null)
     const voided = await readOk(await fetch(`${server.baseUrl}/api/purchase-orders/${orderId}/void`, {
       method: 'POST', headers, body: '{}',
     }), '作废')

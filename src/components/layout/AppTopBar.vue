@@ -194,7 +194,7 @@ const currentDateDisplay = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 0 0 18px;
+  padding: 0 0 0 16px;
   position: sticky;
   top: 0;
   z-index: 40;
@@ -214,7 +214,7 @@ const currentDateDisplay = computed(() => {
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   flex: 1 1 0;
 }
@@ -246,7 +246,7 @@ const currentDateDisplay = computed(() => {
 .crumb.is-current { flex-shrink: 0; }
 
 .crumb-sep {
-  margin: 0 5px;
+  margin: 0 6px;
   color: var(--fui-text-3);
   flex-shrink: 0;
 }
@@ -296,7 +296,7 @@ const currentDateDisplay = computed(() => {
   height: 28px;
   padding: 0 6px 0 10px;
   border: 1px solid var(--fui-stroke-2);
-  border-radius: 6px;
+  border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-2);
   color: var(--fui-text-3);
   font: inherit;
@@ -325,7 +325,7 @@ const currentDateDisplay = computed(() => {
 
 .search-kbd {
   flex-shrink: 0;
-  padding: 1px 5px;
+  padding: 2px 6px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: 4px;
   background: var(--fui-neutral-bg-1);
@@ -349,8 +349,8 @@ const currentDateDisplay = computed(() => {
 .topbar-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
+  gap: 6px;
+  padding: 4px 8px;
   border-radius: 4px;
   font-size: var(--fui-fs-sm);
   font-weight: 400;
@@ -370,12 +370,12 @@ const currentDateDisplay = computed(() => {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #34D399;
-  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.18);
+  background: var(--fui-success-fg);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fui-success-fg) 18%, transparent);
 }
 
 .topbar-pill.is-syncing {
-  color: #2563EB;
+  color: var(--fui-brand);
 }
 
 .spin-icon {
@@ -383,7 +383,7 @@ const currentDateDisplay = computed(() => {
 }
 
 .topbar-pill.is-offline {
-  color: #DC2626;
+  color: var(--fui-danger-fg);
 }
 
 .topbar-sep {
@@ -426,13 +426,13 @@ const currentDateDisplay = computed(() => {
 }
 
 .win-btn--close:hover {
-  background: #E81123;
-  color: #FFFFFF;
+  background: var(--fui-danger-fg);
+  color: var(--fui-on-brand);
 }
 
 .win-btn--close:active {
-  background: #C4101F !important;
-  color: #FFFFFF;
+  background: color-mix(in srgb, var(--fui-danger-fg) 86%, var(--fui-text-1)) !important;
+  color: var(--fui-on-brand);
 }
 
 @keyframes spin {

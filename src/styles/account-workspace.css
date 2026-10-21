@@ -4566,22 +4566,22 @@
    工作台里会是一块刺眼的白块；这里改回 Fluent 2 暗色主按钮的品牌蓝 */
 .dark .action-btn--primary,
 .dark .deposit-add-btn {
-  border-color: #115EA3 !important;
-  background: #115EA3 !important;
-  color: #FFFFFF !important;
+  border-color: var(--fui-brand) !important;
+  background: var(--fui-brand) !important;
+  color: var(--fui-on-brand) !important;
   box-shadow: none !important;
 }
 
 .dark .action-btn--primary:hover:not(:disabled),
 .dark .deposit-add-btn:hover:not(:disabled) {
-  border-color: #0F6CBD !important;
-  background: #0F6CBD !important;
+  border-color: var(--fui-brand-hover) !important;
+  background: var(--fui-brand-hover) !important;
 }
 
 .dark .action-btn--primary:active:not(:disabled),
 .dark .deposit-add-btn:active:not(:disabled) {
-  border-color: #0C3B5E !important;
-  background: #0C3B5E !important;
+  border-color: var(--fui-brand-pressed) !important;
+  background: var(--fui-brand-pressed) !important;
 }
 
 /* 只改上/右/下三边：左边是状态色条（待抵扣橙 / 已抵扣绿 / 已退款灰），不能被一并刷掉 */

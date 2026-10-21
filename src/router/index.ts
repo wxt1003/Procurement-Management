@@ -28,10 +28,11 @@ const DebtCustomerView = () => import('../views/debt/CustomerView.vue')
 const DebtCustomerLedgersView = () => import('../views/debt/CustomerLedgersView.vue')
 const DebtCustomerProfileView = () => import('../views/debt/CustomerProfileView.vue')
 
+const LegacyBillsView = () => import('../views/LegacyBillsView.vue')
+
 const LoginView = () => import('../views/LoginView.vue')
 const SetupView = () => import('../views/SetupView.vue')
 const UserManagementView = () => import('../views/UserManagementView.vue')
-const StylePreviewView = () => import('../views/StylePreviewView.vue')
 
 const routes = [
   // 登录后的首页是数据分析看板（2026-10-12 用户定）
@@ -51,10 +52,6 @@ const routes = [
     component: SetupView,
     meta: { title: '系统初始化', navKey: 'setup', public: true },
   },
-  // 视觉对比预览是开发用的页面，正式包里不注册（以前不登录也能打开）
-  ...(import.meta.env.DEV
-    ? [{ path: '/style-preview', component: StylePreviewView, meta: { title: '视觉对比预览', public: true } }]
-    : []),
   {
     path: '/users',
     component: UserManagementView,
@@ -212,7 +209,19 @@ const routes = [
     component: SettingsView,
     meta: { title: '系统设置', navKey: 'settings' },
   },
-  // 不认识的地址（含正式包里已不注册的 /style-preview）回首页，不再显示空白页
+  // 老系统（lk361）单据查询：侧边栏入口 + 开单时的浮窗（不带侧边栏和顶栏，App.vue 按 meta.bare 判断）
+  {
+    path: '/legacy-bills',
+    component: LegacyBillsView,
+    meta: { title: '老系统单据', navKey: 'legacy-bills' },
+  },
+  {
+    path: '/legacy-window',
+    component: LegacyBillsView,
+    props: { compact: true },
+    meta: { title: '老系统单据', navKey: 'legacy-bills', bare: true },
+  },
+  // 不认识的地址回首页，不再显示空白页
   { path: '/:pathMatch(.*)*', redirect: '/analytics' },
 ]
 

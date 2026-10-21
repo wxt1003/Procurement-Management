@@ -1,0 +1,31 @@
+/*
+ * 老系统单据（查询页、浮窗、详情、价格史）共用的小块样式。各组件用 <style scoped src> 引入。
+ * 原型：specs/002-inventory/prototypes/legacy-bills.html
+ */
+
+/* 单据类型：出库蓝、退货橙、进货绿，其余灰 */
+.lg-type {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
+  border-radius: var(--fui-radius-sm); border: 1px solid transparent;
+  font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
+}
+.lg-type.is-out { background: var(--fui-info-bg); color: var(--fui-info-fg); border-color: var(--fui-info-stroke); }
+.lg-type.is-ret { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.lg-type.is-in { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.lg-type.is-other { background: var(--fui-neutral-bg-3); color: var(--fui-text-2); border-color: var(--fui-stroke-2); }
+.lg-red {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 6px; margin-left: 4px;
+  border-radius: var(--fui-radius-sm); border: 1px solid var(--fui-danger-stroke);
+  background: var(--fui-danger-bg); color: var(--fui-danger-fg);
+  font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
+}
+/* 命中了哪一项匹配（电话 / 地址 / 客户） */
+.lg-hit {
+  display: inline-flex; align-items: center; height: 16px; padding: 0 4px;
+  border-radius: var(--fui-radius-sm); background: var(--fui-brand-subtle); color: var(--fui-brand);
+  font-size: var(--fui-fs-xs); white-space: nowrap;
+}
+.lg-muted { color: var(--fui-text-3); }
+.lg-num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lg-neg { color: var(--fui-danger-fg); }
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }

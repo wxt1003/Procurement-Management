@@ -17,6 +17,7 @@ import {
   openAppDatabase,
   correctPurchaseOrderPayAmount,
   payPurchaseOrder,
+  undoPurchaseOrderPayment,
   updatePurchase,
   updatePurchaseOrder,
   voidPurchaseOrder,
@@ -203,10 +204,17 @@ try {
   assert.equal(afterUndo.items.find(item => item.code === 'A')!.pickedQty, 30)
   assert.equal(afterUndo.pickedQty, 330)
 
-  // ── 已开单的不能删，只能作废；付过款的要先把已付更正为 0 ─────────────
+  // ── 已开单的不能删，只能作废；付过款的要先撤销付款 ─────────────────
   expectValidationError(() => deletePurchaseOrder(db!, order.id), '只能作废')
-  expectValidationError(() => voidPurchaseOrder(db!, order.id), '更正为 0')
-  correctPurchaseOrderPayAmount(db, order.id, { paidAmount: 0, date: '2026-09-28', method: null })
+  expectValidationError(() => voidPurchaseOrder(db!, order.id), '撤销付款')
+  // 撤销付款：整张单退回未付款，已付金额、日期、方式一起清空
+  const unpaidAgain = undoPurchaseOrderPayment(db, order.id)
+  assert.equal(unpaidAgain.payAmount, 0)
+  assert.equal(unpaidAgain.unpaidAmount, unpaidAgain.payableAmount)
+  assert.equal(unpaidAgain.payStatus, 0, '撤销后退回未结清')
+  assert.equal(unpaidAgain.payDate, null)
+  assert.equal(unpaidAgain.payMethod, null)
+  expectValidationError(() => undoPurchaseOrderPayment(db!, order.id), '还没有付款')
   const beforeVoid = getPurchaseOrder(db, order.id)
   const voided = voidPurchaseOrder(db, order.id)
   assert.equal(voided.status, 'VOID')
@@ -227,6 +235,7 @@ try {
   assert.equal(getPurchaseOrderStats(db, {}).totalOrders, 0, '作废的单不进指标')
   assert.equal(getPurchaseOrders(db, { pickState: 'pending' }).total, 0, '作废的单不算待提货')
   expectValidationError(() => voidPurchaseOrder(db!, order.id), '已经作废')
+  expectValidationError(() => undoPurchaseOrderPayment(db!, order.id), '已作废')
   expectValidationError(() => updatePurchaseOrder(db!, order.id, {
     date: voided.date, supplierId: voided.supplierId, supplierName: voided.supplierName, items: voided.items,
   }), '已作废')

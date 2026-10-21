@@ -178,7 +178,6 @@ const tooltipText = computed(() => {
 
 .entry-type-split-wrap:hover {
   border-color: var(--fui-stroke-1, #D1D1D1);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .entry-type-split-wrap.is-selected {
@@ -193,7 +192,7 @@ const tooltipText = computed(() => {
 .entry-type-split-main {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 100%;
   padding: 0 6px 0 8px;
   border: none;
@@ -205,13 +204,13 @@ const tooltipText = computed(() => {
   cursor: pointer;
   white-space: nowrap;
   min-width: 0;
-  border-top-left-radius: 3px;
-  border-bottom-left-radius: 3px;
+  border-top-left-radius: calc(var(--fui-radius-md) - 1px);
+  border-bottom-left-radius: calc(var(--fui-radius-md) - 1px);
   transition: background-color 80ms ease;
 }
 
 .entry-type-split-main:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.04);
+  background: var(--fui-neutral-hover);
 }
 
 .entry-type-split-main:focus-visible {
@@ -242,13 +241,13 @@ const tooltipText = computed(() => {
   background: transparent;
   color: var(--method-pill-text, var(--fui-text-2, #616161));
   cursor: pointer;
-  border-top-right-radius: 3px;
-  border-bottom-right-radius: 3px;
+  border-top-right-radius: calc(var(--fui-radius-md) - 1px);
+  border-bottom-right-radius: calc(var(--fui-radius-md) - 1px);
   transition: background-color 80ms ease;
 }
 
 .entry-type-split-trigger:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.06);
+  background: var(--fui-neutral-pressed);
 }
 
 .entry-type-split-trigger:focus-visible {

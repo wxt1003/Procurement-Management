@@ -37,7 +37,7 @@
   width: 100%;
   color: var(--dp-ink);
   background: #fff;
-  font-family: var(--font-ui, 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif);
+  font-family: var(--fui-font-base);
   font-size: 9.5pt;
   line-height: 1.5;
   -webkit-print-color-adjust: exact;

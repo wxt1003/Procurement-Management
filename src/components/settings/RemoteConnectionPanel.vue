@@ -244,8 +244,8 @@ onMounted(loadRemoteConfig)
       </div>
     </div>
     <template #footer>
-      <Button label="稍后重启" severity="secondary" text @click="restartVisible = false" />
-      <Button @click="doRestartApp">
+      <Button size="small" label="稍后重启" severity="secondary" text @click="restartVisible = false" />
+      <Button size="small" @click="doRestartApp">
         <FluentIcon name="arrow-clockwise" :size="14" />
         <span>立即重启</span>
       </Button>

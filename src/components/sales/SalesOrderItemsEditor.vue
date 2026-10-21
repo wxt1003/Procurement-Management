@@ -29,7 +29,10 @@ const { conversionOf, conversionTip } = useSalesConversion()
 const props = defineProps<{
   customerId: number
   warehouseId: number
+  /** 本门店有老系统数据：单价旁出「老价」，点了发 legacy-price（商品 id） */
+  legacyPrice?: boolean
 }>()
+const emit = defineEmits<{ 'legacy-price': [goodsId: number] }>()
 
 const items = defineModel<SalesDraftItem[]>({ required: true })
 
@@ -450,7 +453,7 @@ defineExpose({ focusCode })
               name="info" :size="14" class="sd-conv-icon"
             />
           </td>
-          <td class="num">
+          <td class="num price-cell">
             <span class="sd-price">
               <input
                 class="sd-cell-input price-input" :value="item.price.toFixed(2)"
@@ -458,6 +461,12 @@ defineExpose({ focusCode })
                 :title="item.priceSourceNote && item.priceSource !== 'LAST_GLOBAL' ? item.priceSourceNote : undefined"
                 @change="setPrice(item, ($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value = item.price.toFixed(2)"
               >
+              <button
+                v-if="legacyPrice" type="button" class="row-legacy" title="老价：看这个商品在老系统卖过的价格"
+                @click="emit('legacy-price', item.goodsId)"
+              >
+                <FluentIcon name="history" :size="12" />
+              </button>
             </span>
           </td>
           <td class="num strong">¥{{ formatMoney(lineCents(item) / 100) }}</td>
@@ -592,6 +601,14 @@ defineExpose({ focusCode })
 .sd-table td.loc-qty { padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .loc-qty .avail { margin-left: 6px; color: var(--fui-text-2); }
 .loc-qty .avail.is-err-text { color: var(--fui-danger-fg); }
+/* 「老价」放在单价格左边的内边距里（列宽 100 只够放输入框），不挤别的列 */
+.sd-table td.price-cell { position: relative; }
+.row-legacy {
+  position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 20px; padding: 0;
+  border: 0; border-radius: var(--fui-radius-sm); background: transparent; color: var(--fui-text-disabled); cursor: pointer;
+}
+.row-legacy:hover { background: var(--fui-brand-subtle); color: var(--fui-brand); }
 .row-remove {
   width: 24px;
   height: 24px;

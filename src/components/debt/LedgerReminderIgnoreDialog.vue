@@ -129,7 +129,7 @@ const windowText = computed(() => {
 .rig-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   font-family: var(--fui-font-base);
   font-size: var(--fui-fs-base);
   color: var(--fui-text-2, #424242);
@@ -171,7 +171,7 @@ const windowText = computed(() => {
 
 .rig-list {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 16px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -194,7 +194,7 @@ const windowText = computed(() => {
 
 .rig-btn {
   height: 32px;
-  padding: 0 14px;
+  padding: 0 12px;
   border-radius: var(--fui-radius-md, 4px);
   border: 1px solid transparent;
   font-family: inherit;
@@ -226,7 +226,7 @@ const windowText = computed(() => {
 .rig-btn--primary {
   border-color: var(--fui-brand, #0F6CBD);
   background: var(--fui-brand, #0F6CBD);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
 }
 
 .rig-btn--primary:hover:not(:disabled) {
@@ -245,5 +245,4 @@ const windowText = computed(() => {
   background: var(--fui-warning-bg, #FFF4CE);
 }
 
-.dark .rig-block { border-color: #383838; }
 </style>

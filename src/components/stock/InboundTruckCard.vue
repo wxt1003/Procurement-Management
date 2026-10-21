@@ -1071,7 +1071,7 @@ function onKeydown(event: KeyboardEvent) {
 /* ── 差异原因：整行黄色通栏（原型 reason-subrow），有差异才显示；选完原因后通栏还在，标签改成「差异原因：」 ── */
 .reason {
   display: none;
-  padding: 6px 14px 6px 44px;
+  padding: 6px 12px 6px 48px;
   background: var(--fui-warning-bg);
   border-bottom: 1px solid var(--fui-warning-stroke);
 }

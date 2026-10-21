@@ -105,6 +105,11 @@ export async function correctPurchaseOrderPayAmount(
   return apiPut<PurchaseOrderDetail>(`/api/purchase-orders/${id}/payment-correction`, data)
 }
 
+/** 撤销付款：整张单退回未付款，已付金额、付款日期、付款方式清空 */
+export async function undoPurchaseOrderPayment(id: number): Promise<PurchaseOrderDetail> {
+  return apiDelete<PurchaseOrderDetail>(`/api/purchase-orders/${id}/payment`)
+}
+
 export async function createPurchasePickup(data: PurchasePickupDraft): Promise<PurchaseOrderDetail> {
   return apiPost<PurchaseOrderDetail>('/api/purchase-pickups', data)
 }

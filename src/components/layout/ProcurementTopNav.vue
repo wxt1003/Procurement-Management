@@ -52,14 +52,14 @@ const links: Array<{ path: string; label: string; icon: IconName; navKey: string
   display: flex;
   align-items: center;
   gap: 20px;
-  padding: 0 18px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--fui-stroke-2);
-  background: rgba(255, 255, 255, .98);
+  background: var(--fui-neutral-bg-1);
   flex-shrink: 0;
   color: var(--fui-text-2);
 }
-.procurement-nav-brand { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
-.procurement-brand-icon { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--fui-brand); color: #fff; box-shadow: 0 2px 8px rgba(255, 79, 0, .25); }
+.procurement-nav-brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.procurement-brand-icon { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--fui-brand); color: var(--fui-on-brand); }
 .procurement-brand-icon i { font-size: var(--fui-fs-lg); }
 .procurement-nav-brand strong { color: var(--fui-text-1); font-size: var(--fui-fs-md); font-weight: 600; }
 .procurement-nav-links { min-width: 0; height: 100%; display: flex; align-items: stretch; gap: 2px; overflow-x: auto; }
@@ -72,7 +72,7 @@ const links: Array<{ path: string; label: string; icon: IconName; navKey: string
   justify-content: center;
   gap: 6px;
   flex: 0 0 auto;
-  padding: 0 13px;
+  padding: 0 12px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -88,7 +88,7 @@ const links: Array<{ path: string; label: string; icon: IconName; navKey: string
 .procurement-nav-links button.active { color: var(--fui-brand); background: var(--fui-brand-subtle); font-weight: 600; }
 .procurement-nav-links button.active::after { background: var(--fui-brand); }
 .procurement-nav-links i { font-size: var(--fui-fs-lg); }
-.procurement-nav-actions { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+.procurement-nav-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .nav-icon-btn { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--fui-text-3); font-family: inherit; font-size: var(--fui-fs-lg); cursor: pointer; transition: all .15s ease; }
 .nav-icon-btn:hover { color: var(--fui-brand); background: var(--fui-brand-subtle); }
 .nav-divider { width: 1px; height: 24px; margin: 0 4px; background: var(--fui-stroke-2); }
@@ -97,6 +97,6 @@ const links: Array<{ path: string; label: string; icon: IconName; navKey: string
   .procurement-top-nav { gap: 8px; padding: 0 8px; }
   .procurement-nav-brand strong { display: none; }
   .procurement-nav-links { flex: 1; }
-  .procurement-nav-links button { min-width: auto; padding: 0 9px; }
+  .procurement-nav-links button { min-width: auto; padding: 0 10px; }
 }
 </style>

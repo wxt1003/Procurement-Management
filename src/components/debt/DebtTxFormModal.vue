@@ -773,7 +773,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
       </div>
       <div class="dtx-ft-actions">
         <button type="button" class="dtx-btn-cancel" @click="emit('close')">取消</button>
-        <Button v-if="!editingTx" label="保存并继续"
+        <Button size="small" v-if="!editingTx" label="保存并继续"
                 severity="secondary" outlined
                 class="dtx-btn-continue" @click="doSave(false)">
           <FluentIcon name="copy" :size="14" />
@@ -898,7 +898,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-ctx-left-top {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
   flex: 1;
 }
@@ -907,7 +907,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 1px;
+  gap: 2px;
   flex-shrink: 0;
 }
 
@@ -974,7 +974,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-ctx-addr-body {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -1030,7 +1030,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 1px;
+  margin-top: 2px;
   font-size: var(--fui-fs-base);
   line-height: 18px;
   font-weight: 600;
@@ -1053,7 +1053,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-body {
   width: 100%;
   box-sizing: border-box;
-  padding: 16px 24px 14px;
+  padding: 16px 24px 12px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1146,7 +1146,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-seg-btn[data-mode="DEBT"].active,
 .dtx-seg-btn.tab-debt.active {
   background-color: var(--fui-danger-fg, #BC1010);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
   border-color: var(--fui-danger-fg, #BC1010);
   box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
   font-weight: 600;
@@ -1154,7 +1154,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-seg-btn[data-mode="DEBT"].active .dtx-tab-icon,
 .dtx-seg-btn.tab-debt.active .dtx-tab-icon {
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
 }
 
 /* ── 记收款 (PAYMENT / PAID - Fluent 2 Success Green Theme) ── */
@@ -1169,7 +1169,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-seg-btn[data-mode="PAID"].active,
 .dtx-seg-btn.tab-payment.active {
   background-color: var(--fui-success-fg, #0E700E);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
   border-color: var(--fui-success-fg, #0E700E);
   box-shadow: var(--fui-shadow-card, 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14));
   font-weight: 600;
@@ -1178,7 +1178,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-seg-btn[data-mode="PAYMENT"].active .dtx-tab-icon,
 .dtx-seg-btn[data-mode="PAID"].active .dtx-tab-icon,
 .dtx-seg-btn.tab-payment.active .dtx-tab-icon {
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
 }
 
 /* ── 记减免 (WRITE_OFF - 警示琥珀：不是钱，和收款的绿区分开) ── */
@@ -1257,7 +1257,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-amount-yen {
   display: flex;
   align-items: center;
-  padding-left: 14px;
+  padding-left: 12px;
   font-size: var(--fui-fs-xl);
   font-weight: 600;
   color: var(--fui-text-3, #616161);
@@ -1356,7 +1356,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-deposit-btn:hover {
-  background-color: #CEF0CA;
+  background-color: var(--fui-success-stroke);
 }
 
 .dtx-deposit-btn i {
@@ -1447,9 +1447,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
   font-size: var(--fui-fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   font-family: var(--fui-font-number, "Segoe UI", sans-serif);
   letter-spacing: 0.5px;
 }
@@ -1556,7 +1556,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-lock-btn.locked {
   background-color: var(--fui-warning-fg, #835B00);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
 }
 
 .dtx-order-preview {
@@ -1581,7 +1581,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-order-preview-val {
   color: var(--fui-text-1, #242424);
   font-size: var(--fui-fs-base);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.3px;
 }
 
@@ -1631,7 +1631,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 .dtx-pill.active {
   border-color: var(--fui-brand, #0F6CBD);
   background-color: var(--fui-brand, #0F6CBD);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
   box-shadow: none;
   font-weight: 600;
 }
@@ -1685,17 +1685,17 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 .dtx-pill.active .dtx-pill-remove {
-  color: rgba(255, 255, 255, 0.7);
+  color: color-mix(in srgb, var(--fui-on-brand) 70%, transparent);
 }
 
 .dtx-pill-remove:hover {
-  background-color: rgba(188, 16, 16, 0.15);
+  background-color: color-mix(in srgb, var(--fui-danger-fg) 15%, transparent);
   color: var(--fui-danger-fg, #BC1010);
 }
 
 .dtx-pill.active .dtx-pill-remove:hover {
-  background-color: rgba(255, 255, 255, 0.25);
-  color: #FFFFFF;
+  background-color: color-mix(in srgb, var(--fui-on-brand) 25%, transparent);
+  color: var(--fui-on-brand);
 }
 
 .dtx-pill-add {
@@ -1738,7 +1738,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   border: 1px solid var(--fui-brand, #0F6CBD);
   border-radius: var(--fui-radius-md, 4px);
   background-color: var(--fui-brand, #0F6CBD);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1883,7 +1883,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-size: var(--fui-fs-base);
   height: 32px;
   border-radius: var(--fui-radius-md, 4px);
-  padding: 0 14px;
+  padding: 0 12px;
   box-shadow: none;
   transition: background-color 0.12s ease;
 }
@@ -1904,9 +1904,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   align-items: center;
   gap: 6px;
   height: 32px;
-  padding: 0 18px;
+  padding: 0 16px;
   background-color: var(--fui-brand, #0F6CBD);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
   border: 1px solid var(--fui-brand, #0F6CBD);
   border-radius: var(--fui-radius-md, 4px);
   font-family: inherit;
@@ -1940,10 +1940,10 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 /* ── 13. Responsive ── */
 @media (max-width: 680px) {
-  :global(.dtx-hd) { padding: 14px 16px 10px !important; }
+  :global(.dtx-hd) { padding: 12px 16px 10px !important; }
   :global(.dtx-ft) { padding: 12px 16px !important; flex-wrap: wrap; }
   .dtx-ctx { padding: 10px 16px; }
-  .dtx-body { padding: 14px 16px; }
+  .dtx-body { padding: 12px 16px; }
   .dtx-pill-grid { grid-template-columns: repeat(2, 1fr); }
   .dtx-ft-left { width: 100%; margin-bottom: 8px; }
   .dtx-ft-actions { width: 100%; justify-content: flex-end; }

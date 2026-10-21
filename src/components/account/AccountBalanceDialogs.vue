@@ -41,7 +41,7 @@ const {
         </button>
       </div>
       <template #footer>
-        <Button label="关闭" severity="secondary" outlined @click="balanceDisplayDialogVisible = false" />
+        <Button size="small" label="关闭" severity="secondary" outlined @click="balanceDisplayDialogVisible = false" />
       </template>
     </Dialog>
 
@@ -68,8 +68,8 @@ const {
         </div>
       </div>
       <template #footer>
-        <Button label="取消" severity="secondary" outlined @click="balanceDialogVisible = false" />
-        <Button :loading="balanceSaving" @click="saveInitialBalances">
+        <Button size="small" label="取消" severity="secondary" outlined @click="balanceDialogVisible = false" />
+        <Button size="small" :loading="balanceSaving" @click="saveInitialBalances">
           <FluentIcon name="save" :size="14" />
           <span>保存</span>
         </Button>

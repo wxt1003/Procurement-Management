@@ -780,6 +780,41 @@ export function backfillDebtTransactionDepositIds(db: AppDatabase) {
   backfill()
 }
 
+/**
+ * 欠款流水已经挂着定金、定金却还是「待抵扣」的，补成「已抵扣」（2026-10-21）。
+ * 2026-08 中旬以前的版本选定金抵扣只把「定金ID：n」写进备注、另发一次请求改定金状态，
+ * 第二步失败就留下半截；上面的 backfillDebtTransactionDepositIds 后来按备注补上了 deposit_id，
+ * 但没管状态。结果定金管理里它还是待抵扣、又因为被流水占着改不了，还能被别处再选一次。
+ * 只补金额对得上、没被资金流水或销售单占着的；对不上的留给一致性报告人工核对。
+ */
+export function repairDebtLinkedDepositStatus(db: AppDatabase) {
+  if (!tableExists(db, 'debt_transactions') || !tableExists(db, 'deposit_records')) return
+  const accountOwnerSql = tableExists(db, 'account_entries')
+    ? 'AND NOT EXISTS (SELECT 1 FROM account_entries a WHERE a.settlement_deposit_id = deposit_records.id)'
+    : ''
+  const salesOwnerSql = tableExists(db, 'sales_order_fees') && tableExists(db, 'sales_orders')
+    ? `AND NOT EXISTS (
+        SELECT 1 FROM sales_order_fees f
+        JOIN sales_orders o ON o.id = f.order_id
+        WHERE f.deposit_id = deposit_records.id AND o.status IN ('DRAFT', 'POSTED') AND o.reversed_by_id = 0
+      )`
+    : ''
+  db.prepare(`
+    UPDATE deposit_records
+    SET status = 'DEDUCTED', version = version + 1, updated_at = ?
+    WHERE status = 'PENDING_DEDUCTION'
+      AND COALESCE(deleted_at, '') = ''
+      AND EXISTS (
+        SELECT 1 FROM debt_transactions t
+        WHERE t.deposit_id = deposit_records.id AND t.type = 'PAYMENT'
+          AND t.amount_cents = deposit_records.deposit_amount_cents
+          AND COALESCE(t.deleted_at, '') = ''
+      )
+      ${accountOwnerSql}
+      ${salesOwnerSql}
+  `).run(nowLocal())
+}
+
 export function assertDebtDepositUniqueness(db: AppDatabase) {
   if (!tableExists(db, 'debt_transactions')) return
   const row = db.prepare(`

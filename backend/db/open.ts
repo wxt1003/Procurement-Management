@@ -32,6 +32,7 @@ import {
   assertDebtDepositUniqueness,
   backfillAccountEntrySyncKeys,
   backfillDebtTransactionDepositIds,
+  repairDebtLinkedDepositStatus,
   backfillDebtTransactionDepositOrderNo,
   backfillDepositOrigins,
   backfillPaymentMethodSortOrder,
@@ -254,6 +255,8 @@ export function runApiMigrations(
   assertDebtDepositUniqueness(db)
   migrateAccountMoneyToCents(db, dbPath, existingSchemaVersion, migrationBackupPath, indexesSql)
   migrateAccountPaymentSeparation(db, existingSchemaVersion)
+  // 要在金额换成分（migrateAccountMoneyToCents）之后：比对的是 deposit_amount_cents
+  repairDebtLinkedDepositStatus(db)
   upgradeDebtWriteOffType(db)
 
   db.exec(indexesSql)

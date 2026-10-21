@@ -34,6 +34,57 @@ export const PRINT_CHANNELS = {
   savePdf: 'print:save-pdf',
 } as const
 
+/**
+ * 老系统单据浮窗（2026-10-21）：开单时按当前单据查 lk361 的老单。一个单例窗口，归主窗口所有，
+ * 始终在主窗口上面、不挤占开单页；收起时隐藏，主窗口右下角出小条（见 electron/legacyWindow.ts）。
+ */
+export const LEGACY_WINDOW_CHANNELS = {
+  /** 主窗口：打开（已开就换条件并提到前面） */
+  open: 'legacy-window:open',
+  /** 主窗口：开单页换了客户，推给浮窗（浮窗开着「跟随」才换） */
+  pushContext: 'legacy-window:push-context',
+  /** 主窗口：把收起的浮窗再显示出来 */
+  show: 'legacy-window:show',
+  /** 主窗口：退出登录时关掉 */
+  close: 'legacy-window:close',
+  /** 浮窗：启动时取主窗口交来的登录会话 */
+  bootstrap: 'legacy-window:bootstrap',
+  /** 浮窗：收起（隐藏） */
+  hide: 'legacy-window:hide',
+  /** 浮窗：自己的标题栏上的最大化 / 还原、关闭（浮窗不带系统标题栏） */
+  toggleMaximize: 'legacy-window:toggle-maximize',
+  selfClose: 'legacy-window:self-close',
+  /** 主进程 → 浮窗：换匹配条件 */
+  onContext: 'legacy-window:on-context',
+  /** 主进程 → 主窗口：浮窗显示 / 收起 / 关闭 */
+  onVisibility: 'legacy-window:on-visibility',
+} as const
+
+/** 开单页交给浮窗的匹配条件 */
+export interface LegacyWindowContext {
+  phone?: string
+  addr?: string
+  cust?: string
+  /** 小条和窗口上显示的称呼（收货人 / 客户名） */
+  label?: string
+  /** 当前单据明细里的新系统商品，浮窗「商品价格」页签从这里挑 */
+  goodsIds?: number[]
+  /** 直接打开哪个页签；goods 时配合 goodsId 定位到某个商品 */
+  tab?: 'bills' | 'goods'
+  goodsId?: number
+  /** 每次推送的序号 */
+  seq?: number
+  /** open = 点了按钮（一定换条件）；push = 开单页自动推送（浮窗开着「跟随」才换）。主进程填 */
+  source?: 'open' | 'push'
+}
+
+export interface LegacyWindowAuth {
+  token: string
+  user: unknown
+}
+
+export type LegacyWindowVisibility = 'shown' | 'hidden' | 'closed'
+
 export interface DesktopPrinter {
   /** 系统里的打印机名，打印时按它找 */
   name: string
@@ -92,6 +143,18 @@ export interface DesktopBridge {
   saveJpgPages?(pages: string[], fileName: string, size: PrintPageSize): Promise<string[]>
   /** 把当前窗口按打印样式（@page）导出 PDF；弹保存框，取消返回 '' */
   savePdf?(fileName: string): Promise<string>
+  /** 老系统单据浮窗（主窗口用） */
+  openLegacyWindow?(auth: LegacyWindowAuth, context: LegacyWindowContext): Promise<void>
+  pushLegacyContext?(context: LegacyWindowContext): Promise<void>
+  showLegacyWindow?(): Promise<void>
+  closeLegacyWindow?(): Promise<void>
+  onLegacyWindowVisibility?(callback: (state: LegacyWindowVisibility, label: string) => void): () => void
+  /** 老系统单据浮窗（浮窗自己用） */
+  getLegacyBootstrap?(): Promise<LegacyWindowAuth | null>
+  hideLegacyWindow?(label: string): Promise<void>
+  toggleLegacyMaximize?(): Promise<boolean>
+  closeLegacySelf?(): Promise<void>
+  onLegacyContext?(callback: (context: LegacyWindowContext) => void): () => void
 }
 
 /**

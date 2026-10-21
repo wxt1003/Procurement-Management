@@ -1,0 +1,547 @@
+<script setup lang="ts">
+/**
+ * 老系统（lk361 来肯云商）单据查询，只读。原型：specs/002-inventory/prototypes/legacy-bills.html
+ *
+ * 两种用法，同一个页面：
+ * · 侧边栏「历史数据 → 老系统单据」（宽版）：列表 + 右侧明细，页头「在新窗口打开」。
+ * · 开单时的浮窗（/legacy-window，compact）：按开单页的收货电话 / 地址 / 客户匹配这位客户的老单，
+ *   卡片列表、明细替换列表；「商品价格」页签看某个商品卖过的价格。开着「跟随开单页」时，
+ *   开单页换客户这里跟着换；「收起」隐藏窗口，主窗口右下角出小条。
+ * 老系统基本没建客户档案（销售单客户九成以上是「零售」），所以按电话 / 地址认人，不按客户名。
+ */
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import Button from 'primevue/button'
+import FilterBar from '../components/common/FilterBar.vue'
+import SegFilter from '../components/common/SegFilter.vue'
+import FilterToggle from '../components/common/FilterToggle.vue'
+import DateRangeFilter from '../components/common/DateRangeFilter.vue'
+import SearchBox from '../components/common/SearchBox.vue'
+import Pagination from '../components/layout/Pagination.vue'
+import LegacyBillDetail from '../components/legacy/LegacyBillDetail.vue'
+import LegacyGoodsPrices from '../components/legacy/LegacyGoodsPrices.vue'
+import {
+  getLegacyStatus,
+  listLegacyBills,
+  type LegacyBillPage,
+  type LegacyBillRow,
+  type LegacyMatch,
+  type LegacyStatus,
+} from '../services/legacyService'
+import {
+  canHideLegacyWindow,
+  closeLegacySelf,
+  contextFromQuery,
+  hasLegacyWindowControls,
+  hideLegacyWindow,
+  onLegacyContext,
+  openLegacyWindow,
+  toggleLegacyMaximize,
+  type LegacyWindowContext,
+} from '../services/legacyWindow'
+import { errMsg } from '../utils/errors'
+import { HIT_LABEL, RED_LABEL, legacyCustomerName, legacyMoney, legacyQty, legacyTypeTone, legacyWho } from '../components/legacy/legacyFormat'
+
+const props = defineProps<{ compact?: boolean }>()
+const route = useRoute()
+
+const DATE_PRESETS = ['month', '90d', 'year', 'last-year']
+const FOLLOW_KEY = 'legacy.followSalesDoc'
+
+const status = ref<LegacyStatus | null>(null)
+const statusError = ref('')
+const filters = reactive({ segment: '', from: '', to: '', showRed: false, search: '' })
+const page = ref(1)
+const pageSize = ref(props.compact ? 25 : 50)
+const result = ref<LegacyBillPage | null>(null)
+const loading = ref(false)
+const loadError = ref('')
+const selectedId = ref<number | null>(null)
+
+/* ── 浮窗：按开单页匹配 ── */
+const context = ref<LegacyWindowContext>(props.compact ? contextFromQuery(route.query) : {})
+const matchOn = reactive({ phone: true, addr: true, cust: true })
+const matchActive = ref(true)
+const follow = ref(localStorage.getItem(FOLLOW_KEY) !== '0')
+const tab = ref<'bills' | 'goods'>(context.value.tab === 'goods' ? 'goods' : 'bills')
+const focusGoodsId = ref<number | undefined>(context.value.goodsId)
+watch(follow, value => localStorage.setItem(FOLLOW_KEY, value ? '1' : '0'))
+
+/** 开单页给的条件里能用来匹配的几项（太短的后端也会忽略，这里先不显示） */
+const matchFields = computed(() => {
+  const c = context.value
+  const phone = (c.phone ?? '').replace(/\D/g, '')
+  const addr = (c.addr ?? '').replace(/\s+/g, '')
+  return {
+    phone: phone.length >= 7 ? c.phone ?? '' : '',
+    addr: addr.length >= 6 ? c.addr ?? '' : '',
+    cust: c.cust && c.cust !== '零售' ? c.cust : '',
+  }
+})
+const hasMatchFields = computed(() => Boolean(matchFields.value.phone || matchFields.value.addr || matchFields.value.cust))
+const match = computed<LegacyMatch | null>(() => {
+  if (!props.compact || !matchActive.value || !hasMatchFields.value) return null
+  const m = {
+    phone: matchOn.phone ? matchFields.value.phone : '',
+    addr: matchOn.addr ? matchFields.value.addr : '',
+    cust: matchOn.cust ? matchFields.value.cust : '',
+  }
+  return m.phone || m.addr || m.cust ? m : null
+})
+
+function applyContext(next: LegacyWindowContext) {
+  context.value = next
+  matchOn.phone = true
+  matchOn.addr = true
+  matchOn.cust = true
+  matchActive.value = true
+  selectedId.value = null
+  if (next.tab) tab.value = next.tab
+  focusGoodsId.value = next.goodsId
+}
+
+/* ── 列表 ── */
+const segmentOptions = computed(() => {
+  const counts = result.value?.segmentCounts
+  const options = [
+    { label: '全部', value: '', count: counts?.all },
+    { label: '出库', value: 'out', count: counts?.out },
+    { label: '退货', value: 'ret', count: counts?.ret },
+    { label: '进货', value: 'in', count: counts?.in },
+    { label: '其他', value: 'other', count: counts?.other, title: '换货、报损、报溢、成本调价、付款' },
+  ]
+  return result.value?.canViewCost === false ? options.filter(option => option.value !== 'in') : options
+})
+const rows = computed<LegacyBillRow[]>(() => result.value?.rows ?? [])
+const total = computed(() => result.value?.total ?? 0)
+const hasFilters = computed(() => Boolean(filters.segment || filters.from || filters.to || filters.showRed || filters.search))
+
+let requestSeq = 0
+async function load() {
+  if (!status.value?.available) return
+  const seq = ++requestSeq
+  loading.value = true
+  loadError.value = ''
+  try {
+    const data = await listLegacyBills({ ...filters, ...(match.value ?? {}), page: page.value, pageSize: pageSize.value })
+    if (seq === requestSeq) result.value = data
+  } catch (err) {
+    if (seq === requestSeq) loadError.value = errMsg(err, '老单据读取失败')
+  } finally {
+    if (seq === requestSeq) loading.value = false
+  }
+}
+
+function reload() {
+  page.value = 1
+  void load()
+}
+watch(() => [filters.segment, filters.from, filters.to, filters.showRed, JSON.stringify(match.value)], reload)
+
+function setDateRange(range: { from?: string; to?: string }) {
+  filters.from = range.from ?? ''
+  filters.to = range.to ?? ''
+}
+function clearFilters() {
+  Object.assign(filters, { segment: '', from: '', to: '', showRed: false, search: '' })
+  reload()
+}
+function onPageChange(next: number) {
+  page.value = next
+  void load()
+}
+function onPageSizeChange(size: number) {
+  pageSize.value = size
+  reload()
+}
+function toggleRow(row: LegacyBillRow) {
+  selectedId.value = selectedId.value === row.id ? null : row.id
+}
+
+/* ── 浮窗的动作 ── */
+function popout() {
+  void openLegacyWindow({})
+}
+const canHide = canHideLegacyWindow()
+const hasControls = hasLegacyWindowControls()
+const maximized = ref(false)
+async function toggleMax() {
+  maximized.value = await toggleLegacyMaximize()
+}
+function onTitleDblclick(event: MouseEvent) {
+  if (hasControls && !(event.target as HTMLElement).closest('button')) void toggleMax()
+}
+function closeSelf() {
+  void closeLegacySelf()
+}
+function hide() {
+  void hideLegacyWindow(match.value ? context.value.label || '' : '')
+}
+const goodsIds = computed(() => context.value.goodsIds ?? [])
+/** 标题栏副标题：说的是列表里现在看的是什么，不是浮窗打开时的那位客户 */
+const titleSub = computed(() => {
+  const search = filters.search.trim()
+  const who = match.value ? (context.value.label || match.value.phone || match.value.addr || match.value.cust || '当前客户') : ''
+  if (tab.value === 'goods') return who
+  if (who && search) return `${who} · 搜索「${search}」`
+  if (who) return who
+  return search ? `搜索「${search}」` : '全部单据'
+})
+
+let stopContext: (() => void) | null = null
+onMounted(async () => {
+  try {
+    status.value = await getLegacyStatus()
+  } catch (err) {
+    statusError.value = errMsg(err, '读取老系统数据失败')
+    return
+  }
+  void load()
+  if (props.compact) {
+    // 开单页点按钮（open）一定换；开单页自动推送（push）只在开着「跟随」时换
+    stopContext = onLegacyContext((next) => {
+      if (next.source === 'push' && !follow.value) return
+      applyContext(next)
+    })
+  }
+})
+onBeforeUnmount(() => stopContext?.())
+// 浏览器里（不是桌面版）再点一次按钮是改这个窗口的地址
+watch(() => route.fullPath, () => {
+  if (props.compact && route.path === '/legacy-window') applyContext(contextFromQuery(route.query))
+})
+
+const descText = computed(() => {
+  const s = status.value
+  if (!s?.available) return ''
+  return `${s.source || '来肯云商'} · ${s.firstDate} ～ ${s.lastDate} · 共 ${s.billCount.toLocaleString()} 张`
+})
+</script>
+
+<template>
+  <!-- ══════════ 浮窗（窄版） ══════════ -->
+  <div v-if="compact" class="lgw">
+    <!-- 标题栏：浮窗不带系统标题栏，这里画一条同主窗口样式的；空白处可拖动窗口 -->
+    <header class="lgw-titlebar" @dblclick="onTitleDblclick">
+      <FluentIcon name="history" :size="14" class="lgw-title-icon" />
+      <span class="lgw-title">老系统单据</span>
+      <span class="lgw-title-sub" :title="titleSub">来肯云商 · 只读<template v-if="titleSub"> · {{ titleSub }}</template></span>
+      <span class="lgw-spacer" />
+      <div v-if="hasControls" class="lgw-winctl" aria-label="窗口控制">
+        <button v-if="canHide" type="button" class="lgw-winbtn" title="收起到主窗口右下角" @click="hide">
+          <FluentIcon name="subtract" :size="12" />
+        </button>
+        <button type="button" class="lgw-winbtn" :title="maximized ? '还原' : '最大化'" @click="toggleMax">
+          <FluentIcon :name="maximized ? 'square-multiple' : 'square'" :size="12" />
+        </button>
+        <button type="button" class="lgw-winbtn is-close" title="关闭" @click="closeSelf">
+          <FluentIcon name="dismiss" :size="12" />
+        </button>
+      </div>
+    </header>
+
+    <div v-if="statusError" class="lgw-empty is-error">{{ statusError }}</div>
+    <div v-else-if="status && !status.available" class="lgw-empty">这个门店没有老系统数据</div>
+    <template v-else>
+      <div class="lgw-match">
+        <template v-if="match || (matchActive && hasMatchFields)">
+          <span class="lgw-match-label">按当前单据匹配：</span>
+          <button
+            v-for="key in (['phone', 'addr', 'cust'] as const)" v-show="matchFields[key]" :key="key" type="button"
+            class="lgw-chip" :class="{ 'is-off': !matchOn[key] }" :title="matchOn[key] ? '点一下不按这一项匹配' : '点一下恢复'"
+            @click="matchOn[key] = !matchOn[key]"
+          >
+            <b>{{ HIT_LABEL[key] }}</b><span>{{ matchFields[key] }}</span>
+          </button>
+          <button type="button" class="lgw-link" @click="matchActive = false">看全部</button>
+        </template>
+        <template v-else>
+          <span class="lgw-match-label">{{ hasMatchFields ? '显示全部老单据' : '当前单据没有可匹配的电话 / 地址，显示全部老单据' }}</span>
+          <button v-if="hasMatchFields" type="button" class="lgw-link" @click="matchActive = true">按当前单据匹配</button>
+        </template>
+        <span class="lgw-spacer" />
+        <label class="lgw-follow" title="开单页换了客户，这里跟着换">
+          <input v-model="follow" type="checkbox">跟随开单页
+        </label>
+      </div>
+
+      <div class="lgw-tabs" role="tablist">
+        <button type="button" role="tab" :class="{ 'is-on': tab === 'bills' }" :aria-selected="tab === 'bills'" @click="tab = 'bills'">
+          单据 <span class="tnum">{{ total }}</span>
+        </button>
+        <button type="button" role="tab" :class="{ 'is-on': tab === 'goods' }" :aria-selected="tab === 'goods'" @click="tab = 'goods'">商品价格</button>
+      </div>
+
+      <LegacyGoodsPrices v-if="tab === 'goods'" :match="match" :goods-ids="goodsIds" :focus-goods-id="focusGoodsId" />
+
+      <template v-else>
+        <LegacyBillDetail v-if="selectedId" class="lgw-detail" :bill-id="selectedId" compact @close="selectedId = null" />
+        <template v-else>
+          <div class="lgw-filters">
+            <FilterBar aria-label="筛选老单据" :clearable="hasFilters" @clear="clearFilters">
+              <SegFilter v-model="filters.segment as any" :options="segmentOptions" label="单据类型" />
+              <DateRangeFilter :from="filters.from" :to="filters.to" :presets="DATE_PRESETS" @change="setDateRange" />
+              <FilterToggle v-model="filters.showRed" label="显示红冲单" />
+              <template #search>
+                <SearchBox v-model="filters.search" placeholder="单号 / 联系人 / 电话 / 地址 / 编号 / 货号" :debounce="300" @search="reload" />
+              </template>
+            </FilterBar>
+          </div>
+          <div class="lgw-list">
+            <div v-if="loadError" class="lgw-empty is-error">{{ loadError }}</div>
+            <div v-else-if="loading && !result" class="lgw-empty">正在读取…</div>
+            <div v-else-if="!rows.length" class="lgw-empty">
+              <template v-if="match">老系统里没有这位客户的单据<br>可以点上面「看全部」再搜</template>
+              <template v-else>没有符合条件的老单据</template>
+            </div>
+            <table v-else class="lgw-table">
+              <colgroup>
+                <col class="w-date"><col class="w-code"><col class="w-who"><col><col class="w-amount">
+              </colgroup>
+              <thead>
+                <tr><th>日期</th><th>单号</th><th>联系人 / 电话</th><th>地址</th><th class="lg-num">金额</th></tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="row in rows" :key="row.id" :class="{ 'is-red': row.red }" tabindex="0"
+                  @click="toggleRow(row)" @keydown.enter="toggleRow(row)"
+                >
+                  <td class="tnum lgw-date">{{ row.date }}</td>
+                  <td>
+                    <div class="lgw-code tnum">{{ row.code }}</div>
+                    <div class="lgw-sub">
+                      <span class="lg-type" :class="legacyTypeTone(row.type)">{{ row.typeLabel }}</span>
+                      <span v-if="row.red" class="lg-red">{{ RED_LABEL[row.red] }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="lgw-clip">{{ legacyWho(row) }}</div>
+                    <div class="lgw-sub tnum lgw-clip">{{ row.phone }}</div>
+                  </td>
+                  <td>
+                    <div class="lgw-addr">{{ row.addr || '—' }}</div>
+                    <div class="lgw-sub">
+                      <span v-for="hit in row.hits" :key="hit" class="lg-hit">{{ HIT_LABEL[hit] }}</span>
+                      <span class="lgw-clip lgw-goods" :title="row.goodsSummary">{{ row.goodsSummary }}</span>
+                    </div>
+                  </td>
+                  <td class="lg-num lgw-amount" :class="{ 'lg-neg': row.amount < 0 }">{{ legacyMoney(row.amount) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <footer v-if="total > pageSize" class="lgw-foot">
+            <Pagination compact :total="total" :page="page" :page-size="pageSize" @change="onPageChange" @update:page-size="onPageSizeChange" />
+          </footer>
+        </template>
+      </template>
+    </template>
+  </div>
+
+  <!-- ══════════ 查询页（宽版） ══════════ -->
+  <div v-else class="sk-page">
+    <header class="sk-bar" role="region" aria-label="老系统单据">
+      <div class="sk-heading">
+        <div class="sk-title"><h1>老系统单据</h1><span class="lgv-ro">只读</span></div>
+        <p class="sk-desc">{{ descText || '老系统（来肯云商）的历史单据' }}</p>
+      </div>
+      <span class="sk-spacer" />
+      <div v-if="status?.available" class="sk-actions">
+        <Button size="small" severity="secondary" outlined title="开一个浮在上面的小窗口，可以拖到第二块屏幕" @click="popout">
+          <FluentIcon name="arrow-up-right" :size="14" />
+          <span>在新窗口打开</span>
+        </Button>
+      </div>
+    </header>
+
+    <div v-if="statusError" class="sk-empty"><strong>{{ statusError }}</strong></div>
+    <div v-else-if="status && !status.available" class="sk-empty">
+      <strong>这个门店没有老系统数据</strong>
+      <span>老系统单据只导入了渝北店</span>
+    </div>
+
+    <template v-else-if="status">
+      <FilterBar aria-label="筛选老单据" :clearable="hasFilters" @clear="clearFilters">
+        <SegFilter v-model="filters.segment as any" :options="segmentOptions" label="单据类型" />
+        <DateRangeFilter :from="filters.from" :to="filters.to" :presets="DATE_PRESETS" @change="setDateRange" />
+        <FilterToggle v-model="filters.showRed" label="显示红冲单" title="红冲单是老系统冲销时生成的负数单，默认不列；被冲的原单照常列，标「已红冲」" />
+        <template #search>
+          <SearchBox v-model="filters.search" placeholder="搜索单号 / 联系人 / 电话 / 地址 / 编号 / 货号" :debounce="300" @search="reload" />
+        </template>
+      </FilterBar>
+
+      <section class="sk-card" aria-label="老单据列表">
+        <header class="sk-card-head">
+          <div>
+            <h2 class="sk-card-title">单据</h2>
+            <p class="sk-card-sub">日期新→旧 · 点一行在右侧看明细</p>
+          </div>
+          <span class="sk-count">共 <strong>{{ total.toLocaleString() }}</strong> 张</span>
+        </header>
+
+        <div class="lgv-body" :class="{ 'has-detail': selectedId }">
+          <div class="sk-scroll">
+            <div v-if="loadError" class="sk-empty"><strong>{{ loadError }}</strong></div>
+            <div v-else-if="loading && !result" class="sk-empty"><span>正在读取…</span></div>
+            <div v-else-if="!rows.length" class="sk-empty">
+              <strong>没有符合条件的老单据</strong>
+              <button v-if="hasFilters" type="button" class="sk-clear" @click="clearFilters">清除筛选</button>
+            </div>
+            <table v-else class="sk-table lgv-table">
+              <thead>
+                <tr>
+                  <th class="c-date">日期</th>
+                  <th class="c-code">单号</th>
+                  <th class="c-type">类型</th>
+                  <th class="c-who">客户 / 联系人</th>
+                  <th class="c-phone c-side">电话</th>
+                  <th class="c-wide">地址</th>
+                  <th class="c-wide">商品摘要</th>
+                  <th class="num c-qty c-side">数量</th>
+                  <th class="num c-amount">金额</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="row in rows" :key="row.id" class="is-row"
+                  :class="{ 'is-selected': selectedId === row.id, 'is-red': row.red }"
+                  tabindex="0" @click="toggleRow(row)" @keydown.enter="toggleRow(row)"
+                >
+                  <td class="tnum">{{ row.date }}</td>
+                  <td class="tnum">{{ row.code }}</td>
+                  <td class="nowrap">
+                    <span class="lg-type" :class="legacyTypeTone(row.type)">{{ row.typeLabel }}</span>
+                    <span v-if="row.red" class="lg-red">{{ RED_LABEL[row.red] }}</span>
+                  </td>
+                  <td>
+                    <div class="lgv-clip">{{ legacyWho(row) }}</div>
+                    <div v-if="row.contact && legacyCustomerName(row)" class="muted lgv-clip">{{ legacyCustomerName(row) }}</div>
+                  </td>
+                  <td class="tnum muted lgv-clip c-side" :title="row.phone">{{ row.phone }}</td>
+                  <td class="muted c-wide"><div class="lgv-clip" :title="row.addr">{{ row.addr }}</div></td>
+                  <td class="c-wide"><div class="lgv-clip" :title="row.goodsSummary">{{ row.goodsSummary }}</div></td>
+                  <td class="num c-side">{{ legacyQty(row.qty) }}</td>
+                  <td class="num" :class="{ 'lg-neg': row.amount < 0 }">{{ legacyMoney(row.amount) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <aside v-if="selectedId" class="lgv-detail" aria-label="单据明细">
+            <LegacyBillDetail :bill-id="selectedId" @close="selectedId = null" />
+          </aside>
+        </div>
+
+        <footer class="sk-foot">
+          <span>老系统的单据只能查看，不能修改</span>
+          <Pagination :total="total" :page="page" :page-size="pageSize" @change="onPageChange" @update:page-size="onPageSizeChange" />
+        </footer>
+      </section>
+    </template>
+  </div>
+</template>
+
+<style scoped src="../components/stock/stock-page.css"></style>
+<style scoped src="../components/legacy/legacy.css"></style>
+<style scoped>
+/* ── 查询页 ── */
+.lgv-ro {
+  font-size: var(--fui-fs-xs); padding: 0 8px; line-height: 18px; border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3); color: var(--fui-text-3); border: 1px solid var(--fui-stroke-2);
+}
+.sk-actions :deep(.p-button) { gap: 6px; }
+.lgv-body { flex: 1; min-height: 0; display: flex; }
+.lgv-body > .sk-scroll { flex: 1; min-width: 0; }
+.lgv-detail { width: 52%; flex-shrink: 0; overflow: auto; border-left: 1px solid var(--fui-stroke-2); }
+.lgv-table { table-layout: fixed; min-width: 1100px; }
+.has-detail .lgv-table { min-width: 0; }
+/* 右侧开着明细时，列表只留日期、单号、类型、客户、金额 */
+.has-detail .c-wide, .has-detail .c-side { display: none; }
+.lgv-table .c-date { width: 104px; }
+.lgv-table .c-code { width: 180px; }
+.lgv-table .c-type { width: 116px; }
+.lgv-table .c-who { width: 140px; }
+.lgv-table .c-phone { width: 140px; }
+.lgv-table .c-qty { width: 80px; }
+.lgv-table .c-amount { width: 112px; }
+.lgv-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-table tbody tr.is-selected td { background: var(--fui-brand-subtle); }
+.sk-table tbody tr.is-red td { color: var(--fui-text-3); }
+
+/* ── 浮窗 ── */
+.lgw {
+  height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-size: var(--fui-fs-sm);
+}
+/* 标题栏：同主窗口顶栏（AppTopBar）的高度和窗口按钮；空白处拖动窗口 */
+.lgw-titlebar {
+  height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding-left: 12px;
+  background: var(--fui-neutral-bg-1); border-bottom: 1px solid var(--fui-stroke-2);
+  user-select: none; -webkit-app-region: drag;
+}
+.lgw-title-icon { color: var(--fui-brand); }
+.lgw-title { font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-1); white-space: nowrap; }
+.lgw-title-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.lgw-winctl { display: inline-flex; align-self: stretch; -webkit-app-region: no-drag; }
+.lgw-winbtn {
+  width: 40px; display: inline-flex; align-items: center; justify-content: center;
+  border: none; background: transparent; color: var(--fui-text-2); cursor: pointer;
+}
+.lgw-winbtn:hover { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+.lgw-winbtn.is-close:hover { background: var(--fui-danger-fg); color: var(--fui-on-brand); }
+.lgw-match {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 12px;
+  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-xs); color: var(--fui-text-3); flex-shrink: 0;
+}
+.lgw-spacer { flex: 1; }
+.lgw-chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 22px; padding: 0 8px;
+  border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-full);
+  background: var(--fui-brand-subtle); color: var(--fui-brand); font: inherit; font-size: var(--fui-fs-xs); cursor: pointer;
+}
+.lgw-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+.lgw-chip.is-off { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-1); color: var(--fui-text-3); text-decoration: line-through; }
+.lgw-link { border: 0; background: transparent; padding: 0 4px; color: var(--fui-brand); font: inherit; font-size: var(--fui-fs-xs); cursor: pointer; }
+.lgw-link:hover { text-decoration: underline; }
+.lgw-follow { display: inline-flex; align-items: center; gap: 4px; color: var(--fui-text-2); cursor: pointer; white-space: nowrap; }
+.lgw-follow input { margin: 0; accent-color: var(--fui-brand); }
+.lgw-tabs { display: flex; gap: 16px; padding: 0 12px; border-bottom: 1px solid var(--fui-stroke-2); flex-shrink: 0; }
+.lgw-tabs button {
+  border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 8px 0;
+  font: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-2); cursor: pointer;
+}
+.lgw-tabs button.is-on { color: var(--fui-brand); border-bottom-color: var(--fui-brand); font-weight: 600; }
+.lgw-filters { padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-2); flex-shrink: 0; }
+.lgw-filters :deep(.fbar-search) { flex: 1 1 100%; max-width: none; }
+.lgw-filters :deep(.fbar-search .pm-search-box) { max-width: none; }
+.lgw-list { flex: 1; min-height: 0; overflow: auto; }
+.lgw-detail { flex: 1; min-height: 0; overflow: auto; }
+/* 单据表格：日期 | 单号（下面类型）| 联系人 / 电话 | 地址（下面命中项、商品）| 金额 */
+.lgw-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--fui-fs-sm); }
+.lgw-table .w-date { width: 88px; }
+.lgw-table .w-code { width: 168px; }
+.lgw-table .w-who { width: 120px; }
+.lgw-table .w-amount { width: 96px; }
+.lgw-table th {
+  position: sticky; top: 0; z-index: 1; padding: 6px 8px; background: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-2); color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs); font-weight: 600; text-align: left; white-space: nowrap;
+}
+.lgw-table th.lg-num { text-align: right; }
+.lgw-table td { padding: 6px 8px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: top; color: var(--fui-text-1); }
+.lgw-table tbody tr { cursor: pointer; }
+.lgw-table tbody tr:hover td { background: var(--fui-neutral-hover); }
+.lgw-table tbody tr:focus-visible { outline: 1px solid var(--fui-stroke-focus-1); outline-offset: -1px; }
+.lgw-table tbody tr.is-red td { color: var(--fui-text-3); }
+.lgw-date { color: var(--fui-text-2); white-space: nowrap; }
+.lgw-code { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lgw-sub { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 2px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.lgw-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lgw-goods { flex: 1; }
+/* 地址是认人的主要依据，写全，长的折行 */
+.lgw-addr { overflow-wrap: anywhere; }
+.lgw-amount { font-weight: 600; }
+.lgw-foot { padding: 6px 12px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); flex-shrink: 0; }
+.lgw-empty { padding: 48px 20px; text-align: center; color: var(--fui-text-3); line-height: 1.8; }
+.lgw-empty.is-error { color: var(--fui-danger-fg); }
+</style>

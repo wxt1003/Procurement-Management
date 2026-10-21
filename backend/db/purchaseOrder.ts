@@ -619,7 +619,7 @@ export function deletePurchaseOrder(db: AppDatabase, id: number) {
  * 明细和提货流水搬进 void_snapshot 后从 purchase_records / purchase_pickups 删掉，
  * 这样待提货、待入库审核、进货明细、最近进价、指标都自动不再算它。
  * · 有编号已经入库的不能作废：库存已经按它记过账了，走采购退货或红冲；
- * · 已付过款的不能作废：付款只记在单头上，作废后这笔钱就对不上了，先把已付更正为 0。
+ * · 已付过款的不能作废：付款只记在单头上，作废后这笔钱就对不上了，先撤销付款。
  */
 export function voidPurchaseOrder(db: AppDatabase, id: number) {
   const voidTx = db.transaction((orderId: number) => {
@@ -638,7 +638,7 @@ export function voidPurchaseOrder(db: AppDatabase, id: number) {
     }
     const paid = roundMoney(Number(row.pay_amount ?? 0))
     if (paid > 0) {
-      throw createValidationError(`采购单 ${orderNo} 已付 ¥${paid.toFixed(2)}，不能作废。请先在「修改付款」里把已付更正为 0。`)
+      throw createValidationError(`采购单 ${orderNo} 已付 ¥${paid.toFixed(2)}，不能作废。请先撤销付款。`)
     }
 
     const detail = getPurchaseOrder(db, orderId)
@@ -953,6 +953,33 @@ export function correctPurchaseOrderPayAmount(
     return getPurchaseOrder(db, orderId)
   })
   return correctTx(id, data)
+}
+
+/**
+ * 撤销付款：整张单退回「未付款」，累计已付、付款日期、付款方式一并清空（同旧进货记录的撤销付款）。
+ * 付款没有逐笔流水，撤销就是回到从没付过的样子；原来的已付金额写进操作日志。
+ */
+export function undoPurchaseOrderPayment(db: AppDatabase, id: number) {
+  const undoTx = db.transaction((orderId: number) => {
+    assertStatus(db, orderId, 'OPEN', '撤销付款')
+    const order = db.prepare('SELECT order_no, pay_amount FROM purchase_orders WHERE id = ?')
+      .get(orderId) as { order_no: string; pay_amount: number } | undefined
+    if (!order) throw createValidationError(`采购单不存在（ID:${orderId}）`)
+
+    const paidBefore = roundMoney(Number(order.pay_amount ?? 0))
+    if (paidBefore <= 0) throw createValidationError('这张单还没有付款，不需要撤销')
+
+    db.prepare('UPDATE purchase_orders SET pay_amount = 0, pay_date = NULL, pay_method = NULL, updated_at = ? WHERE id = ?')
+      .run(nowLocal(), orderId)
+    syncPurchaseOrderPayStatus(db, orderId)
+    writeLog(
+      db,
+      `采购单撤销付款：<strong>${escapeHtml(order.order_no)}</strong>，累计已付 ${paidBefore} → 0`,
+      'purchase',
+    )
+    return getPurchaseOrder(db, orderId)
+  })
+  return undoTx(id)
 }
 
 export function rowToPurchaseOrder(row: Record<string, unknown>) {

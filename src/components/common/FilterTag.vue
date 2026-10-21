@@ -17,7 +17,7 @@ const emit = defineEmits<{ clear: [] }>()
 <style scoped>
 .ft-tag {
   height: 28px;
-  padding: 0 4px 0 9px;
+  padding: 0 4px 0 10px;
   display: inline-flex;
   align-items: center;
   gap: 6px;

@@ -51,6 +51,7 @@ import {
   getSuppliers,
   openPurchaseOrder,
   payPurchaseOrder,
+  undoPurchaseOrderPayment,
   previewRenameSpecSize,
   renameSpecSize,
   searchGoodsByCode,
@@ -126,6 +127,7 @@ export const catalogRoutes: RouteDef[] = [
       return correctPurchaseOrderPayAmount(db, orderId, await body())
     },
   },
+  { method: 'DELETE', path: '/api/purchase-orders/:id/payment', auth: 'user', handler: ({ db, id }) => undoPurchaseOrderPayment(db, id()) },
   {
     method: 'PUT', path: '/api/purchase-orders/:id', auth: 'user',
     handler: async ({ body, db, id }) => {

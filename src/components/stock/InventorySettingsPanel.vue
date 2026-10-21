@@ -301,7 +301,7 @@ onMounted(async () => {
 .tier-usage { flex-shrink: 0; font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; }
 .tier-off-pill {
   flex-shrink: 0;
-  display: inline-flex; align-items: center; height: 18px; padding: 0 7px;
+  display: inline-flex; align-items: center; height: 18px; padding: 0 8px;
   border-radius: var(--fui-radius-circular, 9999px);
   background: var(--fui-neutral-bg-3); color: var(--fui-text-3);
   border: 1px solid var(--fui-stroke-2);
@@ -323,7 +323,7 @@ onMounted(async () => {
 
 .tier-add {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 7px 10px; width: fit-content;
+  padding: 6px 10px; width: fit-content;
   border: 1px dashed var(--fui-stroke-1);
   border-radius: var(--fui-radius-md, 6px);
   color: var(--fui-text-3); font-size: var(--fui-fs-sm); cursor: pointer;
@@ -335,8 +335,8 @@ onMounted(async () => {
 .tier-add-label { width: 160px; }
 
 .tier-hint {
-  display: flex; align-items: flex-start; gap: 7px;
-  margin-top: 12px; padding: 9px 11px;
+  display: flex; align-items: flex-start; gap: 8px;
+  margin-top: 12px; padding: 8px 12px;
   border-radius: var(--fui-radius-md, 6px);
   background: var(--fui-neutral-bg-2);
   color: var(--fui-text-3); font-size: var(--fui-fs-sm); line-height: 1.7;
@@ -374,4 +374,50 @@ onMounted(async () => {
 }
 
 .section-body { display: contents; }
+
+/* 展开即「选中」（2026-10-21）：卡片一多，光看折叠箭头分不清当下开着哪张。
+ * 展开的卡片换品牌色边框、左侧加一道色条，图标填满品牌色，标题 / 箭头变蓝，内容淡入。
+ * 只认带折叠标题行的卡片（:has），数据库管理等不折叠的卡片不受影响。
+ * 左侧色条用 inset 描边画，不是投影，不违反「卡片不加阴影」。 */
+.settings-section {
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.settings-section:has(> .section-header--toggle):not(.is-collapsed) {
+  border-color: var(--fui-brand);
+  box-shadow: inset 3px 0 0 var(--fui-brand);
+}
+
+.settings-section:not(.is-collapsed) > .section-header--toggle {
+  border-bottom-color: var(--fui-brand-border);
+}
+
+.settings-section:not(.is-collapsed) > .section-header--toggle .section-icon {
+  background: var(--fui-brand);
+  color: var(--fui-on-brand);
+}
+
+.settings-section:not(.is-collapsed) > .section-header--toggle .section-icon i {
+  color: var(--fui-on-brand);
+}
+
+.settings-section:not(.is-collapsed) > .section-header--toggle .section-title,
+.settings-section:not(.is-collapsed) > .section-header--toggle .section-chevron {
+  color: var(--fui-brand);
+}
+
+.section-icon,
+.section-title,
+.section-chevron {
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.settings-section:not(.is-collapsed) > .section-body > * {
+  animation: section-open-in 0.2s ease;
+}
+
+@keyframes section-open-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
 </style>

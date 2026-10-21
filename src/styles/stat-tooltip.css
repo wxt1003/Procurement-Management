@@ -35,7 +35,7 @@
 }
 
 .stat-tt-count {
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
 }
@@ -62,7 +62,7 @@
 .tt-card {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   min-width: 150px;
   font-size: var(--fui-fs-sm);
   line-height: 16px;

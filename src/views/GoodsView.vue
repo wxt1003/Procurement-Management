@@ -601,7 +601,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           </Column>
           <Column header="操作" header-style="width:72px;text-align:center" body-style="width:72px;text-align:center">
             <template #body="{ data }">
-              <Button
+              <Button size="small"
                 severity="secondary"
                 text
                 rounded
@@ -747,7 +747,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .stat-chip.is-hoverable {
   cursor: default;
   border-bottom: 1px dashed var(--fui-stroke-1);
-  padding-bottom: 1px;
+  padding-bottom: 2px;
 }
 
 .stat-chip.is-hoverable:hover .stat-value,
@@ -765,7 +765,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .stat-value {
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-base);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fui-text-1);
   white-space: nowrap;
 }
@@ -960,7 +960,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   min-width: 0;
   display: flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 6px;
   overflow: hidden;
   white-space: nowrap;
 }
@@ -983,7 +983,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 .goods-conversion::before {
   content: '·';
-  margin-right: 5px;
+  margin-right: 6px;
   color: var(--fui-text-3);
 }
 
@@ -992,9 +992,9 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 }
 
 .goods-conversion-tag {
-  margin-right: 3px;
+  margin-right: 4px;
   padding: 0 4px;
-  border-radius: 3px;
+  border-radius: var(--fui-radius-sm);
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
   font-family: var(--fui-font-base);
@@ -1060,7 +1060,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 1px;
+  gap: 2px;
 }
 
 .price-val {
@@ -1184,7 +1184,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .fb-goods-form-dialog .fb-btn.primary {
   border-color: var(--fui-brand);
   background: var(--fui-brand);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
 }
 
 .fb-goods-form-dialog .fb-btn.primary:hover {

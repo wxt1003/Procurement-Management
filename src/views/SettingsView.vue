@@ -210,7 +210,8 @@ const purchaseFeeNameApi: DictionaryApi = {
   gap: 6px;
   padding: 0 24px;
   background: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
+  /* 底线用内阴影画在背景层，选中页签的 2px 下划线直接盖在上面，不用负边距 */
+  box-shadow: inset 0 -1px 0 var(--fui-stroke-2);
   flex-shrink: 0;
 }
 
@@ -228,7 +229,6 @@ const purchaseFeeNameApi: DictionaryApi = {
   color: var(--fui-text-3);
   cursor: pointer;
   transition: all 0.18s ease;
-  margin-bottom: -1px;
 }
 
 .tab-btn i {

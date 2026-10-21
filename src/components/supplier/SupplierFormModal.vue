@@ -749,7 +749,7 @@ function onUpdateVisible(v: boolean) {
 
 .f-title {
   font-size: var(--fui-fs-lg);
-  font-weight: 650;
+  font-weight: 600;
   color: var(--fui-text-1, #242424);
   line-height: 22px;
 }
@@ -815,7 +815,7 @@ function onUpdateVisible(v: boolean) {
 .f-action-manage {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   padding: 0;
   border: 0;
   background: none;
@@ -840,7 +840,7 @@ function onUpdateVisible(v: boolean) {
 
 .f-count-badge {
   font-size: var(--fui-fs-xs);
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: 9999px;
   background: var(--fui-neutral-bg-4, #F0F0F0);
   color: var(--fui-text-3, #616161);
@@ -868,7 +868,7 @@ function onUpdateVisible(v: boolean) {
 .f-label {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   color: var(--fui-text-2, #424242);
   font-size: var(--fui-fs-sm);
   font-weight: 600;
@@ -877,8 +877,8 @@ function onUpdateVisible(v: boolean) {
 
 .f-req {
   color: var(--fui-danger-fg, #BC1010);
-  font-weight: 700;
-  margin-left: 1px;
+  font-weight: 600;
+  margin-left: 2px;
 }
 
 /* ── 3. Input Controls：外观交给 Aura 全局 token，仅保留布局宽度与校验反馈 ── */
@@ -916,7 +916,7 @@ function onUpdateVisible(v: boolean) {
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   transition: all 80ms ease;
   user-select: none;
 }
@@ -969,7 +969,7 @@ function onUpdateVisible(v: boolean) {
 .f-chip-confirm {
   gap: 6px;
   cursor: default;
-  padding: 0 6px 0 9px;
+  padding: 0 6px 0 10px;
   border-color: var(--fui-danger-fg, #BC1010) !important;
   background: var(--fui-danger-bg, #FDF3F4) !important;
   color: var(--fui-danger-fg, #BC1010) !important;
@@ -983,9 +983,9 @@ function onUpdateVisible(v: boolean) {
 .f-confirm-yes,
 .f-confirm-no {
   height: 20px;
-  padding: 0 7px;
+  padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--fui-radius-sm);
   font: inherit;
   font-size: var(--fui-fs-xs);
   font-weight: 600;
@@ -998,10 +998,10 @@ function onUpdateVisible(v: boolean) {
 
 .f-confirm-yes {
   background: var(--fui-danger-fg, #BC1010);
-  color: #fff;
+  color: var(--fui-on-brand);
 }
 .f-confirm-yes:hover {
-  background: #9d0c0c;
+  background: color-mix(in srgb, var(--fui-danger-fg) 86%, var(--fui-text-1));
 }
 
 .f-confirm-no {
@@ -1011,7 +1011,7 @@ function onUpdateVisible(v: boolean) {
   font-weight: 500;
 }
 .f-confirm-no:hover {
-  background: rgba(0, 0, 0, 0.05);
+  background: var(--fui-neutral-hover);
 }
 
 .f-chip-btn.locked {
@@ -1028,7 +1028,7 @@ function onUpdateVisible(v: boolean) {
   width: 80px !important;
   border: 1px solid var(--fui-brand, #0F6CBD) !important;
   border-radius: 2px !important;
-  background: #FFFFFF !important;
+  background: var(--fui-neutral-bg-1) !important;
 }
 
 /* ── 5. Inline Input Bar (Adding Type / Brand) ── */
@@ -1079,7 +1079,7 @@ function onUpdateVisible(v: boolean) {
   font-weight: 400;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   transition: all 80ms ease;
 }
 
@@ -1097,7 +1097,7 @@ function onUpdateVisible(v: boolean) {
 .f-chip-btn {
   width: 18px;
   height: 18px;
-  border-radius: 3px;
+  border-radius: var(--fui-radius-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1131,7 +1131,7 @@ function onUpdateVisible(v: boolean) {
   width: 90px !important;
   border: 1px solid var(--fui-brand, #0F6CBD) !important;
   border-radius: 2px !important;
-  background: #FFFFFF !important;
+  background: var(--fui-neutral-bg-1) !important;
 }
 
 .f-empty-hint {
@@ -1151,7 +1151,7 @@ function onUpdateVisible(v: boolean) {
 .f-footer-hint {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--fui-text-3, #616161);
   font-size: var(--fui-fs-sm);
   font-weight: 500;

@@ -84,13 +84,13 @@ const ICONS: Record<SalesConfirmTone, IconName> = {
   width: 440px;
   max-width: calc(100vw - 32px);
   border: none;
-  border-radius: var(--fui-radius-xl);
+  border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
   box-shadow: var(--fui-shadow-dialog);
   overflow: hidden;
 }
 
-.sales-confirm .sc-body { padding: 22px 24px 20px; display: flex; align-items: flex-start; gap: 14px; }
+.sales-confirm .sc-body { padding: 24px 24px 20px; display: flex; align-items: flex-start; gap: 12px; }
 .sales-confirm .sc-icon {
   width: 36px;
   height: 36px;
@@ -112,11 +112,11 @@ const ICONS: Record<SalesConfirmTone, IconName> = {
 .sales-confirm .sc-text { margin: 2px 0 0; font-size: var(--fui-fs-base); line-height: 1.7; color: var(--fui-text-2); }
 .sales-confirm .sc-pay {
   margin: 10px 0 0;
-  padding: 9px 11px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
+  gap: 6px;
   border: 1px solid transparent;
   border-radius: var(--fui-radius-md);
   color: var(--fui-text-1);
@@ -130,7 +130,7 @@ const ICONS: Record<SalesConfirmTone, IconName> = {
   align-items: center;
   gap: 6px;
   height: 22px;
-  padding: 0 9px;
+  padding: 0 10px;
   border-radius: var(--fui-radius-full);
   background: var(--fui-neutral-bg-1);
   font-size: var(--fui-fs-sm);
@@ -152,7 +152,7 @@ const ICONS: Record<SalesConfirmTone, IconName> = {
   font-size: var(--fui-fs-sm);
   line-height: 1.6;
 }
-.sales-confirm .sc-note svg { flex: none; margin-top: 3px; }
+.sales-confirm .sc-note svg { flex: none; margin-top: 4px; }
 
 .sales-confirm .sc-footer {
   padding: 12px 24px;

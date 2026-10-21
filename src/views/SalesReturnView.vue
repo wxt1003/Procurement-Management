@@ -68,6 +68,7 @@ import { getAuthUser } from '../services/authSession'
 import { emptyMoreInfo, filledMoreInfoCount, moreInfoOf, toMoreInfoDto } from '../domain/salesMoreInfo'
 import { useColorLabel } from '../composables/useColorLabel'
 import { useSalesConversion } from '../composables/useSalesConversion'
+import LegacyMatchButton from '../components/legacy/LegacyMatchButton.vue'
 
 const { colorLabel } = useColorLabel()
 
@@ -656,6 +657,15 @@ function toggleExpand(line: LedgerReturnableLine) {
 
 const lines = computed(() => prepared.value?.lines ?? [])
 
+/* ── 老系统（lk361）单据：退的可能是老系统卖出去的货，按退货人电话 / 地址 / 客户匹配，见 LegacyMatchButton ── */
+const legacyMatch = computed(() => ({
+  phone: isWalkIn.value ? walkInRecipientPhone.value : recipientPhone.value.replace(/^—$/, ''),
+  addr: isWalkIn.value ? walkInAddress.value : (editing.value?.address ?? selectedLedger.value?.address ?? ''),
+  cust: isWalkIn.value ? '' : (selectedLedger.value?.customer ?? ''),
+  label: (isWalkIn.value ? walkInRecipient.value : recipient.value.replace(/^—$/, '')) || (isWalkIn.value ? '' : selectedLedger.value?.customer ?? ''),
+  goodsIds: lines.value.filter(line => Number(qtyMap.value[keyOf(line)]) > 0).map(line => line.goodsId),
+}))
+
 /* 换算（本次退货后面图标的悬停提示）：按本次退货数量算，key = keyOf(line)；没有换算资料的行是 null，不显示图标 */
 const { conversionOf, conversionTip, totalWeightView } = useSalesConversion()
 /** 统计区的总重量：只算填了本次退货数量的行 */
@@ -1082,11 +1092,15 @@ onBeforeUnmount(() => {
                 <div class="sd-field">
                   <label>联系电话</label>
                   <input v-model="walkInRecipientPhone" class="sd-input tnum" maxlength="30">
+                  <span class="sd-legacy"><LegacyMatchButton v-bind="legacyMatch" /></span>
                 </div>
               </template>
               <template v-else>
                 <div class="sd-field"><label>收货人</label><div class="sd-val">{{ recipient }}</div></div>
-                <div class="sd-field"><label>收货电话</label><div class="sd-val tnum">{{ recipientPhone }}</div></div>
+                <div class="sd-field">
+                  <label>收货电话</label>
+                  <div class="sd-val tnum sd-val-legacy"><span>{{ recipientPhone }}</span><LegacyMatchButton v-bind="legacyMatch" /></div>
+                </div>
               </template>
               <div class="sd-field">
                 <label>收货仓库</label>
@@ -1128,7 +1142,7 @@ onBeforeUnmount(() => {
                 <span class="rp-main">
                   <span class="sd-batch" :class="{ 'is-df': line.colorCode === 'DF' }">{{ colorLabel(line.colorCode) }}</span>
                   <span class="strong tnum">{{ line.code }}</span>
-                  <span class="muted rp-spec" :title="line.spec">{{ line.spec }}</span>
+                  <span class="muted rp-spec" :title="specBrand(line)">{{ specBrand(line) }}</span>
                 </span>
                 <span class="num tnum">{{ line.soldQty }}</span>
                 <span class="num tnum muted">{{ line.returnedQty || '—' }}</span>
@@ -1338,6 +1352,10 @@ onBeforeUnmount(() => {
 
 <style scoped src="../components/sales/sales-doc.css"></style>
 <style scoped>
+/* 电话旁的「老系统 N 张」；本门店没有老系统数据时按钮不渲染，这一格不占高度 */
+.sd-legacy { display: flex; }
+.sd-legacy:empty { display: none; }
+.sd-val-legacy { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .draft-dot {
   display: inline-flex;
   align-items: center;

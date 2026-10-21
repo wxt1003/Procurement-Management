@@ -187,8 +187,7 @@ onMounted(load)
       </div>
 
       <div class="page-actions">
-        <Button
-          class="fui-btn-primary"
+        <Button size="small"
           :disabled="!customer"
           @click="openAdd"
         >
@@ -338,20 +337,18 @@ onMounted(load)
                 </span>
                 <strong>{{ search || statusFilter ? '没有符合条件的账本' : '还没有创建送货账本' }}</strong>
                 <p>{{ search || statusFilter ? '换个关键词或清除筛选后再试' : '创建第一本账本，开始记录该地址的往来款项' }}</p>
-                <Button
+                <Button size="small"
                   v-if="search || statusFilter"
                   label="清除筛选"
                   severity="secondary"
-                  class="fui-btn-secondary"
                   @click="clearFilters"
                 >
                   <FluentIcon name="sync" :size="14" />
                   <span>清除筛选</span>
                 </Button>
-                <Button
+                <Button size="small"
                   v-else
                   label="创建首个账本"
-                  class="fui-btn-primary"
                   @click="openAdd"
                 >
                   <FluentIcon name="add" :size="14" />
@@ -452,7 +449,7 @@ onMounted(load)
             >
               <template #body="{ data }">
                 <div class="row-actions">
-                  <Button
+                  <Button size="small"
                     severity="secondary"
                     text
                     rounded
@@ -463,7 +460,7 @@ onMounted(load)
                   >
                     <FluentIcon name="edit" :size="14" />
                   </Button>
-                  <Button
+                  <Button size="small"
                     severity="secondary"
                     text
                     rounded
@@ -489,10 +486,9 @@ onMounted(load)
       </span>
       <strong>{{ loading ? '正在加载客户资料...' : '未找到该客户' }}</strong>
       <p v-if="!loading">客户可能已被删除，或链接地址不正确。</p>
-      <Button
+      <Button size="small"
         v-if="!loading"
         label="返回客户档案"
-        class="fui-btn-secondary"
         @click="back"
       >
         <FluentIcon name="chevron-left" :size="14" />
@@ -601,7 +597,7 @@ onMounted(load)
 .breadcrumb {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--fui-text-3);
   font-size: var(--fui-fs-sm);
   line-height: 1.3;
@@ -622,7 +618,7 @@ onMounted(load)
 }
 
 .breadcrumb i {
-  font-size: 9px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-stroke-1);
 }
 
@@ -635,7 +631,7 @@ onMounted(load)
 }
 
 .heading-copy h1 {
-  margin: 1px 0 0;
+  margin: 2px 0 0;
   color: var(--fui-text-1);
   font-size: var(--fui-fs-lg);
   font-weight: 600;
@@ -652,7 +648,7 @@ onMounted(load)
   flex: 1;
   flex-direction: column;
   gap: 12px;
-  padding: 14px 20px 16px;
+  padding: 12px 20px 16px;
   overflow: hidden;
 }
 
@@ -676,8 +672,8 @@ onMounted(load)
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 18px;
+  gap: 12px;
+  padding: 12px 16px;
 }
 
 .customer-avatar {
@@ -692,7 +688,7 @@ onMounted(load)
 }
 
 .customer-avatar i {
-  font-size: 22px;
+  font-size: var(--fui-fs-display);
 }
 
 .customer-avatar.type-company {
@@ -747,7 +743,7 @@ onMounted(load)
 
 .type-pill {
   flex: 0 0 auto;
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
@@ -823,7 +819,7 @@ onMounted(load)
 }
 
 .detail-button {
-  padding: 1px 4px;
+  padding: 2px 4px;
   border: 0;
   border-radius: var(--fui-radius-sm);
   background: transparent;
@@ -862,7 +858,7 @@ onMounted(load)
   justify-content: center;
   min-width: 0;
   margin: 10px 12px 10px 0;
-  padding: 10px 14px;
+  padding: 10px 12px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background-color: var(--fui-neutral-bg-2);
@@ -908,15 +904,15 @@ onMounted(load)
 }
 
 .balance-summary > strong {
-  margin-top: 3px;
+  margin-top: 4px;
   color: currentColor;
   font-size: var(--fui-fs-xl);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
 }
 
 .balance-summary p {
-  margin: 3px 0 0;
+  margin: 4px 0 0;
   color: var(--fui-text-3);
   font-size: var(--fui-fs-xs);
 }
@@ -980,7 +976,7 @@ onMounted(load)
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .metric-label {
@@ -1052,7 +1048,7 @@ onMounted(load)
 }
 
 .panel-title-text p {
-  margin: 1px 0 0;
+  margin: 2px 0 0;
   color: var(--fui-text-3);
   font-size: var(--fui-fs-sm);
   white-space: nowrap;
@@ -1097,7 +1093,7 @@ onMounted(load)
 
 .ledger-table :deep(.p-datatable-tbody > tr > td) {
   height: 58px;
-  padding: 8px 14px;
+  padding: 8px 12px;
 }
 .ledger-table :deep(.p-datatable-tbody > tr.row-has-debt > td:first-child) {
   box-shadow: inset 3px 0 0 var(--fui-danger-fg);
@@ -1244,7 +1240,7 @@ onMounted(load)
 .transaction-cell {
   display: flex;
   align-items: baseline;
-  gap: 3px;
+  gap: 4px;
   color: var(--fui-text-3);
 }
 
@@ -1261,7 +1257,7 @@ onMounted(load)
 .activity-cell {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
   white-space: nowrap;
@@ -1281,7 +1277,7 @@ onMounted(load)
 
 .amount-cell strong {
   font-size: var(--fui-fs-md);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
 }
 
@@ -1340,7 +1336,7 @@ onMounted(load)
 }
 
 .empty-icon i {
-  font-size: 20px;
+  font-size: var(--fui-fs-xl);
 }
 
 .empty-state > strong {
@@ -1379,7 +1375,7 @@ onMounted(load)
 }
 
 .route-state-icon i {
-  font-size: 22px;
+  font-size: var(--fui-fs-display);
 }
 
 .route-state strong {
@@ -1417,7 +1413,7 @@ onMounted(load)
 
 @media (max-width: 820px) {
   .page-bar { padding-inline: 12px; }
-  .page-content { padding: 10px 12px 14px; }
+  .page-content { padding: 10px 12px 12px; }
   .overview-main { grid-template-columns: minmax(0, 1fr); }
   .balance-summary { margin: 0 12px 12px; }
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

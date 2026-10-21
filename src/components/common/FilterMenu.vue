@@ -119,7 +119,7 @@ onBeforeUnmount(() => {
   padding: 0 10px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   border: 1px dashed var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
   background: transparent;

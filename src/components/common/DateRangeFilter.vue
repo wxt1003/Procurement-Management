@@ -59,6 +59,13 @@ const ALL_PRESETS: Preset[] = [
     key: 'week', label: '本周内',
     range: () => ({ from: shift(0), to: shift((7 - new Date().getDay()) % 7) }),
   },
+  // 往前看得远的（老系统单据用）
+  { key: '90d', label: '近 3 个月', range: () => ({ from: shift(-89), to: shift(0) }) },
+  { key: 'year', label: '今年', range: () => ({ from: `${new Date().getFullYear()}-01-01`, to: shift(0) }) },
+  {
+    key: 'last-year', label: '去年',
+    range: () => { const year = new Date().getFullYear() - 1; return { from: `${year}-01-01`, to: `${year}-12-31` } },
+  },
 ]
 const PRESETS = computed(() => props.presets
   .map(key => ALL_PRESETS.find(preset => preset.key === key))
@@ -175,7 +182,7 @@ onBeforeUnmount(() => {
   padding: 0 10px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   border: 1px dashed var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
   background: transparent;
@@ -201,7 +208,7 @@ onBeforeUnmount(() => {
 }
 .dr-tag-body {
   height: 100%;
-  padding: 0 6px 0 9px;
+  padding: 0 6px 0 10px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -292,7 +299,7 @@ onBeforeUnmount(() => {
 .dr-apply {
   align-self: flex-end;
   height: 26px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: none;
   border-radius: var(--fui-radius-md);
   background: var(--fui-brand);

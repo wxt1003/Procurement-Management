@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
 .fb-palette-overlay {
   position: fixed;
   inset: 0;
-  background-color: rgba(0, 0, 0, 0.45);
+  background-color: var(--fui-dialog-overlay);
   z-index: var(--fui-z-palette);
   display: flex;
   align-items: flex-start;
@@ -284,7 +284,7 @@ onBeforeUnmount(() => {
 .fb-palette-badge {
   font-size: var(--fui-fs-sm);
   font-family: var(--fui-font-base);
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: var(--fui-radius-md);
   background-color: var(--fui-neutral-bg-2);
   border: 1px solid var(--fui-stroke-2);

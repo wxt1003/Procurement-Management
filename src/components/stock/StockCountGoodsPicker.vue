@@ -368,10 +368,10 @@ function onUpdateVisible(value: boolean) {
 
 .gp-table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); }
 .gp-table thead th {
-  padding: 5px 10px; text-align: left; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3);
+  padding: 6px 10px; text-align: left; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3);
   border-bottom: 1px solid var(--fui-stroke-subtle); white-space: nowrap;
 }
-.gp-table tbody td { padding: 5px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: middle; }
+.gp-table tbody td { padding: 6px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: middle; }
 .gp-table tbody tr:hover { background: var(--fui-neutral-hover); }
 .gp-table .num, .gp-table th.num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gp-table .ctr, .gp-table th.ctr { text-align: center; }
@@ -385,17 +385,17 @@ function onUpdateVisible(value: boolean) {
 .gp-add { height: 26px; padding: 0 10px; font-size: var(--fui-fs-sm); }
 .gp-done { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .gp-more { display: flex; justify-content: center; padding: 4px 0; border-bottom: 1px solid var(--fui-stroke-subtle); }
-.gp-hint { padding: 5px 12px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); border-bottom: 1px solid var(--fui-stroke-subtle); }
-.gp-empty { padding: 18px 12px; text-align: center; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.gp-hint { padding: 6px 12px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); border-bottom: 1px solid var(--fui-stroke-subtle); }
+.gp-empty { padding: 16px 12px; text-align: center; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .gp-color-input {
-  width: 100%; height: 26px; padding: 0 7px;
+  width: 100%; height: 26px; padding: 0 8px;
   border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-sm); outline: none;
 }
 .gp-color-input:focus { border-color: var(--fui-stroke-focus-1); }
 
 .batch {
-  display: inline-flex; align-items: center; height: 19px; padding: 0 7px;
+  display: inline-flex; align-items: center; height: 19px; padding: 0 8px;
   border-radius: var(--fui-radius-md); font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); font-weight: 600;
   border: 1px solid var(--fui-brand-border); background-color: var(--fui-brand-subtle); color: var(--fui-brand);
 }

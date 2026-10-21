@@ -138,7 +138,6 @@
   - `npm run audit:style -- --update`：迁移减少违规后重写基线，锁定成果。
   - 不扫描 token 定义文件：`fluent-tokens.css`、`app-typography.css`、`status-colors.css`。
   - 组件 / 页面里不重新定义全局 token；只在本组件内用的私有变量（如 `--fb-select-height`）可以，起个不会和全局撞名的名字。
-- 标准组件 / 模板的活样例放在 `/style-preview`。
 
 ## 待定
 

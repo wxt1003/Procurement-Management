@@ -728,7 +728,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   padding: 0 20px 24px;
   overflow: hidden;
   background-color: var(--fui-page-bg);
@@ -840,7 +840,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 .stat-chip.is-hoverable {
   cursor: default;
   border-bottom: 1px dashed var(--fui-stroke-1);
-  padding-bottom: 1px;
+  padding-bottom: 2px;
 }
 
 .stat-chip.is-hoverable:hover .stat-value,
@@ -858,7 +858,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 .stat-value {
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-base);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fui-text-1);
   white-space: nowrap;
 }
@@ -1000,7 +1000,9 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 .fui-supplier-card {
   position: relative;
   min-width: 0;
-  padding: 14px 76px 12px 16px;
+  /* 右侧留给悬浮操作条（勾选框 + 两个按钮），属于布局尺寸，不走间距档位 */
+  --card-actions-w: 76px;
+  padding: 12px var(--card-actions-w) 12px 16px;
   overflow: hidden;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
@@ -1092,7 +1094,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 .fui-type-pill {
   display: inline-flex;
   align-items: center;
-  padding: 1px 8px;
+  padding: 2px 8px;
   border-radius: var(--fui-radius-circular);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
@@ -1114,10 +1116,10 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   gap: 2px;
   padding: 2px 4px;
   border-radius: var(--fui-radius-sm);
-  background-color: rgba(255, 255, 255, 0.95);
+  background-color: var(--fui-neutral-bg-1);
   backdrop-filter: blur(4px);
   border: 1px solid var(--fui-stroke-2);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--fui-shadow-flyout);
   opacity: 0;
   pointer-events: none;
   transform: translateY(-2px);
@@ -1133,7 +1135,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 }
 
 .fui-card-actions :deep(.p-checkbox) {
-  margin: 0 3px;
+  margin: 0 4px;
 }
 
 .fui-card-actions :deep(.p-button) {
@@ -1154,7 +1156,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   overflow: hidden;
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
@@ -1194,7 +1196,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 1px;
+  gap: 2px;
   padding-left: 8px;
   border-left: 1px solid var(--fui-stroke-2);
 }
@@ -1202,7 +1204,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 .fui-goods-val {
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-xl);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.1;
   color: var(--fui-brand);
   font-variant-numeric: tabular-nums;
@@ -1281,7 +1283,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 }
 
 .dark .fui-card-actions {
-  background-color: rgba(36, 36, 36, 0.95);
   border-color: var(--fui-stroke-1);
 }
 

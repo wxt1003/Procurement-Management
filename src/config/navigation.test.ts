@@ -33,7 +33,7 @@ assert.deepEqual(labels('/debt/customer/12', '客户账本'), ['资金往来', '
 assert.deepEqual(labels('/purchasex', '别的页面'), ['别的页面'])
 
 // 导航之外的页面只显示自身标题
-assert.deepEqual(labels('/style-preview', '视觉对比预览'), ['视觉对比预览'])
+assert.deepEqual(labels('/some-page', '别的页面'), ['别的页面'])
 assert.deepEqual(labels('/nowhere'), ['工作台'])
 
 // 仅管理员可见的入口
@@ -42,5 +42,11 @@ assert.equal(hasUsers(visibleNavSections(false)), false)
 assert.equal(hasUsers(visibleNavSections(true)), true)
 // 非管理员时不改动共享配置本身
 assert.equal(hasUsers(NAV_SECTIONS), true)
+
+// 老系统单据：本门店没有 lk361 数据时整组「历史数据」不显示
+const hasLegacy = (sections: typeof NAV_SECTIONS) => sections.some(s => s.title === '历史数据')
+assert.equal(hasLegacy(visibleNavSections(true)), false)
+assert.equal(hasLegacy(visibleNavSections(false, true)), true)
+assert.deepEqual(labels('/legacy-bills'), ['历史数据', '老系统单据'])
 
 console.log('导航分组与标题栏路径测试通过')

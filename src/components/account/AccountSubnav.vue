@@ -58,8 +58,8 @@ function select(value: AccountSubView) {
 .account-tab {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 14px;
+  gap: 8px;
+  padding: 8px 12px;
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;

@@ -196,7 +196,9 @@ export function prepareLedgerReturn(
 
   const lines = [...groups.values()].sort((a, b) =>
     a.code.localeCompare(b.code) || a.colorCode.localeCompare(b.colorCode))
-  // 品牌、绑定的规格取商品档案，库位取该批次在退回仓库里的库位（没传仓库就用默认仓库）
+  // 规格、品牌、绑定的规格取商品档案，库位取该批次在退回仓库里的库位（没传仓库就用默认仓库）。
+  // 规格不能沿用出库单上存的那段文字：那是「规格 品牌」拼好的、按出库那一刻的档案存的——
+  // 出库后才补的品牌显示不出来，前端再拼一次档案品牌又会重复（2026-10-21）。保存退货单时后端同样按档案重算。
   const wh = readPositiveNumber(warehouseId) ?? getDefaultWarehouseId(db)
   const findGoodsInfo = db.prepare('SELECT brand, spec, COALESCE(spec_id, 0) AS spec_id FROM goods WHERE id = ?')
   const findLocation = db.prepare(
@@ -204,6 +206,7 @@ export function prepareLedgerReturn(
   )
   for (const line of lines) {
     const goods = findGoodsInfo.get(line.goodsId) as { brand?: string; spec?: string; spec_id?: number } | undefined
+    if (goods) line.spec = String(goods.spec ?? '')
     line.brand = String(goods?.brand ?? '')
     line.goodsSpec = String(goods?.spec ?? '')
     line.specId = Number(goods?.spec_id ?? 0)

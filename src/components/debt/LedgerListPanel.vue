@@ -150,7 +150,7 @@ function cycleSort() {
 </template>
 
 <style scoped>
-.pv-empty { padding: 40px; text-align: center; color: var(--fui-text-2); font-family: inherit; font-size: var(--fui-fs-base); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pv-empty { padding: 48px; text-align: center; color: var(--fui-text-2); font-family: inherit; font-size: var(--fui-fs-base); display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .pv-empty i { font-size: var(--fui-icon-lg); color: var(--fui-text-3); }
 .pv-empty p { margin: 0; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
 .pv-muted { color: var(--fui-text-3); }
@@ -173,7 +173,7 @@ function cycleSort() {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
-  padding: 7px 10px 7px 12px;
+  padding: 8px 10px 8px 12px;
   border-bottom: 1px solid var(--fui-stroke-2, #E0E0E0);
   background: var(--fui-neutral-bg-1, #FFFFFF);
 }
@@ -200,7 +200,7 @@ function cycleSort() {
 .ledger-head-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-shrink: 0;
   padding: 4px 8px;
   border: none;
@@ -244,7 +244,7 @@ function cycleSort() {
   border-left: 0;
   border-radius: var(--fui-radius-lg, 8px);
   background: var(--fui-neutral-bg-1, #FFFFFF);
-  padding: 11px 15px 11px 16px;
+  padding: 12px 16px 12px 16px;
   cursor: pointer;
   box-shadow: none;
   overflow: hidden;
@@ -289,7 +289,8 @@ function cycleSort() {
 
 .ledger-card-inner { display: block; }
 .ledger-card-main { flex: 1; min-width: 0; }
-.ledger-card-top { display: flex; align-items: flex-start; gap: 12px; position: relative; padding-right: 132px; }
+/* 右侧金额块绝对定位，标题区让出金额宽度 + 12px 间隔 */
+.ledger-card-top { --amount-w: 120px; display: flex; align-items: flex-start; gap: 12px; position: relative; padding-right: calc(var(--amount-w) + 12px); }
 .ledger-card-title-wrap { min-width: 0; flex: 1; }
 .ledger-card-title {
   display: -webkit-box;
@@ -306,7 +307,7 @@ function cycleSort() {
 .ledger-card-customer {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
   margin-top: 6px;
   font-family: inherit;
@@ -317,13 +318,13 @@ function cycleSort() {
 }
 .ledger-card-customer i { flex-shrink: 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3, #616161); }
 .ledger-card-customer span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ledger-card-customer .ledger-type-pill { margin-left: 3px; }
+.ledger-card-customer .ledger-type-pill { margin-left: 4px; }
 .ledger-card-customer .ledger-status-pill { flex: 0 0 auto; margin-left: 2px; padding: 2px 6px; font-size: var(--fui-fs-xs); }
 .ledger-card-customer .ledger-customer-pill { flex: 0 0 auto; padding: 2px 6px; font-size: var(--fui-fs-xs); }
 .ledger-card-customer .ledger-reminder-pill { flex: 0 0 auto; overflow: visible; }
 .ledger-card-customer .ledger-reminder-dot { flex: 0 0 auto; }
 
-.ledger-card-amount { position: absolute; right: 0; bottom: 1px; width: 120px; min-width: 120px; margin-left: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 2px; flex-shrink: 0; text-align: right; }
+.ledger-card-amount { position: absolute; right: 0; bottom: 1px; width: var(--amount-w); min-width: var(--amount-w); margin-left: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 2px; flex-shrink: 0; text-align: right; }
 .ledger-card-amount-value { width: 100%; font-family: var(--fui-font-number, var(--fui-font-number)); font-size: var(--fui-fs-xl); line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fui-text-1, #242424); letter-spacing: -.02em; text-align: right; }
 
 .ledger-type-pill {
@@ -366,9 +367,9 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand, #0F6CB
 .ledger-status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   margin-left: auto;
-  padding: 3px 10px;
+  padding: 4px 10px;
   border-radius: var(--fui-radius-full);
   font-family: inherit;
   font-size: var(--fui-fs-xs);
@@ -385,7 +386,7 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand, #0F6CB
   align-items: center;
   gap: 4px;
   flex: 0 0 auto;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border: 1px solid var(--fui-danger-stroke, #F8B6BC);
   border-radius: var(--fui-radius-full);
   background: var(--fui-danger-bg, #FDF3F4);
@@ -401,7 +402,7 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand, #0F6CB
   background: currentColor;
 }
 
-.ledger-customer-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--fui-radius-full);
+.ledger-customer-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--fui-radius-full);
                         font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap; }
 .ledger-customer-pill.inactive { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 .ledger-customer-pill i { font-size: var(--fui-fs-sm); }
@@ -413,14 +414,14 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand, #0F6CB
   gap: 8px;
   min-width: 0;
   margin-top: 8px;
-  padding-top: 7px;
+  padding-top: 8px;
   border-top: 1px solid var(--fui-stroke-2);
 }
 .ledger-contact-source {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 7px;
+  padding: 4px 8px;
   border-radius: var(--fui-radius-md);
   background: var(--fui-brand-subtle, #EBF3FC);
   color: var(--fui-brand, #0F6CBD);
@@ -440,9 +441,9 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand, #0F6CB
 
 @media (max-width: 1180px) {
   .ledger-list { width: 100%; min-height: 420px; }
-  .ledger-card-top { gap: 12px; padding-right: 108px; }
+  .ledger-card-top { --amount-w: 98px; gap: 12px; }
   .ledger-card-title { flex-basis: 100%; }
-  .ledger-card-amount { width: 98px; min-width: 98px; justify-content: flex-end; text-align: right; }
+  .ledger-card-amount { justify-content: flex-end; text-align: right; }
   .ledger-card-amount-value { font-size: var(--fui-fs-lg); text-align: right; }
 }
 </style>

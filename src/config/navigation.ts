@@ -8,6 +8,8 @@ export interface NavItem {
   label: string
   icon: IconName
   adminOnly?: boolean
+  /** 只在本门店有老系统（lk361）数据时显示 */
+  needsLegacy?: boolean
 }
 
 export interface NavSection {
@@ -68,6 +70,13 @@ export const NAV_SECTIONS: NavSection[] = [
       { path: '/log', label: '审计日志', icon: 'document-text' },
     ],
   },
+  {
+    // 老系统（lk361 来肯云商）的单据，只读；只有渝北店有，其他门店整组不显示
+    title: '历史数据',
+    items: [
+      { path: '/legacy-bills', label: '老系统单据', icon: 'history', needsLegacy: true },
+    ],
+  },
 ]
 
 /** 侧边栏底部单独放的设置入口，不属于上面任何一组 */
@@ -76,9 +85,12 @@ export const SETTINGS_NAV: NavSection = {
   items: [{ path: '/settings', label: '参数设置', icon: 'settings' }],
 }
 
-export function visibleNavSections(isAdmin: boolean): NavSection[] {
+export function visibleNavSections(isAdmin: boolean, hasLegacy = false): NavSection[] {
   return NAV_SECTIONS
-    .map(section => ({ ...section, items: section.items.filter(item => isAdmin || !item.adminOnly) }))
+    .map(section => ({
+      ...section,
+      items: section.items.filter(item => (isAdmin || !item.adminOnly) && (hasLegacy || !item.needsLegacy)),
+    }))
     .filter(section => section.items.length > 0)
 }
 

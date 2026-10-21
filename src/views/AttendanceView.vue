@@ -246,19 +246,11 @@ onMounted(() => {
             @change="handleMonthChange"
           />
         </div>
-        <Button
-          severity="secondary"
-          outlined
-          class="fui-btn-secondary"
-          @click="exportExcel"
-        >
+        <Button size="small" severity="secondary" outlined @click="exportExcel">
           <FluentIcon name="arrow-download" :size="14" />
           <span>导出考勤</span>
         </Button>
-        <Button
-          class="fui-btn-primary"
-          @click="openCreateEmployee"
-        >
+        <Button size="small" @click="openCreateEmployee">
           <FluentIcon name="person-add" :size="14" />
           <span>新增员工</span>
         </Button>
@@ -424,8 +416,8 @@ onMounted(() => {
         </label>
       </div>
       <template #footer>
-        <Button label="取消" severity="secondary" text class="fui-btn-text" @click="employeeDialogVisible = false" />
-        <Button class="fui-btn-primary" @click="saveEmployee">
+        <Button size="small" label="取消" severity="secondary" text @click="employeeDialogVisible = false" />
+        <Button size="small" @click="saveEmployee">
           <FluentIcon name="save" :size="14" />
           <span>保存</span>
         </Button>
@@ -466,7 +458,7 @@ onMounted(() => {
         </div>
       </div>
       <template #footer>
-        <Button label="取消" severity="secondary" text class="fui-btn-text" @click="exportDialogVisible = false" />
+        <Button size="small" label="取消" severity="secondary" text @click="exportDialogVisible = false" />
       </template>
     </Dialog>
   </main>
@@ -495,8 +487,8 @@ onMounted(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 0 20px 28px;
+  gap: 12px;
+  padding: 0 20px 32px;
   overflow-y: auto;
   background: var(--fui-page-bg);
   color: var(--fui-text-2);
@@ -550,35 +542,38 @@ onMounted(() => {
   white-space: nowrap;
 }
 
+/* 子元素纵向拉伸：月份框不写死高度，跟同一行 PrimeVue 按钮一样高 */
 .fui-header-actions {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
 }
 
 .fui-month-picker-wrap {
   position: relative;
   display: inline-flex;
-  align-items: center;
+  align-items: stretch;
 }
 
 .fui-month-icon {
   position: absolute;
+  top: 50%;
   left: 10px;
+  transform: translateY(-50%);
   color: var(--fui-text-3);
   pointer-events: none;
 }
 
 .fui-month-input {
-  height: 34px;
-  padding: 0 10px 0 30px;
+  height: auto;
+  box-sizing: border-box;
+  padding: 0 10px 0 32px;
   border: 1px solid var(--fui-stroke-1);
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
   font-family: var(--fui-font-base);
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
+  font-size: var(--fui-fs-sm);
   outline: none;
   transition: border-color 0.12s ease;
 }
@@ -600,7 +595,7 @@ onMounted(() => {
   gap: 16px;
   flex-shrink: 0;
   flex-wrap: nowrap;
-  padding: 8px 14px;
+  padding: 8px 12px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
@@ -760,7 +755,7 @@ onMounted(() => {
   max-width: 140px;
   background: var(--fui-neutral-bg-1);
   text-align: left !important;
-  box-shadow: 2px 0 4px rgba(0, 0, 0, 0.04);
+  box-shadow: 1px 0 0 var(--fui-stroke-2);
 }
 
 thead .employee-col {
@@ -825,7 +820,7 @@ thead .employee-col {
 .day-head.payday .day-num {
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .day-cell {
@@ -843,7 +838,7 @@ thead .employee-col {
 }
 
 .day-cell.payday {
-  background: rgba(15, 108, 189, 0.04);
+  background: color-mix(in srgb, var(--fui-brand) 4%, transparent);
 }
 
 .status-cell {
@@ -865,7 +860,7 @@ thead .employee-col {
 
 .status-cell:hover:not(:disabled) {
   transform: scale(1.08);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--fui-shadow-subtle);
 }
 
 .status-cell.saving {
@@ -902,7 +897,7 @@ thead .employee-col {
 
 .status-half-symbol {
   font-size: var(--fui-fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
   display: inline-block;
 }
@@ -999,7 +994,7 @@ thead .employee-col {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 12px 12px;
   border: 1px solid var(--fui-stroke-1);
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1);
@@ -1061,18 +1056,18 @@ thead .employee-col {
 }
 
 .fui-attendance-dialog .p-dialog-header {
-  padding: 14px 18px 10px;
+  padding: 12px 16px 10px;
   border-bottom: 1px solid var(--fui-stroke-2);
   background: var(--fui-neutral-bg-1);
 }
 
 .fui-attendance-dialog .p-dialog-content {
-  padding: 16px 18px;
+  padding: 16px 16px;
   background: var(--fui-neutral-bg-1);
 }
 
 .fui-attendance-dialog .p-dialog-footer {
-  padding: 10px 18px 14px;
+  padding: 10px 16px 12px;
   border-top: 1px solid var(--fui-stroke-2);
   background: var(--fui-neutral-bg-1);
   display: flex;

@@ -268,7 +268,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   <div class="quote-editor-page" role="main" aria-label="报价单编辑工作台">
     <main class="editor-main" :class="{ loading }" aria-label="报价单表单与明细">
       <header class="editor-header">
-        <Button
+        <Button size="small"
           text
           rounded
           aria-label="返回报价列表"
@@ -290,17 +290,15 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
           <span>{{ autoSaveLabel }}</span>
         </div>
         <div class="header-actions">
-          <Button
+          <Button size="small"
             label="保存报价单"
             severity="secondary"
             outlined
             :loading="saving"
-            class="fui-btn-secondary"
             @click="save()"
           />
-          <Button
+          <Button size="small"
             :loading="saving"
-            class="fui-btn-primary"
             @click="save(true)"
           >
             <FluentIcon name="document-pdf" :size="14" />
@@ -393,10 +391,9 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
             <h2><span class="step-badge">3</span>报价明细</h2>
           </div>
           <div class="item-actions" @click.stop>
-            <Button
+            <Button size="small"
               severity="secondary"
               outlined
-              class="fui-btn-secondary"
               @click="openStandaloneGoodsAdd"
             >
               <FluentIcon name="add" :size="14" />
@@ -611,7 +608,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
                 </button>
               </td>
               <td class="action-cell text-center">
-                <Button
+                <Button size="small"
                   class="delete-btn quote-item-delete-btn"
                   text
                   severity="danger"
@@ -664,7 +661,6 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
             <Button
               text
               size="small"
-              class="fui-btn-text"
               @click="addFee"
             >
               <FluentIcon name="add" :size="14" />
@@ -688,7 +684,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
               class="f-input-number fee-amount-input"
               aria-label="费用金额"
             />
-            <Button
+            <Button size="small"
               class="fee-delete-btn"
               text
               severity="danger"
@@ -808,16 +804,14 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
       <div class="model-match-footer">
         <small v-if="modelMatchCandidates.length">点击候选项即可带入，不会自动填充价格</small>
         <span v-else></span>
-        <Button
+        <Button size="small"
           label="取消"
           severity="secondary"
           outlined
-          class="fui-btn-secondary"
           @click="closeModelMatchDialog(true)"
         />
-        <Button
+        <Button size="small"
           v-if="!modelMatchCandidates.length"
-          class="fui-btn-primary"
           @click="createGoodsFromModelMatch"
         >
           <FluentIcon name="add" :size="14" />
@@ -849,24 +843,21 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
     </div>
     <template #footer>
       <div class="pdf-preview-actions">
-        <Button
+        <Button size="small"
           label="退出"
           severity="secondary"
           outlined
-          class="fui-btn-secondary"
           @click="pdfPreviewVisible = false"
         />
-        <Button
+        <Button size="small"
           severity="secondary"
           outlined
-          class="fui-btn-secondary"
           @click="togglePdfDocumentTitle"
         >
           <FluentIcon name="arrow-swap" :size="14" />
           <span>{{ pdfDocumentTitle === '报价单' ? '转换为出货单' : '切换为报价单' }}</span>
         </Button>
-        <Button
-          class="fui-btn-primary"
+        <Button size="small"
           @click="generatePdf"
         >
           <FluentIcon name="document-pdf" :size="14" />
@@ -891,7 +882,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   font-size: var(--fui-fs-xs);
   color: var(--fui-text-3, #8a8378);
   line-height: 1.4;
-  margin-top: 1px;
+  margin-top: 2px;
 }
 .quote-conversion.is-inexact { color: var(--fui-warning-fg, #b45309); }
 
@@ -917,7 +908,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   flex: 1;
   min-width: 700px;
   overflow: auto;
-  padding: 16px 24px 28px;
+  padding: 16px 24px 32px;
 }
 
 /* ═══════════════════════════════════════════════════
@@ -927,7 +918,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
   position: sticky;
   z-index: 8;
   top: -16px;
@@ -953,7 +944,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   padding: 0 8px;
   height: 22px;
   border-radius: var(--fui-radius-full);
@@ -1074,7 +1065,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 .form-card {
-  padding: 14px 18px 16px;
+  padding: 12px 16px 16px;
 }
 
 .card-heading {
@@ -1156,7 +1147,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 .items-card .card-heading {
-  padding: 14px 18px 12px;
+  padding: 12px 16px 12px;
   margin-bottom: 0;
 }
 
@@ -1180,7 +1171,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .item-actions summary {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 32px;
   padding: 0 10px;
   border: 1px solid var(--fui-stroke-1);
@@ -1247,7 +1238,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 .items-card .items-table td {
-  padding: 3px 6px;
+  padding: 4px 6px;
   height: 36px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   vertical-align: middle;
@@ -1384,7 +1375,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 
 .unit-badge {
   display: inline-block;
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: var(--fui-radius-sm);
   background: var(--fui-neutral-bg-5);
   color: var(--fui-text-2);
@@ -1536,7 +1527,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 
 .fee-card,
 .summary-card {
-  padding: 14px 18px;
+  padding: 12px 16px;
 }
 
 .fee-card header {
@@ -1611,7 +1602,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   align-items: center;
   justify-content: space-between;
   min-height: 26px;
-  padding: 3px 0;
+  padding: 4px 0;
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
 }
@@ -1753,7 +1744,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 }
 
 .model-match-product-icon {
-  font-size: 20px;
+  font-size: var(--fui-fs-xl);
   color: var(--fui-brand);
 }
 
@@ -1777,7 +1768,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 3px;
+  margin-top: 4px;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
@@ -1836,7 +1827,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   display: flex;
   justify-content: center;
   min-height: 100%;
-  padding: 8px 0 28px;
+  padding: 8px 0 32px;
 }
 
 .pdf-preview-paper {

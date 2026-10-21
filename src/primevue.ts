@@ -29,7 +29,7 @@ const PRESET_LOADERS: Record<PresetName, () => Promise<BasePreset>> = {
   nora: () => import('@primevue/themes/nora').then(module => module.default as BasePreset),
 }
 
-/* Fluent 2 Communication Blue 主色 ramp —— 供 /style-preview 等场景复用 */
+/* Fluent 2 Communication Blue 主色 ramp */
 export const FLUENT_PRIMARY_RAMP = {
   50:  '#EFF6FC',
   100: '#EBF3FC',

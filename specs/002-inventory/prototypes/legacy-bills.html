@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>老系统单据查询 · demo v1</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<script src="legacy-bills-data.js"></script>
+<style>
+/* ── 原型顶栏里的角色切换 ───────────────────────────────── */
+.pt-role { display: flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.pt-role .sel { height: 26px; font-size: var(--fui-fs-sm); }
+
+/* ── 模拟应用外壳（侧边栏 + 主区） ─────────────────────── */
+.app { display: flex; height: calc(100vh - 150px); min-height: 560px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); overflow: hidden; background: var(--fui-neutral-bg-1); }
+.app-side { width: 168px; flex-shrink: 0; border-right: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.app-side .grp { font-size: var(--fui-fs-xs); color: var(--fui-text-3); padding: 12px 8px 4px; }
+.app-side .nav { padding: 6px 8px; border-radius: var(--fui-radius-md); color: var(--fui-text-2); font-size: var(--fui-fs-base); }
+.app-side .nav.on { background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+.app-side .sp { flex: 1; }
+.app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ── 查询页（宽版） ───────────────────────────────────── */
+.lg { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.lg-head { display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px; border-bottom: 1px solid var(--fui-stroke-2); }
+.lg-head h2 { margin: 0; font-size: var(--fui-fs-xl); font-weight: 600; }
+.lg-head .sub { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.lg-head .sp { flex: 1; }
+.ro-tag { font-size: var(--fui-fs-xs); padding: 2px 8px; border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-3); color: var(--fui-text-3); border: 1px solid var(--fui-stroke-2); }
+
+.fbar { display: flex; align-items: center; gap: 8px; padding: 10px 20px; border-bottom: 1px solid var(--fui-stroke-2); flex-wrap: wrap; }
+.fbar .sp { flex: 1; }
+.seg { display: inline-flex; background: var(--fui-neutral-bg-3); border-radius: var(--fui-radius-md); padding: 2px; }
+.seg button { border: 0; background: transparent; height: 26px; padding: 0 10px; border-radius: var(--fui-radius-sm); font: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-2); cursor: pointer; }
+.seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-weight: 600; box-shadow: var(--fui-shadow-subtle); }
+.seg button .n { color: var(--fui-text-3); font-weight: 400; margin-left: 4px; }
+.ftag { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px dashed var(--fui-stroke-1); border-radius: var(--fui-radius-md); font-size: var(--fui-fs-sm); color: var(--fui-text-2); background: transparent; cursor: pointer; }
+.ftag.on { border-style: solid; border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.ftag select { border: 0; background: transparent; font: inherit; color: inherit; outline: none; cursor: pointer; }
+.search { height: 28px; width: 260px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); padding: 0 10px; font: inherit; font-size: var(--fui-fs-sm); background: var(--fui-neutral-bg-1); color: var(--fui-text-1); outline: none; }
+.search:focus { border-color: var(--fui-stroke-focus-1); }
+
+.lg-body { flex: 1; min-height: 0; display: flex; }
+.lg-list { flex: 1; min-width: 0; overflow: auto; }
+.lg-detail { width: 52%; flex-shrink: 0; border-left: 1px solid var(--fui-stroke-2); overflow: auto; display: none; }
+.lg.has-detail .lg-detail { display: block; }
+.lg.has-detail:not(.compact) .c-wide { display: none; }
+.lg-foot { padding: 8px 20px; border-top: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-sm); color: var(--fui-text-3); display: flex; gap: 12px; }
+
+table.lt { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); }
+table.lt th { position: sticky; top: 0; z-index: 1; background: var(--fui-neutral-bg-2); text-align: left; font-weight: 500; color: var(--fui-text-3); font-size: var(--fui-fs-xs); padding: 8px 10px; border-bottom: 1px solid var(--fui-stroke-2); white-space: nowrap; }
+table.lt td { padding: 8px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: top; }
+table.lt tr.lrow { cursor: pointer; }
+table.lt tr.lrow:hover td { background: var(--fui-neutral-hover); }
+table.lt tr.lrow.sel td { background: var(--fui-brand-subtle); }
+table.lt tr.lrow.is-red td { color: var(--fui-text-3); }
+table.lt .r { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.lt .mono { font-family: var(--fui-font-number); white-space: nowrap; }
+table.lt .muted { color: var(--fui-text-3); }
+table.lt .clip { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg.compact table.lt td, .lg.compact table.lt th { padding: 6px; }
+table.lt .neg { color: var(--fui-danger-fg); }
+
+.tp { display: inline-block; font-size: var(--fui-fs-xs); padding: 0 6px; border-radius: var(--fui-radius-sm); line-height: 18px; white-space: nowrap; border: 1px solid transparent; }
+.tp-601 { background: var(--fui-info-bg); color: var(--fui-info-fg); border-color: var(--fui-info-stroke); }
+.tp-602 { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.tp-501, .tp-502 { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.tp-x { background: var(--fui-neutral-bg-3); color: var(--fui-text-2); border-color: var(--fui-stroke-2); }
+.tp-red { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
+.why { display: inline-block; font-size: var(--fui-fs-xs); color: var(--fui-brand); background: var(--fui-brand-subtle); border-radius: var(--fui-radius-sm); padding: 0 4px; margin-left: 4px; line-height: 16px; }
+
+/* ── 单据详情 ───────────────────────────────────────── */
+.dt { padding: 16px 20px 24px; }
+.dt-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.dt-top h3 { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; font-family: var(--fui-font-number); }
+.dt-top .sp { flex: 1; }
+.dt-back { display: none; }
+.kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--fui-stroke-2); border-bottom: 1px solid var(--fui-stroke-2); margin-bottom: 12px; }
+.kv div { min-width: 0; }
+.kv .k { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.kv .v { font-size: var(--fui-fs-sm); overflow-wrap: anywhere; }
+.kv .wide { grid-column: 1 / -1; }
+.dt-sec { font-size: var(--fui-fs-sm); font-weight: 600; margin: 16px 0 6px; }
+.dt-sum { display: flex; justify-content: flex-end; gap: 24px; padding: 10px 10px 0; font-size: var(--fui-fs-sm); }
+.dt-sum b { font-family: var(--fui-font-number); font-size: var(--fui-fs-md); }
+.newcode { font-family: var(--fui-font-number); color: var(--fui-brand); }
+.nocode { color: var(--fui-text-disabled); }
+.addln { border: 0; background: transparent; color: var(--fui-brand); cursor: pointer; font: inherit; font-size: var(--fui-fs-xs); padding: 2px 4px; border-radius: var(--fui-radius-sm); white-space: nowrap; }
+.addln:hover { background: var(--fui-brand-subtle); }
+.addln:disabled { color: var(--fui-text-disabled); cursor: not-allowed; background: transparent; }
+.empty { padding: 48px 20px; text-align: center; color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
+
+/* ── 场景 ②：桌面上两个窗口 ─────────────────────────── */
+.desk-ctl { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); flex-wrap: wrap; }
+.desk { position: relative; height: calc(100vh - 196px); min-height: 600px; overflow: hidden; border-radius: var(--fui-radius-lg); }
+.win { display: flex; flex-direction: column; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-lg); background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-dialog); overflow: hidden; min-width: 0; }
+.win-bar { height: 32px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-xs); color: var(--fui-text-2); }
+.win-bar .sp { flex: 1; }
+.win-bar .ctl { width: 32px; text-align: center; color: var(--fui-text-3); }
+.win-main { position: absolute; inset: 0; box-shadow: none; }
+/* 老系统窗口：浮在开单页上面，可拖、可改大小、可收起 */
+.win-legacy { position: absolute; top: 48px; right: 24px; width: 500px; height: calc(100% - 72px); min-width: 380px; min-height: 320px; resize: both; z-index: 5; }
+.win-legacy .win-bar { cursor: move; user-select: none; }
+.win-legacy .win-bar .ctl { cursor: pointer; border-radius: var(--fui-radius-sm); }
+.win-legacy .win-bar .ctl:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.win-legacy .pin { font-size: var(--fui-fs-xs); color: var(--fui-brand); }
+.win-legacy.closed, .win-legacy.mini { display: none; }
+.win-pill { position: absolute; right: 24px; bottom: 16px; z-index: 6; display: none; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-1); color: var(--fui-brand); box-shadow: var(--fui-shadow-flyout); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer; }
+.win-pill.show { display: inline-flex; }
+.win-pill b { font-family: var(--fui-font-number); }
+.win-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* 模拟的新系统出库单 */
+.sd { padding: 16px 20px; overflow: auto; flex: 1; }
+.sd-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.sd-top h3 { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; }
+.sd-top .sp { flex: 1; }
+.sd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--fui-stroke-2); }
+.sd-f .k { font-size: var(--fui-fs-xs); color: var(--fui-text-3); margin-bottom: 2px; }
+.sd-f .v { height: 30px; display: flex; align-items: center; padding: 0 8px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-3); font-size: var(--fui-fs-sm); gap: 6px; min-width: 0; }
+.sd-f .v span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-f.span2 { grid-column: span 2; }
+.oldbtn { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-md); background: var(--fui-brand-subtle); color: var(--fui-brand); font: inherit; font-size: var(--fui-fs-xs); cursor: pointer; white-space: nowrap; }
+.oldbtn:hover { background: var(--fui-brand-subtle-hover); }
+.oldbtn .cnt { font-weight: 600; font-family: var(--fui-font-number); }
+.oldbtn.none { border-color: var(--fui-stroke-2); background: transparent; color: var(--fui-text-3); }
+.oldprice { border: 0; background: transparent; color: var(--fui-brand); font: inherit; font-size: var(--fui-fs-xs); cursor: pointer; padding: 2px 4px; border-radius: var(--fui-radius-sm); }
+.oldprice:hover { background: var(--fui-brand-subtle); }
+.oldprice small { color: var(--fui-text-3); }
+
+/* 老系统窗口（窄版）：匹配条 + 页签 + 卡片列表 */
+.mbar { padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); font-size: var(--fui-fs-xs); color: var(--fui-text-3); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.mchip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--fui-radius-full); border: 1px solid var(--fui-stroke-1); background: var(--fui-neutral-bg-1); color: var(--fui-text-2); cursor: pointer; font: inherit; font-size: var(--fui-fs-xs); max-width: 100%; }
+.mchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.mchip.on { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.mchip.off { text-decoration: line-through; }
+.mbar .sp { flex: 1; }
+.mbar .lnk { border: 0; background: transparent; color: var(--fui-brand); cursor: pointer; font: inherit; font-size: var(--fui-fs-xs); }
+.wtabs { display: flex; gap: 16px; padding: 0 12px; border-bottom: 1px solid var(--fui-stroke-2); }
+.wtabs button { border: 0; background: transparent; font: inherit; font-size: var(--fui-fs-sm); padding: 8px 0; color: var(--fui-text-2); border-bottom: 2px solid transparent; cursor: pointer; }
+.wtabs button.on { color: var(--fui-brand); border-bottom-color: var(--fui-brand); font-weight: 600; }
+.lg.compact .fbar { padding: 8px 12px; }
+.lg.compact .search { width: 100%; }
+.lg.compact .lg-detail { width: 100%; border-left: 0; }
+.lg.compact.has-detail .lg-list { display: none; }
+.lg.compact .dt { padding: 12px; }
+.lg.compact .dt-back { display: inline-flex; }
+.lg.compact .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lg.compact .lg-foot { padding: 6px 12px; }
+.cards { display: flex; flex-direction: column; }
+.crd { padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); cursor: pointer; font-size: var(--fui-fs-sm); }
+.crd:hover { background: var(--fui-neutral-hover); }
+.crd.is-red { color: var(--fui-text-3); }
+.crd .l1 { display: flex; align-items: center; gap: 6px; }
+.crd .l1 .code { font-family: var(--fui-font-number); font-weight: 600; }
+.crd .l1 .sp { flex: 1; }
+.crd .l1 .date { color: var(--fui-text-3); font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); }
+.crd .l2, .crd .l3 { display: flex; gap: 8px; color: var(--fui-text-3); font-size: var(--fui-fs-xs); margin-top: 2px; }
+.crd .l3 .g { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fui-text-2); }
+.crd .l3 .amt { font-family: var(--fui-font-number); color: var(--fui-text-1); font-weight: 600; }
+
+/* 商品价格页签 */
+.gp { padding: 12px; overflow: auto; flex: 1; }
+.gp-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.gp-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.gp-sum > div { border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); padding: 8px 10px; }
+.gp-sum .k { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.gp-sum .v { font-family: var(--fui-font-number); font-size: var(--fui-fs-md); font-weight: 600; }
+.gp-sum .s { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+tr.mine td { background: var(--fui-brand-subtle); }
+
+.toast { position: fixed; right: 20px; bottom: 20px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); box-shadow: var(--fui-shadow-flyout); border-radius: var(--fui-radius-md); padding: 8px 12px; font-size: var(--fui-fs-sm); max-width: 420px; display: none; z-index: 100; }
+.toast.show { display: block; }
+.notes h3 { font-size: var(--fui-fs-md); margin: 20px 0 8px; }
+.notes p, .notes li { font-size: var(--fui-fs-sm); line-height: 1.7; }
+.notes table { border-collapse: collapse; font-size: var(--fui-fs-sm); margin: 8px 0; }
+.notes td, .notes th { border: 1px solid var(--fui-stroke-2); padding: 6px 10px; text-align: left; vertical-align: top; }
+.notes th { background: var(--fui-neutral-bg-2); font-weight: 500; }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>老系统单据查询</h1>
+  <span class="pt-milestone">Demo v1</span>
+  <span class="pt-spacer"></span>
+  <label class="pt-role">当前账号
+    <select class="sel" id="role">
+      <option value="clerk">店员（无成本权限）</option>
+      <option value="admin">管理员</option>
+    </select>
+  </label>
+  <a href="index.html">← 原型目录</a>
+</div>
+
+<div class="pt-tabs">
+  <button type="button" class="pt-tab active" data-screen="s-page">① 查询页（侧边栏入口）</button>
+  <button type="button" class="pt-tab" data-screen="s-dual">② 开单时对照（新窗口）</button>
+  <button type="button" class="pt-tab" data-screen="s-notes">③ 设计说明 / 待定</button>
+</div>
+
+<!-- ① 查询页 -->
+<section class="pt-screen active" id="s-page">
+  <div class="pt-note">
+    <strong>入口 ①：</strong>侧边栏最下面一组「历史数据 → 老系统单据」。专门翻老单据、查账时用。点一行在右侧看明细，再点同一行或「×」收起。
+    数据是 <code>lk361_archive.db</code> 里的 <b>真实单据</b>（只截了 160 张做演示：夏女士 / 白老师 / 鱼洞1+1 的往来单 + 10-12 之后的全部单据）。右上角切到「管理员」才看得到进货单和成本、毛利。
+  </div>
+  <div class="app">
+    <aside class="app-side">
+      <div class="grp">销售</div>
+      <div class="nav">销售业务</div>
+      <div class="nav">报价单</div>
+      <div class="grp">库存</div>
+      <div class="nav">库存管理</div>
+      <div class="nav">采购入库</div>
+      <div class="nav">进货管理</div>
+      <div class="grp">账务</div>
+      <div class="nav">每日流水</div>
+      <div class="nav">地址账本</div>
+      <div class="sp"></div>
+      <div class="grp">历史数据</div>
+      <div class="nav on">老系统单据</div>
+    </aside>
+    <div class="app-main" id="page-host"></div>
+  </div>
+</section>
+
+<!-- ② 开单时对照 -->
+<section class="pt-screen" id="s-dual">
+  <div class="pt-note">
+    <strong>入口 ② + ③：</strong>底下是新系统的出库单（示意，<b>宽度不变</b>），电话旁边有「老系统 N 张」按钮，N 是按这张单的电话 / 地址 / 客户算出来的老单数量；点它弹出一个<b>浮在上面的独立窗口</b>，已按当前单据筛好。
+    窗口<b>拖标题栏移动、拖右下角改大小</b>，挡住要填的地方时点「—」收起成右下角小条，点小条再展开（位置大小记住）。有第二块屏幕就直接拖过去。
+    窗口可以拖到第二块屏幕，开单页面照常编辑，不受影响。开着「跟随开单页」时，左边换客户，右边自动换。明细行上的「老价」直接跳到这个商品的历史售价。
+  </div>
+  <div class="desk-ctl">
+    换一张单试试：
+    <span class="seg" id="cust-seg"></span>
+  </div>
+  <div class="desk">
+    <div class="win win-main">
+      <div class="win-bar">渝北店 · 进销存<span class="sp"></span><span class="ctl">—</span><span class="ctl">☐</span><span class="ctl">✕</span></div>
+      <div class="win-body"><div class="sd" id="sd-host"></div></div>
+    </div>
+    <div class="win win-legacy" id="legacy-win">
+      <div class="win-bar" id="win-drag">老系统单据（来肯云商 · 只读）<span class="pin" title="始终在开单页上面">📌 置顶</span><span class="sp"></span><span class="ctl" id="win-min" title="收起到右下角">—</span><span class="ctl">☐</span><span class="ctl" id="win-close" title="关闭">✕</span></div>
+      <div class="win-body" id="win-host"></div>
+    </div>
+    <button type="button" class="win-pill" id="win-pill"></button>
+  </div>
+</section>
+
+<!-- ③ 设计说明 -->
+<section class="pt-screen notes" id="s-notes">
+  <div class="card card--standalone"><div class="card-body">
+    <h3 style="margin-top:0">数据从哪来</h3>
+    <ul>
+      <li>老系统备份库 <code>lk361/lk361_archive.db</code> 已拉全：<b id="n-total"></b> 张单据（2018-07-27 ～ 2026-10-16），明细全部拉到，没有失败。</li>
+      <li>正式实现时导出一份精简只读库 <code>lk361_history.db</code>（只留单据头、明细、商品对照，去掉原始压缩数据和预备商品表），和 <code>procurement.db</code> 放一起，后端只读打开，接口走 <code>/api/legacy/*</code>，客户端模式的电脑也能查。<b>不并进新系统的库</b>，不影响库存、报表、欠款。</li>
+      <li>老系统的「客户」基本没法用：93% 的销售单客户都是「零售」，进货单的供货商都是「入库」。能认出人的是单据上的<b>联系人、电话、地址</b>，所以按客户筛选改成按电话 / 地址匹配；鱼洞1+1 这类老系统里单独建了档的客户，按客户名匹配。</li>
+      <li>明细里的「新系统编号」来自这次导入写下的商品对照表（<code>lk_goods_map</code>），只有导入过的商品才有；其余显示「—」。</li>
+    </ul>
+
+    <h3>三个入口</h3>
+    <table>
+      <tr><th>入口</th><th>做法</th></tr>
+      <tr><td>① 侧边栏「历史数据 → 老系统单据」</td><td>完整查询页：类型分段、日期、显示红冲、搜索（单号 / 联系人 / 电话 / 地址 / 编号 / 货号 / 新系统编号）。右侧看明细。页头「在新窗口打开」。</td></tr>
+      <tr><td>② 独立窗口</td><td><b>浮在开单页上面，不挤占开单页宽度</b>：默认贴右侧、约 500px 宽，置顶；可拖动、改大小，「—」收起成右下角小条（显示当前匹配的张数），位置和大小记住。Electron 再开一个窗口，只装这个查询页的窄版（卡片列表 + 详情替换列表），没有侧边栏，可拖到副屏。只开一个，重复点击就把它提到前面并换筛选条件。</td></tr>
+      <tr><td>③ 出库单 / 退货单里的按钮</td><td>电话旁「老系统 N 张」：打开 ② 并按当前单据匹配；明细行「老价」：打开 ② 的「商品价格」页签。没有匹配时按钮变灰、显示「老系统无记录」。</td></tr>
+    </table>
+
+    <h3>匹配规则（demo 里的写法）</h3>
+    <ul>
+      <li><b>电话</b>：取当前单据收货电话的 11 位数字，老单据电话字段里包含它就算（老单常写成「136…/151…」两个号）。</li>
+      <li><b>地址</b>：去掉空格后，互相包含且至少 6 个字就算（例：「中交中央公园懿颂5栋3单元1-2」也能匹配「中央公园懿颂5栋3单元1-2」）。</li>
+      <li><b>客户名</b>：当前客户不是散客、且老系统里有同名客户时才可用。</li>
+      <li>三项任意一项命中即列出，卡片上用小标签写明命中的是哪一项；点匹配条上的标签可以单独关掉某一项，「看全部」解除匹配。</li>
+    </ul>
+
+    <h3>红冲的显示</h3>
+    <p>老系统红冲会生成一对：原单标「已红冲」，另有一张负数的红冲单。默认隐藏红冲单、原单置灰；打开「显示红冲单」才列出来。</p>
+
+    <h3>权限</h3>
+    <p>进货单 / 进货退货、成本价、毛利只给有「查看成本」权限的账号；店员看不到进货类型的分段，明细里没有成本列。</p>
+
+    <h3 style="color:var(--fui-warning-fg)">待你定</h3>
+    <ol>
+      <li><b>「加到当前单」要不要做？</b> demo 里窗口打开时，老单明细每行有「加入」按钮，把新系统编号 + 数量 + 单价带进左边的出库单（老客户返单时省事）。色号要重新选批次。只有能对上新系统编号的行可以加。</li>
+      <li><b>侧边栏位置</b>：放最下面「历史数据」一组（demo），还是放进「销售业务」页签里？我建议单独一组，用完一两年可以整组隐藏。</li>
+      <li><b>报损 / 报溢 / 成本调价 / 换货</b> 放进「其他」一个分段就够了吗？</li>
+      <li><b>客户端模式</b>：其他电脑通过服务端查，第一次打开老系统窗口会慢一点（库约百 MB 以内）。可以接受吗？</li>
+      <li><b>Ctrl+K 搜老单号</b>：放到第二期？</li>
+    </ol>
+
+    <h3>正式实现要改的地方</h3>
+    <ul>
+      <li>脚本：从备份库导出 <code>lk361_history.db</code>（建电话、地址、日期、单号、货号索引）。</li>
+      <li>后端：只读打开 + <code>/api/legacy/bills</code>（列表 / 筛选 / 匹配计数）、<code>/api/legacy/bills/:id</code>、<code>/api/legacy/goods/:gid/prices</code>；进货和成本按权限裁掉。</li>
+      <li>Electron：<code>legacy-window</code> IPC，单例窗口，加载 <code>#/legacy?compact=1&amp;phone=…&amp;addr=…</code>；已开就 <code>focus</code> + 发消息换条件。</li>
+      <li>前端：<code>LegacyBillsView.vue</code>（宽 / 窄两种布局，FilterBar + SegFilter + FilterToggle + SearchBox），出库单 / 退货单加按钮和「老价」。</li>
+    </ul>
+  </div></div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const D = window.LEGACY
+  const $ = (id) => document.getElementById(id)
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+  const money = (n) => (n == null ? '' : (n < 0 ? '-' : '') + '¥' + Math.abs(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+  const qty = (n) => (n == null ? '' : Number(n).toLocaleString('zh-CN', { maximumFractionDigits: 2 }))
+  const TYPE = { 501: '进货', 502: '进货退货', 601: '出库', 602: '退货', 603: '换货', 705: '报损', 706: '报溢', 707: '成本调价', 802: '付款' }
+  const SEGS = [
+    { key: 'all', label: '全部', types: null },
+    { key: 'out', label: '出库', types: [601] },
+    { key: 'ret', label: '退货', types: [602] },
+    { key: 'in', label: '进货', types: [501, 502], admin: true },
+    { key: 'other', label: '其他', types: [603, 705, 706, 707, 802] },
+  ]
+  let role = 'clerk'
+  const isAdmin = () => role === 'admin'
+  const norm = (s) => String(s || '').replace(/\s+/g, '')
+  const digits = (s) => String(s || '').replace(/\D/g, '')
+  const custOf = (b) => (b.partner_name && b.partner_name !== '零售' ? b.partner_name : '')
+  const who = (b) => b.contactor || custOf(b) || b.partner_name || ''
+  const goodsSum = (b) => {
+    const names = b.lines.filter((l) => l.body === 'body0').map((l) => l.name)
+    return names.slice(0, 2).join('、') + (names.length > 2 ? ` 等 ${names.length} 项` : '')
+  }
+  const billQty = (b) => (b.billtype === 601 || b.billtype === 502 ? b.qty_out : b.qty_in) || b.qty_out || b.qty_in
+  const typePill = (b) => `<span class="tp ${[601, 602, 501, 502].includes(b.billtype) ? 'tp-' + b.billtype : 'tp-x'}">${TYPE[b.billtype] || b.billtype}</span>`
+  const redPill = (b) => (b.ifred === 1 ? ' <span class="tp tp-red">已红冲</span>' : b.ifred === 2 ? ' <span class="tp tp-red">红冲单</span>' : '')
+  function toast(msg) { const t = $('toast'); t.innerHTML = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600) }
+
+  /** 匹配：返回命中的项（电话 / 地址 / 客户） */
+  function matchWhy(b, ctx) {
+    if (!ctx) return []
+    const why = []
+    if (ctx.on.phone && ctx.phone && digits(b.phone).includes(digits(ctx.phone))) why.push('电话')
+    if (ctx.on.addr && ctx.addr) {
+      const a = norm(b.addr), c = norm(ctx.addr)
+      if (a.length >= 6 && c.length >= 6 && (a.includes(c) || c.includes(a))) why.push('地址')
+    }
+    if (ctx.on.cust && ctx.cust && b.partner_name === ctx.cust) why.push('客户')
+    return why
+  }
+
+  /* ════════════ 查询视图（宽 / 窄共用） ════════════ */
+  function Viewer(host, opts) {
+    const st = { seg: 'all', q: '', showRed: false, period: 'all', sel: null, tab: 'bills', gid: null }
+    this.st = st
+    this.ctx = null // { phone, addr, cust, on:{phone,addr,cust} }
+    const self = this
+
+    function visible() {
+      const seg = SEGS.find((s) => s.key === st.seg)
+      const q = st.q.trim().toLowerCase()
+      return D.bills.filter((b) => {
+        if (!isAdmin() && [501, 502, 707].includes(b.billtype)) return false
+        if (!st.showRed && b.ifred === 2) return false
+        if (seg.types && !seg.types.includes(b.billtype)) return false
+        if (st.period === '3m' && b.billdate < '2026-07-21') return false
+        if (st.period === 'y' && b.billdate < '2026-01-01') return false
+        if (st.period === 'old' && b.billdate >= '2026-01-01') return false
+        if (self.ctx && matchWhy(b, self.ctx).length === 0) return false
+        if (q) {
+          const hay = [b.billcode, b.contactor, b.phone, b.addr, b.remark, b.partner_name, ...b.lines.flatMap((l) => [l.name, l.gcode, l.newCode])].join(' ').toLowerCase()
+          if (!hay.includes(q)) return false
+        }
+        return true
+      }).sort((a, b) => (b.postdate || b.billdate).localeCompare(a.postdate || a.billdate))
+    }
+
+    function segCount(seg) {
+      const keep = st.seg; st.seg = seg.key; const n = visible().length; st.seg = keep; return n
+    }
+
+    function filterBar() {
+      const segs = SEGS.filter((s) => !s.admin || isAdmin())
+      return `<div class="fbar">
+        <span class="seg">${segs.map((s) => `<button type="button" data-seg="${s.key}" class="${st.seg === s.key ? 'on' : ''}">${s.label}<span class="n">${segCount(s)}</span></button>`).join('')}</span>
+        <label class="ftag ${st.period !== 'all' ? 'on' : ''}">日期
+          <select data-period>
+            <option value="all" ${st.period === 'all' ? 'selected' : ''}>全部</option>
+            <option value="3m" ${st.period === '3m' ? 'selected' : ''}>近 3 个月</option>
+            <option value="y" ${st.period === 'y' ? 'selected' : ''}>今年</option>
+            <option value="old" ${st.period === 'old' ? 'selected' : ''}>2025 及以前</option>
+          </select></label>
+        <button type="button" class="ftag ${st.showRed ? 'on' : ''}" data-red>显示红冲单</button>
+        ${opts.compact ? '' : '<span class="sp"></span>'}
+        <input class="search" data-q placeholder="单号 / 联系人 / 电话 / 地址 / 编号 / 货号" value="${esc(st.q)}">
+      </div>`
+    }
+
+    function table(list) {
+      if (!list.length) return '<div class="empty">没有符合条件的老单据</div>'
+      return `<table class="lt"><thead><tr><th>日期</th><th>单号</th><th>类型</th><th>客户 / 联系人</th><th>电话</th><th class="c-wide">地址</th><th class="c-wide">商品</th><th class="r">数量</th><th class="r">金额</th></tr></thead><tbody>
+      ${list.map((b) => `<tr class="lrow ${st.sel === b.billid ? 'sel' : ''} ${b.ifred ? 'is-red' : ''}" data-id="${b.billid}">
+        <td class="mono">${b.billdate}</td>
+        <td class="mono">${esc(b.billcode)}</td>
+        <td>${typePill(b)}${redPill(b)}</td>
+        <td>${esc(who(b))}${custOf(b) && b.contactor ? `<div class="muted">${esc(custOf(b))}</div>` : ''}</td>
+        <td class="mono muted">${esc(b.phone || '')}</td>
+        <td class="clip muted c-wide" title="${esc(b.addr || '')}">${esc(b.addr || '')}</td>
+        <td class="clip c-wide">${esc(goodsSum(b))}</td>
+        <td class="r">${qty(billQty(b))}</td>
+        <td class="r ${b.total_money < 0 ? 'neg' : ''}">${money(b.total_money)}</td></tr>`).join('')}
+      </tbody></table>`
+    }
+
+    function cards(list) {
+      if (!list.length) return `<div class="empty">${self.ctx ? '老系统里没有这位客户的单据<br>可以点上面「看全部」再搜' : '没有符合条件的老单据'}</div>`
+      return `<div class="cards">${list.map((b) => {
+        const why = matchWhy(b, self.ctx)
+        return `<div class="crd ${b.ifred ? 'is-red' : ''}" data-id="${b.billid}">
+          <div class="l1">${typePill(b)}<span class="code">${esc(b.billcode)}</span>${redPill(b)}<span class="sp"></span><span class="date">${b.billdate}</span></div>
+          <div class="l2"><span>${esc(who(b))}</span><span>${esc(b.phone || '')}</span>${why.map((w) => `<span class="why">${w}</span>`).join('')}</div>
+          <div class="l3"><span class="g">${esc(goodsSum(b))}</span><span class="amt">${money(b.total_money)}</span></div>
+        </div>`
+      }).join('')}</div>`
+    }
+
+    function detail(b) {
+      if (!b) return ''
+      const admin = isAdmin()
+      const canAdd = opts.compact && opts.onAdd && [601, 602].includes(b.billtype)
+      const body = (name) => {
+        const ls = b.lines.filter((l) => l.body === name)
+        if (!ls.length) return ''
+        let cost = 0, sale = 0
+        ls.forEach((l) => { cost += (l.costMoney || 0); sale += (l.money || 0) })
+        return `${name === 'body1' ? '<div class="dt-sec">换入明细</div>' : (b.billtype === 603 ? '<div class="dt-sec">换出明细</div>' : '')}
+        <table class="lt"><thead><tr><th>编号</th>${opts.compact ? '' : '<th>货号</th>'}<th>色号</th>${opts.compact ? '' : '<th>规格</th>'}<th class="r">数量</th><th class="r">单价</th><th class="r">金额</th>${admin ? '<th class="r">成本价</th><th class="r">毛利</th>' : ''}<th>${opts.compact ? '新编号' : '新系统编号'}</th>${canAdd ? '<th></th>' : ''}</tr></thead><tbody>
+        ${ls.map((l, i) => `<tr>
+          <td>${esc(l.name)}${opts.compact ? `<div class="muted">${esc([l.gcode, l.spec, l.brand].filter(Boolean).join(' · '))}</div>` : (l.brand ? `<div class="muted">${esc(l.brand)}</div>` : '')}</td>
+          ${opts.compact ? '' : `<td class="mono muted">${esc(l.gcode)}</td>`}
+          <td>${esc(l.pattern || '')}</td>
+          ${opts.compact ? '' : `<td class="muted">${esc(l.spec || '')}</td>`}
+          <td class="r">${qty(l.qty)} <span class="muted">${esc(l.unit || '')}</span></td>
+          <td class="r">${money(l.price)}</td>
+          <td class="r">${money(l.money)}</td>
+          ${admin ? `<td class="r muted">${money(l.cost)}</td><td class="r">${[601, 602].includes(b.billtype) && l.costMoney != null ? money(l.money - l.costMoney) : ''}</td>` : ''}
+          <td>${l.newCode ? `<span class="newcode">${esc(l.newCode)}</span>` : '<span class="nocode">—</span>'}</td>
+          ${canAdd ? `<td><button type="button" class="addln" data-add="${name}:${i}" ${l.newCode ? '' : 'disabled title="新系统没有对应编号，不能加入"'}>加入</button></td>` : ''}
+        </tr>`).join('')}
+        </tbody></table>
+        <div class="dt-sum"><span>数量 <b>${qty(ls.reduce((s, l) => s + (l.qty || 0), 0))}</b></span><span>金额 <b>${money(sale)}</b></span>${admin && [601, 602].includes(b.billtype) ? `<span>毛利 <b>${money(sale - cost)}</b></span>` : ''}</div>`
+      }
+      return `<div class="dt">
+        <div class="dt-top">
+          <button type="button" class="btn btn-sm dt-back" data-close>← 返回列表</button>
+          <h3>${esc(b.billcode)}</h3>${typePill(b)}${redPill(b)}<span class="sp"></span>
+          ${opts.compact ? '' : '<button type="button" class="btn btn-sm" data-close>✕</button>'}
+        </div>
+        <div class="kv">
+          <div><div class="k">单据日期</div><div class="v">${b.billdate}</div></div>
+          <div><div class="k">过账时间</div><div class="v">${esc(b.postdate || '')}</div></div>
+          <div><div class="k">结算</div><div class="v">${esc(b.settled_text || '—')}</div></div>
+          <div><div class="k">${[501, 502].includes(b.billtype) ? '供货方' : '客户'}</div><div class="v">${esc(b.partner_name || '—')}</div></div>
+          <div><div class="k">联系人</div><div class="v">${esc(b.contactor || '—')}</div></div>
+          <div><div class="k">电话</div><div class="v">${esc(b.phone || '—')}</div></div>
+          <div class="wide"><div class="k">地址</div><div class="v">${esc(b.addr || '—')}</div></div>
+          <div><div class="k">经手人</div><div class="v">${esc(b.employee || '—')}</div></div>
+          <div><div class="k">制单</div><div class="v">${esc(b.creator || '—')}</div></div>
+          <div><div class="k">仓库</div><div class="v">${esc(b.store_out || b.store_in || '—')}</div></div>
+          ${b.remark ? `<div class="wide"><div class="k">备注</div><div class="v">${esc(b.remark)}</div></div>` : ''}
+        </div>
+        ${body('body0')}${body('body1')}
+      </div>`
+    }
+
+    /* 商品价格页签（只在窄版窗口里） */
+    function goodsPanel() {
+      const gids = Object.keys(D.hist)
+      const nameOf = (gid) => { for (const b of D.bills) for (const l of b.lines) if (String(l.gid) === gid) return l; return null }
+      if (!st.gid) st.gid = gids[0]
+      const rows = D.hist[st.gid] || []
+      const g = nameOf(st.gid) || {}
+      const sales = rows.filter((r) => r.type === 601)
+      const mine = sales.filter((r) => matchWhy({ phone: r.phone, addr: r.addr, partner_name: r.partner }, self.ctx).length)
+      const prices = sales.filter((r) => r.price > 0).slice(0, 10).map((r) => r.price)
+      const visibleRows = rows.filter((r) => r.type !== 501 || isAdmin())
+      return `<div class="gp">
+        <div class="gp-pick">${gids.map((id) => { const x = nameOf(id) || {}; return `<button type="button" class="mchip ${id === st.gid ? 'on' : ''}" data-gid="${id}"><span>${esc(x.newCode || x.name)}</span></button>` }).join('')}</div>
+        <div style="font-size:var(--fui-fs-sm);margin-bottom:8px"><b>${esc(g.name || '')}</b> <span class="muted" style="color:var(--fui-text-3)">货号 ${esc(g.gcode || '')} · ${esc(g.spec || '')}${g.newCode ? ' · 新系统 <span class="newcode">' + esc(g.newCode) + '</span>' : ''}</span></div>
+        <div class="gp-sum">
+          <div><div class="k">这位客户上次</div><div class="v">${mine[0] ? money(mine[0].price) : '—'}</div><div class="s">${mine[0] ? mine[0].date + ' · ' + qty(mine[0].qty) + ' ' + esc(mine[0].unit) : self.ctx ? '没买过' : '未按客户匹配'}</div></div>
+          <div><div class="k">最近一次售价</div><div class="v">${sales[0] ? money(sales[0].price) : '—'}</div><div class="s">${sales[0] ? sales[0].date : ''}</div></div>
+          <div><div class="k">最近 10 次区间（不含 0 元）</div><div class="v">${prices.length ? money(Math.min(...prices)) + ' ~ ' + money(Math.max(...prices)).replace('¥', '') : '—'}</div><div class="s">${isAdmin() && rows.find((r) => r.cost) ? '成本价 ' + money(rows.find((r) => r.cost).cost) : ''}</div></div>
+        </div>
+        <table class="lt"><thead><tr><th>日期</th><th>类型</th><th>客户 / 联系人</th><th>色号</th><th class="r">数量</th><th class="r">单价</th></tr></thead><tbody>
+        ${visibleRows.map((r) => {
+          const m = matchWhy({ phone: r.phone, addr: r.addr, partner_name: r.partner }, self.ctx).length
+          return `<tr class="${m ? 'mine' : ''}"><td class="mono">${r.date}</td><td><span class="tp ${'tp-' + r.type}">${TYPE[r.type]}</span></td><td>${esc(r.contactor || (r.partner !== '零售' ? r.partner : '零售'))}${m ? '<span class="why">这位客户</span>' : ''}</td><td>${esc(r.pattern || '')}</td><td class="r">${qty(r.qty)}</td><td class="r">${money(r.price)}</td></tr>`
+        }).join('')}
+        </tbody></table>
+        <p style="font-size:var(--fui-fs-xs);color:var(--fui-text-3)">demo 只带了 5 个商品的价格史；正式版按新系统编号反查对应的老商品。</p>
+      </div>`
+    }
+
+    function matchBar() {
+      const c = self.ctx
+      if (!opts.compact) return ''
+      if (!c) return `<div class="mbar">未按单据匹配，显示全部老单据<span class="sp"></span>${self.lastCtx ? '<button type="button" class="lnk" data-rematch>按当前单据匹配</button>' : ''}</div>`
+      const chip = (k, label, val, usable) => usable ? `<button type="button" class="mchip ${c.on[k] ? 'on' : 'off'}" data-m="${k}"><b>${label}</b><span>${esc(val)}</span></button>` : ''
+      return `<div class="mbar">按当前单据匹配：
+        ${chip('phone', '电话', c.phone, !!c.phone)}${chip('addr', '地址', c.addr, !!c.addr)}${chip('cust', '客户', c.cust, !!c.cust)}
+        <span class="sp"></span><button type="button" class="lnk" data-all>看全部</button></div>`
+    }
+
+    this.render = function () {
+      const list = visible()
+      const selBill = st.sel ? D.bills.find((b) => b.billid === st.sel) : null
+      if (selBill && !list.includes(selBill)) st.sel = null
+      const head = opts.compact ? '' : `<div class="lg-head"><h2>老系统单据</h2><span class="ro-tag">只读</span>
+        <span class="sub">来肯云商 · ${D.stats.range[0]} ～ ${D.stats.range[1]} · 共 ${D.stats.total.toLocaleString()} 张</span><span class="sp"></span>
+        <button type="button" class="btn" data-popout>在新窗口打开 ↗</button></div>`
+      const tabs = opts.compact ? `<div class="wtabs"><button type="button" data-tab="bills" class="${st.tab === 'bills' ? 'on' : ''}">单据 ${list.length}</button><button type="button" data-tab="goods" class="${st.tab === 'goods' ? 'on' : ''}">商品价格</button></div>` : ''
+      const main = st.tab === 'goods' && opts.compact
+        ? goodsPanel()
+        : `${filterBar()}<div class="lg-body"><div class="lg-list">${opts.compact ? cards(list) : table(list)}</div><div class="lg-detail">${detail(st.sel ? D.bills.find((b) => b.billid === st.sel) : null)}</div></div>
+           <div class="lg-foot"><span>${list.length} 张</span><span>演示数据只截了 ${D.bills.length} 张</span></div>`
+      host.innerHTML = `<div class="lg ${opts.compact ? 'compact' : ''} ${st.sel && st.tab === 'bills' ? 'has-detail' : ''}">${head}${matchBar()}${tabs}${main}</div>`
+      const qi = host.querySelector('[data-q]')
+      if (qi && self.focusQ) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); self.focusQ = false }
+    }
+
+    host.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-seg],[data-red],[data-id],[data-close],[data-popout],[data-tab],[data-gid],[data-m],[data-all],[data-rematch],[data-add]')
+      if (!t) return
+      if (t.dataset.seg) st.seg = t.dataset.seg
+      else if (t.hasAttribute('data-red')) st.showRed = !st.showRed
+      else if (t.dataset.id) { const id = Number(t.dataset.id); st.sel = st.sel === id ? null : id }
+      else if (t.hasAttribute('data-close')) st.sel = null
+      else if (t.hasAttribute('data-popout')) return opts.onPopout && opts.onPopout()
+      else if (t.dataset.tab) st.tab = t.dataset.tab
+      else if (t.dataset.gid) st.gid = t.dataset.gid
+      else if (t.dataset.m) { self.ctx.on[t.dataset.m] = !self.ctx.on[t.dataset.m] }
+      else if (t.hasAttribute('data-all')) { self.lastCtx = self.ctx; self.ctx = null }
+      else if (t.hasAttribute('data-rematch')) { self.ctx = self.lastCtx }
+      else if (t.dataset.add) {
+        const [body, i] = t.dataset.add.split(':')
+        const b = D.bills.find((x) => x.billid === st.sel)
+        const l = b.lines.filter((x) => x.body === body)[Number(i)]
+        return opts.onAdd(l)
+      }
+      self.render()
+    })
+    host.addEventListener('input', (e) => { if (e.target.matches('[data-q]')) { st.q = e.target.value; self.focusQ = true; self.render() } })
+    host.addEventListener('change', (e) => { if (e.target.matches('[data-period]')) { st.period = e.target.value; self.render() } })
+  }
+
+  /* ════════════ ① 查询页 ════════════ */
+  const page = new Viewer($('page-host'), { compact: false, onPopout: () => { document.querySelector('[data-screen="s-dual"]').click(); openWin() } })
+
+  /* ════════════ ② 开单页 + 独立窗口 ════════════ */
+  const CUSTS = [
+    { key: 'xia', label: '夏女士（散客，电话 + 地址）', cust: '零售', walk: true, recipient: '夏女士', phone: '13883660319', addr: '中央公园懿颂5栋3单元1-2' },
+    { key: 'bai', label: '白老师（散客，只有电话）', cust: '零售', walk: true, recipient: '白老师', phone: '15618479206', addr: '御景湖山璟樾10-14-4' },
+    { key: 'yd', label: '鱼洞1+1（老客户档案）', cust: '鱼洞1+1', walk: false, recipient: '', phone: '', addr: '' },
+    { key: 'new', label: '新客户（老系统没有）', cust: '零售', walk: true, recipient: '刘先生', phone: '13900001111', addr: '龙湖春森彼岸3-8-2' },
+  ]
+  let cur = CUSTS[0]
+  let follow = true
+  const draft = []
+  const gidLines = Object.keys(D.hist).map((gid) => { for (const b of D.bills) for (const l of b.lines) if (String(l.gid) === gid) return l })
+  function resetDraft() { draft.length = 0; gidLines.slice(0, 3).forEach((l) => draft.push({ ...l, qty: 10, price: l.price, from: '' })) }
+  resetDraft()
+
+  const win = new Viewer($('win-host'), {
+    compact: true,
+    onAdd: (l) => { draft.push({ ...l, from: '老单' }); renderSd(); toast(`已加到当前出库单：<b>${esc(l.newCode)}</b> × ${qty(l.qty)}，单价 ${money(l.price)}。<br>色号要在出库单里重新选批次。`) },
+  })
+  function ctxOf(c) {
+    return { phone: c.phone, addr: c.addr, cust: c.walk ? '' : c.cust, on: { phone: true, addr: true, cust: true } }
+  }
+  function countFor(c) { const ctx = ctxOf(c); return D.bills.filter((b) => b.ifred !== 2 && (isAdmin() || ![501, 502].includes(b.billtype)) && matchWhy(b, ctx).length).length }
+
+  function renderSd() {
+    const n = countFor(cur)
+    const btn = n ? `<button type="button" class="oldbtn" id="old-open">老系统 <span class="cnt">${n}</span> 张 ↗</button>` : '<button type="button" class="oldbtn none" id="old-open">老系统无记录</button>'
+    $('sd-host').innerHTML = `
+      <div class="sd-top"><h3>出库单</h3><span class="pill pill--draft">草稿</span><span class="sp"></span><button type="button" class="btn">保存</button><button type="button" class="btn btn-primary">过账</button></div>
+      <div class="sd-grid">
+        <div class="sd-f"><div class="k">客户</div><div class="v"><span>${cur.walk ? '散客' : esc(cur.cust)}</span></div></div>
+        <div class="sd-f"><div class="k">收货人</div><div class="v"><span>${esc(cur.recipient || '—')}</span></div></div>
+        <div class="sd-f"><div class="k">电话</div><div class="v"><span style="flex:1">${esc(cur.phone || '—')}</span>${btn}</div></div>
+        <div class="sd-f span2"><div class="k">地址</div><div class="v"><span>${esc(cur.addr || '—')}</span></div></div>
+        <div class="sd-f"><div class="k">日期</div><div class="v"><span>2026-10-21</span></div></div>
+      </div>
+      <div class="dt-sec">明细</div>
+      <table class="lt"><thead><tr><th>编号</th><th>色号</th><th>规格</th><th class="r">数量</th><th class="r">单价</th><th class="r">金额</th><th></th></tr></thead><tbody>
+      ${draft.map((l) => `<tr><td><span class="newcode">${esc(l.newCode || l.name)}</span>${l.from ? ' <span class="why">' + l.from + '</span>' : ''}</td><td class="muted">${l.from ? '待选批次' : esc(l.pattern || 'DF')}</td><td class="muted">${esc(l.spec || '')}</td><td class="r">${qty(l.qty)}</td><td class="r">${money(l.price)}</td><td class="r">${money(l.qty * l.price)}</td>
+        <td>${D.hist[l.gid] ? `<button type="button" class="oldprice" data-oldprice="${l.gid}">老价 <small>↗</small></button>` : ''}</td></tr>`).join('')}
+      </tbody></table>
+      <div class="dt-sum"><span>合计 <b>${money(draft.reduce((s, l) => s + l.qty * l.price, 0))}</b></span></div>`
+  }
+
+  function openWin(tab, gid) {
+    $('legacy-win').classList.remove('closed', 'mini'); $('win-pill').classList.remove('show')
+    win.ctx = ctxOf(cur); win.lastCtx = null
+    win.st.sel = null
+    win.st.tab = tab || 'bills'
+    if (gid) win.st.gid = String(gid)
+    win.render()
+  }
+
+  $('cust-seg').innerHTML = CUSTS.map((c) => `<button type="button" data-c="${c.key}" class="${c === cur ? 'on' : ''}">${c.label}</button>`).join('') +
+    ''
+  $('cust-seg').insertAdjacentHTML('afterend', '<label class="ftag on" style="margin-left:8px"><input type="checkbox" id="follow" checked> 老系统窗口跟随开单页</label>')
+  $('cust-seg').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-c]'); if (!b) return
+    cur = CUSTS.find((c) => c.key === b.dataset.c)
+    $('cust-seg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b))
+    resetDraft(); renderSd()
+    if (follow && !$('legacy-win').classList.contains('closed')) { win.ctx = ctxOf(cur); win.st.sel = null; win.render(); if ($('win-pill').classList.contains('show')) $('win-pill').innerHTML = pillText() }
+  })
+  document.addEventListener('change', (e) => { if (e.target.id === 'follow') follow = e.target.checked })
+  $('sd-host').addEventListener('click', (e) => {
+    if (e.target.closest('#old-open')) return openWin('bills')
+    const p = e.target.closest('[data-oldprice]'); if (p) openWin('goods', p.dataset.oldprice)
+  })
+  const lw = $('legacy-win')
+  function pillText() { const n = countFor(cur); return `老系统 · ${esc(cur.recipient || cur.cust)} <b>${n}</b> 张 ▴` }
+  $('win-close').addEventListener('click', () => { lw.classList.add('closed'); $('win-pill').classList.remove('show') })
+  $('win-min').addEventListener('click', () => { lw.classList.add('mini'); $('win-pill').innerHTML = pillText(); $('win-pill').classList.add('show') })
+  $('win-pill').addEventListener('click', () => { lw.classList.remove('mini'); $('win-pill').classList.remove('show') })
+  // 拖标题栏移动（限制在桌面范围内）
+  $('win-drag').addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.ctl')) return
+    const desk = lw.parentElement.getBoundingClientRect(), r = lw.getBoundingClientRect()
+    const dx = e.clientX - r.left, dy = e.clientY - r.top
+    const move = (ev) => {
+      const x = Math.max(0, Math.min(desk.width - r.width, ev.clientX - desk.left - dx))
+      const y = Math.max(0, Math.min(desk.height - 32, ev.clientY - desk.top - dy))
+      lw.style.left = x + 'px'; lw.style.top = y + 'px'; lw.style.right = 'auto'
+    }
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up) }
+    addEventListener('pointermove', move); addEventListener('pointerup', up)
+  })
+
+  /* ════════════ 公共 ════════════ */
+  $('role').addEventListener('change', (e) => { role = e.target.value; if (!isAdmin() && page.st.seg === 'in') page.st.seg = 'all'; page.render(); win.render(); renderSd() })
+  $('n-total').textContent = D.stats.total.toLocaleString()
+  document.querySelectorAll('.pt-tab').forEach((tab) => tab.addEventListener('click', () => {
+    document.querySelectorAll('.pt-tab').forEach((t) => t.classList.toggle('active', t === tab))
+    document.querySelectorAll('.pt-screen').forEach((s) => s.classList.toggle('active', s.id === tab.dataset.screen))
+  }))
+  page.render(); renderSd(); openWin('bills')
+  // 截图 / 直达用：?s=场景 &sel=单据id（查询页打开详情）&w=goods（窗口切到商品价格）&role=admin
+  const qs = new URLSearchParams(location.search)
+  if (qs.get('role')) { $('role').value = qs.get('role'); $('role').dispatchEvent(new Event('change')) }
+  if (qs.get('sel')) { page.st.sel = Number(qs.get('sel')); page.render() }
+  if (qs.get('w') === 'goods') openWin('goods')
+  if (qs.get('w') === 'mini') $('win-min').click()
+  if (qs.get('w') === 'bill') { win.st.sel = Number(qs.get('wsel')); win.render() }
+  const s = qs.get('s')
+  if (s) document.querySelector(`[data-screen="${s}"]`)?.click()
+})()
+</script>
+</body>
+</html>

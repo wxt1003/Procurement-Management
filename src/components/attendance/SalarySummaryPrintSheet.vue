@@ -158,7 +158,7 @@ function adjustmentText(value: number) {
   padding: 28px 30px 22px;
   color: #1f2937;
   background: #fff;
-  font-family: var(--font-ui);
+  font-family: var(--fui-font-base);
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
 }

@@ -124,11 +124,11 @@ function handleArchive() {
 
       <div class="profile-actions">
         <template v-if="inlineLedger!.status === 'ACTIVE'">
-          <Button label="记欠款" class="btn-debt" @click="openTxForm('DEBT')">
+          <Button size="small" label="记欠款" class="btn-debt" @click="openTxForm('DEBT')">
             <FluentIcon name="receipt" :size="14" />
             <span>记欠款</span>
           </Button>
-          <Button label="记收款" class="btn-paid" @click="openTxForm('PAYMENT')">
+          <Button size="small" label="记收款" class="btn-paid" @click="openTxForm('PAYMENT')">
             <FluentIcon name="money" :size="14" />
             <span>记收款</span>
           </Button>

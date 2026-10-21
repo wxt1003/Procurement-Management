@@ -13,6 +13,7 @@ import {
   type RemoteConfigState,
 } from './remoteConfigContract'
 import { registerPrintIpc } from './printIpc'
+import { registerLegacyWindowIpc } from './legacyWindow'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -37,11 +38,9 @@ function createWindow() {
     show: false,
     title: 'AIO DataCenter',
     frame: false,
-    icon: app.isPackaged
-      ? path.join(process.resourcesPath, 'icon.ico')
-      : path.join(process.env.APP_ROOT, 'build', 'icon.ico'),
+    icon: appIconPath(),
     webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
+      preload: preloadPath(),
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -57,14 +56,25 @@ function createWindow() {
   win.maximize()
   win.show()
 
+  loadRenderer(win).catch(error => console.error('[window] load failed:', error))
+}
+
+const appIconPath = () => (app.isPackaged
+  ? path.join(process.resourcesPath, 'icon.ico')
+  : path.join(process.env.APP_ROOT!, 'build', 'icon.ico'))
+const preloadPath = () => path.join(__dirname, 'preload.cjs')
+
+/** 加载渲染进程：开发时连开发服务器，打包后读 dist；远程模式带上服务端地址。hash 是路由（老系统浮窗用） */
+async function loadRenderer(target: BrowserWindow, hash = '') {
   if (VITE_DEV_SERVER_URL) {
     const devUrl = remoteApiBaseUrl
       ? `${VITE_DEV_SERVER_URL}?apiBaseUrl=${encodeURIComponent(remoteApiBaseUrl)}`
       : VITE_DEV_SERVER_URL
-    win.loadURL(devUrl)
+    await target.loadURL(hash ? `${devUrl}#${hash}` : devUrl)
   } else {
-    win.loadFile(path.join(RENDERER_DIST, 'index.html'), {
+    await target.loadFile(path.join(RENDERER_DIST, 'index.html'), {
       query: remoteApiBaseUrl ? { apiBaseUrl: remoteApiBaseUrl } : undefined,
+      hash: hash || undefined,
     })
   }
 }
@@ -329,6 +339,7 @@ app.whenReady().then(async () => {
     registerWindowControlIpc()
     registerBackupDirIpc()
     registerPrintIpc()
+    registerLegacyWindowIpc({ getMainWindow: () => win, load: loadRenderer, preload: preloadPath(), icon: appIconPath() })
 
     const stored = readStoredConfig()
     if (stored.apiBaseUrl) {

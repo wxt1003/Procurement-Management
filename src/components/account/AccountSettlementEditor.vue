@@ -139,7 +139,7 @@ const {
         </p>
 
         <div class="sales-settlement-actions">
-          <Button
+          <Button size="small"
             v-if="hasSalesSettlement(salesSettlementTargetRow)"
             label="清除拆分"
             severity="secondary"
@@ -148,8 +148,8 @@ const {
             @click="clearSalesSettlement"
           />
           <span></span>
-          <Button label="取消" severity="secondary" outlined @click="salesSettlementPopover?.hide()" />
-          <Button label="保存结算" :loading="salesSettlementSaving" @click="saveSalesSettlement">
+          <Button size="small" label="取消" severity="secondary" outlined @click="salesSettlementPopover?.hide()" />
+          <Button size="small" label="保存结算" :loading="salesSettlementSaving" @click="saveSalesSettlement">
             <FluentIcon name="checkmark" :size="14" />
             <span>保存结算</span>
           </Button>

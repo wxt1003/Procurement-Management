@@ -548,7 +548,7 @@ onBeforeUnmount(() => {
 
 /* ── Header ── */
 .fui-drawer-header {
-  padding: 16px 20px 14px;
+  padding: 16px 20px 12px;
   background-color: var(--fui-neutral-bg-1);
   border-bottom: 1px solid var(--fui-stroke-2);
   display: flex;
@@ -575,7 +575,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
+  font-size: var(--fui-fs-xl);
   flex-shrink: 0;
 }
 
@@ -612,7 +612,7 @@ onBeforeUnmount(() => {
 .fui-drawer-id-tag {
   font-size: var(--fui-fs-xs);
   font-weight: 600;
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: var(--fui-radius-full);
   background-color: var(--fui-neutral-bg-4);
   color: var(--fui-text-3);
@@ -686,7 +686,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   box-shadow: var(--fui-shadow-card);
-  padding: 14px 16px;
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -726,7 +726,7 @@ onBeforeUnmount(() => {
 .fui-hero-card {
   background: var(--fui-neutral-bg-1);
   padding: 16px;
-  gap: 14px;
+  gap: 12px;
   border-left: 3px solid var(--fui-brand);
 }
 
@@ -746,7 +746,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   height: 22px;
-  padding: 0 9px;
+  padding: 0 10px;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
@@ -789,7 +789,7 @@ onBeforeUnmount(() => {
   background-color: var(--fui-neutral-bg-2);
   border: 1px solid var(--fui-stroke-subtle);
   border-radius: var(--fui-radius-md);
-  padding: 10px 14px;
+  padding: 10px 12px;
   gap: 12px;
 }
 
@@ -833,7 +833,7 @@ onBeforeUnmount(() => {
 .fui-metric-val--hero {
   font-size: var(--fui-fs-xl);
   color: var(--fui-brand);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .fui-metric-unit {
@@ -855,7 +855,7 @@ onBeforeUnmount(() => {
 .fui-field-item {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -890,7 +890,7 @@ onBeforeUnmount(() => {
 .fui-supplier-pill {
   font-size: var(--fui-fs-xs);
   font-weight: 600;
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: var(--fui-radius-sm);
   line-height: 16px;
 }
@@ -954,7 +954,7 @@ onBeforeUnmount(() => {
 
 .fui-callout-icon {
   font-size: var(--fui-fs-lg);
-  margin-top: 1px;
+  margin-top: 2px;
   flex-shrink: 0;
 }
 
@@ -1070,7 +1070,7 @@ onBeforeUnmount(() => {
 
 .fui-btn {
   height: 32px;
-  padding: 0 14px;
+  padding: 0 12px;
   border-radius: var(--fui-radius-md);
   font-size: var(--fui-fs-base);
   font-weight: 600;

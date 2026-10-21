@@ -121,6 +121,15 @@ try {
   assert.equal(lineA.returnableQty, 100)
   assert.equal(lineA.sources.length, 1)
   assert.equal(lineA.sources[0].orderNo, sale.orderNo)
+  // 规格、品牌分开取档案：出库单上存的是「400*800 路易多拉」，这里不能再带一遍品牌
+  assert.equal(lineA.spec, '400*800')
+  assert.equal(lineA.brand, '路易多拉')
+  // 出库后才给档案补品牌：出库单上存的规格没有品牌，可退清单要按档案当前值显示出来
+  database.prepare('UPDATE goods SET brand = ? WHERE id = ?').run('东鹏', tileB.id)
+  const lineBLater = prepareLedgerReturn(database, ledger.id).lines.find(l => l.code === '48006')!
+  assert.equal(lineBLater.spec, '400*800')
+  assert.equal(lineBLater.brand, '东鹏')
+  database.prepare("UPDATE goods SET brand = '' WHERE id = ?").run(tileB.id)
 
   /* ── 3. 退货按地址开；只能退这个地址卖出过的批次 ─────────── */
   expectError(() => createSalesReturn(database, { lines: [] }), '请先选择送货地址')

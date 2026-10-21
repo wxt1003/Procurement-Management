@@ -101,7 +101,7 @@ watch(() => props.orderId, async id => {
 <style scoped>
 .fui-drawer-mask {
   position: fixed; inset: 0; z-index: var(--fui-z-overlay);
-  background: rgba(0, 0, 0, 0.32);
+  background: var(--fui-dialog-overlay);
   display: flex; justify-content: flex-end;
   font-family: var(--fui-font-base);
   -webkit-font-smoothing: antialiased;
@@ -110,12 +110,12 @@ watch(() => props.orderId, async id => {
   width: 760px; max-width: 94vw; height: 100%;
   display: flex; flex-direction: column;
   background: var(--fui-neutral-bg-1);
-  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.14);
+  box-shadow: var(--fui-shadow-dialog);
   color: var(--fui-text-2);
 }
 .fui-drawer-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 14px 18px; border-bottom: 1px solid var(--fui-stroke-2);
+  padding: 12px 16px; border-bottom: 1px solid var(--fui-stroke-2);
   background: var(--fui-neutral-bg-2); flex-shrink: 0;
 }
 .fui-drawer-title {
@@ -131,7 +131,7 @@ watch(() => props.orderId, async id => {
 .fui-drawer-close:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
 .fui-drawer-links {
   display: flex; flex-wrap: wrap; gap: 6px;
-  padding: 10px 18px; border-bottom: 1px solid var(--fui-stroke-subtle);
+  padding: 10px 16px; border-bottom: 1px solid var(--fui-stroke-subtle);
   flex-shrink: 0;
 }
 .link-chip {
@@ -150,7 +150,7 @@ watch(() => props.orderId, async id => {
 
 .detail-table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-base); table-layout: fixed; }
 .detail-table thead th {
-  position: sticky; top: 0; z-index: 2; padding: 7px 12px;
+  position: sticky; top: 0; z-index: 2; padding: 8px 12px;
   background-color: var(--fui-neutral-bg-2);
   border-bottom: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-3); font-size: var(--fui-fs-xs); font-weight: 600;

@@ -1,44 +1,4 @@
-/* 考勤页和工资面板共用：页面按钮、弹窗表单、等宽数字。两边各自 <style scoped src> 引入 */
-.fui-btn-primary {
-  height: 34px;
-  padding: 0 14px;
-  border-radius: var(--fui-radius-md);
-  border-color: var(--fui-brand);
-  background: var(--fui-brand);
-  color: #FFFFFF;
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none;
-}
-
-.fui-btn-primary:hover {
-  border-color: var(--fui-brand-hover) !important;
-  background: var(--fui-brand-hover) !important;
-}
-
-.fui-btn-secondary {
-  height: 34px;
-  padding: 0 12px;
-  border-radius: var(--fui-radius-md);
-  border-color: var(--fui-stroke-1) !important;
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-1) !important;
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none;
-}
-
-.fui-btn-secondary:hover {
-  border-color: var(--fui-text-3) !important;
-  background: var(--fui-neutral-hover) !important;
-}
-
+/* 考勤页和工资面板共用：弹窗表单、等宽数字（按钮用 PrimeVue 默认样式，不再覆盖）。两边各自 <style scoped src> 引入 */
 .fui-dialog-title-row {
   display: flex;
   align-items: center;

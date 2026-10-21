@@ -587,7 +587,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
       </div>
 
       <div class="create-actions">
-        <Button class="fui-btn-primary add-btn" @click="openQuickCreate">
+        <Button size="small" class="fui-btn-primary add-btn" @click="openQuickCreate">
           <FluentIcon name="flash" :size="14" />
           <span>新建客户档案</span>
         </Button>

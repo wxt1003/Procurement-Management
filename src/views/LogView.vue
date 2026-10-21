@@ -349,32 +349,16 @@ onMounted(load)
       </div>
 
       <div class="fui-header-actions">
-        <Button
-          severity="secondary"
-          outlined
-          class="fui-btn-secondary"
-          :disabled="loading"
-          @click="load"
-        >
+        <Button size="small" severity="secondary" outlined :disabled="loading" @click="load">
           <FluentIcon :name="loading ? 'sync' : 'arrow-clockwise'" :size="14" :class="{ spin: loading }" />
           <span>刷新</span>
         </Button>
-        <Button
-          severity="secondary"
-          outlined
-          class="fui-btn-secondary"
-          @click="exportCsv"
-        >
+        <Button size="small" severity="secondary" outlined @click="exportCsv">
           <FluentIcon name="arrow-upload" :size="14" />
           <span>导出 CSV</span>
         </Button>
         <!-- 清空日志只给系统管理员（后端同样拦截）；2026-10-16 从过滤栏挪到页头 -->
-        <Button
-          v-if="isAdmin"
-          severity="danger"
-          outlined
-          @click="openClearDialog"
-        >
+        <Button v-if="isAdmin" size="small" severity="danger" outlined @click="openClearDialog">
           <FluentIcon name="delete" :size="14" />
           <span>清空日志</span>
         </Button>
@@ -617,8 +601,8 @@ onMounted(load)
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 0 20px 28px;
+  gap: 12px;
+  padding: 0 20px 32px;
   overflow-y: auto;
   background: var(--fui-page-bg);
   color: var(--fui-text-2);
@@ -678,26 +662,6 @@ onMounted(load)
   gap: 8px;
 }
 
-.fui-btn-secondary {
-  height: 34px;
-  padding: 0 12px;
-  border-radius: var(--fui-radius-md);
-  border-color: var(--fui-stroke-1) !important;
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-1) !important;
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: none;
-}
-
-.fui-btn-secondary:hover {
-  border-color: var(--fui-text-3) !important;
-  background: var(--fui-neutral-hover) !important;
-}
-
 /* ── 2. 顶部极简统计条 ── */
 .stat-chips {
   flex: 1 1 auto;
@@ -724,7 +688,7 @@ onMounted(load)
 .stat-chip.is-hoverable {
   cursor: default;
   border-bottom: 1px dashed var(--fui-stroke-1);
-  padding-bottom: 1px;
+  padding-bottom: 2px;
 }
 
 .stat-chip.is-hoverable:hover .stat-value,
@@ -742,7 +706,7 @@ onMounted(load)
 .stat-value {
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-base);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fui-text-1);
   white-space: nowrap;
 }
@@ -971,7 +935,7 @@ onMounted(load)
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 14px;
+  padding: 0 12px;
   background: var(--fui-neutral-bg-2);
   border-top: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-3);
@@ -1021,7 +985,7 @@ onMounted(load)
     flex-direction: column;
     align-items: stretch;
     height: auto;
-    padding: 10px 14px;
+    padding: 10px 12px;
   }
 }
 
@@ -1049,9 +1013,9 @@ onMounted(load)
 }
 
 .f-header-badge.is-danger {
-  background: #FEF2F2;
+  background: var(--fui-danger-bg);
   color: var(--fui-danger-fg, #BC1010);
-  border: 1px solid #FECACA;
+  border: 1px solid var(--fui-danger-stroke);
 }
 
 .f-header-text {
@@ -1061,7 +1025,7 @@ onMounted(load)
 
 .f-title {
   font-size: var(--fui-fs-lg);
-  font-weight: 650;
+  font-weight: 600;
   color: var(--fui-text-1, #242424);
   line-height: 22px;
 }
@@ -1105,7 +1069,7 @@ onMounted(load)
 .f-label {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   color: var(--fui-text-2, #424242);
   font-size: var(--fui-fs-sm);
   font-weight: 600;
@@ -1114,8 +1078,8 @@ onMounted(load)
 
 .f-req {
   color: var(--fui-danger-fg, #BC1010);
-  font-weight: 700;
-  margin-left: 1px;
+  font-weight: 600;
+  margin-left: 2px;
 }
 
 .f-warn-banner {
@@ -1123,9 +1087,9 @@ onMounted(load)
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border: 1px solid #FECACA;
+  border: 1px solid var(--fui-danger-stroke);
   border-radius: var(--fui-radius-md, 4px);
-  background: #FEF2F2;
+  background: var(--fui-danger-bg);
   color: var(--fui-danger-fg, #BC1010);
   font-size: var(--fui-fs-sm);
   line-height: 17px;
@@ -1157,7 +1121,7 @@ onMounted(load)
 .f-footer-hint {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--fui-text-3, #616161);
   font-size: var(--fui-fs-sm);
   font-weight: 500;
@@ -1198,10 +1162,10 @@ onMounted(load)
 .f-btn-danger {
   border: 1px solid transparent;
   background: var(--fui-danger-fg, #BC1010);
-  color: #FFFFFF;
+  color: var(--fui-on-brand);
 }
 .f-btn-danger:hover:not(:disabled) {
-  background: #A00C0C;
+  background: color-mix(in srgb, var(--fui-danger-fg) 86%, var(--fui-text-1));
 }
 
 .f-btn:disabled {

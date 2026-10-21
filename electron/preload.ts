@@ -1,11 +1,15 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import {
   BACKUP_DIR_CHANNELS,
+  LEGACY_WINDOW_CHANNELS,
   PRINT_CHANNELS,
   REMOTE_CONFIG_CHANNELS,
   WINDOW_CONTROL_CHANNELS,
   type DesktopBridge,
   type DesktopPrinter,
+  type LegacyWindowAuth,
+  type LegacyWindowContext,
+  type LegacyWindowVisibility,
   type PrintPageSize,
   type RemoteConfigState,
 } from './remoteConfigContract'
@@ -31,6 +35,26 @@ const bridge: DesktopBridge = {
   saveJpgPages: (pages: string[], fileName: string, size: PrintPageSize) =>
     ipcRenderer.invoke(PRINT_CHANNELS.saveJpg, pages, fileName, size) as Promise<string[]>,
   savePdf: (fileName: string) => ipcRenderer.invoke(PRINT_CHANNELS.savePdf, fileName) as Promise<string>,
+  openLegacyWindow: (auth: LegacyWindowAuth, context: LegacyWindowContext) =>
+    ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.open, auth, context) as Promise<void>,
+  pushLegacyContext: (context: LegacyWindowContext) =>
+    ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.pushContext, context) as Promise<void>,
+  showLegacyWindow: () => ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.show) as Promise<void>,
+  closeLegacyWindow: () => ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.close) as Promise<void>,
+  onLegacyWindowVisibility: (callback: (state: LegacyWindowVisibility, label: string) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: LegacyWindowVisibility, label: string) => callback(state, label)
+    ipcRenderer.on(LEGACY_WINDOW_CHANNELS.onVisibility, listener)
+    return () => { ipcRenderer.removeListener(LEGACY_WINDOW_CHANNELS.onVisibility, listener) }
+  },
+  getLegacyBootstrap: () => ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.bootstrap) as Promise<LegacyWindowAuth | null>,
+  hideLegacyWindow: (label: string) => ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.hide, label) as Promise<void>,
+  toggleLegacyMaximize: () => ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.toggleMaximize) as Promise<boolean>,
+  closeLegacySelf: () => ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.selfClose) as Promise<void>,
+  onLegacyContext: (callback: (context: LegacyWindowContext) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, context: LegacyWindowContext) => callback(context)
+    ipcRenderer.on(LEGACY_WINDOW_CHANNELS.onContext, listener)
+    return () => { ipcRenderer.removeListener(LEGACY_WINDOW_CHANNELS.onContext, listener) }
+  },
   onWindowMaximizeChange: (callback: (isMaximized: boolean) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, isMaximized: boolean) => callback(isMaximized)
     ipcRenderer.on(WINDOW_CONTROL_CHANNELS.onMaximizeChange, listener)

@@ -248,7 +248,7 @@ async function save() {
 .dps-textarea {
   width: 100%;
   box-sizing: border-box;
-  padding: 6px 9px;
+  padding: 6px 10px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1);

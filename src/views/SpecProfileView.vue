@@ -795,8 +795,8 @@ function conversionText(profile: SpecProfile) {
       </div>
 
       <template #footer>
-        <Button label="取消" text severity="secondary" @click="dialogVisible = false" />
-        <Button :label="saving ? '保存中…' : '保存'" :disabled="saving" @click="doSave" />
+        <Button size="small" label="取消" text severity="secondary" @click="dialogVisible = false" />
+        <Button size="small" :label="saving ? '保存中…' : '保存'" :disabled="saving" @click="doSave" />
       </template>
     </Dialog>
 
@@ -904,8 +904,8 @@ function conversionText(profile: SpecProfile) {
       </div>
 
       <template #footer>
-        <Button label="取消" text severity="secondary" @click="renameVisible = false" />
-        <Button
+        <Button size="small" label="取消" text severity="secondary" @click="renameVisible = false" />
+        <Button size="small"
           v-if="renameStep === 2"
           label="上一步"
           text
@@ -913,7 +913,7 @@ function conversionText(profile: SpecProfile) {
           :disabled="renaming"
           @click="renameStep = 1"
         />
-        <Button
+        <Button size="small"
           :label="renameConfirmLabel"
           :disabled="renameConfirmDisabled"
           :severity="renameStep === 2 ? 'danger' : undefined"
@@ -930,7 +930,7 @@ function conversionText(profile: SpecProfile) {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   padding: 0 20px 24px;
   overflow: hidden;
   background-color: var(--fui-page-bg);
@@ -1012,7 +1012,7 @@ function conversionText(profile: SpecProfile) {
 .stat-value {
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-base);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fui-text-1);
   white-space: nowrap;
 }
@@ -1058,13 +1058,13 @@ function conversionText(profile: SpecProfile) {
 /* 行高放宽与字体实化：设定 13px、主文字色 --fui-text-1，消除 400 细体在灰阶平滑下的发虚感 */
 .fui-spec-table :deep(.p-datatable-tbody > tr > td) {
   height: 48px;
-  padding: 10px 14px;
+  padding: 10px 12px;
   font-size: var(--fui-fs-base);
   color: var(--fui-text-1);
 }
 .fui-spec-table :deep(.p-datatable-thead > tr > th) {
   height: 40px;
-  padding: 10px 14px;
+  padding: 10px 12px;
   font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-2);
@@ -1132,7 +1132,7 @@ function conversionText(profile: SpecProfile) {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 4px 0 4px 26px;
+  padding: 4px 0 4px 24px;
   background: var(--fui-neutral-bg-2);
 }
 .sp-expansion-row {
@@ -1149,7 +1149,7 @@ function conversionText(profile: SpecProfile) {
 .sp-ambiguous {
   font-size: var(--fui-fs-xs);
   font-weight: 500;
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: 999px;
   background: var(--fui-warning-bg);
   color: var(--fui-warning-fg);
@@ -1157,7 +1157,7 @@ function conversionText(profile: SpecProfile) {
 .sp-default-badge {
   font-size: var(--fui-fs-xs);
   font-weight: 600;
-  padding: 1px 8px;
+  padding: 2px 8px;
   border-radius: 999px;
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
@@ -1277,8 +1277,8 @@ function conversionText(profile: SpecProfile) {
 .sp-dim-seg button.active {
   background: var(--fui-neutral-bg-1, #FFFFFF);
   color: var(--fui-brand, #0F6CBD);
-  font-weight: 650;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  font-weight: 600;
+  box-shadow: var(--fui-shadow-subtle);
 }
 .sp-label { font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-1); }
 .sp-req { color: var(--fui-danger-fg); }
@@ -1296,7 +1296,7 @@ function conversionText(profile: SpecProfile) {
 .sp-dialog-head { min-width: 0; }
 .sp-dialog-title {
   font-size: var(--fui-fs-lg);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 22px;
   color: var(--fui-text-1);
 }
@@ -1317,15 +1317,15 @@ function conversionText(profile: SpecProfile) {
   border: 1px solid var(--fui-danger-stroke);
   background: var(--fui-danger-bg);
 }
-.sp-rename-warn-icon { color: var(--fui-danger-fg); flex-shrink: 0; margin-top: 1px; }
+.sp-rename-warn-icon { color: var(--fui-danger-fg); flex-shrink: 0; margin-top: 2px; }
 .sp-rename-warn-title {
   font-size: var(--fui-fs-sm);
-  font-weight: 650;
+  font-weight: 600;
   color: var(--fui-danger-fg);
   line-height: 18px;
 }
 .sp-rename-warn-text {
-  margin: 3px 0 0;
+  margin: 4px 0 0;
   font-size: var(--fui-fs-sm);
   line-height: 1.6;
   color: var(--fui-text-2);

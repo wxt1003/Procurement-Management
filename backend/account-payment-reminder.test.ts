@@ -201,6 +201,18 @@ try {
       ledger_id, type, amount_cents, date, method, source_type, source_key, balance_cents, created_at, deleted_at
     ) VALUES (?, 'PAYMENT', 5000, '2026-08-05', '定金抵扣', 'ACCOUNT_ENTRY', 'migration-reminder:deposit', -8000, '2026-08-05 09:00:00', '')
   `).run(ledgerId)
+  // 2026-08 旧版留下的半截抵扣：流水按备注挂上了定金，定金却还是待抵扣
+  const halfClaimedDepositId = Number(migrationSource.prepare(`
+    INSERT INTO deposit_records(
+      date, order_no, deposit_amount_cents, payment_method, status, origin, version, created_at, updated_at, deleted_at
+    ) VALUES ('2026-08-05', 'MIGRATION-HALF-CLAIMED', 6000, '现金', 'PENDING_DEDUCTION', 'MANUAL', 1, '2026-08-05 09:00:00', '2026-08-05 09:00:00', '')
+  `).run().lastInsertRowid)
+  migrationSource.prepare(`
+    INSERT INTO debt_transactions(
+      ledger_id, type, amount_cents, date, method, balance_cents, remark, created_at, deleted_at
+    ) VALUES (?, 'PAYMENT', 6000, '2026-08-05', '定金抵扣', -6000, ?, '2026-08-05 09:00:00', '')
+  `).run(ledgerId, `定金ID：${halfClaimedDepositId}
+定金抵扣：MIGRATION-HALF-CLAIMED`)
   migrationSource.prepare("UPDATE app_settings SET value = '20260724' WHERE key = 'schema_version'").run()
 } finally {
   migrationSource.close()
@@ -235,6 +247,13 @@ try {
   assert.equal(conflictingBackfill.deposit_id, null)
   const migratedDeposit = migrated.prepare("SELECT status FROM deposit_records WHERE order_no = 'MIGRATION-DEPOSIT'").get() as { status: string }
   assert.equal(migratedDeposit.status, 'DEDUCTED')
+  const halfClaimed = migrated.prepare(`
+    SELECT d.status, d.version, t.deposit_id
+    FROM deposit_records d JOIN debt_transactions t ON t.deposit_id = d.id
+    WHERE d.order_no = 'MIGRATION-HALF-CLAIMED'
+  `).get() as { status: string, version: number, deposit_id: number }
+  assert.equal(halfClaimed.status, 'DEDUCTED', '欠款流水挂着的待抵扣定金应在升级时补成已抵扣')
+  assert.equal(halfClaimed.version, 2)
   assert.equal(getAccountPaymentReminders(migrated).length, 0)
 
   const snapshot = getAccountEntriesSnapshot(migrated, '2026-08-05')

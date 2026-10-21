@@ -103,7 +103,7 @@ onBeforeUnmount(() => {
 }
 
 .pm-search-box.has-value :deep(.p-inputtext) {
-  padding-right: 28px;
+  padding-right: 32px;
 }
 
 
@@ -139,22 +139,12 @@ onBeforeUnmount(() => {
 }
 
 .pm-search-clear:hover {
-  background-color: var(--fui-neutral-bg-4, #F0F0F0);
+  background-color: var(--fui-neutral-bg-5, #F0F0F0);
   color: var(--fui-text-1, #242424);
 }
 
 .pm-search-clear:focus-visible {
   outline: 1px solid var(--fui-stroke-focus-1, #0F6CBD);
   outline-offset: 2px;
-}
-
-/* Dark Theme（仅保留业务自定义按钮的暗色；输入框观感随 PrimeVue 暗色 token） */
-.dark .pm-search-clear {
-  color: #8D8D8D;
-}
-
-.dark .pm-search-clear:hover {
-  background-color: #383838;
-  color: #FFFFFF;
 }
 </style>
