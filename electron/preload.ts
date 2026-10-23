@@ -35,6 +35,8 @@ const bridge: DesktopBridge = {
   saveJpgPages: (pages: string[], fileName: string, size: PrintPageSize) =>
     ipcRenderer.invoke(PRINT_CHANNELS.saveJpg, pages, fileName, size) as Promise<string[]>,
   savePdf: (fileName: string) => ipcRenderer.invoke(PRINT_CHANNELS.savePdf, fileName) as Promise<string>,
+  saveLongPng: (html: string, fileName: string, widthPx: number) =>
+    ipcRenderer.invoke(PRINT_CHANNELS.saveLongPng, html, fileName, widthPx) as Promise<string>,
   openLegacyWindow: (auth: LegacyWindowAuth, context: LegacyWindowContext) =>
     ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.open, auth, context) as Promise<void>,
   pushLegacyContext: (context: LegacyWindowContext) =>

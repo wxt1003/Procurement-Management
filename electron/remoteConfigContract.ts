@@ -32,6 +32,7 @@ export const PRINT_CHANNELS = {
   silent: 'print:silent',
   saveJpg: 'print:save-jpg',
   savePdf: 'print:save-pdf',
+  saveLongPng: 'print:save-long-png',
 } as const
 
 /**
@@ -143,6 +144,8 @@ export interface DesktopBridge {
   saveJpgPages?(pages: string[], fileName: string, size: PrintPageSize): Promise<string[]>
   /** 把当前窗口按打印样式（@page）导出 PDF；弹保存框，取消返回 '' */
   savePdf?(fileName: string): Promise<string>
+  /** 一份 HTML 按给定宽度（CSS 像素）排版，整页截成一张 3 倍像素的 PNG 长图；弹保存框，取消返回 '' */
+  saveLongPng?(html: string, fileName: string, widthPx: number): Promise<string>
   /** 老系统单据浮窗（主窗口用） */
   openLegacyWindow?(auth: LegacyWindowAuth, context: LegacyWindowContext): Promise<void>
   pushLegacyContext?(context: LegacyWindowContext): Promise<void>

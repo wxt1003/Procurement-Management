@@ -2,6 +2,7 @@
 import AccountSummaryMetrics from './account/AccountSummaryMetrics.vue'
 import AccountLedgerPanel from './account/AccountLedgerPanel.vue'
 import AccountDepositPanel from './account/AccountDepositPanel.vue'
+import AccountReportPanel from './account/AccountReportPanel.vue'
 import AccountDepositDialogs from './account/AccountDepositDialogs.vue'
 import AccountDebtPickerDialog from './account/AccountDebtPickerDialog.vue'
 import AccountBalanceDialogs from './account/AccountBalanceDialogs.vue'
@@ -42,6 +43,8 @@ const {
     <AccountLedgerPanel />
 
     <AccountDepositPanel />
+
+    <AccountReportPanel />
 
     <AccountDepositDialogs />
 

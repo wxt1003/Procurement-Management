@@ -14,6 +14,7 @@ import { usePagedList } from '../composables/usePagedList'
 import { clearLogs, getLogs } from '../services/logService'
 import { getAttendanceSalaryAccessStatus, setAttendanceSalaryPassword } from '../services/attendanceService'
 import { errMsg } from '../utils/errors'
+import { dateToIso } from '../utils/date'
 import { isSystemAdmin } from '../services/authSession'
 import { logHtmlToText, sanitizeLogHtml } from '../utils/logHtml'
 import type { LogAction, LogCategory, LogEntry, LogFilters } from '../types'
@@ -39,6 +40,13 @@ type LogViewFilters = {
   action: '' | ActionType
 }
 
+/** 默认只看近 30 天（同 DateRangeFilter 的「近 30 天」） */
+function last30Days() {
+  const from = new Date()
+  from.setDate(from.getDate() - 29)
+  return { dateFrom: dateToIso(from), dateTo: dateToIso(new Date()) }
+}
+
 const appToast = useAppToast()
 const {
   rows: logs,
@@ -52,11 +60,10 @@ const {
   resultTo: showingTo,
   reload: load,
   applyFilters,
-  resetFilters,
   onPageChange,
   onPageSizeChange,
 } = usePagedList<LogEntry, LogViewFilters>({
-  defaultFilters: () => ({ dateFrom: undefined, dateTo: undefined, search: '', category: '', action: '' }),
+  defaultFilters: () => ({ ...last30Days(), search: '', category: '', action: '' }),
   defaultPageSize: 50,
   load: async params => {
     const clean: LogFilters = { page: params.page, pageSize: params.pageSize }
@@ -72,6 +79,11 @@ const {
 function setDateRange(range: { from?: string; to?: string }) {
   filters.value.dateFrom = range.from
   filters.value.dateTo = range.to
+  applyFilters()
+}
+/** 清除筛选连日期一起清掉，看全部日志 */
+function clearFilters() {
+  filters.value = { dateFrom: undefined, dateTo: undefined, search: '', category: '', action: '' }
   applyFilters()
 }
 function setCategory(value: '' | LogCategory) {
@@ -366,7 +378,7 @@ onMounted(load)
     </header>
 
     <!-- ── 3. 过滤栏 ── -->
-    <FilterBar aria-label="日志筛选" :clearable="hasFilters" @clear="resetFilters">
+    <FilterBar aria-label="日志筛选" :clearable="hasFilters" @clear="clearFilters">
       <DateRangeFilter label="操作日期" :from="filters.dateFrom" :to="filters.dateTo" @change="setDateRange" />
       <FilterTag v-if="filters.category" label="模块" :value="categoryLabel" @clear="setCategory('')" />
       <FilterTag v-if="filters.action" label="操作" :value="actionLabel" @clear="setAction('')" />

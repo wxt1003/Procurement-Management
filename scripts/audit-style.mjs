@@ -29,6 +29,7 @@ const PRINT_FILES = new Set([
   'src/components/debt/LedgerPrintSheets.vue',
   'src/components/quote/QuotePrintSheet.vue',
   'src/components/print/doc-print.css',
+  'src/components/account/daily-report-ink.css',
 ])
 const PRINT_CHECKED_RULES = new Set(['legacy-token', 'important'])
 

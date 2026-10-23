@@ -103,6 +103,8 @@ export { backfillSalesOrderPayments, backfillSalesPaidCents, getAccountMoneyMigr
 export type { AccountMoneyMigrationAdjustment, AccountMoneyMigrationReport } from './db/migrations'
 export { deleteAccountEntry, getAccountEntriesByDate, getAccountEntriesSnapshot, getAccountEntrySummary, getAccountPaymentReminders, getLinkedDebtOrderRefs, ignoreAccountPaymentReminder, patchAccountEntry, reorderAccountEntries, restoreAccountPaymentReminder, saveAccountEntriesForDate } from './db/money/account'
 export type { AccountSaveTestHooks } from './db/money/account'
+export { getDailyReport } from './db/money/dailyReport'
+export type { DailyReport } from './db/money/dailyReport'
 export { archiveDebtLedger, createDebtCustomer, createDebtLedger, createDebtCustomerWithLedger, createDebtTransaction, debtOrderNoExists, ensureWalkInCustomer, isWalkInCustomerId, deleteDebtTransaction, getDebtCustomers, getDebtDashboardStats, getDebtLedgerTransactions, getDebtLedgers, getDebtLedgersByCustomer, getDebtSalesOrders, setDebtCustomerActive, updateDebtCustomer, updateDebtLedger, updateDebtTransaction } from './db/money/debt'
 export { getMissingAccountEntries, getPendingDebtReviews, ignoreMissingAccountEntry, restoreMissingAccountEntry, reviewDebtTransaction } from './db/money/debtReview'
 export { DEBT_WRITE_OFF_REASONS, getDebtReviewWindow, getDebtWriteOffSettings, setDebtReviewSalesStartDate, setDebtReviewStartDate, setDebtWriteOffThreshold } from './db/money/debt'

@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>流水管理弹窗 · 减免并入收款 · demo v2</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+[hidden] { display: none !important; }
+body { font-family: var(--fui-font-base); background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+
+/* ── 演示台：左边弹窗，右边当前场景说明 ── */
+.stage {
+  display: grid;
+  grid-template-columns: 520px minmax(240px, 360px);
+  gap: 24px;
+  align-items: start;
+  justify-content: center;
+  padding: 24px 16px 48px;
+}
+.stage-note { position: sticky; top: 16px; }
+.stage-note .pt-note { margin: 0; }
+@media (max-width: 920px) {
+  .stage { grid-template-columns: minmax(0, 520px); }
+  .stage-note { position: static; }
+}
+
+/* ── 弹窗 ── */
+.dlg {
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-dialog);
+  overflow: hidden;
+}
+.dlg-hd { position: relative; padding: 16px 24px 12px; }
+.dlg-title { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; line-height: 22px; }
+.dlg-sub { margin: 2px 0 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.dlg-x {
+  position: absolute; top: 12px; right: 12px; width: 32px; height: 32px;
+  border: 0; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-3);
+  font-size: var(--fui-fs-lg); cursor: pointer;
+}
+.dlg-x:hover { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+
+/* 客户条：只剩一行，变动预览挪到底部结算式 */
+.ctx {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 10px 24px;
+  background: var(--fui-neutral-bg-2);
+  border-top: 1px solid var(--fui-stroke-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+.ctx-who { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ctx-name { font-size: var(--fui-fs-md); font-weight: 600; }
+.ctx-addr { font-size: var(--fui-fs-sm); color: var(--fui-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctx-bal { text-align: right; flex-shrink: 0; }
+.ctx-bal small { display: block; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.ctx-bal b.zero { color: var(--fui-text-3); }
+.ctx-bal b { font-family: var(--fui-font-number); font-size: var(--fui-fs-xl); font-weight: 600; color: var(--fui-danger-fg); font-variant-numeric: tabular-nums; }
+
+.body { padding: 16px 24px; display: flex; flex-direction: column; gap: 16px; }
+
+/* 两个页签 */
+.seg {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 2px;
+  background: var(--fui-neutral-bg-3); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
+}
+.seg button {
+  height: 32px; border: 1px solid transparent; border-radius: var(--fui-radius-sm);
+  background: transparent; color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-base); font-weight: 500; cursor: pointer;
+}
+.seg button:disabled { opacity: .5; cursor: not-allowed; }
+.seg button.debt:hover:not(.on):not(:disabled) { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.seg button.pay:hover:not(.on):not(:disabled) { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.seg button.debt.on { background: var(--fui-danger-fg); border-color: var(--fui-danger-fg); color: var(--fui-on-brand); font-weight: 600; }
+.seg button.pay.on { background: var(--fui-success-fg); border-color: var(--fui-success-fg); color: var(--fui-on-brand); font-weight: 600; }
+
+.fld { display: flex; flex-direction: column; gap: 6px; }
+.lbl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 16px; }
+.lbl { font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-2); }
+.lbl .req { color: var(--fui-danger-fg); margin-left: 2px; }
+.lbl .opt { font-weight: 400; font-size: var(--fui-fs-xs); color: var(--fui-text-3); margin-left: 4px; }
+
+/* 实收大输入 */
+.amt {
+  display: flex; align-items: stretch; height: 48px; overflow: hidden;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
+}
+.amt:focus-within { border-color: var(--fui-brand); box-shadow: 0 0 0 1px var(--fui-brand); }
+.amt.bad { border-color: var(--fui-danger-fg); }
+.amt.locked { background: var(--fui-neutral-bg-2); }
+.amt .yen { display: flex; align-items: center; padding-left: 12px; font-size: var(--fui-fs-xl); font-weight: 600; color: var(--fui-text-3); }
+.amt input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0 10px;
+  font-family: var(--fui-font-number); font-size: var(--fui-fs-display); font-weight: 600; color: var(--fui-text-1);
+  font-variant-numeric: tabular-nums;
+}
+.amt input::placeholder { font-size: var(--fui-fs-lg); font-weight: 400; color: var(--fui-text-disabled); }
+.amt .side {
+  width: 104px; flex-shrink: 0; border: 0; border-left: 1px solid var(--fui-success-stroke);
+  background: var(--fui-success-bg); color: var(--fui-success-fg); font: inherit; font-size: var(--fui-fs-sm); font-weight: 600; cursor: pointer;
+}
+.amt .side:hover { background: var(--fui-success-stroke); }
+.amt .side.brand { border-left-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-2); color: var(--fui-brand); font-size: var(--fui-fs-base); }
+.amt .side.brand:hover { background: var(--fui-brand-subtle); }
+
+.deposit-tag {
+  display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-success-fg);
+}
+
+/* 选项胶囊 */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  height: 28px; padding: 0 12px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); cursor: pointer;
+}
+.chip:hover:not(:disabled) { border-color: var(--fui-brand); color: var(--fui-brand); }
+.chip.on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+.chip:disabled { cursor: not-allowed; color: var(--fui-text-disabled); background: var(--fui-neutral-bg-2); }
+.chips.muted .chip.on { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-2); color: var(--fui-text-3); font-weight: 400; }
+.chip.chip-wo.on { border-color: var(--fui-warning-fg); background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.chip.chip-wo:hover:not(.on) { border-color: var(--fui-warning-fg); color: var(--fui-warning-fg); }
+.hint { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.err { font-size: var(--fui-fs-xs); color: var(--fui-danger-fg); }
+
+/* ── 减免：收款里的一个子块 ── */
+.wo {
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-2);
+}
+.wo-bar { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px; }
+.wo-bar .say { flex: 1; min-width: 0; font-size: var(--fui-fs-base); color: var(--fui-text-2); }
+.wo-bar .say b { font-family: var(--fui-font-number); font-weight: 600; color: var(--fui-text-1); font-variant-numeric: tabular-nums; }
+.lnk {
+  height: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--fui-radius-md);
+  background: transparent; color: var(--fui-brand); font: inherit; font-size: var(--fui-fs-base); cursor: pointer; white-space: nowrap;
+}
+.lnk:hover { background: var(--fui-brand-subtle); }
+.lnk.quick { border-color: var(--fui-warning-stroke); background: var(--fui-neutral-bg-1); color: var(--fui-warning-fg); font-weight: 600; }
+.lnk.quick:hover { background: var(--fui-warning-bg); }
+.lnk.quiet { color: var(--fui-text-3); }
+.lnk.quiet:hover { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+
+.wo.open { border-color: var(--fui-warning-stroke); background: var(--fui-warning-bg); }
+.wo-open { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.wo-head { display: flex; align-items: center; gap: 8px; }
+.wo-head .lbl { color: var(--fui-warning-fg); }
+.wo-head .note { flex: 1; min-width: 0; font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wo-head .note.review { color: var(--fui-warning-fg); font-weight: 500; }
+.wo-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.wo-amt {
+  display: flex; align-items: center; height: 32px; width: 140px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
+}
+.wo-amt:focus-within { border-color: var(--fui-warning-fg); box-shadow: 0 0 0 1px var(--fui-warning-fg); }
+.wo-amt.bad { border-color: var(--fui-danger-fg); }
+.wo-amt span { padding-left: 10px; color: var(--fui-text-3); font-weight: 600; }
+.wo-amt input {
+  flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; padding: 0 8px;
+  font-family: var(--fui-font-number); font-size: var(--fui-fs-md); font-weight: 600; color: var(--fui-warning-fg); font-variant-numeric: tabular-nums;
+}
+.wo-amt input::placeholder { font-weight: 400; color: var(--fui-text-disabled); }
+.wo-remark {
+  width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); outline: 0;
+}
+.wo-remark:focus { border-color: var(--fui-warning-fg); box-shadow: 0 0 0 1px var(--fui-warning-fg); }
+.wo-remark.bad { border-color: var(--fui-danger-fg); }
+
+textarea.remark {
+  width: 100%; min-height: 64px; padding: 6px 10px; resize: vertical;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); outline: 0;
+}
+textarea.remark:focus { border-color: var(--fui-brand); box-shadow: 0 0 0 1px var(--fui-brand); }
+
+/* ── 结算式：这次保存后账本怎么变，一行写清 ── */
+.calc {
+  display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap;
+  padding: 10px 24px; border-top: 1px solid var(--fui-stroke-2);
+}
+.term { display: flex; flex-direction: column; gap: 2px; }
+.term small { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.term b { font-family: var(--fui-font-number); font-size: var(--fui-fs-md); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 20px; }
+.term.t-pay b { color: var(--fui-success-fg); }
+.term.t-wo b { color: var(--fui-warning-fg); }
+.term.t-debt b { color: var(--fui-danger-fg); }
+.term.t-ghost b { color: var(--fui-text-disabled); font-weight: 400; }
+.op { font-family: var(--fui-font-number); font-size: var(--fui-fs-md); color: var(--fui-text-3); line-height: 20px; }
+.result { margin-left: auto; text-align: right; }
+.result b { font-size: var(--fui-fs-lg); }
+.result.clear b { color: var(--fui-success-fg); }
+.result.owe b { color: var(--fui-text-1); }
+.result.credit b { color: var(--fui-brand); }
+.result .tag {
+  display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: var(--fui-radius-sm);
+  font-size: var(--fui-fs-xs); font-weight: 600; line-height: 16px;
+}
+.result.clear .tag { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.result.credit .tag { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+
+.ft {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 24px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2);
+}
+.ft-date { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-base); color: var(--fui-text-2); }
+.ft-acts { display: flex; gap: 8px; }
+.b {
+  height: 32px; padding: 0 12px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); cursor: pointer; white-space: nowrap;
+}
+.b:hover { background: var(--fui-neutral-bg-3); }
+.b.ghost { border-color: transparent; background: transparent; color: var(--fui-text-2); }
+.b.primary { border-color: var(--fui-brand); background: var(--fui-brand); color: var(--fui-on-brand); font-weight: 600; }
+.b.primary:hover { background: var(--fui-brand-hover); }
+
+/* 记欠款面板（不改，只做对照） */
+.order {
+  display: flex; align-items: center; height: 32px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); overflow: hidden;
+}
+.order span { padding: 0 10px; height: 100%; display: flex; align-items: center; background: var(--fui-danger-bg); color: var(--fui-danger-fg); font-weight: 600; font-size: var(--fui-fs-sm); }
+.order em { font-style: normal; padding: 0 10px; color: var(--fui-text-2); border-left: 1px solid var(--fui-stroke-2); height: 100%; display: flex; align-items: center; }
+.order input { flex: 1; border: 0; outline: 0; padding: 0 10px; font: inherit; border-left: 1px solid var(--fui-stroke-2); height: 100%; background: transparent; color: var(--fui-text-1); }
+
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: 1px; }
+.amt input:focus-visible, .wo-amt input:focus-visible { outline: 0; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  padding: 8px 16px; border-radius: var(--fui-radius-md); background: var(--fui-text-1); color: var(--fui-neutral-bg-1);
+  font-size: var(--fui-fs-base); box-shadow: var(--fui-shadow-flyout); opacity: 0; transition: opacity .15s; pointer-events: none;
+}
+.toast.show { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+
+.notes { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; display: flex; flex-direction: column; gap: 12px; }
+.notes h3 { margin: 8px 0 0; font-size: var(--fui-fs-md); }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>流水管理弹窗 · 减免并入收款</h1>
+  <span class="pt-milestone">demo v2 · 待确认</span>
+  <span class="pt-spacer"></span>
+  <a href="index.html">全部原型</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+
+<div class="pt-tabs" id="scenes">
+  <button type="button" class="pt-tab active" data-scene="pay">① 普通收款</button>
+  <button type="button" class="pt-tab" data-scene="payWo">② 收款 + 抹零</button>
+  <button type="button" class="pt-tab" data-scene="woOnly">③ 只减免（坏账核销）</button>
+  <button type="button" class="pt-tab" data-scene="deposit">④ 定金抵扣 + 抹零</button>
+  <button type="button" class="pt-tab" data-scene="editWo">⑤ 编辑一条减免</button>
+  <button type="button" class="pt-tab" data-scene="editPay">⑥ 编辑一条收款</button>
+  <button type="button" class="pt-tab" data-scene="debt">⑦ 记欠款（不变）</button>
+  <button type="button" class="pt-tab" data-scene="notes">设计说明</button>
+</div>
+
+<div class="stage" id="stage">
+  <div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-title"></div>
+  <aside class="stage-note"><div class="pt-note" id="sceneNote"></div></aside>
+</div>
+
+<div class="notes" id="notes" hidden>
+  <div class="pt-note">
+    <strong>为什么并进收款</strong>
+    <ul>
+      <li>库里现有 55 条减免（未删除），<strong>48 条</strong>是同一天同一账本跟着一笔收款记的，<strong>55 条全部</strong>把账本减到 0。减免就是「收完款把尾数抹掉」。</li>
+      <li>以前还有一个叫「抹零/优惠」的<strong>收款方式</strong>（已停用），说明大家心里本来就把它当成收款的一部分。</li>
+      <li>旧流程：记收款 → 保存并继续 → 切到「记减免」页签 → 再输一次金额 → 保存。新流程：输实收 → 点「一并减免 ¥7.40」→ 保存。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note">
+    <strong>已定方案（本版提议）</strong>
+    <ul>
+      <li>页签只剩「记欠款 / 记收款」。减免是收款里的一个子块，默认收起，只有一行。</li>
+      <li>输完实收后，如果还有余额没收，收起状态直接给一个按钮「一并减免 ¥X」——一点就展开并填好金额、原因默认「抹零」。也可以点「自己填减免」手动输。</li>
+      <li>展开后：减免金额、原因（抹零 / 优惠让利 / 质量折让 / 坏账核销 / 其他）、减免说明（原因选「其他」时必填）。超过复核金额（现在是 ¥50）在标题行提示。</li>
+      <li><strong>只减免</strong>：实收留空、减免填金额即可，收款方式变灰不用选（坏账核销这类）。</li>
+      <li>弹窗底部的<strong>结算式</strong>替代原来客户条右下角的「变动后」小字：待收 − 实收 − 减免 = 剩余，结清 / 还欠 / 结余一眼可见。客户条因此只剩一行。</li>
+      <li>保存按钮说清这次存什么：「保存收款」/「保存收款和减免」/「保存减免」。</li>
+      <li>定金抵扣、每日流水待办进来的收款：减免也能一起加（它是另一条流水，不改动那笔收款本身）。旧版这两种情况直接锁掉「记减免」页签，是因为切页签会改掉那笔收款的类型；合并后不存在这个问题。</li>
+      <li>编辑已有流水仍然一次只改一条：编辑减免时隐藏实收和收款方式；编辑收款时不显示减免块。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--warn">
+    <strong>正式实现需要的后端改动</strong>
+    <ul>
+      <li>收款 + 减免要<strong>一起存、一起失败</strong>：新增一个接口（或给现有创建流水接口加 <code>writeOff: { amount, reason, remark }</code>），在一个事务里插两条流水，先收款后减免，余额按顺序算。</li>
+      <li>收款认领每日流水待办的逻辑只看收款那条，减免不参与认领（和现在一样）。</li>
+      <li>复核规则不变：减免那条单独按金额判断要不要复核。</li>
+      <li>流水列表不变：仍是两行（收款一行、减免一行），这次只是录入合并。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--alt">
+    <strong>需要你拍板</strong>
+    <ul>
+      <li>「一并减免」按钮要不要设上限？比如剩余超过 ¥500 就不给快捷按钮、只能手动填（防止手滑把大额欠款一键抹掉）。本版没设上限，但超过 ¥50 会标「要复核」。</li>
+      <li>减免说明是单独一栏（本版），还是和收款共用下面的「备注」？单独一栏的好处是两条流水各存各的说明。</li>
+      <li>实收超过待收时（会形成结余），减免块直接隐藏——这样对吗？</li>
+    </ul>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const LEDGER = { customer: '张女士', address: '复地君屿墅F区5-3', total: 1877.40 }
+const METHODS = ['微信', '支付宝', '现金', '农业银行']
+const REASONS = ['抹零', '优惠让利', '质量折让', '坏账核销', '其他']
+const THRESHOLD = 50
+
+const NOTES = {
+  pay: '<strong>普通收款</strong>输入实收后，减免块会出现「一并减免 ¥X」。试试输 <code>1870</code>。实收等于或超过待收时减免块自动隐藏。',
+  payWo: '<strong>收款 + 抹零</strong>最常见的情况（库里 87% 的减免都是这样记的）。一次保存，存成两条流水：收款 ¥1,870.00、减免 ¥7.40。',
+  woOnly: '<strong>只减免</strong>实收留空，收款方式变灰不用选。金额超过 ¥50，标题行提示要复核。',
+  deposit: '<strong>定金抵扣 + 抹零</strong>实收由定金带出、不能改；减免照样能加，存成单独一条，不碰定金那笔。',
+  editWo: '<strong>编辑一条减免</strong>编辑仍是一次改一条：实收和收款方式都不显示，只改减免本身。',
+  editPay: '<strong>编辑一条收款</strong>编辑收款时不出现减免块；要补减免，回列表新记一笔。',
+  debt: '<strong>记欠款</strong>这次不改，只是页签从 3 个变成 2 个。',
+}
+
+const SCENES = {
+  pay:     () => ({ mode: 'PAYMENT', amount: '', method: '微信', wo: null }),
+  payWo:   () => ({ mode: 'PAYMENT', amount: '1870', method: '微信', wo: { amount: '7.40', reason: '抹零', remark: '' } }),
+  woOnly:  () => ({ mode: 'PAYMENT', amount: '', method: '', wo: { amount: '1877.40', reason: '坏账核销', remark: '' } }),
+  deposit: () => ({ mode: 'PAYMENT', amount: '1800', method: '微信', deposit: 'XSDJ-20261015-0003', wo: null }),
+  editWo:  () => ({ mode: 'PAYMENT', amount: '', method: '', wo: { amount: '7.40', reason: '抹零', remark: '' }, edit: 'WRITE_OFF', ledgerTotal: 0, orig: 7.40 }),
+  editPay: () => ({ mode: 'PAYMENT', amount: '1870', method: '微信', wo: null, edit: 'PAYMENT', ledgerTotal: 7.40, orig: 1870 }),
+  debt:    () => ({ mode: 'DEBT', amount: '', method: '微信', wo: null }),
+}
+
+let s = SCENES.pay()
+let errs = {}
+
+const num = v => { const n = Number(String(v).replace(/,/g, '')); return Number.isFinite(n) ? n : 0 }
+const r2 = n => Math.round(n * 100) / 100
+const fmt = n => r2(Math.abs(n)).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+function pay() { return s.edit === 'WRITE_OFF' ? 0 : num(s.amount) }
+function woAmt() { return s.wo ? num(s.wo.amount) : 0 }
+function cur() { return s.edit ? s.ledgerTotal : LEDGER.total }
+/* 编辑时先把这条自己加回去 */
+function before() { return s.edit ? r2(s.ledgerTotal + s.orig) : LEDGER.total }
+function rest() { return r2(before() - pay() - woAmt()) }
+function canWriteOff() { return s.mode === 'PAYMENT' && s.edit !== 'PAYMENT' }
+
+function saveLabel() {
+  if (s.edit) return '保存修改'
+  if (s.mode === 'DEBT') return '保存欠款'
+  const p = pay() > 0, w = woAmt() > 0
+  if (p && w) return '保存收款和减免'
+  if (w) return '保存减免'
+  return '保存收款'
+}
+
+function subtitle() {
+  if (s.edit === 'WRITE_OFF') return '编辑这条减免'
+  if (s.edit === 'PAYMENT') return '编辑这条收款'
+  if (s.mode === 'DEBT') return '登记一笔欠款'
+  return '登记收款，没收齐的部分可以一并减免'
+}
+
+function render() {
+  const d = document.getElementById('dlg')
+  const isPay = s.mode === 'PAYMENT'
+  const editingWo = s.edit === 'WRITE_OFF'
+  const payOnlyWo = isPay && !editingWo && pay() <= 0 && woAmt() > 0
+  const remain = r2(before() - pay())
+
+  let html = `
+    <div class="dlg-hd">
+      <h2 class="dlg-title" id="dlg-title">流水管理</h2>
+      <p class="dlg-sub">${subtitle()}</p>
+      <button type="button" class="dlg-x" aria-label="关闭">✕</button>
+    </div>
+    <div class="ctx">
+      <div class="ctx-who">
+        <span class="ctx-name">${LEDGER.customer}</span>
+        <span class="ctx-addr">${LEDGER.address}</span>
+      </div>
+      <div class="ctx-bal"><small>当前待收</small><b class="${cur() === 0 ? 'zero' : ''}">¥${fmt(cur())}</b></div>
+    </div>
+    <div class="body">
+      ${s.edit ? '' : `<div class="seg" role="tablist" aria-label="流水类型">
+        <button type="button" role="tab" class="debt ${s.mode === 'DEBT' ? 'on' : ''}" aria-selected="${s.mode === 'DEBT'}" data-mode="DEBT">记欠款</button>
+        <button type="button" role="tab" class="pay ${isPay ? 'on' : ''}" aria-selected="${isPay}" data-mode="PAYMENT">记收款</button>
+      </div>`}`
+
+  if (s.mode === 'DEBT') {
+    html += `
+      <div class="fld">
+        <div class="lbl-row"><label class="lbl" for="amt">金额</label></div>
+        <div class="amt"><span class="yen">¥</span><input id="amt" inputmode="decimal" placeholder="输入金额" value="${esc(s.amount)}"><button type="button" class="side brand">费用</button></div>
+      </div>
+      <div class="fld">
+        <label class="lbl">销售单号<span class="req">*</span></label>
+        <div class="order"><span>XSCKD</span><em>2026-10-22</em><input placeholder="单号（自动补全）"></div>
+        <span class="hint">完整单号预览：XSCKD-20261022-</span>
+      </div>`
+  } else {
+    if (!editingWo) {
+      const locked = Boolean(s.deposit)
+      html += `
+      <div class="fld">
+        <div class="lbl-row">
+          <label class="lbl" for="amt">实收金额${payOnlyWo ? '<span class="opt">（只记减免可留空）</span>' : ''}</label>
+          ${locked ? `<span class="deposit-tag">定金抵扣：${s.deposit}</span>` : ''}
+        </div>
+        <div class="amt ${locked ? 'locked' : ''} ${errs.amount ? 'bad' : ''}">
+          <span class="yen">¥</span>
+          <input id="amt" inputmode="decimal" placeholder="输入实收金额" value="${esc(s.amount)}" ${locked ? 'disabled' : ''} aria-invalid="${!!errs.amount}">
+          ${s.edit ? '' : `<button type="button" class="side" data-act="deposit">${locked ? '更换定金' : '定金'}</button>`}
+        </div>
+        ${errs.amount ? `<span class="err">${errs.amount}</span>` : ''}
+      </div>
+      <div class="fld">
+        <label class="lbl">收款方式${payOnlyWo ? '<span class="opt">（没收钱，不用选）</span>' : '<span class="req">*</span>'}</label>
+        <div class="chips ${payOnlyWo ? 'muted' : ''}" role="radiogroup" aria-label="收款方式">
+          ${METHODS.map(m => `<button type="button" role="radio" class="chip ${s.method === m ? 'on' : ''}" aria-checked="${s.method === m}" data-method="${m}" ${locked || payOnlyWo ? 'disabled' : ''}>${m}</button>`).join('')}
+        </div>
+        ${errs.method ? `<span class="err">${errs.method}</span>` : ''}
+      </div>`
+    }
+
+    if (canWriteOff()) html += writeOffBlock(remain, editingWo)
+
+    html += `
+      <div class="fld">
+        <label class="lbl" for="remark">备注<span class="opt">（选填）</span></label>
+        <textarea id="remark" class="remark" placeholder="经手人 / 货品概要…">${esc(s.remark || '')}</textarea>
+      </div>`
+  }
+  html += `</div>`
+  html += calcStrip()
+  html += `
+    <div class="ft">
+      <span class="ft-date">📅 10-22（今天）</span>
+      <div class="ft-acts">
+        <button type="button" class="b ghost">取消</button>
+        ${s.edit ? '' : '<button type="button" class="b" data-act="save-continue">保存并继续</button>'}
+        <button type="button" class="b primary" data-act="save">${saveLabel()}</button>
+      </div>
+    </div>`
+  d.innerHTML = html
+  bind()
+}
+
+function writeOffBlock(remain, editingWo) {
+  // 实收已经够了：没东西可减
+  if (!s.wo && remain <= 0 && pay() > 0) return ''
+  if (!s.wo) {
+    const quick = pay() > 0 && remain > 0
+    return `
+      <div class="wo">
+        <div class="wo-bar">
+          <span class="say">${quick ? `还剩 <b>¥${fmt(remain)}</b> 没收` : '抹零、优惠、折让不算收款，可以在这里一并记'}</span>
+          ${quick ? `<button type="button" class="lnk quick" data-act="wo-quick">一并减免 ¥${fmt(remain)}</button>` : ''}
+          <button type="button" class="lnk" data-act="wo-open">${quick ? '自己填' : '加一笔减免'}</button>
+        </div>
+      </div>`
+  }
+  const amt = woAmt()
+  const review = amt > THRESHOLD
+  const needRemark = s.wo.reason === '其他'
+  return `
+    <div class="wo open">
+      <div class="wo-open">
+        <div class="wo-head">
+          <span class="lbl">${editingWo ? '减免' : '一并减免'}</span>
+          <span class="note ${review ? 'review' : ''}">${review ? `超过 ¥${THRESHOLD}，保存后要管理员在地址账本复核` : '不算收款，不进每日流水'}</span>
+          ${editingWo ? '' : '<button type="button" class="lnk quiet" data-act="wo-remove">不减免了</button>'}
+        </div>
+        <div class="wo-row">
+          <label class="wo-amt ${errs.wo ? 'bad' : ''}"><span>¥</span><input id="woAmt" inputmode="decimal" placeholder="减免金额" value="${esc(s.wo.amount)}" aria-label="减免金额"></label>
+          <div class="chips" role="radiogroup" aria-label="减免原因">
+            ${REASONS.map(r => `<button type="button" role="radio" class="chip chip-wo ${s.wo.reason === r ? 'on' : ''}" aria-checked="${s.wo.reason === r}" data-reason="${r}">${r}</button>`).join('')}
+          </div>
+        </div>
+        ${errs.wo ? `<span class="err">${errs.wo}</span>` : ''}
+        ${editingWo ? '' : `<input id="woRemark" class="wo-remark ${errs.woRemark ? 'bad' : ''}" placeholder="${needRemark ? '写明减免原因（必填）' : '减免说明（选填），如：破损两片折让'}" value="${esc(s.wo.remark)}" aria-label="减免说明">`}
+        ${errs.woRemark ? `<span class="err">${errs.woRemark}</span>` : ''}
+      </div>
+    </div>`
+}
+
+function calcStrip() {
+  if (s.mode === 'DEBT') {
+    const a = num(s.amount)
+    const after = r2(LEDGER.total + a)
+    return `
+      <div class="calc">
+        <div class="term"><small>待收</small><b>${fmt(LEDGER.total)}</b></div>
+        <span class="op">+</span>
+        <div class="term ${a ? 't-debt' : 't-ghost'}"><small>欠款</small><b>${a ? fmt(a) : '0.00'}</b></div>
+        <span class="op">=</span>
+        <div class="term result owe"><small>保存后待收</small><b>${fmt(after)}</b></div>
+      </div>`
+  }
+  const editingWo = s.edit === 'WRITE_OFF'
+  const p = pay(), w = woAmt()
+  const after = rest()
+  const cls = after === 0 ? 'clear' : after > 0 ? 'owe' : 'credit'
+  const tag = after === 0 ? '<span class="tag">结清</span>' : after < 0 ? '<span class="tag">客户结余</span>' : ''
+  const parts = [`<div class="term"><small>${s.edit ? '改前待收' : '待收'}</small><b>${fmt(before())}</b></div>`]
+  if (!editingWo) parts.push('<span class="op">−</span>', `<div class="term ${p ? 't-pay' : 't-ghost'}"><small>实收</small><b>${p ? fmt(p) : '0.00'}</b></div>`)
+  if (s.wo || editingWo) parts.push('<span class="op">−</span>', `<div class="term ${w ? 't-wo' : 't-ghost'}"><small>减免</small><b>${w ? fmt(w) : '0.00'}</b></div>`)
+  parts.push('<span class="op">=</span>', `<div class="term result ${cls}"><small>${tag}${after < 0 ? '保存后结余' : '保存后待收'}</small><b>${fmt(after)}</b></div>`)
+  return `<div class="calc" aria-live="polite">${parts.join('')}</div>`
+}
+
+function bind() {
+  const d = document.getElementById('dlg')
+  d.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { s.mode = b.dataset.mode; errs = {}; render() })
+  d.querySelectorAll('[data-method]').forEach(b => b.onclick = () => { s.method = b.dataset.method; errs.method = ''; render() })
+  d.querySelectorAll('[data-reason]').forEach(b => b.onclick = () => { s.wo.reason = b.dataset.reason; errs.woRemark = ''; render() })
+  const amt = d.querySelector('#amt')
+  if (amt) amt.oninput = () => { s.amount = amt.value; errs.amount = ''; rerenderKeep('amt') }
+  const wa = d.querySelector('#woAmt')
+  if (wa) wa.oninput = () => { s.wo.amount = wa.value; errs.wo = ''; rerenderKeep('woAmt') }
+  const wr = d.querySelector('#woRemark')
+  if (wr) wr.oninput = () => { s.wo.remark = wr.value }
+  const rm = d.querySelector('#remark')
+  if (rm) rm.oninput = () => { s.remark = rm.value }
+  d.querySelectorAll('[data-act]').forEach(b => b.onclick = () => act(b.dataset.act))
+}
+
+/* 输入时重绘但保住光标 */
+function rerenderKeep(id) {
+  const el = document.getElementById(id)
+  const pos = el.selectionStart
+  render()
+  const n = document.getElementById(id)
+  n.focus(); n.setSelectionRange(pos, pos)
+}
+
+function act(a) {
+  if (a === 'wo-quick') {
+    s.wo = { amount: fmt(r2(before() - pay())).replace(/,/g, ''), reason: '抹零', remark: '' }
+    render(); return
+  }
+  if (a === 'wo-open') {
+    s.wo = { amount: '', reason: '抹零', remark: '' }
+    render(); document.getElementById('woAmt').focus(); return
+  }
+  if (a === 'wo-remove') { s.wo = null; errs.wo = errs.woRemark = ''; render(); return }
+  if (a === 'deposit') { toast('（演示）打开定金选择器'); return }
+  if (a === 'save' || a === 'save-continue') save(a === 'save-continue')
+}
+
+function save(cont) {
+  errs = {}
+  if (s.mode === 'PAYMENT') {
+    const p = pay(), w = woAmt(), editingWo = s.edit === 'WRITE_OFF'
+    if (!editingWo && p <= 0 && w <= 0) errs.amount = s.wo ? '实收和减免至少填一项' : '请填写实收金额'
+    if (!editingWo && p > 0 && !s.method) errs.method = '请选择收款方式'
+    if (s.wo && w <= 0 && (p > 0 || editingWo)) errs.wo = '请填写减免金额，或点「不减免了」'
+    if (s.wo && !editingWo && s.wo.reason === '其他' && !s.wo.remark.trim()) errs.woRemark = '原因选「其他」时请写明说明'
+  }
+  if (Object.values(errs).some(Boolean)) { render(); return }
+  const parts = []
+  if (s.mode === 'DEBT') parts.push(`欠款 ¥${fmt(num(s.amount))}`)
+  else {
+    if (pay() > 0 && s.edit !== 'WRITE_OFF') parts.push(`收款 ¥${fmt(pay())}（${s.deposit ? '定金抵扣' : s.method}）`)
+    if (woAmt() > 0) parts.push(`减免 ¥${fmt(woAmt())}（${s.wo.reason}）`)
+  }
+  toast(`${s.edit ? '已保存修改' : '已保存'}：${parts.join(' + ')}${cont ? '，可以接着记下一笔' : ''}`)
+  if (cont) { s = { ...SCENES.pay(), mode: s.mode }; render() }
+}
+
+let tt
+function toast(t) {
+  const el = document.getElementById('toast')
+  el.textContent = t; el.classList.add('show')
+  clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 2400)
+}
+
+document.getElementById('scenes').addEventListener('click', e => {
+  const b = e.target.closest('.pt-tab'); if (!b) return
+  document.querySelectorAll('#scenes .pt-tab').forEach(x => x.classList.toggle('active', x === b))
+  const sc = b.dataset.scene
+  const notes = sc === 'notes'
+  document.getElementById('stage').hidden = notes
+  document.getElementById('notes').hidden = !notes
+  if (notes) return
+  s = SCENES[sc](); errs = {}
+  document.getElementById('sceneNote').innerHTML = NOTES[sc]
+  render()
+})
+
+document.getElementById('sceneNote').innerHTML = NOTES.pay
+render()
+const hashScene = document.querySelector(`#scenes [data-scene="${location.hash.slice(1)}"]`)
+if (hashScene) hashScene.click()
+</script>
+</body>
+</html>

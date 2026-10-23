@@ -37,7 +37,7 @@ export function useLedgerFilters(
     type: '',
     search: ''
   })
-  const hideSettledActiveLedgers = ref(false)
+  const hideSettledActiveLedgers = ref(true)
   const sortMode = ref<SortMode>('lastTxDesc')
 
   const filtered = computed(() => {

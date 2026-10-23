@@ -55,10 +55,14 @@ function recentRange() {
   from.setDate(from.getDate() - 179)
   return { from: dateToIso(from), to: dateToIso(new Date()) }
 }
+/** 查询页默认只看今年（同 DateRangeFilter 的「今年」）：全部老单据太多，一次加载慢 */
+function thisYearRange() {
+  return { from: `${new Date().getFullYear()}-01-01`, to: dateToIso(new Date()) }
+}
 
 const status = ref<LegacyStatus | null>(null)
 const statusError = ref('')
-const filters = reactive({ segment: '', from: '', to: '', showRed: false, search: '', ...(props.compact ? recentRange() : {}) })
+const filters = reactive({ segment: '', showRed: false, search: '', ...(props.compact ? recentRange() : thisYearRange()) })
 const page = ref(1)
 const pageSize = ref(props.compact ? 25 : 50)
 const result = ref<LegacyBillPage | null>(null)

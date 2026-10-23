@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>每日流水 · 日报页签 · demo v2</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+[hidden] { display: none !important; }
+body { font-family: var(--fui-font-base); background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+.num { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+
+/* ═══ 应用外框：照现有每日流水页（汇总条 + 子页签卡片），只做示意 ═══ */
+.page { padding: 12px 16px 32px; display: flex; flex-direction: column; gap: 12px; }
+
+.pk-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.pk-card { padding: 12px 16px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); min-width: 0; }
+.pk-label { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.pk-value { margin-top: 4px; font-size: var(--fui-fs-xl); font-weight: 600; }
+.pk-line { margin-top: 2px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.pk-rank { margin-top: 6px; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: var(--fui-fs-sm); }
+.pk-rank span:nth-child(even) { text-align: right; }
+
+.table-card { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); overflow: hidden; }
+.account-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--fui-stroke-2); }
+.account-tab {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 0; border-bottom: 2px solid transparent;
+  background: transparent; color: var(--fui-text-3); font: inherit; font-size: var(--fui-fs-base); font-weight: 600; cursor: pointer;
+}
+.account-tab:hover { color: var(--fui-text-1); }
+.account-tab.active { color: var(--fui-brand); border-bottom-color: var(--fui-brand); }
+.account-tab .new { font-size: var(--fui-fs-xs); font-weight: 500; padding: 0 4px; border-radius: var(--fui-radius-sm); background: var(--fui-brand-subtle); color: var(--fui-brand); }
+
+.actionbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-2); }
+.actionbar .sp { flex: 1; }
+.datebox {
+  display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
+  font-size: var(--fui-fs-base);
+}
+.datebox svg { color: var(--fui-text-3); }
+.ab-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer;
+}
+.ab-btn:hover { background: var(--fui-neutral-bg-3); }
+.ab-btn.icon { width: 28px; padding: 0; justify-content: center; }
+.ab-note { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.ab-btn:focus-visible, .account-tab:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: 1px; }
+
+.ph { padding: 48px; text-align: center; font-size: var(--fui-fs-base); color: var(--fui-text-3); }
+
+/* ═══ 日报纸面：只用黑灰白，层级靠字号、字重、细线 ═══ */
+.report-wrap { padding: 24px; background: var(--fui-neutral-bg-2); }
+.paper {
+  max-width: 1080px; margin: 0 auto; padding: 32px 48px 24px;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
+}
+
+.p-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--fui-text-1); }
+.p-head h1 { margin: 0; font-size: var(--fui-fs-display); font-weight: 600; letter-spacing: 1px; }
+.p-head .when { margin-top: 4px; font-size: var(--fui-fs-md); color: var(--fui-text-2); }
+.p-head .gen { font-size: var(--fui-fs-sm); color: var(--fui-text-3); text-align: right; line-height: 20px; }
+
+/* 指标：左边主数，右边五项；分格只用竖细线 */
+.p-kpi { display: grid; grid-template-columns: 1.4fr repeat(5, minmax(0, 1fr)); padding: 20px 0; border-bottom: 1px solid var(--fui-stroke-2); }
+.p-kpi > div { padding: 0 16px; border-left: 1px solid var(--fui-stroke-2); min-width: 0; }
+.p-kpi > div:first-child { padding-left: 0; border-left: 0; }
+.p-kpi .k { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.p-kpi .v { margin-top: 6px; font-size: var(--fui-fs-lg); font-weight: 600; white-space: nowrap; }
+.p-kpi .lead .v { font-size: var(--fui-fs-display); letter-spacing: -.3px; }
+.p-kpi .s { margin-top: 4px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.p-sec { margin-top: 32px; }
+.p-sec-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.p-sec-h h2 { margin: 0; font-size: var(--fui-fs-md); font-weight: 600; }
+.p-sec-h .meta { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.p-sec-h .aside { margin-left: auto; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+
+table.pt { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-base); }
+.pt th {
+  padding: 6px 8px; text-align: left; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3);
+  border-top: 1px solid var(--fui-stroke-1); border-bottom: 1px solid var(--fui-stroke-1);
+}
+.pt td { padding: 6px 8px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: top; }
+.pt th:first-child, .pt td:first-child { padding-left: 0; }
+.pt th:last-child, .pt td:last-child { padding-right: 0; }
+.pt .r { text-align: right; white-space: nowrap; }
+.pt .dim { color: var(--fui-text-3); }
+.pt .strong { font-weight: 600; }
+.pt tfoot td { padding-top: 8px; font-weight: 600; border-top: 1px solid var(--fui-stroke-1); border-bottom: 0; }
+.pt tr.sub td { padding-top: 12px; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-2); border-bottom: 1px solid var(--fui-stroke-2); }
+.pt tr.sub:first-child td { padding-top: 6px; }
+
+.tag-ret { margin-left: 6px; padding: 0 4px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-sm); font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.via-debt { font-weight: 600; }
+
+.p-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px; }
+
+.p-bysum { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.p-bysum b { margin-left: 6px; font-weight: 500; color: var(--fui-text-1); }
+
+.p-foot { margin-top: 32px; padding-top: 10px; border-top: 1px solid var(--fui-stroke-2); display: flex; justify-content: space-between; gap: 16px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+
+.notes { max-width: 960px; margin: 0 auto; padding: 16px 16px 48px; display: flex; flex-direction: column; gap: 12px; }
+
+@media (max-width: 960px) {
+  .pk-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-wrap { padding: 12px; }
+  .paper { padding: 20px; }
+  .p-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
+  .p-kpi > div { border-left: 0; padding: 0; }
+  .p-kpi > div:first-child { grid-column: 1 / -1; }
+  .p-cols { grid-template-columns: minmax(0, 1fr); }
+  .p-head { flex-direction: column; align-items: flex-start; }
+  .p-head .gen { text-align: left; }
+}
+
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  body { background: none; }
+  .pt-bar, .pt-tabs, .pk-row, .account-tabs, .actionbar { display: none !important; }
+  .page { padding: 0; }
+  .table-card, .report-wrap, .paper { border: 0; padding: 0; background: none; max-width: none; }
+  .p-sec { break-inside: auto; }
+  tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>每日流水 · 日报页签</h1>
+  <span class="pt-milestone">demo v2 · 待确认</span>
+  <span class="pt-spacer"></span>
+  <a href="index.html">全部原型</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+
+<div class="pt-tabs" id="pt-tabs">
+  <button type="button" class="pt-tab active" data-screen="app">页面效果</button>
+  <button type="button" class="pt-tab" data-screen="notes">口径与设计说明</button>
+</div>
+
+<main class="page" id="app">
+  <!-- 现有的顶部汇总条，三个子页签共用（示意） -->
+  <section class="pk-row" aria-label="今日账户指标" id="pk"></section>
+
+  <section class="table-card">
+    <div class="account-tabs" role="tablist" aria-label="账户子模块切换">
+      <button type="button" role="tab" class="account-tab" data-sub="entries" aria-selected="false">流水记录明细</button>
+      <button type="button" role="tab" class="account-tab" data-sub="deposits" aria-selected="false">定金管理</button>
+      <button type="button" role="tab" class="account-tab active" data-sub="report" aria-selected="true">日报 <span class="new">新</span></button>
+    </div>
+
+    <div class="actionbar" id="ab-report">
+      <span class="datebox"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg><span class="num" id="ab-date"></span></span>
+      <button type="button" class="ab-btn icon" aria-label="前一天" title="前一天（演示只有一天）">‹</button>
+      <button type="button" class="ab-btn icon" aria-label="后一天" title="后一天（演示只有一天）">›</button>
+      <span class="ab-note">和「流水记录明细」选中的日期同步</span>
+      <span class="sp"></span>
+      <button type="button" class="ab-btn" onclick="window.print()">打印 / 存 PDF</button>
+    </div>
+
+    <div class="report-wrap" id="sub-report">
+      <article class="paper" aria-label="销售日报">
+        <header class="p-head">
+          <div>
+            <h1>销售日报</h1>
+            <div class="when" id="p-when"></div>
+          </div>
+          <div class="gen" id="p-gen"></div>
+        </header>
+
+        <section class="p-kpi" id="p-kpi" aria-label="今日指标"></section>
+
+        <section class="p-sec">
+          <div class="p-sec-h"><h2>各支付方式</h2><span class="meta">昨日结余加今日收入、减今日支出，得今日结余</span></div>
+          <table class="pt" id="t-methods"></table>
+        </section>
+
+        <div class="p-cols">
+          <div>
+            <section class="p-sec">
+              <div class="p-sec-h"><h2>销售单</h2><span class="meta" id="s-meta"></span><span class="aside" id="s-gap"></span></div>
+              <table class="pt" id="t-orders"></table>
+              <div class="p-bysum" id="s-by"></div>
+            </section>
+            <section class="p-sec">
+              <div class="p-sec-h"><h2>定金与欠款回款</h2><span class="meta">不计销售额</span></div>
+              <table class="pt" id="t-other"></table>
+            </section>
+          </div>
+          <section class="p-sec">
+            <div class="p-sec-h"><h2>费用收支</h2><span class="meta" id="f-meta"></span></div>
+            <table class="pt" id="t-fees"></table>
+          </section>
+        </div>
+
+        <footer class="p-foot">
+          <span>数据来源：每日流水、地址账本、定金登记。金额单位：元。</span>
+          <span>演示数据：procurement.db 2026-10-18</span>
+        </footer>
+      </article>
+    </div>
+
+    <div class="ph" id="sub-other" hidden>原有页面，不变。演示里只做了「日报」页签。</div>
+  </section>
+</main>
+
+<div class="notes" id="notes" hidden>
+  <div class="pt-note">
+    <strong>放在哪里</strong>
+    <ul>
+      <li>每日流水页的子页签条加第三个「日报」，在「定金管理」右边。流水记录明细不拆、不动。</li>
+      <li>顶部的今日收入 / 支出 / 结余汇总条三个页签共用，不变。</li>
+      <li>日报有自己的操作栏：日期、前一天 / 后一天、打印 / 存 PDF。日期和「流水记录明细」选中的日期同步，切过来看的就是正在录的那天。</li>
+      <li>打印时只输出日报纸面，不带页面外框。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note">
+    <strong>纸面样式</strong>
+    <ul>
+      <li>纸面只用黑、灰、白三个层次：标题、金额用正文黑，辅助说明用浅灰；不用红绿区分收支，负数用「−」号。</li>
+      <li>层级靠字号和字重：今日销售额最大，其余指标次之；明细表统一 13px。</li>
+      <li>分隔只用细线：标题下一条深色线，表头上下中灰线，行间极浅线，合计行上方中灰线。没有色块、没有阴影。</li>
+      <li>欠款行的入账方式加粗，退货单加一个描边的「退货」小标记，都不靠颜色。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note">
+    <strong>各项口径（只统计本店数据，请核对）</strong>
+    <ul>
+      <li><strong>今日销售额</strong> = 每日流水里「销售单」的金额（退货单为负）+ 定金抵扣 + 当天地址账本里带销售单号的欠款，即现款 + 定金 + 赊账。</li>
+      <li><strong>本月销售额</strong>：同上口径，从 1 号累计到当天。</li>
+      <li><strong>今日欠款</strong>：地址账本当天「记欠款」合计（含费用类欠款），只显示总数和笔数，不按地址列出。<strong>今日欠款回款</strong>：当天「记收款」合计；有减免时另外注明，不算回款。</li>
+      <li><strong>累计欠款</strong>：截至当天结束，所有地址账本待收之和，并给出还没结清的地址数。</li>
+      <li><strong>未抵扣定金</strong>：截至当天还没抵扣的定金笔数和金额；另外注明当天新收几笔。</li>
+      <li><strong>各支付方式</strong>：「昨日结余」不是开账时的初始金额，而是<strong>初始金额 + 今天之前所有流水</strong>，等于前一天日报的「今日结余」，所以每天的日报能首尾衔接。收入、支出只算当天。这和每日流水页顶部的余额是同一套算法。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note">
+    <strong>版面</strong>
+    <ul>
+      <li>左边销售单：单号、入账方式、金额、备注，一行一种入账方式。一张单部分付款、部分赊账时，就是同一单号两行（例：20261021-0001 欠款 500 / 20261021-0001 微信 500）。单号省掉 XSCKD 前缀，退货单加「退」标记、金额为负。</li>
+      <li>销售单下面按入账方式小计；有断号时在标题右边提示（10-18 缺 0002、0005–0007、0011），方便发现漏记。</li>
+      <li>定金和欠款回款不是销售，但会进支付方式的收支，所以单列在左栏下面，这样上面支付方式的收入能和明细逐笔对上。（已确认保留）</li>
+      <li>右边费用：详情、支付方式、金额三列。<strong>详情 = 每日流水的「科目」，有备注时用括号接在后面</strong>（如「其他收入（运费）」），不做任何推断，自动生成时结果完全确定。先列支出、后列收入，各自小计，组内按流水录入顺序。</li>
+      <li>可直接打印或存 PDF（A4 横向），只输出纸面。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--warn">
+    <strong>已知限制</strong>
+    <ul>
+      <li>费用科目是手填文本，历史上有 520 种写法（如「陶壹货款」「陶壹馬货款」「陶壹马货款」并存）。日报照原样显示；如果以后想按大类汇总（货款 / 运费 / 日常开支），需要在录入流水时增加一个固定选项的「费用类型」字段，不能靠事后推断。</li>
+      <li><strong>回看旧日报时的定金</strong>：定金只存当前状态，没有「哪天抵扣的」，回看旧日报时数字会按今天的状态算。要准确回看，需要记抵扣日期，或者每天生成后存档。</li>
+      <li><strong>销售额来源</strong>：进销存出库单 10-20 才开始用，之前的销售只在每日流水里。正式版要定好：出库单已过账的按出库单算，没有出库单的按流水算，避免重复计。</li>
+      <li>10-18 支付宝昨日结余是负数（−5,659），是流水算出来的真实结果，建议核一下是否有转账没记对。</li>
+    </ul>
+  </div>
+
+  <div class="pt-note pt-note--alt">
+    <strong>待确认</strong>
+    <ul>
+      <li>指标条之外，还有没有你 Excel 里有、这里没有的数字？</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const D = {"day": "2026-10-18", "store": "", "methods": [{"method": "微信", "open": 36543, "income": 774, "expense": 21190, "close": 16127}, {"method": "支付宝", "open": -5659, "income": 0, "expense": 0, "close": -5659}, {"method": "现金", "open": 6175, "income": 1291, "expense": 0, "close": 7466}, {"method": "农业银行", "open": 469749, "income": 18890, "expense": 0, "close": 488639}], "salesToday": 15730, "salesMonth": 145010.5, "debtToday": 346, "debtTodayN": 1, "repayToday": 1214, "repayTodayN": 1, "writeOffToday": 0, "outstanding": 94859.1, "ledgersOwing": 27, "depositN": 38, "depositSum": 41266, "depositTodayN": 4, "depositToday": 4080, "orders": [{"no": "XSCKD-20261017-0001", "via": "欠款", "amount": 346, "remark": "中央美的A区13栋2单元2-1"}, {"no": "XSCKD-20261018-0001", "via": "农业银行", "amount": 27, "remark": ""}, {"no": "XSCKD-20261018-0003", "via": "现金", "amount": 1291, "remark": ""}, {"no": "XSCKD-20261018-0004", "via": "微信", "amount": 714, "remark": ""}, {"no": "XSCKD-20261018-0008", "via": "农业银行", "amount": 10591, "remark": "优惠483"}, {"no": "XSCKD-20261018-0009", "via": "农业银行", "amount": 186, "remark": ""}, {"no": "XSCKD-20261018-0010", "via": "微信", "amount": 30, "remark": ""}, {"no": "XSCKD-20261018-0012", "via": "农业银行", "amount": 195, "remark": ""}, {"no": "XSCKD-20261018-0013", "via": "农业银行", "amount": 672, "remark": ""}, {"no": "XSCKD-20261018-0014", "via": "农业银行", "amount": 1088, "remark": ""}, {"no": "XSCKD-20261018-0015", "via": "农业银行", "amount": 138, "remark": ""}, {"no": "XSCKD-20261018-0016", "via": "农业银行", "amount": 260, "remark": ""}, {"no": "XSCKD-20261018-0017", "via": "农业银行", "amount": 50, "remark": ""}, {"no": "XSCKD-20261018-0018", "via": "农业银行", "amount": 28, "remark": ""}, {"no": "XSCKD-20261018-0019", "via": "农业银行", "amount": 260, "remark": "优惠4"}, {"no": "XSTHD-20261018-0001", "via": "微信", "amount": -146, "remark": ""}], "other": [{"kind": "定金", "detail": "#464 大悦城北区河马先生卸货平台", "via": "农业银行", "amount": 600}, {"kind": "定金", "detail": "#465 南山花园19幢2单元6-3", "via": "农业银行", "amount": 1940}, {"kind": "定金", "detail": "#1626 金科天元道砚北B组团1栋803", "via": "农业银行", "amount": 500}, {"kind": "定金", "detail": "#467 自提", "via": "农业银行", "amount": 1040}, {"kind": "欠款回款", "detail": "华润公园九里玖悦5栋7-2", "via": "农业银行", "amount": 1214}], "fees": [{"type": "话费", "detail": "", "via": "微信", "amount": -300}, {"type": "广汇", "detail": "", "via": "微信", "amount": -70}, {"type": "陶壹货款", "detail": "", "via": "微信", "amount": -4899}, {"type": "南窑货款", "detail": "", "via": "微信", "amount": -612}, {"type": "货拉拉", "detail": "", "via": "微信", "amount": -45}, {"type": "陶壹馬货款", "detail": "", "via": "微信", "amount": -8000}, {"type": "货拉拉", "detail": "", "via": "微信", "amount": -45}, {"type": "其他收入", "detail": "运费", "via": "微信", "amount": 30}, {"type": "其他收入", "detail": "蒙丹尼斯退货+良彬退货", "via": "农业银行", "amount": 101}, {"type": "欣阳", "detail": "", "via": "微信", "amount": -196}, {"type": "呈龙", "detail": "", "via": "微信", "amount": -60}, {"type": "陶美", "detail": "", "via": "微信", "amount": -712}, {"type": "202601017-0001", "detail": "欠款入账", "via": "微信", "amount": -135}, {"type": "桶装水", "detail": "", "via": "微信", "amount": -144}, {"type": "鑫浩", "detail": "", "via": "微信", "amount": -140}, {"type": "顺丰", "detail": "", "via": "微信", "amount": -25}, {"type": "货拉拉", "detail": "", "via": "微信", "amount": -109}, {"type": "意中瓷+SH87货款", "detail": "", "via": "微信", "amount": -5552}]}
+
+const fmt = n => {
+  const s = Math.abs(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return (n < 0 ? '−' : '') + s
+}
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const sum = arr => Math.round(arr.reduce((a, b) => a + b, 0) * 100) / 100
+const $ = id => document.getElementById(id)
+const N = v => `<span class="num">${v}</span>`
+
+/* ── 外框：现有汇总条（示意数据由当天流水算出） ── */
+const M = D.methods
+const income = sum(M.map(m => m.income)), expense = sum(M.map(m => m.expense))
+const paidSales = sum(D.orders.filter(o => o.via !== '欠款').map(o => o.amount))
+const feeNet = sum(D.fees.map(f => f.amount))
+const rank = [
+  ['费用', Math.abs(feeNet), D.fees.length], ['销售单', paidSales, D.orders.filter(o => o.via !== '欠款').length],
+  ['定金', D.depositToday, D.depositTodayN], ['欠款入账', D.repayToday, D.repayTodayN],
+].sort((a, b) => b[1] - a[1])
+$('pk').innerHTML = `
+  <div class="pk-card"><div class="pk-label">今日总收入</div><div class="pk-value num">${fmt(income)}</div><div class="pk-line">现有组件，示意</div></div>
+  <div class="pk-card"><div class="pk-label">今日总支出</div><div class="pk-value num">${fmt(expense)}</div><div class="pk-line">现有组件，示意</div></div>
+  <div class="pk-card"><div class="pk-label">当日净结余</div><div class="pk-value num">${fmt(sum([income, -expense]))}</div><div class="pk-line">现有组件，示意</div></div>
+  <div class="pk-card"><div class="pk-label">当日类型金额排行</div><div class="pk-rank">${rank.map(r => `<span>${r[0]}</span><span class="num">${fmt(r[1])}</span>`).join('')}</div></div>`
+
+$('ab-date').textContent = D.day
+
+/* ── 纸面头部 ── */
+const day = new Date(D.day + 'T00:00:00')
+$('p-when').innerHTML = `${N(day.getFullYear())} 年 ${N(day.getMonth() + 1)} 月 ${N(day.getDate())} 日，星期${'日一二三四五六'[day.getDay()]}`
+$('p-gen').innerHTML = `生成于 ${N(D.day + ' 21:30')}<br>本店`
+
+/* ── 指标 ── */
+const orderCount = new Set(D.orders.map(o => o.no)).size
+const kpi = [
+  { k: '今日销售额', v: fmt(D.salesToday), s: `${orderCount} 张单`, lead: true },
+  { k: '本月销售额', v: fmt(D.salesMonth), s: `${D.day.slice(0, 8)}01 起` },
+  { k: '今日欠款', v: fmt(D.debtToday), s: `${D.debtTodayN} 笔` },
+  { k: '今日欠款回款', v: fmt(D.repayToday), s: D.writeOffToday ? `${D.repayTodayN} 笔，另减免 ${fmt(D.writeOffToday)}` : `${D.repayTodayN} 笔` },
+  { k: '累计欠款', v: fmt(D.outstanding), s: `${D.ledgersOwing} 个地址未结清` },
+  { k: '未抵扣定金', v: fmt(D.depositSum), s: `${D.depositN} 笔，今日新收 ${D.depositTodayN} 笔` },
+]
+$('p-kpi').innerHTML = kpi.map(x => `
+  <div class="${x.lead ? 'lead' : ''}"><div class="k">${x.k}</div><div class="v num">${x.v}</div><div class="s">${x.s}</div></div>`).join('')
+
+/* ── 各支付方式 ── */
+$('t-methods').innerHTML = `
+  <thead><tr><th>支付方式</th><th class="r">昨日结余</th><th class="r">今日收入</th><th class="r">今日支出</th><th class="r">今日结余</th></tr></thead>
+  <tbody>${M.map(m => `
+    <tr><td>${m.method}</td>
+      <td class="r num">${fmt(m.open)}</td>
+      <td class="r num ${m.income ? '' : 'dim'}">${fmt(m.income)}</td>
+      <td class="r num ${m.expense ? '' : 'dim'}">${fmt(m.expense)}</td>
+      <td class="r num strong">${fmt(m.close)}</td></tr>`).join('')}
+  </tbody>
+  <tfoot><tr><td>合计</td>
+    <td class="r num">${fmt(sum(M.map(m => m.open)))}</td>
+    <td class="r num">${fmt(income)}</td>
+    <td class="r num">${fmt(expense)}</td>
+    <td class="r num">${fmt(sum(M.map(m => m.close)))}</td></tr></tfoot>`
+
+/* ── 销售单 ── */
+const shortNo = no => no.replace(/^(XSCKD|XSTHD|CKD|THD)-/, '')
+$('t-orders').innerHTML = `
+  <thead><tr><th>单号</th><th>入账方式</th><th class="r">金额</th><th>备注</th></tr></thead>
+  <tbody>${D.orders.map(o => `
+    <tr><td class="num">${shortNo(o.no)}${/^(XSTHD|THD)-/.test(o.no) ? '<span class="tag-ret">退货</span>' : ''}</td>
+      <td class="${o.via === '欠款' ? 'via-debt' : ''}">${esc(o.via)}</td>
+      <td class="r num">${fmt(o.amount)}</td>
+      <td class="dim">${esc(o.remark)}</td></tr>`).join('')}
+  </tbody>
+  <tfoot><tr><td colspan="2">合计</td><td class="r num">${fmt(sum(D.orders.map(o => o.amount)))}</td><td></td></tr></tfoot>`
+$('s-meta').textContent = `${orderCount} 张，${D.orders.length} 行`
+
+const byVia = {}
+D.orders.forEach(o => { byVia[o.via] = sum([byVia[o.via] || 0, o.amount]) })
+$('s-by').innerHTML = Object.entries(byVia).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span>${k}<b class="num">${fmt(v)}</b></span>`).join('')
+
+const seqs = D.orders.filter(o => o.no.startsWith('XSCKD-' + D.day.replace(/-/g, ''))).map(o => Number(o.no.slice(-4)))
+const gaps = []
+for (let i = 1; i <= Math.max(0, ...seqs); i++) if (!seqs.includes(i)) gaps.push(String(i).padStart(4, '0'))
+$('s-gap').innerHTML = gaps.length ? `断号 ${N(gaps.join('、'))}` : ''
+
+/* ── 定金与欠款回款 ── */
+$('t-other').innerHTML = `
+  <thead><tr><th>类型</th><th>详情</th><th>支付方式</th><th class="r">金额</th></tr></thead>
+  <tbody>${D.other.map(o => `
+    <tr><td>${o.kind}</td><td>${esc(o.detail)}</td><td>${esc(o.via)}</td><td class="r num">${fmt(o.amount)}</td></tr>`).join('')}
+  </tbody>
+  <tfoot><tr><td colspan="3">合计</td><td class="r num">${fmt(sum(D.other.filter(o => o.kind !== '欠款减免').map(o => o.amount)))}</td></tr></tfoot>`
+
+/* ── 费用收支：详情 = 科目（备注） ── */
+function feeGroup(title, rows) {
+  if (!rows.length) return ''
+  return `<tr class="sub"><td>${title}　${N(rows.length)} 笔</td><td></td><td class="r num">${fmt(sum(rows.map(r => r.amount)))}</td></tr>` +
+    rows.map(f => `<tr><td>${esc(f.type)}${f.detail ? `<span class="dim">（${esc(f.detail)}）</span>` : ''}</td><td>${esc(f.via)}</td><td class="r num">${fmt(f.amount)}</td></tr>`).join('')
+}
+const out = D.fees.filter(f => f.amount < 0), inc = D.fees.filter(f => f.amount > 0)
+$('t-fees').innerHTML = `
+  <thead><tr><th>详情</th><th style="width:80px">支付方式</th><th class="r" style="width:110px">金额</th></tr></thead>
+  <tbody>${feeGroup('支出', out)}${feeGroup('收入', inc)}</tbody>
+  <tfoot><tr><td colspan="2">净额</td><td class="r num">${fmt(feeNet)}</td></tr></tfoot>`
+$('f-meta').textContent = `支出 ${out.length} 笔，收入 ${inc.length} 笔`
+
+/* ── 切换 ── */
+document.querySelectorAll('.account-tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.account-tab').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-selected', x === b) })
+  const isReport = b.dataset.sub === 'report'
+  $('sub-report').hidden = !isReport
+  $('ab-report').hidden = !isReport
+  $('sub-other').hidden = isReport
+})
+$('pt-tabs').addEventListener('click', e => {
+  const b = e.target.closest('.pt-tab'); if (!b) return
+  document.querySelectorAll('#pt-tabs .pt-tab').forEach(x => x.classList.toggle('active', x === b))
+  $('app').hidden = b.dataset.screen !== 'app'
+  $('notes').hidden = b.dataset.screen !== 'notes'
+})
+</script>
+</body>
+</html>

@@ -1,0 +1,275 @@
+/* 销售日报手机长图（DailyReportMobileSheet）。
+   不用 scoped：导出图片时把这份样式原样嵌进 HTML（dailyReportExport.ts 以 ?raw 引入）。
+   类名统一 dsm- 前缀。宽 420，截图按 3 倍像素；手机上整张图缩到屏宽看，所以正文 14、小字不低于 12。 */
+.dsm-paper {
+  width: 420px;
+  padding: 24px 20px 20px;
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-base);
+  font-size: var(--fui-fs-md);
+  line-height: 1.5;
+}
+
+.dsm-num {
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+}
+
+.dsm-paper .strong {
+  font-weight: 600;
+}
+
+.dsm-dim {
+  color: var(--fui-text-3);
+}
+
+.dsm-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--fui-text-1);
+}
+
+.dsm-head h1 {
+  margin: 0;
+  font-size: var(--fui-fs-xl);
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+.dsm-when {
+  margin-top: 2px;
+  color: var(--fui-text-2);
+}
+
+.dsm-k {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+/* 主数单独一块，其余四项两两一行 */
+.dsm-lead {
+  padding: 16px 0 12px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+
+.dsm-lead-v {
+  margin-top: 2px;
+  font-size: var(--fui-fs-display);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.dsm-lead-s {
+  display: flex;
+  gap: 16px;
+  margin-top: 4px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+}
+
+.dsm-lead-s b {
+  margin-left: 4px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.dsm-kpi {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+
+.dsm-kpi > div {
+  min-width: 0;
+  padding: 12px 0;
+}
+
+.dsm-kpi > div:nth-child(even) {
+  padding-left: 16px;
+  border-left: 1px solid var(--fui-stroke-2);
+}
+
+.dsm-kpi > div:nth-child(n + 3) {
+  border-top: 1px solid var(--fui-stroke-subtle);
+}
+
+.dsm-v {
+  margin-top: 2px;
+  font-size: var(--fui-fs-lg);
+  font-weight: 600;
+}
+
+.dsm-s {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.dsm-sec {
+  margin-top: 24px;
+}
+
+.dsm-sec-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--fui-stroke-1);
+}
+
+.dsm-sec-h h2 {
+  margin: 0;
+  font-size: var(--fui-fs-lg);
+  font-weight: 600;
+}
+
+.dsm-meta {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.dsm-aside {
+  margin-left: auto;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+}
+
+.dsm-empty {
+  padding: 10px 0;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.dsm-amount {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dsm-total {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--fui-stroke-1);
+  font-weight: 600;
+}
+
+/* 合计上面那行不再画细线，免得和合计线叠成两道 */
+.dsm-sec > :has(+ .dsm-total) {
+  border-bottom: 0;
+}
+
+/* 各支付方式：一行名称 + 今日结余，下面小字写昨日、收、支 */
+.dsm-method {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+
+.dsm-method-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dsm-method-sub {
+  display: flex;
+  gap: 12px;
+  margin-top: 2px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.dsm-method-sub > span:first-child {
+  margin-right: auto;
+}
+
+/* 销售单：一张单一块，单号只写在第一行，单与单之间才画线 */
+.dsm-order {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+
+.dsm-order-line {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+
+.dsm-order-line + .dsm-order-line {
+  margin-top: 2px;
+}
+
+.dsm-no {
+  color: var(--fui-text-2);
+}
+
+.dsm-note {
+  grid-column: 2 / -1;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.dsm-tag {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-sm);
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+.dsm-byvia {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 2px;
+  margin-top: 8px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.dsm-byvia b {
+  font-weight: 500;
+  text-align: right;
+  color: var(--fui-text-1);
+}
+
+/* 定金回款、费用：左内容（可换行）、中间小字支付方式、右金额 */
+.dsm-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+
+.dsm-mid {
+  padding-top: 2px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.dsm-group {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0 4px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  color: var(--fui-text-2);
+}
+
+.dsm-sec-h + .dsm-group {
+  padding-top: 6px;
+}
+
+.dsm-group-count {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--fui-text-3);
+}
+
+.dsm-foot {
+  margin-top: 24px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}

@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>销售日报 · 手机长图 · demo v1</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+body { margin: 0; font-family: var(--fui-font-base); background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+.num { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+
+/* ═══ 原型外框 ═══ */
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 420px minmax(0, 1fr); gap: 32px; padding: 24px 24px 48px; align-items: start; }
+.stage-side { display: flex; flex-direction: column; gap: 12px; }
+.stage-side.left { justify-self: end; width: 100%; max-width: 320px; }
+.stage-side.right { max-width: 360px; }
+.day-switch { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); align-self: flex-start; }
+.day-switch button {
+  height: 28px; padding: 0 12px; border: 0; border-radius: var(--fui-radius-sm); background: transparent;
+  color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer;
+}
+.day-switch button[aria-pressed="true"] { background: var(--fui-brand); color: var(--fui-on-brand); }
+.day-switch button:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: 1px; }
+.side-h { margin: 0; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-2); }
+
+/* ═══ 长图纸面：宽 420，导出时按 3 倍像素截成 1260 宽的 PNG ═══
+   和 A4 版同一套黑灰白：层级靠字号、字重和细线，不加颜色。
+   手机上看是整张图缩放到屏宽，所以正文用 14、小字不低于 12。 */
+.m-paper {
+  width: 420px; padding: 24px 20px 20px;
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
+  font-size: var(--fui-fs-md); line-height: 1.5;
+}
+
+.m-head { padding-bottom: 14px; border-bottom: 1px solid var(--fui-text-1); }
+.m-head h1 { margin: 0; font-size: var(--fui-fs-xl); font-weight: 600; letter-spacing: 1px; }
+.m-head .when { margin-top: 2px; font-size: var(--fui-fs-md); color: var(--fui-text-2); }
+
+/* 主数单独一块，其余四项两两一行 */
+.m-lead { padding: 16px 0 14px; border-bottom: 1px solid var(--fui-stroke-2); }
+.m-lead .k { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.m-lead .v { margin-top: 2px; font-size: 32px; font-weight: 600; line-height: 1.15; letter-spacing: -.5px; }
+.m-lead .s { margin-top: 6px; display: flex; gap: 16px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+.m-lead .s b { margin-left: 4px; font-weight: 600; color: var(--fui-text-1); }
+
+.m-kpi { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--fui-stroke-2); }
+.m-kpi > div { padding: 12px 0; min-width: 0; }
+.m-kpi > div:nth-child(even) { padding-left: 16px; border-left: 1px solid var(--fui-stroke-2); }
+.m-kpi > div:nth-child(n+3) { border-top: 1px solid var(--fui-stroke-subtle); }
+.m-kpi .k { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.m-kpi .v { margin-top: 2px; font-size: var(--fui-fs-lg); font-weight: 600; }
+.m-kpi .s { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+
+.m-sec { margin-top: 24px; }
+.m-sec-h { display: flex; align-items: baseline; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--fui-stroke-1); }
+.m-sec-h h2 { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; }
+.m-sec-h .meta { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.m-sec-h .aside { margin-left: auto; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
+
+.m-empty { padding: 10px 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.r { text-align: right; white-space: nowrap; }
+.dim { color: var(--fui-text-3); }
+.strong { font-weight: 600; }
+
+/* 各支付方式：一行名称 + 今日结余，下面一行小字写昨日、收、支 */
+.m-method { padding: 8px 0; border-bottom: 1px solid var(--fui-stroke-subtle); }
+.m-method .top { display: flex; justify-content: space-between; gap: 12px; }
+.m-method .top .v { font-weight: 600; }
+.m-method .sub { margin-top: 2px; display: flex; gap: 12px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.m-method .sub span:first-child { margin-right: auto; }
+
+/* 通用三列行：左内容（可换行）、中小字、右金额 */
+.m-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--fui-stroke-subtle); }
+.m-row .note { grid-column: 1 / -1; margin-top: 1px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.m-row .mid { padding-top: 2px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.m-total { display: flex; justify-content: space-between; padding: 8px 0 0; font-weight: 600; border-top: 1px solid var(--fui-stroke-1); margin-top: -1px; }
+
+/* 销售单：一张单一块，单号只写在第一行，单与单之间才画线 */
+.m-order { padding: 7px 0; border-bottom: 1px solid var(--fui-stroke-subtle); }
+.m-order .line { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 12px; }
+.m-order .line + .line { margin-top: 2px; }
+.m-order .no { color: var(--fui-text-2); }
+.m-order .note { margin: 2px 0 0 56px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.tag-ret { margin-left: 6px; padding: 0 4px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-sm); font-size: var(--fui-fs-xs); color: var(--fui-text-3); vertical-align: 1px; }
+.m-byvia { margin-top: 8px; display: grid; grid-template-columns: 1fr auto; row-gap: 2px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.m-byvia b { font-weight: 500; color: var(--fui-text-1); text-align: right; }
+
+.m-group { display: flex; justify-content: space-between; padding: 10px 0 4px; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-2); border-bottom: 1px solid var(--fui-stroke-2); }
+.m-group:first-child { padding-top: 6px; }
+.m-group .c { margin-left: 6px; font-weight: 400; color: var(--fui-text-3); }
+
+.m-foot { margin-top: 24px; padding-top: 10px; border-top: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.m-foot div + div { margin-top: 2px; }
+
+@media (max-width: 1100px) {
+  .stage { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .stage-side.left, .stage-side.right { justify-self: center; max-width: 420px; }
+}
+@media (max-width: 460px) {
+  .stage { padding: 12px 0 32px; }
+  .m-paper { width: 100%; border-radius: 0; border-left: 0; border-right: 0; }
+}
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>销售日报 · 手机长图</h1>
+  <span class="pt-milestone">demo v1 · 待确认</span>
+  <span class="pt-spacer"></span>
+  <a href="daily-report.html">A4 版原型</a>
+  <a href="index.html">全部原型</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+
+<main class="stage">
+  <aside class="stage-side left">
+    <h2 class="side-h">样本日期（真实数据）</h2>
+    <div class="day-switch" role="group" aria-label="样本日期">
+      <button type="button" data-day="2026-10-18" aria-pressed="true">10-18</button>
+      <button type="button" data-day="2026-10-21" aria-pressed="false">10-21</button>
+    </div>
+    <div class="pt-note">
+      <strong>10-18</strong>：开单前的一天，销售单全部来自流水，定金、回款、费用都有，内容最满。<br>
+      <strong>10-21</strong>：销售业务开的单，一张单拆成定金抵扣、欠款几行。
+    </div>
+    <div class="pt-note pt-note--alt">
+      中间这一列就是导出的图片本身：宽 420，按 3 倍像素输出，PNG 宽 1260，高度随内容。手机上点开正好一屏宽，往下滑着看，不用放大。
+    </div>
+  </aside>
+
+  <article class="m-paper" id="paper" aria-label="销售日报长图"></article>
+
+  <aside class="stage-side right">
+    <h2 class="side-h">和 A4 版的区别</h2>
+    <div class="pt-note">
+      <ul>
+        <li>两栏改单栏，顺序：指标、各支付方式、销售单、定金与欠款回款、费用收支。</li>
+        <li>今日销售额单独放大，本月销售额和单数跟在下面；其余四项两两一行。</li>
+        <li>各支付方式不用五列表格：一行写今日结余，下面小字写昨日结余和当天收支。</li>
+        <li>销售单按单分块：单号只写在第一行（省掉前缀），客户和备注另起一行小字，单与单之间才画线。</li>
+        <li>费用把支付方式放在金额左边的小字里，详情过长就换行，不截断。</li>
+        <li>正文 14、小字 12，比 A4 版大一档，手机上不用放大。</li>
+      </ul>
+    </div>
+    <div class="pt-note pt-note--alt">
+      <strong>入口</strong>：日报页签操作栏加「导出图片」，和「导出 HTML」「打印」并排；点了直接存成 <code>销售日报-2026-10-18.png</code>。<br>
+      打印和 A4 版保持不变，纸质存档仍用它。
+    </div>
+  </aside>
+</main>
+
+<script>
+const SAMPLES = {
+  '2026-10-18': {"date":"2026-10-18","salesToday":15384,"salesMonth":105561,"orderCount":15,"debtToday":346,"debtTodayCount":1,"repaymentToday":1214,"repaymentTodayCount":1,"writeOffToday":0,"outstandingDebt":94859.1,"owingLedgerCount":27,"pendingDepositTotal":41266,"pendingDepositCount":38,"newDepositCount":4,"methods":[{"method":"微信","opening":36543,"income":774,"expense":21190,"closing":16127},{"method":"支付宝","opening":-5659,"income":0,"expense":0,"closing":-5659},{"method":"现金","opening":6175,"income":1291,"expense":0,"closing":7466},{"method":"农业银行","opening":469749,"income":18890,"expense":0,"closing":488639}],"orders":[{"orderNo":"XSCKD-20261018-0001","via":"农业银行","amount":27,"remark":""},{"orderNo":"XSCKD-20261018-0003","via":"现金","amount":1291,"remark":""},{"orderNo":"XSCKD-20261018-0004","via":"微信","amount":714,"remark":""},{"orderNo":"XSCKD-20261018-0008","via":"农业银行","amount":10591,"remark":"优惠483"},{"orderNo":"XSCKD-20261018-0009","via":"农业银行","amount":186,"remark":""},{"orderNo":"XSCKD-20261018-0010","via":"微信","amount":30,"remark":""},{"orderNo":"XSCKD-20261018-0012","via":"农业银行","amount":195,"remark":""},{"orderNo":"XSCKD-20261018-0013","via":"农业银行","amount":672,"remark":""},{"orderNo":"XSCKD-20261018-0014","via":"农业银行","amount":1088,"remark":""},{"orderNo":"XSCKD-20261018-0015","via":"农业银行","amount":138,"remark":""},{"orderNo":"XSCKD-20261018-0016","via":"农业银行","amount":260,"remark":""},{"orderNo":"XSCKD-20261018-0017","via":"农业银行","amount":50,"remark":""},{"orderNo":"XSCKD-20261018-0018","via":"农业银行","amount":28,"remark":""},{"orderNo":"XSCKD-20261018-0019","via":"农业银行","amount":260,"remark":"优惠4"},{"orderNo":"XSTHD-20261018-0001","via":"微信","amount":-146,"remark":""}],"orderNoGaps":["0002","0005","0006","0007","0011"],"others":[{"kind":"欠款回款","detail":"华润公园九里玖悦5栋7-2","method":"农业银行","amount":1214},{"kind":"定金","detail":"#464 大悦城北区河马先生卸货平台","method":"农业银行","amount":600},{"kind":"定金","detail":"#465 南山花园19幢2单元6-3","method":"农业银行","amount":1940},{"kind":"定金","detail":"#1626 金科天元道砚北B组团1栋803","method":"农业银行","amount":500},{"kind":"定金","detail":"#467 自提","method":"农业银行","amount":1040}],"fees":[{"detail":"话费","method":"微信","amount":-300},{"detail":"广汇","method":"微信","amount":-70},{"detail":"陶壹货款","method":"微信","amount":-4899},{"detail":"南窑货款","method":"微信","amount":-612},{"detail":"货拉拉","method":"微信","amount":-45},{"detail":"陶壹馬货款","method":"微信","amount":-8000},{"detail":"货拉拉","method":"微信","amount":-45},{"detail":"其他收入（运费）","method":"微信","amount":30},{"detail":"其他收入（蒙丹尼斯退货+良彬退货）","method":"农业银行","amount":101},{"detail":"欣阳","method":"微信","amount":-196},{"detail":"呈龙","method":"微信","amount":-60},{"detail":"陶美","method":"微信","amount":-712},{"detail":"202601017-0001（欠款入账）","method":"微信","amount":-135},{"detail":"桶装水","method":"微信","amount":-144},{"detail":"鑫浩","method":"微信","amount":-140},{"detail":"顺丰","method":"微信","amount":-25},{"detail":"货拉拉","method":"微信","amount":-109},{"detail":"意中瓷+SH87货款","method":"微信","amount":-5552}]},
+  '2026-10-21': {"date":"2026-10-21","salesToday":20408,"salesMonth":138896,"orderCount":3,"debtToday":7150,"debtTodayCount":1,"repaymentToday":0,"repaymentTodayCount":0,"writeOffToday":0,"outstandingDebt":101810.6,"owingLedgerCount":25,"pendingDepositTotal":43986,"pendingDepositCount":42,"newDepositCount":0,"methods":[{"method":"微信","opening":19969,"income":0,"expense":210,"closing":19759},{"method":"支付宝","opening":-5659,"income":0,"expense":0,"closing":-5659},{"method":"现金","opening":7466,"income":0,"expense":0,"closing":7466},{"method":"农业银行","opening":503695,"income":11968,"expense":0,"closing":515663}],"orders":[{"orderNo":"XSCKD-20261021-0001","via":"定金抵扣","amount":500,"remark":"尹女士，免加工费，送货入库"},{"orderNo":"XSCKD-20261021-0001","via":"欠款","amount":7150,"remark":""},{"orderNo":"XSCKD-20261021-0002","via":"农业银行","amount":11968,"remark":"高老师"},{"orderNo":"XSCKD-20261021-0002","via":"定金抵扣","amount":1000,"remark":""},{"orderNo":"XSTHD-20261021-0001","via":"微信","amount":-210,"remark":"高老师"}],"orderNoGaps":[],"others":[],"fees":[]},
+}
+
+const UNSETTLED = new Set(['欠款', '未收款', '未退款'])
+const WEEKDAYS = '日一二三四五六'
+const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const sum = values => Math.round(values.reduce((a, b) => a + b, 0) * 100) / 100
+function money(value) {
+  const text = Math.abs(value).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return value < 0 ? `-${text}` : text
+}
+const shortNo = no => no.replace(/^(XSCKD|XSTHD)-\d{8}-/, '')
+const isReturn = no => no.startsWith('XSTHD-')
+
+function render(r) {
+  const [y, m, d] = r.date.split('-').map(Number)
+  const weekday = WEEKDAYS[new Date(y, m - 1, d).getDay()]
+
+  // 销售单按单号分块，保持接口给的顺序
+  const blocks = []
+  for (const row of r.orders) {
+    const last = blocks[blocks.length - 1]
+    if (last && last.no === row.orderNo) last.rows.push(row)
+    else blocks.push({ no: row.orderNo, rows: [row] })
+  }
+  const byVia = new Map()
+  for (const row of r.orders) byVia.set(row.via, sum([byVia.get(row.via) ?? 0, row.amount]))
+  const feeGroups = [
+    { title: '支出', rows: r.fees.filter(f => f.amount < 0) },
+    { title: '收入', rows: r.fees.filter(f => f.amount > 0) },
+  ].filter(g => g.rows.length)
+  const repay = `${r.repaymentTodayCount} 笔${r.writeOffToday ? `，另减免 ${money(r.writeOffToday)}` : ''}`
+
+  return `
+  <header class="m-head">
+    <h1>销售日报</h1>
+    <div class="when"><span class="num">${y}</span> 年 <span class="num">${m}</span> 月 <span class="num">${d}</span> 日，星期${weekday}</div>
+  </header>
+
+  <section class="m-lead" aria-label="今日销售额">
+    <div class="k">今日销售额</div>
+    <div class="v num">${money(r.salesToday)}</div>
+    <div class="s"><span>${r.orderCount} 张单</span><span>本月<b class="num">${money(r.salesMonth)}</b></span></div>
+  </section>
+
+  <section class="m-kpi" aria-label="欠款与定金">
+    <div><div class="k">今日欠款</div><div class="v num">${money(r.debtToday)}</div><div class="s">${r.debtTodayCount} 笔</div></div>
+    <div><div class="k">今日欠款回款</div><div class="v num">${money(r.repaymentToday)}</div><div class="s">${repay}</div></div>
+    <div><div class="k">累计欠款</div><div class="v num">${money(r.outstandingDebt)}</div><div class="s">${r.owingLedgerCount} 个地址未结清</div></div>
+    <div><div class="k">未抵扣定金</div><div class="v num">${money(r.pendingDepositTotal)}</div><div class="s">${r.pendingDepositCount} 笔，今日新收 ${r.newDepositCount} 笔</div></div>
+  </section>
+
+  <section class="m-sec">
+    <div class="m-sec-h"><h2>各支付方式</h2><span class="aside">今日结余</span></div>
+    ${r.methods.map(row => `
+      <div class="m-method">
+        <div class="top"><span>${esc(row.method)}</span><span class="v num">${money(row.closing)}</span></div>
+        <div class="sub"><span>昨日 <span class="num">${money(row.opening)}</span></span>${row.income ? `<span>收 <span class="num">${money(row.income)}</span></span>` : ''}${row.expense ? `<span>支 <span class="num">${money(row.expense)}</span></span>` : ''}</div>
+      </div>`).join('')}
+    <div class="m-total"><span>合计</span><span class="num">${money(sum(r.methods.map(x => x.closing)))}</span></div>
+  </section>
+
+  <section class="m-sec">
+    <div class="m-sec-h">
+      <h2>销售单</h2><span class="meta">${r.orderCount} 张</span>
+      ${r.orderNoGaps.length ? `<span class="aside">断号 <span class="num">${r.orderNoGaps.join('、')}</span></span>` : ''}
+    </div>
+    ${blocks.length ? blocks.map(block => {
+      const note = block.rows.map(x => x.remark).filter(Boolean).join('；')
+      return `
+      <div class="m-order">
+        ${block.rows.map((row, i) => `
+          <div class="line">
+            <span class="no num">${i === 0 ? `${shortNo(block.no)}` : ''}</span>
+            <span class="${UNSETTLED.has(row.via) ? 'strong' : ''}">${esc(row.via)}${i === 0 && isReturn(block.no) ? '<span class="tag-ret">退货</span>' : ''}</span>
+            <span class="r num">${money(row.amount)}</span>
+          </div>`).join('')}
+        ${note ? `<div class="note">${esc(note)}</div>` : ''}
+      </div>`
+    }).join('') : '<div class="m-empty">当天没有销售单</div>'}
+    <div class="m-total"><span>合计</span><span class="num">${money(sum(r.orders.map(x => x.amount)))}</span></div>
+    ${byVia.size ? `<div class="m-byvia">${[...byVia].sort((a, b) => b[1] - a[1]).map(([via, amount]) => `<span>${esc(via)}</span><b class="num">${money(amount)}</b>`).join('')}</div>` : ''}
+  </section>
+
+  <section class="m-sec">
+    <div class="m-sec-h"><h2>定金与欠款回款</h2><span class="meta">不计销售额</span></div>
+    ${r.others.length ? r.others.map(row => `
+      <div class="m-row">
+        <span>${esc(row.kind)}<span class="dim">　${esc(row.detail)}</span></span>
+        <span class="mid">${esc(row.method)}</span>
+        <span class="r num">${money(row.amount)}</span>
+      </div>`).join('') : '<div class="m-empty">当天没有定金和欠款回款</div>'}
+    ${r.others.length ? `<div class="m-total"><span>合计</span><span class="num">${money(sum(r.others.map(x => x.amount)))}</span></div>` : ''}
+  </section>
+
+  <section class="m-sec">
+    <div class="m-sec-h"><h2>费用收支</h2><span class="meta">支出 ${r.fees.filter(f => f.amount < 0).length} 笔，收入 ${r.fees.filter(f => f.amount > 0).length} 笔</span></div>
+    ${feeGroups.length ? feeGroups.map(g => `
+      <div class="m-group"><span>${g.title}<span class="c">${g.rows.length} 笔</span></span><span class="num">${money(sum(g.rows.map(x => x.amount)))}</span></div>
+      ${g.rows.map(row => `
+        <div class="m-row">
+          <span>${esc(row.detail)}</span>
+          <span class="mid">${esc(row.method)}</span>
+          <span class="r num">${money(row.amount)}</span>
+        </div>`).join('')}`).join('') : '<div class="m-empty">当天没有费用</div>'}
+    ${r.fees.length ? `<div class="m-total"><span>净额</span><span class="num">${money(sum(r.fees.map(x => x.amount)))}</span></div>` : ''}
+  </section>
+
+  <footer class="m-foot">
+    <div>生成于 <span class="num">2026-10-23 10:12</span></div>
+    <div>数据来源：销售业务、每日流水、地址账本、定金登记。金额单位：元。</div>
+  </footer>`
+}
+
+const paper = document.getElementById('paper')
+const buttons = document.querySelectorAll('.day-switch button')
+function show(day) {
+  paper.innerHTML = render(SAMPLES[day])
+  buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.day === day)))
+}
+buttons.forEach(b => b.addEventListener('click', () => show(b.dataset.day)))
+show('2026-10-18')
+</script>
+</body>
+</html>

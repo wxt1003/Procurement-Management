@@ -594,14 +594,18 @@ function createLedgerWorkspaceController() {
         const autoClaimed = !payload.sourceType && created?.sourceType === 'ACCOUNT_PAYMENT_REMINDER'
         const detail = autoClaimed
           ? '金额与地址对上了资金流水的欠款入账，已一并销掉该笔收款待办'
-          : created?.needsReview
-            ? (created.type === 'WRITE_OFF' ? '超过减免审核金额，已标记待复核' : '对不上销售退货单，已标记待复核')
-            : created?.missingAccountEntry
-              ? '每日流水里还没有这笔钱，会在每日流水页提醒补记；记上对应的欠款入账后自动消除'
-              : undefined
+          : created?.writeOff?.needsReview
+            ? `减免 ¥${created.writeOff.amount.toLocaleString()} 超过审核金额，已标记待复核`
+            : created?.needsReview
+              ? (created.type === 'WRITE_OFF' ? '超过减免审核金额，已标记待复核' : '对不上销售退货单，已标记待复核')
+              : created?.missingAccountEntry
+                ? '每日流水里还没有这笔钱，会在每日流水页提醒补记；记上对应的欠款入账后自动消除'
+                : undefined
         showToast({
           severity: 'success',
-          summary: data.type === 'DEBT' ? '已记欠款' : data.type === 'WRITE_OFF' ? '已记减免' : '已记收款',
+          summary: data.type === 'DEBT' ? '已记欠款'
+            : data.type === 'WRITE_OFF' ? '已记减免'
+              : created?.writeOff ? `已记收款和减免 ¥${created.writeOff.amount.toLocaleString()}` : '已记收款',
           detail,
           life: detail ? 3200 : 2000,
         })

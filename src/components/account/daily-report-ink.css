@@ -1,0 +1,31 @@
+/* 销售日报纸面的固定浅色（打印、导出 HTML、导出手机长图用）。
+   打印用的那份纸面和导出的 HTML 都带 dsr-paper--fixed-ink：纸面颜色用的是 --fui-* token，
+   暗色模式下会打出 / 导出白纸白字，这里把它们钉回浅色取值。属于打印模板，见 scripts/audit-style.mjs 的 PRINT_FILES。 */
+.dsr-paper.dsr-paper--fixed-ink,
+.dsm-paper.dsr-paper--fixed-ink {
+  --fui-text-1: #242424;
+  --fui-text-2: #424242;
+  --fui-text-3: #707070;
+  --fui-stroke-1: #d1d1d1;
+  --fui-stroke-2: #e0e0e0;
+  --fui-stroke-subtle: #ededed;
+  --fui-neutral-bg-1: #fff;
+  color: #242424;
+  background: #fff;
+  /* 表格行线是用背景色画的细线（见 daily-report-sheet.css 打印样式），要强制打出背景 */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* A4 竖版：字号整体缩到 pt 级，两栏才放得下 */
+@media print {
+  .dsr-paper.dsr-paper--fixed-ink {
+    --fui-fs-xs: 6.5pt;
+    --fui-fs-sm: 7pt;
+    --fui-fs-base: 8pt;
+    --fui-fs-md: 9pt;
+    --fui-fs-lg: 10pt;
+    --fui-fs-xl: 11pt;
+    --fui-fs-display: 15pt;
+  }
+}

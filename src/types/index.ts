@@ -127,6 +127,30 @@ export interface AccountEntrySummary {
   count: number
 }
 
+/** 销售日报（每日流水「日报」页签），口径见 backend/db/money/dailyReport.ts */
+export interface DailyReport {
+  date: string
+  salesToday: number
+  salesMonth: number
+  orderCount: number
+  debtToday: number
+  debtTodayCount: number
+  repaymentToday: number
+  repaymentTodayCount: number
+  writeOffToday: number
+  outstandingDebt: number
+  owingLedgerCount: number
+  pendingDepositTotal: number
+  pendingDepositCount: number
+  newDepositCount: number
+  methods: Array<{ method: string; opening: number; income: number; expense: number; closing: number }>
+  /** via：收款方式，或「定金抵扣」「欠款」「未收款」「未退款」 */
+  orders: Array<{ orderNo: string; via: string; amount: number; remark: string }>
+  orderNoGaps: string[]
+  others: Array<{ kind: string; detail: string; method: string; amount: number }>
+  fees: Array<{ detail: string; method: string; amount: number }>
+}
+
 export interface LinkedDebtOrderRef {
   orderNo: string
   date: string
@@ -1993,7 +2017,12 @@ export interface CustomerProfileDto {
 }
 export interface CustomerProfileResult { customer: Customer; ledger: Ledger | null }
 export type CreateLedgerDto   = Omit<Ledger,  'id' | 'total' | 'txCount' | 'status' | 'lastTx' | 'createdAt' | 'customer' | 'customerStatus' | 'type' | 'phone'> & { customerId: number }
-export type CreateDebtTxDto   = Omit<DebtTransaction, 'id' | 'balance' | 'createdAt'>
+export type CreateDebtTxDto   = Omit<DebtTransaction, 'id' | 'balance' | 'createdAt'> & {
+  /** 记收款时把没收齐的部分一并减免：后端同一事务里再存一条减免流水（日期、备注跟收款） */
+  writeOff?: { amount: number; reason: string }
+}
+/** 创建流水的结果；带了 writeOff 的收款，减免那条挂在 writeOff 上 */
+export type CreatedDebtTx = DebtTransaction & { writeOff?: DebtTransaction }
 
 export interface CustomerFilters {
   type?: CustomerType | ''

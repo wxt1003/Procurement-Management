@@ -1,0 +1,334 @@
+/* 销售日报纸面（DailyReportSheet）。
+   不用 scoped：导出 HTML 时把这份样式原样嵌进文件（dailyReportExport.ts 以 ?raw 引入）。
+   类名统一 dsr- 前缀，避免和别的组件撞名。 */
+.dsr-paper {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 32px 48px 24px;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-1);
+}
+
+.dsr-num {
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+}
+
+.dsr-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--fui-text-1);
+}
+
+.dsr-head h1 {
+  margin: 0;
+  font-size: var(--fui-fs-display);
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+.dsr-when {
+  margin-top: 4px;
+  font-size: var(--fui-fs-md);
+  color: var(--fui-text-2);
+}
+
+.dsr-gen {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+/* 指标：左边主数，右边五项，分格只用竖细线 */
+.dsr-kpi {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(5, minmax(0, 1fr));
+  padding: 20px 0;
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+
+.dsr-kpi > div {
+  min-width: 0;
+  padding: 0 16px;
+  border-left: 1px solid var(--fui-stroke-2);
+}
+
+.dsr-kpi > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.dsr-k {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.dsr-v {
+  margin-top: 6px;
+  font-size: var(--fui-fs-lg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dsr-kpi-lead .dsr-v {
+  font-size: var(--fui-fs-display);
+}
+
+.dsr-s {
+  margin-top: 4px;
+  overflow: hidden;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dsr-sec {
+  margin-top: 32px;
+}
+
+.dsr-sec-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.dsr-sec-h h2 {
+  margin: 0;
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
+}
+
+.dsr-meta {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.dsr-aside {
+  margin-left: auto;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+}
+
+.dsr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fui-fs-base);
+}
+
+.dsr-table th {
+  padding: 6px 8px;
+  border-top: 1px solid var(--fui-stroke-1);
+  border-bottom: 1px solid var(--fui-stroke-1);
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  color: var(--fui-text-3);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.dsr-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  vertical-align: top;
+}
+
+.dsr-table th:first-child,
+.dsr-table td:first-child {
+  padding-left: 0;
+}
+
+.dsr-table th:last-child,
+.dsr-table td:last-child {
+  padding-right: 0;
+}
+
+.dsr-table .r {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dsr-table .nowrap {
+  white-space: nowrap;
+}
+
+.dsr-table .dim {
+  color: var(--fui-text-3);
+}
+
+.dsr-table .strong {
+  font-weight: 600;
+}
+
+.dsr-table tfoot td {
+  padding-top: 8px;
+  border-top: 1px solid var(--fui-stroke-1);
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.dsr-group td {
+  padding-top: 12px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  color: var(--fui-text-2);
+}
+
+.dsr-group:first-child td {
+  padding-top: 6px;
+}
+
+.dsr-group-count {
+  margin-left: 8px;
+  font-weight: 400;
+  color: var(--fui-text-3);
+}
+
+.dsr-col-method {
+  width: 80px;
+}
+
+.dsr-col-amount {
+  width: 112px;
+}
+
+.dsr-tag {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-sm);
+  font-family: var(--fui-font-base);
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+.dsr-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 48px;
+}
+
+.dsr-byvia {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 8px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.dsr-byvia b {
+  margin-left: 6px;
+  font-weight: 500;
+  color: var(--fui-text-1);
+}
+
+.dsr-foot {
+  margin-top: 32px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+@media (max-width: 1100px) {
+  .dsr-paper { padding: 24px; }
+  .dsr-kpi { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 16px; }
+  .dsr-kpi > div:nth-child(3n + 1) { padding-left: 0; border-left: 0; }
+  .dsr-cols { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media print {
+  .dsr-paper {
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  /* A4 竖版只有约 186mm 宽：字号在 doc-print.css 里整体缩到 pt 级，这里收紧间距。
+     打印视口比 1100px 窄，上面的窄屏规则也会生效，指标和两栏要在这里改回来 */
+  .dsr-head { padding-bottom: 10px; }
+  .dsr-kpi { grid-template-columns: 1.3fr repeat(5, minmax(0, 1fr)); padding: 12px 0; }
+  .dsr-kpi > div { padding: 0 8px; }
+  .dsr-kpi > div:nth-child(3n + 1) { padding-left: 8px; }
+  .dsr-kpi > div:first-child { padding-left: 0; border-left: 0; }
+  .dsr-v { margin-top: 4px; }
+  .dsr-sec { margin-top: 20px; }
+  .dsr-sec-h { margin-bottom: 6px; break-after: avoid; }
+  .dsr-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; }
+  .dsr-table th,
+  .dsr-table td { padding: 4px 6px; }
+  .dsr-table tfoot td { padding-top: 6px; }
+  .dsr-group td { padding-top: 8px; }
+  .dsr-col-method { width: 56px; }
+  .dsr-col-amount { width: 80px; }
+  .dsr-foot { margin-top: 20px; }
+  /* 分割线：字号缩到 pt 级后 1px 线显得太粗，而浏览器打印会把不足 1px 的边框取整成 1px。
+     所以打印时除标题下那条主线外，分割线都不用边框，改用 1px 的线条元素压扁到 --dsr-hair 倍，
+     画出真正的细线（约 0.3pt）。线条是背景色画的，纸面带 print-color-adjust: exact，不勾「背景图形」也能打出来 */
+  .dsr-paper { --dsr-hair: .4; }
+  .dsr-kpi,
+  .dsr-foot { position: relative; border-top: 0; border-bottom: 0; }
+  .dsr-kpi > div { position: relative; border-left: 0; }
+  .dsr-kpi > div:nth-child(3n + 1) { border-left: 0; }
+  .dsr-kpi::after,
+  .dsr-foot::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--fui-stroke-2);
+    transform: scaleY(var(--dsr-hair));
+  }
+  .dsr-kpi::after { bottom: 0; transform-origin: bottom; }
+  .dsr-foot::before { top: 0; transform-origin: top; }
+  .dsr-kpi > div + div::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    background: var(--fui-stroke-2);
+    transform: scaleX(var(--dsr-hair));
+    transform-origin: left;
+  }
+
+  .dsr-table { border-collapse: separate; border-spacing: 0; }
+  .dsr-table th,
+  .dsr-table td,
+  .dsr-table tfoot td,
+  .dsr-group td { position: relative; border-top: 0; border-bottom: 0; }
+  .dsr-table th::before,
+  .dsr-table th::after,
+  .dsr-table td::after,
+  .dsr-table tfoot td::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--fui-stroke-subtle);
+    transform: scaleY(var(--dsr-hair));
+  }
+  .dsr-table th::before,
+  .dsr-table tfoot td::before { top: 0; background: var(--fui-stroke-1); transform-origin: top; }
+  .dsr-table th::after,
+  .dsr-table td::after { bottom: 0; transform-origin: bottom; }
+  .dsr-table th::after { background: var(--fui-stroke-1); }
+  .dsr-table tfoot td::after,
+  .dsr-table tbody tr:last-child td::after { content: none; }
+  .dsr-group td::after { background: var(--fui-stroke-2); }
+  .dsr-table tr { break-inside: avoid; }
+  /* 表头跨页重复，合计不重复：每页都印一行「合计」会被当成这一页的合计 */
+  .dsr-table tfoot { display: table-row-group; }
+}

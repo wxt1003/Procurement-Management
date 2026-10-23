@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell } from 'electron'
+import { app, BrowserWindow, Menu, dialog, ipcMain, screen, session, shell } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -335,6 +335,9 @@ function migrateDbLocation(targetPath: string) {
 
 app.whenReady().then(async () => {
   try {
+    // 窗口只和进销存服务通信（本机、局域网或组网 100.64.x.x），外网请求都在后端 Node 里发，
+    // 用不着系统代理。以前跟着系统代理走：电脑上开着翻墙软件时，组网地址被送进代理，远程连接超时
+    await session.defaultSession.setProxy({ mode: 'direct' })
     registerRemoteConfigIpc()
     registerWindowControlIpc()
     registerBackupDirIpc()

@@ -1,5 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiPut } from './api'
-import type { AccountEntry, AccountEntryDraft, AccountEntrySummary, DepositRecord, LinkedDebtOrderRef } from '../types'
+import type { AccountEntry, AccountEntryDraft, AccountEntrySummary, DailyReport, DepositRecord, LinkedDebtOrderRef } from '../types'
 
 export interface AccountEntriesSnapshot {
   rows: AccountEntry[]
@@ -105,6 +105,10 @@ export async function getPaymentBalancesBeforeDate(date: string): Promise<Record
 export async function getAccountEntrySummary(date: string): Promise<AccountEntrySummary> {
   try { return await apiGet<AccountEntrySummary>(`/api/account-entries/summary?date=${encodeURIComponent(date)}`) }
   catch { return { income: 0, expense: 0, balance: 0, count: 0 } }
+}
+
+export async function getDailyReport(date: string): Promise<DailyReport> {
+  return apiGet<DailyReport>(`/api/account-entries/daily-report?date=${encodeURIComponent(date)}`)
 }
 
 export async function getLinkedDebtOrderRefs(): Promise<LinkedDebtOrderRef[]> {

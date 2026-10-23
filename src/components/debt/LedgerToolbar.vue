@@ -51,14 +51,13 @@ function clearFilters() {
         @update:model-value="value => (filters.type = value as CustomerType | '')"
       />
       <template #search>
+        <LedgerPaymentReminderPanel />
         <SearchBox v-model="filters.search" placeholder="搜索地址、客户或电话..." />
       </template>
     </FilterBar>
 
     <section class="ledger-actions-card">
       <div class="ledger-page-actions">
-        <LedgerPaymentReminderPanel />
-        <span class="ledger-actions-divider" aria-hidden="true"></span>
         <Button size="small" severity="secondary" outlined @click="toggleMoreMenu" aria-haspopup="true" aria-controls="more_actions_menu" v-tooltip.top="'更多操作'">
           <FluentIcon name="more-vertical" :size="14" />
         </Button>
@@ -84,15 +83,11 @@ function clearFilters() {
 /* 工具栏不做成卡片，控件直接落在画布上（2026-09-08 全局统一） */
 .ledger-toolbar-row { display: flex; align-items: center; gap: 8px; padding: 0; flex-shrink: 0; }
 .ledger-fbar { flex: 1; min-width: 0; }
+/* 搜索区前面多了流水待办的铃铛（34px + 间距 8px）：不折行，宽度加上铃铛这一截，搜索框保持原宽 */
+.ledger-fbar :deep(.fbar-search) { flex: 0 1 432px; flex-wrap: nowrap; }
+.ledger-fbar :deep(.lrt-slot) { flex-shrink: 0; }
 .ledger-actions-card { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .ledger-page-actions { display: flex; align-items: center; gap: 8px; }
-/* 把「流水待办」这个通知类入口和右边的主操作分开，免得读成第四个动作按钮 */
-.ledger-actions-divider {
-  width: 1px;
-  height: 20px;
-  flex-shrink: 0;
-  background: var(--fui-stroke-2, #E0E0E0);
-}
 .ledger-page-actions :deep(.p-button) {
   height: 34px;
   min-height: 34px;

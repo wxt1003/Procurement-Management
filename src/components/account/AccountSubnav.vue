@@ -1,5 +1,5 @@
 <script setup lang="ts">
-type AccountSubView = 'entries' | 'deposits'
+import type { AccountSubView } from '../../composables/account/types'
 
 const props = defineProps<{
   modelValue: AccountSubView
@@ -39,6 +39,17 @@ function select(value: AccountSubView) {
     >
       <FluentIcon name="money" :size="15" />
       <span>定金管理</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="account-tab"
+      :class="{ active: props.modelValue === 'report' }"
+      :aria-selected="props.modelValue === 'report'"
+      @click="select('report')"
+    >
+      <FluentIcon name="document-text" :size="15" />
+      <span>日报</span>
     </button>
   </div>
 </template>

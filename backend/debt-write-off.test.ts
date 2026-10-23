@@ -39,6 +39,7 @@ try {
     VALUES (1, '减免测试地址', '', '', 'ACTIVE', '2026-08-01 09:00:00', '')
   `).run().lastInsertRowid)
   const txOf = (id: number | string) => getDebtLedgerTransactions(db, ledgerId).find(tx => tx.id === Number(id))!
+  const txOf2 = (id: number | string) => getDebtLedgerTransactions(db, Number(one("SELECT ledger_id FROM debt_transactions WHERE id = ?", Number(id)).ledger_id)).find(tx => tx.id === Number(id))!
   const ledgerTotal = () => Number(one(`
     SELECT COALESCE(SUM(CASE WHEN type = 'DEBT' THEN amount_cents ELSE -amount_cents END), 0) AS n
     FROM debt_transactions WHERE ledger_id = ? AND deleted_at = ''
@@ -165,6 +166,48 @@ try {
   assert.equal(stats.monthPayment, 0, '减免不算回款')
   assert.equal(stats.monthWriteOff, 5 + 8 + 50 + 320 + 120)
   assert.equal(stats.monthWriteOffCount, 5)
+
+  /* ── 6. 记收款时一并减免（2026-10-23）：同一事务存两条，日期备注跟收款，减免不能超过收款后还欠的 ── */
+  const ledger2 = Number(db.prepare(`
+    INSERT INTO debt_ledgers(customer_id, address, recipient, recipient_phone, status, created_at, remark)
+    VALUES (1, '一并减免地址', '', '', 'ACTIVE', '2026-09-01 09:00:00', '')
+  `).run().lastInsertRowid)
+  const owed2 = () => Number(one(`
+    SELECT COALESCE(SUM(CASE WHEN type = 'DEBT' THEN amount_cents ELSE -amount_cents END), 0) AS n
+    FROM debt_transactions WHERE ledger_id = ? AND deleted_at = ''
+  `, ledger2).n)
+  const count2 = () => Number(one("SELECT COUNT(*) AS n FROM debt_transactions WHERE ledger_id = ? AND deleted_at = ''", ledger2).n)
+  createDebtTransaction(db, { ledgerId: ledger2, type: 'DEBT', amount: 1877.4, date: '2026-09-01', orderNo: 'XSCKD-20260901-0001' })
+  const pay = { ledgerId: ledger2, type: 'PAYMENT' as const, amount: 1870, date: '2026-09-02', method: '微信', remark: '张女士' }
+  const both = createDebtTransaction(db, { ...pay, writeOff: { amount: 7.4, reason: '抹零' } })
+  assert.equal(both.type, 'PAYMENT')
+  assert.equal(both.amount, 1870)
+  assert.equal(both.writeOff?.type, 'WRITE_OFF')
+  assert.equal(both.writeOff?.amount, 7.4)
+  assert.equal(both.writeOff?.writeOffReason, '抹零')
+  assert.equal(both.writeOff?.date, '2026-09-02', '减免日期跟收款')
+  assert.equal(both.writeOff?.remark, '张女士', '备注两条都记')
+  assert.equal(both.writeOff?.method, undefined)
+  assert.equal(owed2(), 0, '收款加减免，账本清零')
+  assert.equal(txOf2(both.writeOff!.id).balance, 0, '减免排在收款后面，余额按顺序算')
+
+  createDebtTransaction(db, { ledgerId: ledger2, type: 'DEBT', amount: 500, date: '2026-09-03', orderNo: 'XSCKD-20260903-0001' })
+  const before2 = count2()
+  // 减免超过收款后还欠的：整笔不存，收款也不存
+  assert.throws(() => createDebtTransaction(db, { ...pay, amount: 400, date: '2026-09-04', writeOff: { amount: 100.01, reason: '抹零' } }), /不能超过收款后还欠的 ¥100\.00/)
+  // 减免本身不合格（原因「其他」没写备注、金额 0）：收款也回滚
+  assert.throws(() => createDebtTransaction(db, { ...pay, amount: 400, date: '2026-09-04', remark: '', writeOff: { amount: 50, reason: '其他' } }), /写明/)
+  assert.throws(() => createDebtTransaction(db, { ...pay, amount: 400, date: '2026-09-04', writeOff: { amount: 0, reason: '抹零' } }), /大于 0/)
+  // 只有收款能带减免
+  assert.throws(() => createDebtTransaction(db, { ledgerId: ledger2, type: 'DEBT', amount: 10, date: '2026-09-04', orderNo: 'XSCKD-20260904-0009', writeOff: { amount: 1, reason: '抹零' } }), /只有收款能一并减免/)
+  assert.equal(count2(), before2, '失败的都没留下流水')
+  assert.equal(owed2(), 50000)
+
+  // 只减一部分，超过审核金额的那条减免照样标复核
+  const part = createDebtTransaction(db, { ...pay, amount: 400, date: '2026-09-04', writeOff: { amount: 60, reason: '优惠让利' } })
+  assert.equal(part.writeOff?.needsReview, true, '一并减免的那条超过 ¥50 也要复核')
+  assert.equal(part.needsReview, false, '收款那条不受影响')
+  assert.equal(owed2(), 4000, '还欠 ¥40')
 
   console.log('地址账本减免测试通过')
 } finally {

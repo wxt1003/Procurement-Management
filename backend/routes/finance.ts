@@ -21,6 +21,7 @@ import {
   getDebtLedgers,
   getDebtLedgersByCustomer,
   getDebtReviewWindow,
+  getDailyReport,
   getDebtWriteOffSettings,
   getDebtSalesOrders,
   getDepositRecord,
@@ -129,6 +130,11 @@ export const financeRoutes: RouteDef[] = [
   {
     method: 'GET', path: '/api/account-entries/payment-balances-before', auth: 'user',
     handler: ({ db, query }) => getPaymentBalancesBeforeDate(db, query('date')),
+  },
+  /* 销售日报：只读，按日期现算（每日流水「日报」页签） */
+  {
+    method: 'GET', path: '/api/account-entries/daily-report', auth: 'user',
+    handler: ({ db, query }) => getDailyReport(db, query('date')),
   },
   {
     method: 'PUT', path: '/api/account-entries/day', auth: ACCOUNT_EDIT,

@@ -13,7 +13,7 @@ import Button from 'primevue/button'
 import { getPaymentMethods } from '../../services/settingsService'
 import { getDebtWriteOffSettings } from '../../services/debtService'
 import { DEBT_WRITE_OFF_REASONS } from '../../domain/ledgerPresentation'
-import { moneyToCents } from '../../utils/money'
+import { centsToMoney, moneyToCents } from '../../utils/money'
 import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto, AccountPaymentReminder } from '../../types'
 
 interface PaymentPrefill {
@@ -60,12 +60,18 @@ interface FormState {
   remark: string
   /** 减免原因（固定选项） */
   writeOffReason: string
+  /** 记收款时没收齐的部分：留作欠款 / 一并减免（2026-10-23，原型 debt-tx-v4.html） */
+  settle: 'keep' | 'waive'
+  /** 一并减免的金额；没改过时跟着「还差多少」走 */
+  waiveAmount: number | null
+  waiveTouched: boolean
 }
 
 const form = reactive<FormState>({
   debtType: 'order', orderSeq: '', orderDate: new Date(), expenseCategory: '运费',
   amount: null, method: '微信', depositOrderNo: '', depositId: null, expectedDepositVersion: null,
   date: new Date(), remark: '', writeOffReason: '抹零',
+  settle: 'keep', waiveAmount: null, waiveTouched: false,
 })
 // Internal tab state - initialized from prop, but user can switch freely
 const currentMode = ref<DebtTxType>(props.mode)
@@ -82,11 +88,11 @@ const amountErr = ref(false)
 const orderSeqErr = ref(false)
 const methodErr = ref(false)
 const writeOffRemarkErr = ref(false)
+const waiveErr = ref('')
+const waiveInput = ref<any>(null)
 /** 减免原因选项和审核金额：开窗时从设置取，取不到用兜底 */
 const writeOffReasons = ref<string[]>([...DEBT_WRITE_OFF_REASONS])
 const writeOffThreshold = ref<number | null>(null)
-/** 对着每日流水待办的收款、定金抵扣，都只能是收款 */
-const writeOffLocked = computed(() => isReminderEdit.value || isDepositDeduction.value)
 let focusTimer: number | null = null
 const orderDateLocked = ref(Boolean(sessionLockedOrderDate))
 
@@ -133,6 +139,10 @@ function resetForm(resetMode = false) {
   orderSeqErr.value = false
   methodErr.value = false
   writeOffRemarkErr.value = false
+  waiveErr.value = ''
+  form.settle = 'keep'
+  form.waiveAmount = null
+  form.waiveTouched = false
   if (props.editingTx) {
     currentMode.value = props.editingTx.type
     const orderNo = props.editingTx.orderNo || ''
@@ -227,13 +237,16 @@ function focusAmount(force = false) {
   })
 }
 
-function focusNextTxInput(current: 'amount' | 'orderSeq' | 'remark') {
+function focusNextTxInput(current: 'amount' | 'orderSeq' | 'waive' | 'remark') {
   if (current === 'amount') {
     if (currentMode.value === 'DEBT' && form.debtType === 'order') focusInput(orderSeqInput)
-    else focusInput(remarkInput)
+    // 收款还差钱：先停在「留作欠款 / 减免掉」，一回车就能决定剩下的钱
+    else if (currentMode.value === 'PAYMENT' && settleState.value === 'owing') {
+      nextTick(() => document.querySelector<HTMLButtonElement>('.dtx-settle-choice [aria-checked="true"]')?.focus())
+    } else focusInput(remarkInput)
     return
   }
-  if (current === 'orderSeq') {
+  if (current === 'orderSeq' || current === 'waive') {
     focusInput(remarkInput)
     return
   }
@@ -304,12 +317,12 @@ watch(() => props.paymentPrefill?.key, () => {
 // Switching tabs resets the volatile fields but keeps date/remark/amount for convenience
 function switchMode(m: DebtTxType) {
   if (isReminderEdit.value && m !== 'PAYMENT') return
-  if (m === 'WRITE_OFF' && writeOffLocked.value) return
   if (currentMode.value === m) return
   currentMode.value = m
 }
 
-const MODE_ORDER: DebtTxType[] = ['DEBT', 'PAYMENT', 'WRITE_OFF']
+/** 页签只有记欠款 / 记收款；减免并进了收款，只在编辑一条减免时单独出现 */
+const MODE_ORDER: DebtTxType[] = ['DEBT', 'PAYMENT']
 
 function onModeTabKeydown(event: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -333,7 +346,111 @@ function selectWriteOffReason(reason: string) {
   if (reason !== '其他') writeOffRemarkErr.value = false
 }
 
-/** 这笔减免保存后要不要复核：超过审核金额的要（0 = 每笔都要） */
+function selectSettle(value: 'keep' | 'waive') {
+  form.settle = value
+  form.waiveAmount = null
+  form.waiveTouched = false
+  waiveErr.value = ''
+  amountErr.value = false
+}
+
+function onWaiveInput(event: any) {
+  const val = event?.value ?? event?.target?.value
+  const num = val === undefined || val === null || val === '' ? null : Number(val)
+  form.waiveAmount = num == null || isNaN(num) ? null : num
+  form.waiveTouched = true
+  waiveErr.value = ''
+}
+
+const SETTLE_OPTIONS = [
+  { value: 'keep', label: '留作欠款' },
+  { value: 'waive', label: '减免掉' },
+] as const
+const SETTLE_VALUES = SETTLE_OPTIONS.map(option => option.value as string)
+function selectSettleValue(value: string) {
+  selectSettle(value === 'waive' ? 'waive' : 'keep')
+}
+
+/** 一次收款里减免超过这个数，除了复核再提醒一句「确认是坏账」 */
+const BIG_WRITE_OFF_CENTS = 50000
+
+/* ── 收款：这次收完账本还剩多少、剩下的怎么处理（结余条） ── */
+/** 记这笔之前账本还欠多少（分）；编辑时先把原来那笔撤掉 */
+const paymentBaseCents = computed(() => {
+  const cur = moneyToCents(props.ledger?.total ?? 0)
+  const tx = props.editingTx
+  if (!tx) return cur
+  return tx.type === 'DEBT' ? cur - moneyToCents(tx.amount) : cur + moneyToCents(tx.amount)
+})
+const paidCents = computed(() => Math.max(0, moneyToCents(form.amount)))
+/** 收完这笔还差多少（分）；负数 = 多收 */
+const remainderCents = computed(() => paymentBaseCents.value - paidCents.value)
+/** 还差的部分要一并减免：只在新建收款、确实还差钱时成立 */
+const waiving = computed(() =>
+  currentMode.value === 'PAYMENT' && !props.editingTx && form.settle === 'waive' && remainderCents.value > 0)
+const waiveCents = computed(() => {
+  if (!waiving.value) return 0
+  return form.waiveTouched ? Math.max(0, moneyToCents(form.waiveAmount)) : remainderCents.value
+})
+/** 实收不填、只减免（坏账、整单折让）：存成一条减免 */
+const onlyWaive = computed(() => waiving.value && paidCents.value <= 0)
+const settleState = computed<'edit' | 'owing' | 'done' | 'credit'>(() => {
+  if (props.editingTx) return 'edit'
+  if (remainderCents.value < 0) return 'credit'
+  if (remainderCents.value === 0 && paidCents.value > 0) return 'done'
+  return 'owing'
+})
+/** 减免金额输入框没改过时显示的数：等于还差的 */
+const waiveDisplay = computed(() =>
+  form.waiveTouched ? form.waiveAmount : centsToMoney(Math.max(remainderCents.value, 0)))
+const waiveLeftCents = computed(() => remainderCents.value - waiveCents.value)
+/** 减免那一行下面的结果说明；复核提示也放这一行，输数字时结余条高度不变 */
+const waiveFoot = computed(() => {
+  if (waiveErr.value) return { text: waiveErr.value, tone: 'error' }
+  if (waiveCents.value > remainderCents.value) {
+    return { text: `减免不能超过还差的 ¥${formatYuan(remainderCents.value)}`, tone: 'error' }
+  }
+  const parts = [
+    waiveLeftCents.value <= 0 ? '减免后账本清零'
+      : waiveCents.value > 0 ? `减免 ¥${formatYuan(waiveCents.value)} 后仍欠 ¥${formatYuan(waiveLeftCents.value)}` : '',
+  ]
+  let warn = false
+  if (waiveCents.value > BIG_WRITE_OFF_CENTS) {
+    parts.push('大额减免，确认是坏账再选，保存后要复核')
+    warn = true
+  } else if (writeOffThreshold.value != null && waiveCents.value > moneyToCents(writeOffThreshold.value)) {
+    parts.push(`超过 ¥${writeOffThreshold.value.toLocaleString()}，保存后要管理员复核`)
+    warn = true
+  }
+  return { text: parts.filter(Boolean).join('；'), tone: warn ? 'warn' : '' }
+})
+
+const settleClass = computed(() => {
+  if (waiving.value) return 'is-waive'
+  if (settleState.value === 'done' || (settleState.value === 'edit' && previewBalance.value === 0)) return 'is-done'
+  if (settleState.value === 'credit' || (settleState.value === 'edit' && previewBalance.value < 0)) return 'is-credit'
+  return ''
+})
+const settleIcon = computed(() => {
+  if (waiving.value) return 'tag'
+  if (settleClass.value === 'is-done') return 'checkmark-circle'
+  if (settleClass.value === 'is-credit' || settleState.value === 'edit') return 'info'
+  return 'circle'
+})
+const settleNote = computed(() => {
+  if (settleState.value === 'edit') return '编辑一次只改这一条收款；要补减免，回账本新记一笔'
+  if (settleState.value === 'done') return '没有剩下的钱要处理'
+  if (settleState.value === 'credit') return '多收的钱留在账本上，显示为客户结余'
+  return paidCents.value > 0
+    ? `保存后账本还欠 ¥${formatYuan(remainderCents.value)}，下次收款再结`
+    : '先输入实收；不收钱、只减免（坏账、整单折让）就选「减免掉」'
+})
+
+function formatYuan(cents: number) {
+  return centsToMoney(Math.abs(cents)).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+/** 编辑一条减免：保存后要不要复核，超过审核金额的要（0 = 每笔都要） */
 const writeOffNeedsReview = computed(() =>
   writeOffThreshold.value != null && moneyToCents(form.amount) > moneyToCents(writeOffThreshold.value))
 
@@ -363,12 +480,9 @@ function onOptionRadioKeydown(event: KeyboardEvent, options: string[], current: 
 
 const previewBalance = computed(() => {
   if (!props.ledger) return 0
-  const cur = props.ledger.total
-  const amt = Number(form.amount) || 0
-  const editingBase = props.editingTx
-    ? (props.editingTx.type === 'DEBT' ? cur - props.editingTx.amount : cur + props.editingTx.amount)
-    : cur
-  return currentMode.value === 'DEBT' ? editingBase + amt : editingBase - amt
+  const amtCents = moneyToCents(form.amount)
+  if (currentMode.value === 'DEBT') return centsToMoney(paymentBaseCents.value + amtCents)
+  return centsToMoney(paymentBaseCents.value - amtCents - waiveCents.value)
 })
 
 /**
@@ -402,13 +516,28 @@ function isMethodMismatch(method: string) {
 
 const previewDelta = computed(() => {
   const amt = Number(form.amount) || 0
-  return currentMode.value === 'DEBT' ? amt : -amt
+  return currentMode.value === 'DEBT' ? amt : -(amt + centsToMoney(waiveCents.value))
+})
+/** 客户条右下角：收款带减免时写明各多少 */
+const previewSplit = computed(() => {
+  if (!waiving.value || waiveCents.value <= 0) return ''
+  return paidCents.value > 0 ? `收 ${formatYuan(paidCents.value)} + 减 ${formatYuan(waiveCents.value)}` : '减免'
 })
 
 const currentTabKey = computed(() => {
   if (currentMode.value === 'PAYMENT') return 'payment'
   if (currentMode.value === 'WRITE_OFF') return 'writeoff'
   return form.debtType === 'expense' ? 'expense' : 'order'
+})
+
+const amountLabel = computed(() =>
+  currentMode.value === 'PAYMENT' ? '实收金额' : currentMode.value === 'WRITE_OFF' ? '减免金额' : '金额')
+const remarkRequired = computed(() =>
+  (currentMode.value === 'WRITE_OFF' || waiving.value) && form.writeOffReason === '其他')
+const remarkPlaceholder = computed(() => {
+  if (currentMode.value === 'WRITE_OFF' || onlyWaive.value) return '减免说明，如：工地停工协商核销、破损两片折让…'
+  if (waiving.value) return '经手人 / 货品概要；收款和减免两条流水都记这条备注'
+  return '经手人 / 货品概要...'
 })
 
 const formattedDateLabel = computed(() => {
@@ -446,14 +575,22 @@ function toIsoDate(d: Date) {
 function doSave(closeAfterSave: boolean) {
   if (!props.ledger) return
   const amt = Number(form.amount) || 0
-  amountErr.value = (currentMode.value !== 'DEBT' && amt <= 0) || (currentMode.value === 'DEBT' && amt === 0)
-  orderSeqErr.value = currentMode.value === 'DEBT' && form.debtType === 'order' && !form.orderSeq.trim()
-  methodErr.value = currentMode.value === 'PAYMENT' && !form.method
-  writeOffRemarkErr.value = currentMode.value === 'WRITE_OFF' && form.writeOffReason === '其他' && !form.remark.trim()
+  const mode = currentMode.value
+  amountErr.value = (mode === 'DEBT' && amt === 0)
+    || (mode === 'WRITE_OFF' && amt <= 0)
+    || (mode === 'PAYMENT' && amt <= 0 && !waiving.value)
+  orderSeqErr.value = mode === 'DEBT' && form.debtType === 'order' && !form.orderSeq.trim()
+  methodErr.value = mode === 'PAYMENT' && amt > 0 && !form.method
+  waiveErr.value = !waiving.value ? ''
+    : waiveCents.value <= 0 ? '减免金额要大于 0；不减免就选「留作欠款」'
+      : waiveCents.value > remainderCents.value ? `减免不能超过还差的 ¥${formatYuan(remainderCents.value)}`
+        : ''
+  writeOffRemarkErr.value = remarkRequired.value && !form.remark.trim()
 
   if (amountErr.value) { focusInput(amountInput); return }
+  if (waiveErr.value) { focusInput(waiveInput); return }
   if (writeOffRemarkErr.value) { focusInput(remarkInput); return }
-  if (currentMode.value === 'DEBT' && form.debtType === 'order' && (orderSeqErr.value || orderSeqInvalid.value)) {
+  if (mode === 'DEBT' && form.debtType === 'order' && (orderSeqErr.value || orderSeqInvalid.value)) {
     focusInput(orderSeqInput)
     return
   }
@@ -461,21 +598,27 @@ function doSave(closeAfterSave: boolean) {
 
   const base: CreateDebtTxDto = {
     ledgerId: props.ledger.id,
-    type: currentMode.value,
-    amount: Number(form.amount) || 0,
+    type: mode,
+    amount: amt,
     date: toIsoDate(form.date),
     remark: form.remark.trim() || undefined,
   }
-  if (currentMode.value === 'DEBT') {
+  if (mode === 'DEBT') {
     if (form.debtType === 'order') base.orderNo = generatedOrderNo.value
     else base.orderNo = `[${form.expenseCategory}]`
-  } else if (currentMode.value === 'WRITE_OFF') {
+  } else if (mode === 'WRITE_OFF') {
+    base.writeOffReason = form.writeOffReason
+  } else if (onlyWaive.value) {
+    // 只减免、不收钱：就是一条减免
+    base.type = 'WRITE_OFF'
+    base.amount = centsToMoney(waiveCents.value)
     base.writeOffReason = form.writeOffReason
   } else {
     base.method = form.method
     if (form.depositOrderNo) base.depositOrderNo = form.depositOrderNo
     if (form.depositId != null) base.depositId = form.depositId
     if (form.expectedDepositVersion != null) base.expectedDepositVersion = form.expectedDepositVersion
+    if (waiving.value) base.writeOff = { amount: centsToMoney(waiveCents.value), reason: form.writeOffReason }
   }
   emit('save', base, { closeAfterSave })
 }
@@ -536,12 +679,13 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
         <div class="dtx-ctx-right-bottom">
           <!-- Live calculation preview -->
-          <div v-if="(form.amount ?? 0)" class="dtx-calc">
+          <div v-if="previewDelta" class="dtx-calc">
             <div class="dtx-calc-row">
               <span class="dtx-calc-sign" :class="previewDelta >= 0 ? 'sign-debt' : 'sign-paid'">
                 {{ previewDelta >= 0 ? '+' : '−' }}
               </span>
-              <span>¥{{ Math.abs(Number(form.amount) || 0).toLocaleString() }}</span>
+              <span>¥{{ Math.abs(previewDelta).toLocaleString() }}</span>
+              <span v-if="previewSplit" class="dtx-calc-split">{{ previewSplit }}</span>
             </div>
             <div class="dtx-calc-result">
               <span class="dtx-calc-lbl">变动后:</span>
@@ -555,11 +699,19 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
     </div>
 
     <!-- ── Form Body ── -->
-    <div class="dtx-body">
+    <!-- 新建时能切页签、点「减免掉」：正文固定成最高那种的高度，内容少时备注框拉长补齐，弹窗不忽高忽低 -->
+    <div class="dtx-body" :class="{ 'is-fixed': !editingTx }">
 
       <!-- Segmented Tab Control -->
       <div class="dtx-seg-wrap">
-        <div class="dtx-seg" role="tablist" aria-label="流水类型">
+        <div v-if="currentMode === 'WRITE_OFF'" class="dtx-seg is-single" role="tablist" aria-label="流水类型">
+          <!-- 减免不是钱：不挂收款方式、不进每日流水，超过审核金额要复核 -->
+          <button type="button" class="tx-tab dtx-seg-btn tab-writeoff active" data-mode="WRITE_OFF" role="tab" aria-selected="true">
+            <FluentIcon name="tag" :size="16" class="dtx-tab-icon" />
+            <span>减免</span>
+          </button>
+        </div>
+        <div v-else class="dtx-seg" role="tablist" aria-label="流水类型">
           <button type="button" class="tx-tab dtx-seg-btn tab-debt" data-mode="DEBT" role="tab"
                   :aria-selected="currentMode === 'DEBT'"
                   :tabindex="currentMode === 'DEBT' ? 0 : -1"
@@ -579,38 +731,20 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
             <FluentIcon name="money" :size="16" class="dtx-tab-icon" />
             <span>记收款</span>
           </button>
-          <!-- 减免不是钱：不挂收款方式、不进每日流水，超过审核金额要复核 -->
-          <button type="button" class="tx-tab dtx-seg-btn tab-writeoff" data-mode="WRITE_OFF" role="tab"
-                  :aria-selected="currentMode === 'WRITE_OFF'"
-                  :tabindex="currentMode === 'WRITE_OFF' ? 0 : -1"
-                  :class="{ active: currentMode === 'WRITE_OFF' }"
-                  :disabled="writeOffLocked"
-                  @keydown="onModeTabKeydown"
-                  @click="switchMode('WRITE_OFF')">
-            <FluentIcon name="tag" :size="16" class="dtx-tab-icon" />
-            <span>记减免</span>
-          </button>
         </div>
       </div>
 
       <!-- Amount Input (Big) -->
       <div class="dtx-field">
         <div class="dtx-lbl-row">
-          <label class="dtx-lbl">金额</label>
-          <div v-if="currentMode === 'PAYMENT' && (form.amount ?? 0) > 0 && previewBalance <= 0" class="dtx-amount-hint">
-            <template v-if="previewBalance === 0">
-              <FluentIcon name="checkmark-circle" :filled="true" :size="14" class="tip-success" /><span class="tip-success">此次收款将清零账本</span>
-            </template>
-            <template v-else-if="previewBalance < 0">
-              <FluentIcon name="info" :size="14" class="tip-info" /><span class="tip-info">超出待收，将形成 ¥{{ Math.abs(previewBalance).toLocaleString() }} 客户结余</span>
-            </template>
-          </div>
+          <label class="dtx-lbl">{{ amountLabel }}</label>
+          <span v-if="onlyWaive" class="dtx-lbl-aside">只减免，不收钱</span>
         </div>
         <div class="dtx-amount-wrap" :class="{ 'is-invalid': amountErr }">
           <span class="dtx-amount-yen">¥</span>
           <InputNumber ref="amountInput" v-model="form.amount"
                        :min="currentMode !== 'DEBT' ? 0 : undefined" :max-fraction-digits="2"
-                       placeholder="输入金额" mode="decimal" :use-grouping="false"
+                       :placeholder="onlyWaive ? '不收钱可以不填' : '输入金额'" mode="decimal" :use-grouping="false"
                        :show-buttons="false" class="dtx-amount-num"
                        :disabled="isReminderEdit || isDepositDeduction"
                        :update-on-input="true"
@@ -633,7 +767,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
       <!-- Fixed-height 3-Panel Tab Container (Hidden Tab Headers) -->
       <div class="dtx-tab-container">
-        <Transition name="dtx-tab-fade" mode="out-in">
+        <!-- 新旧面板同时淡入淡出：离开的那块绝对定位叠在上面，新面板立刻占位，录入区不会先塌再撑开 -->
+        <Transition name="dtx-tab-fade">
           <!-- Panel 1: Order Builder (销售单号) -->
           <div v-if="currentTabKey === 'order'" key="tab-order" class="dtx-tab-panel">
             <label class="dtx-lbl">销售单号 <span class="dtx-req">*</span></label>
@@ -709,9 +844,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                 <span>减免不算收款、不进每日流水；单笔超过 ¥{{ writeOffThreshold.toLocaleString() }} 要复核</span>
               </small>
             </div>
-            <div class="dtx-pill-grid" role="radiogroup" aria-label="减免原因">
+            <div class="dtx-pill-grid is-writeoff-grid" role="radiogroup" aria-label="减免原因">
               <button v-for="r in writeOffReasons" :key="r" type="button"
-                      :class="['dtx-pill', 'writeoff-pill', { active: form.writeOffReason === r }]"
+                      :class="['dtx-pill', 'writeoff-pill', 'is-writeoff', { active: form.writeOffReason === r }]"
                       role="radio" :aria-checked="form.writeOffReason === r"
                       :tabindex="form.writeOffReason === r ? 0 : -1"
                       @keydown="onOptionRadioKeydown($event, writeOffReasons, r, selectWriteOffReason, '.writeoff-pill')"
@@ -721,15 +856,20 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
             </div>
           </div>
 
-          <!-- Panel 3: Payment Methods (收款方式) -->
-          <div v-else-if="currentTabKey === 'payment'" key="tab-payment" class="dtx-tab-panel">
-            <label class="dtx-lbl">收款方式（可以在系统设置中管理）<span class="dtx-req">*</span></label>
+          <!-- Panel 3: Payment Methods (收款方式) + 结余条：和收款方式一起切进切出，不分两步跳 -->
+          <div v-else-if="currentTabKey === 'payment'" key="tab-payment" class="dtx-tab-panel is-payment">
+            <div class="dtx-field">
+            <label class="dtx-lbl">
+              收款方式（可以在系统设置中管理）
+              <span v-if="onlyWaive" class="dtx-lbl-hint">只减免不用选</span>
+              <span v-else class="dtx-req">*</span>
+            </label>
             <div class="dtx-pill-grid" role="radiogroup" aria-label="收款方式">
               <button v-for="m in paymentMethods" :key="m" type="button"
-                      :class="['dtx-pill', 'payment-pill', { active: form.method === m }]"
-                      role="radio" :aria-checked="form.method === m"
+                      :class="['dtx-pill', 'payment-pill', { active: form.method === m && !onlyWaive }]"
+                      role="radio" :aria-checked="form.method === m && !onlyWaive"
                       :tabindex="form.method === m ? 0 : -1"
-                      :disabled="isDepositDeduction"
+                      :disabled="isDepositDeduction || onlyWaive"
                       @keydown="onOptionRadioKeydown($event, paymentMethods, m, selectPaymentMethod, '.payment-pill')"
                       @click="selectPaymentMethod(m)">
                 {{ m }}
@@ -741,20 +881,72 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
             <small v-if="methodErr" class="dtx-order-error">
               <FluentIcon name="warning" :size="12" />请选择收款方式
             </small>
+            </div>
+
+          <!-- 结余条：这次收完账本还剩多少、剩下的怎么处理（留作欠款 / 一并减免） -->
+          <div class="dtx-settle" :class="settleClass">
+            <div class="dtx-settle-top">
+              <FluentIcon :name="settleIcon" :size="16" class="dtx-settle-icon" />
+              <span class="dtx-settle-msg">
+                <template v-if="settleState === 'owing'">
+                  {{ paidCents > 0 ? '还差' : '账本待收' }} <b>¥{{ formatYuan(remainderCents) }}</b> 没收
+                </template>
+                <template v-else-if="settleState === 'done'"><b>收齐了</b>，保存后账本清零</template>
+                <template v-else-if="settleState === 'credit'">多收 <b>¥{{ formatYuan(remainderCents) }}</b>，保存后形成客户结余</template>
+                <template v-else-if="previewBalance === 0">改完后账本<b>清零</b></template>
+                <template v-else-if="previewBalance < 0">改完后形成客户结余 <b>¥{{ Math.abs(previewBalance).toLocaleString() }}</b></template>
+                <template v-else>改完后账本还欠 <b>¥{{ previewBalance.toLocaleString() }}</b></template>
+              </span>
+              <span v-if="settleState === 'owing'" class="dtx-settle-choice" role="radiogroup" aria-label="剩下的钱怎么处理">
+                <button v-for="option in SETTLE_OPTIONS" :key="option.value" type="button"
+                        :class="['dtx-settle-opt', `opt-${option.value}`]"
+                        role="radio" :aria-checked="form.settle === option.value"
+                        :tabindex="form.settle === option.value ? 0 : -1"
+                        @keydown="onOptionRadioKeydown($event, SETTLE_VALUES, form.settle, selectSettleValue, '.dtx-settle-opt')"
+                        @click="selectSettle(option.value)">
+                  {{ option.label }}
+                </button>
+              </span>
+            </div>
+            <div class="dtx-settle-bottom">
+              <template v-if="waiving">
+                <label class="dtx-waive-amt" :class="{ 'is-invalid': waiveErr }" title="减免金额，默认等于还差的数，可以改小">
+                  <span>减</span>
+                  <InputNumber ref="waiveInput" :model-value="waiveDisplay" :min="0" :max-fraction-digits="2"
+                               mode="decimal" :use-grouping="false" :update-on-input="true"
+                               class="dtx-waive-num" aria-label="减免金额"
+                               @input="onWaiveInput"
+                               @keydown.enter.prevent="focusNextTxInput('waive')" />
+                </label>
+                <span class="dtx-waive-reasons" role="radiogroup" aria-label="减免原因">
+                  <button v-for="r in writeOffReasons" :key="r" type="button"
+                          :class="['dtx-waive-reason', { active: form.writeOffReason === r }]"
+                          role="radio" :aria-checked="form.writeOffReason === r"
+                          :tabindex="form.writeOffReason === r ? 0 : -1"
+                          @keydown="onOptionRadioKeydown($event, writeOffReasons, r, selectWriteOffReason, '.dtx-waive-reason')"
+                          @click="selectWriteOffReason(r)">
+                    {{ r }}
+                  </button>
+                </span>
+              </template>
+              <span v-else class="dtx-settle-note">{{ settleNote }}</span>
+            </div>
+            <div v-if="waiving" class="dtx-settle-foot" :class="waiveFoot.tone ? `is-${waiveFoot.tone}` : ''">{{ waiveFoot.text }}</div>
+          </div>
           </div>
         </Transition>
       </div>
 
       <!-- Remarks -->
-      <div class="dtx-field">
+      <div class="dtx-field dtx-remark-field">
         <label class="dtx-lbl">
           备注
-          <span v-if="currentMode === 'WRITE_OFF' && form.writeOffReason === '其他'" class="dtx-req">*</span>
+          <span v-if="remarkRequired" class="dtx-req">*</span>
           <span v-else class="dtx-lbl-hint">(选填)</span>
         </label>
         <Textarea ref="remarkInput" v-model="form.remark"
-                  :placeholder="currentMode === 'WRITE_OFF' ? '减免说明，如：尾数抹零、破损两片折让…' : '经手人 / 货品概要...'" rows="4"
-                  auto-resize class="dtx-full" :class="{ 'p-invalid': writeOffRemarkErr }"
+                  :placeholder="remarkPlaceholder" rows="3"
+                  :auto-resize="Boolean(editingTx)" class="dtx-full dtx-remark" :class="{ 'p-invalid': writeOffRemarkErr }"
                   @keydown.enter.prevent="focusNextTxInput('remark')" />
         <small v-if="writeOffRemarkErr" class="dtx-order-error">
           <FluentIcon name="warning" :size="12" />减免原因选「其他」时请写明说明
@@ -1057,16 +1249,29 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-height: 350px;
+}
+
+/* 新建时能切「记欠款 / 记收款」、点「减免掉」：正文至少有最高那种（收款 + 减免）的高度，
+   内容少的状态由备注框拉长补齐，切换时弹窗不忽高忽低。编辑时不能切，按内容走。 */
+.dtx-body.is-fixed {
+  min-height: 444px;
+}
+
+.dtx-body.is-fixed .dtx-remark-field {
+  flex: 1 1 auto;
+}
+
+.dtx-body.is-fixed :deep(.dtx-remark) {
+  flex: 1 1 auto;
+  min-height: 64px;
+  resize: none;
 }
 
 .dtx-tab-container {
-  min-height: 104px;
   position: relative;
 }
 
 .dtx-tab-panel {
-  height: 100%;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -1074,22 +1279,36 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   gap: 6px;
 }
 
+.dtx-tab-panel.is-payment {
+  gap: 12px;
+}
+
 .dtx-tab-fade-enter-active {
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition: opacity 0.14s ease-out, transform 0.14s ease-out;
 }
 
 .dtx-tab-fade-leave-active {
-  transition: opacity 0.1s ease, transform 0.1s ease;
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  transition: opacity 0.08s ease-in;
 }
 
 .dtx-tab-fade-enter-from {
   opacity: 0;
-  transform: translateY(2px);
+  transform: translateY(4px);
 }
 
 .dtx-tab-fade-leave-to {
   opacity: 0;
-  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dtx-tab-fade-enter-active,
+  .dtx-tab-fade-leave-active {
+    transition: none;
+  }
 }
 
 /* ── 5. Segmented Tab Control (Fluent 2 §4.9) ── */
@@ -1102,7 +1321,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-seg {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 4px;
   position: relative;
 }
@@ -1129,6 +1348,26 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-tab-icon {
   font-size: var(--fui-fs-lg);
+}
+
+/* 减免原因固定 5 个，一行排下 */
+.dtx-pill-grid.is-writeoff-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.dtx-seg.is-single {
+  grid-template-columns: 1fr;
+}
+
+.dtx-pill.is-writeoff:hover:not(.active):not(:disabled) {
+  border-color: var(--fui-warning-fg);
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+}
+
+.dtx-pill.is-writeoff.active {
+  border-color: var(--fui-warning-fg);
+  background-color: var(--fui-warning-fg);
 }
 
 .dtx-seg-btn:disabled {
@@ -1384,17 +1623,235 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   color: var(--fui-text-2, #424242);
 }
 
-.dtx-amount-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--fui-fs-sm);
-  font-weight: 600;
-  line-height: 16px;
+.dtx-lbl-aside {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3, #616161);
 }
 
-.dtx-amount-hint i {
+/* ── 结余条：收完这笔账本还剩多少、剩下的怎么处理（2026-10-23，原型 debt-tx-v4.html） ──
+   上下两行高度固定，输金额时只换字；选了「减免掉」多一行小字说结果和复核。 */
+.dtx-settle {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-2);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.dtx-settle.is-waive {
+  background-color: var(--fui-warning-bg);
+  border-color: var(--fui-warning-stroke);
+}
+
+.dtx-settle.is-done {
+  background-color: var(--fui-success-bg);
+  border-color: var(--fui-success-stroke);
+}
+
+.dtx-settle.is-credit {
+  background-color: var(--fui-info-bg);
+  border-color: var(--fui-info-stroke);
+}
+
+.dtx-settle-top,
+.dtx-settle-bottom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  min-width: 0;
+}
+
+.dtx-settle-icon {
+  flex-shrink: 0;
+  color: var(--fui-text-3);
+}
+
+.dtx-settle.is-waive .dtx-settle-icon { color: var(--fui-warning-fg); }
+.dtx-settle.is-done .dtx-settle-icon { color: var(--fui-success-fg); }
+.dtx-settle.is-credit .dtx-settle-icon { color: var(--fui-info-fg); }
+
+.dtx-settle-msg {
+  flex: 1;
+  min-width: 0;
   font-size: var(--fui-fs-base);
+  color: var(--fui-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dtx-settle-msg b {
+  font-weight: 600;
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+  color: var(--fui-text-1);
+}
+
+.dtx-settle.is-done .dtx-settle-msg b { color: var(--fui-success-fg); }
+
+.dtx-settle-choice {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-1);
+}
+
+.dtx-settle-opt {
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  color: var(--fui-text-2);
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dtx-settle-opt:hover:not([aria-checked="true"]) {
+  background-color: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
+}
+
+.dtx-settle-opt.opt-keep[aria-checked="true"] {
+  background-color: var(--fui-neutral-bg-4);
+  color: var(--fui-text-1);
+  font-weight: 600;
+}
+
+.dtx-settle-opt.opt-waive[aria-checked="true"] {
+  background-color: var(--fui-warning-fg);
+  color: var(--fui-on-brand);
+  font-weight: 600;
+}
+
+.dtx-settle-note {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dtx-waive-amt {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 104px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-1);
+  box-sizing: border-box;
+}
+
+.dtx-waive-amt:focus-within {
+  border-color: var(--fui-warning-fg);
+  box-shadow: 0 0 0 1px var(--fui-warning-fg);
+}
+
+.dtx-waive-amt.is-invalid {
+  border-color: var(--fui-danger-fg);
+}
+
+.dtx-waive-amt > span {
+  margin-right: 4px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+:deep(.dtx-waive-num) {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+:deep(.dtx-waive-num .p-inputtext),
+:deep(.dtx-waive-num .p-inputtext:hover),
+:deep(.dtx-waive-num .p-inputtext:focus) {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.dtx-waive-reasons {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dtx-waive-reason {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dtx-waive-reason:hover:not(.active) {
+  border-color: var(--fui-warning-fg);
+  color: var(--fui-warning-fg);
+}
+
+.dtx-waive-reason.active {
+  border-color: var(--fui-warning-fg);
+  background-color: var(--fui-warning-fg);
+  color: var(--fui-on-brand);
+  font-weight: 600;
+}
+
+.dtx-settle-opt:focus-visible,
+.dtx-waive-reason:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: 1px;
+}
+
+.dtx-settle-foot {
+  height: 16px;
+  font-size: var(--fui-fs-xs);
+  line-height: 16px;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dtx-settle-foot.is-warn { color: var(--fui-warning-fg); }
+.dtx-settle-foot.is-error { color: var(--fui-danger-fg); }
+
+.dtx-calc-split {
+  margin-left: 4px;
+  color: var(--fui-text-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dtx-settle { transition: none; }
 }
 
 .dtx-req {
@@ -1787,8 +2244,6 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 /* ── 11. Color Utilities ── */
-.tip-success { color: var(--fui-success-fg, #0E700E) !important; }
-.tip-info { color: var(--fui-brand, #0F6CBD) !important; }
 .clr-credit { color: var(--fui-brand, #0F6CBD) !important; }
 .clr-clear { color: var(--fui-success-fg, #0E700E); }
 

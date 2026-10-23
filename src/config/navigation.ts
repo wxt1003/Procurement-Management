@@ -25,19 +25,14 @@ export const NAV_SECTIONS: NavSection[] = [
       // 登录后的首页
       { path: '/analytics', label: '数据分析', icon: 'chart' },
       { path: '/todo', label: '待办事项', icon: 'checklist' },
-    ],
-  },
-  {
-    title: '销售与报价',
-    items: [
       { path: '/quote', label: '客户报价', icon: 'document-pdf' },
-      { path: '/sales-orders', label: '销售业务', icon: 'cart' },
     ],
   },
   {
-    // 按业务发生顺序：开采购单 → 审核入库 → 结存盘点
-    title: '采购与库存',
+    // 2026-10-23 用户定：销售与采购库存并成一组，按业务发生顺序：销售 → 开采购单 → 审核入库 → 结存盘点
+    title: '销售与采购',
     items: [
+      { path: '/sales-orders', label: '销售业务', icon: 'cart' },
       { path: '/purchase', label: '进货管理', icon: 'receipt' },
       { path: '/stock-inbound', label: '采购入库', icon: 'clipboard-list' },
       // 结存台账与盘点单是同一页的两个页签

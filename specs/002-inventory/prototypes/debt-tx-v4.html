@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>流水管理弹窗 · 剩下的钱怎么处理 · demo v4</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+[hidden] { display: none !important; }
+body { margin: 0; font-family: var(--fui-font-base); background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+.num { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+
+/* ═══ 原型外框 ═══ */
+.scene-bar { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 16px; background: var(--fui-neutral-bg-1); border-bottom: 1px solid var(--fui-stroke-2); }
+.scene-bar button {
+  height: 28px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--fui-radius-md);
+  background: transparent; color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer;
+}
+.scene-bar button:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.scene-bar button[aria-pressed="true"] { background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+.stage { display: grid; grid-template-columns: 490px minmax(280px, 400px); gap: 32px; justify-content: center; align-items: start; padding: 32px 16px 48px; }
+.stage-notes { display: flex; flex-direction: column; gap: 12px; }
+.stage-notes .pt-note { margin: 0; }
+.scene-note { min-height: 64px; }
+.toast {
+  position: fixed; left: 50%; bottom: 32px; transform: translate(-50%, 8px); padding: 10px 16px;
+  border-radius: var(--fui-radius-md); background: var(--fui-text-1); color: var(--fui-neutral-bg-1);
+  font-size: var(--fui-fs-base); box-shadow: var(--fui-shadow-flyout); opacity: 0; pointer-events: none;
+  transition: opacity .15s ease, transform .15s ease;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 960px) { .stage { grid-template-columns: minmax(0, 490px); } }
+
+/* ═══ 弹窗：头部和客户条照搬 DebtTxFormModal.vue，不改 ═══ */
+.dlg { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); box-shadow: var(--fui-shadow-dialog); overflow: hidden; }
+.dtx-hd { position: relative; padding: 16px 24px 12px; }
+.dtx-title { margin: 0; font-size: var(--fui-fs-lg); line-height: 22px; font-weight: 600; letter-spacing: -.2px; }
+.dtx-subtitle { margin: 2px 0 0; font-size: var(--fui-fs-sm); line-height: 16px; color: var(--fui-text-3); }
+.dtx-close { position: absolute; right: 14px; top: 14px; width: 32px; height: 32px; border: 0; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-3); cursor: pointer; font-size: var(--fui-fs-md); }
+.dtx-close:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+
+.dtx-ctx { padding: 10px 24px; background: var(--fui-neutral-bg-2); border-top: 1px solid var(--fui-stroke-2); border-bottom: 1px solid var(--fui-stroke-2); }
+.dtx-ctx-top, .dtx-ctx-bottom { display: flex; justify-content: space-between; align-items: center; gap: 16px; height: 38px; }
+.dtx-ctx-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dtx-ctx-col.r { align-items: flex-end; flex-shrink: 0; }
+.dtx-ctx-cap { font-size: var(--fui-fs-xs); font-weight: 500; color: var(--fui-text-3); line-height: 1.2; }
+.dtx-ctx-name { font-size: var(--fui-fs-lg); font-weight: 600; line-height: 22px; }
+.dtx-ctx-debt { font-size: var(--fui-fs-xl); font-weight: 600; color: var(--fui-danger-fg); line-height: 1.2; }
+.dtx-ctx-divider { height: 1px; background: var(--fui-stroke-2); margin: 6px 0; }
+.dtx-ctx-addr { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dtx-ctx-addr svg { flex-shrink: 0; color: var(--fui-text-3); }
+.dtx-ctx-addr-val { font-size: var(--fui-fs-base); font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dtx-calc { display: flex; flex-direction: column; align-items: flex-end; }
+.dtx-calc-row { font-size: var(--fui-fs-xs); line-height: 14px; color: var(--fui-text-2); display: flex; gap: 2px; }
+.dtx-calc-row .sign-debt { color: var(--fui-danger-fg); font-weight: 600; }
+.dtx-calc-row .sign-paid { color: var(--fui-success-fg); font-weight: 600; }
+.dtx-calc-row .split { color: var(--fui-text-3); margin-left: 4px; }
+.dtx-calc-result { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: var(--fui-fs-base); line-height: 18px; font-weight: 600; }
+.dtx-calc-lbl { font-size: var(--fui-fs-xs); color: var(--fui-text-3); font-weight: 400; }
+.dtx-calc-val { color: var(--fui-brand); }
+.clr-clear { color: var(--fui-success-fg); }
+.clr-credit { color: var(--fui-info-fg); }
+
+/* ═══ 下半部分（本版重做） ═══ */
+.dtx-body { padding: 16px 24px 12px; display: flex; flex-direction: column; gap: 12px; }
+/* 新建时能切「记欠款 / 记收款」、点「减免掉」：正文高度固定成最高的那种（收款 + 减免），
+   内容少的状态由备注框拉长补齐，切换时弹窗不忽高忽低。编辑时不能切，不固定。 */
+.dtx-body.is-fixed { height: 441px; box-sizing: border-box; }
+.dtx-body.is-fixed .dtx-field.grow { flex: 1 1 auto; min-height: 0; }
+.dtx-body.is-fixed .dtx-field.grow .dtx-textarea { flex: 1 1 auto; min-height: 64px; resize: none; }
+
+/* 页签：只剩两个 */
+.dtx-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 2px; background: var(--fui-neutral-bg-4); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); }
+.dtx-seg-btn {
+  height: 32px; border: 1px solid transparent; border-radius: var(--fui-radius-sm); background: transparent;
+  font: inherit; font-size: var(--fui-fs-base); font-weight: 500; color: var(--fui-text-2); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.dtx-seg-btn:disabled { cursor: not-allowed; opacity: .5; }
+.dtx-seg-btn.debt:hover:not(.active):not(:disabled) { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.dtx-seg-btn.pay:hover:not(.active):not(:disabled) { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.dtx-seg-btn.debt.active { background: var(--fui-danger-fg); border-color: var(--fui-danger-fg); color: var(--fui-on-brand); font-weight: 600; }
+.dtx-seg-btn.pay.active { background: var(--fui-success-fg); border-color: var(--fui-success-fg); color: var(--fui-on-brand); font-weight: 600; }
+.dtx-seg-btn.wo.active { background: var(--fui-warning-fg); border-color: var(--fui-warning-fg); color: var(--fui-on-brand); font-weight: 600; }
+
+.dtx-field { display: flex; flex-direction: column; gap: 6px; }
+.dtx-lbl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 16px; }
+.dtx-lbl { font-size: var(--fui-fs-sm); line-height: 16px; font-weight: 600; color: var(--fui-text-2); }
+.dtx-req { color: var(--fui-danger-fg); margin-left: 2px; }
+.dtx-lbl-hint { font-weight: 400; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.dtx-lbl-aside { font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dtx-lbl-aside b { font-weight: 600; color: var(--fui-text-2); }
+
+.dtx-amount-wrap { display: flex; align-items: stretch; height: 48px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); overflow: hidden; }
+.dtx-amount-wrap:hover { border-color: var(--fui-text-3); }
+.dtx-amount-wrap:focus-within { border-color: var(--fui-brand); box-shadow: 0 0 0 1px var(--fui-brand); }
+.dtx-amount-wrap.is-invalid { border-color: var(--fui-danger-fg); }
+.dtx-amount-wrap.is-locked { background: var(--fui-neutral-bg-2); }
+.dtx-amount-yen { display: flex; align-items: center; padding-left: 12px; font-size: var(--fui-fs-xl); font-weight: 600; color: var(--fui-text-3); }
+.dtx-amount-num { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0 10px; font-size: var(--fui-fs-display); font-weight: 600; color: var(--fui-text-1); }
+.dtx-amount-num::placeholder { font-size: var(--fui-fs-lg); font-weight: 400; color: var(--fui-text-disabled); }
+.dtx-amount-num:disabled { -webkit-text-fill-color: var(--fui-text-1); }
+.dtx-side-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 104px; flex-shrink: 0; padding: 0 12px;
+  border: 0; border-left: 1px solid var(--fui-success-stroke); background: var(--fui-success-bg); color: var(--fui-success-fg);
+  font: inherit; font-size: var(--fui-fs-sm); font-weight: 600; cursor: pointer;
+}
+.dtx-side-btn:hover { background: var(--fui-success-stroke); }
+.dtx-side-btn.neutral { border-left-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-2); color: var(--fui-brand); font-size: var(--fui-fs-base); }
+.dtx-side-btn.neutral:hover { background: var(--fui-brand-subtle); }
+
+.dtx-pill-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.dtx-pill-grid.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.dtx-pill {
+  position: relative; height: 32px; padding: 0 8px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); font-weight: 500; cursor: pointer;
+}
+.dtx-pill:hover:not(.active):not(:disabled) { border-color: var(--fui-brand); background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.dtx-pill.active { border-color: var(--fui-brand); background: var(--fui-brand); color: var(--fui-on-brand); font-weight: 600; }
+.dtx-pill.wo:hover:not(.active) { border-color: var(--fui-warning-fg); background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.dtx-pill.wo.active { border-color: var(--fui-warning-fg); background: var(--fui-warning-fg); }
+.dtx-pill:disabled { cursor: not-allowed; opacity: .45; }
+
+.dtx-err { display: flex; align-items: center; gap: 4px; font-size: var(--fui-fs-xs); color: var(--fui-danger-fg); }
+
+/* ── 结余条：这次收完，账本里剩下的钱怎么处理 ──
+   收款页签里永远在、高度固定：输金额时只换里面的字，弹窗不跳。 */
+.settle {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-2);
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.settle.is-waive { background: var(--fui-warning-bg); border-color: var(--fui-warning-stroke); }
+.settle.is-done { background: var(--fui-success-bg); border-color: var(--fui-success-stroke); }
+.settle.is-credit { background: var(--fui-info-bg); border-color: var(--fui-info-stroke); }
+.settle-top { display: flex; align-items: center; gap: 8px; height: 28px; }
+.settle-icon { flex-shrink: 0; display: flex; color: var(--fui-text-3); }
+.settle.is-waive .settle-icon { color: var(--fui-warning-fg); }
+.settle.is-done .settle-icon { color: var(--fui-success-fg); }
+.settle.is-credit .settle-icon { color: var(--fui-info-fg); }
+.settle-msg { flex: 1; min-width: 0; font-size: var(--fui-fs-base); color: var(--fui-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settle-msg b { font-weight: 600; color: var(--fui-text-1); }
+.settle.is-done .settle-msg b { color: var(--fui-success-fg); }
+
+/* 二选一：留作欠款 / 减免掉 */
+.settle-choice { display: inline-flex; flex-shrink: 0; padding: 2px; gap: 2px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); }
+.settle-choice button {
+  height: 22px; padding: 0 10px; border: 0; border-radius: var(--fui-radius-sm); background: transparent;
+  color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); font-weight: 500; cursor: pointer;
+}
+.settle-choice button:hover:not([aria-checked="true"]) { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.settle-choice button[aria-checked="true"].keep { background: var(--fui-neutral-bg-4); color: var(--fui-text-1); font-weight: 600; }
+.settle-choice button[aria-checked="true"].waive { background: var(--fui-warning-fg); color: var(--fui-on-brand); font-weight: 600; }
+
+.settle-bottom { display: flex; align-items: center; gap: 8px; height: 28px; }
+.settle-note { flex: 1; min-width: 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settle-foot { height: 16px; font-size: var(--fui-fs-xs); line-height: 16px; color: var(--fui-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settle-foot.is-warn { color: var(--fui-warning-fg); }
+.settle-foot.is-error { color: var(--fui-danger-fg); }
+
+.wo-amt { display: flex; align-items: center; width: 104px; flex-shrink: 0; height: 28px; padding: 0 8px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); }
+.wo-amt:focus-within { border-color: var(--fui-warning-fg); box-shadow: 0 0 0 1px var(--fui-warning-fg); }
+.wo-amt.is-invalid { border-color: var(--fui-danger-fg); }
+.wo-amt span { font-size: var(--fui-fs-sm); color: var(--fui-text-3); margin-right: 4px; }
+.wo-amt input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.wo-reasons { display: flex; gap: 4px; min-width: 0; }
+.wo-reason {
+  height: 28px; padding: 0 8px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); white-space: nowrap; cursor: pointer;
+}
+.wo-reason:hover:not(.active) { border-color: var(--fui-warning-fg); color: var(--fui-warning-fg); }
+.wo-reason.active { border-color: var(--fui-warning-fg); background: var(--fui-warning-fg); color: var(--fui-on-brand); font-weight: 600; }
+
+.settle-choice button:focus-visible, .wo-reason:focus-visible, .dtx-pill:focus-visible, .dtx-seg-btn:focus-visible, .dtx-side-btn:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1); outline-offset: 1px;
+}
+
+.dtx-textarea { width: 100%; min-height: 64px; padding: 6px 10px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); font: inherit; font-size: var(--fui-fs-base); color: var(--fui-text-1); background: var(--fui-neutral-bg-1); resize: vertical; box-sizing: border-box; outline: 0; }
+.dtx-textarea:focus { border-color: var(--fui-brand); box-shadow: 0 0 0 1px var(--fui-brand); }
+.dtx-textarea.is-invalid { border-color: var(--fui-danger-fg); }
+
+/* 记欠款：照现有，只示意 */
+.dtx-order { border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); overflow: hidden; }
+.dtx-order-row { display: grid; grid-template-columns: 68px 140px minmax(0, 1fr); height: 34px; }
+.dtx-order-prefix { display: flex; align-items: center; justify-content: center; background: var(--fui-brand); color: var(--fui-on-brand); font-size: var(--fui-fs-xs); font-weight: 600; }
+.dtx-order-date { display: flex; align-items: center; padding: 0 8px; border-right: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-base); }
+.dtx-order-seq { border: 0; outline: 0; padding: 0 10px; font: inherit; font-weight: 600; background: transparent; }
+.dtx-order-preview { padding: 4px 10px; background: var(--fui-neutral-bg-2); border-top: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+
+/* 底部：照现有 */
+.dtx-ft { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); }
+.dtx-ft-date { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--fui-radius-md); font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-2); }
+.dtx-ft-date svg { color: var(--fui-text-3); }
+.dtx-ft-actions { display: flex; gap: 8px; }
+.dtx-btn { height: 32px; padding: 0 16px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); font-weight: 600; cursor: pointer; }
+.dtx-btn:hover { background: var(--fui-neutral-hover); }
+.dtx-btn.primary { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand); }
+.dtx-btn.primary:hover { background: var(--fui-brand-hover); border-color: var(--fui-brand-hover); }
+
+@media (prefers-reduced-motion: reduce) { .settle, .toast { transition: none; } }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>流水管理弹窗（DebtTxFormModal）</h1>
+  <span class="pt-milestone">demo v4 · 待确认</span>
+  <span class="pt-spacer"></span>
+  <a href="debt-tx-v2.html">v2</a>
+  <a href="index.html">全部原型</a>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换暗色</a>
+</div>
+
+<nav class="scene-bar" id="scenes" aria-label="演示场景"></nav>
+
+<main class="stage">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTitle" id="dlg"></div>
+
+  <aside class="stage-notes">
+    <div class="pt-note scene-note" id="sceneNote"></div>
+    <div class="pt-note">
+      <strong>这一版换了个问法</strong>
+      <ul>
+        <li>v2、v3 都是「收款下面挂一个减免卡片」：要先意识到有减免，再去展开、填金额。这一版不让人去找减免——<strong>每次收款都会剩下一个数</strong>，弹窗直接问这个数怎么办。</li>
+        <li>实收下面固定一条<strong>结余条</strong>：「还差 ¥7.40 没收」，右边二选一 <b>留作欠款 / 减免掉</b>。默认留作欠款，和现在一样；点「减免掉」，金额自动等于还差的数、原因默认抹零。</li>
+        <li>收齐了变绿「收齐了，保存后账本清零」；多收了变蓝「多收 ¥x，形成客户结余」。结余条高度固定，输数字时只换字，弹窗不跳。</li>
+        <li><strong>只减免</strong>不用另开页签：实收不填，选「减免掉」，收款方式自动变灰。</li>
+        <li>页签只剩「记欠款 / 记收款」。客户条右下角的「变动后」照旧，减免了会写成「收 1,870 + 减 7.40」。</li>
+      </ul>
+    </div>
+    <div class="pt-note pt-note--alt">
+      <strong>需要你拍板</strong>
+      <ul>
+        <li>减免说明不单独一栏，和收款共用下面的「备注」，两条流水各存一份。原因选「其他」时备注必填。</li>
+        <li>减免金额默认等于还差的数，可以改小（只减一部分，剩下仍欠）；不能改得比还差的多。</li>
+        <li>还差超过 ¥500 时点「减免掉」照样可以，但结余条会提示「大额减免，确认是坏账再选」。要不要直接不让一键减免？</li>
+      </ul>
+    </div>
+    <div class="pt-note pt-note--warn">
+      <strong>正式做需要后端配合</strong>
+      收款和减免要一起存、一起失败：创建流水接口加 <code>writeOff: { amount, reason }</code>，一个事务里先插收款、再插减免。流水列表不变，仍是两行。
+    </div>
+  </aside>
+</main>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const LEDGER = { customer: '张女士', address: '复地君屿墅F区5-3', total: 1877.40 }
+const METHODS = ['微信', '支付宝', '农业银行', '现金']
+const REASONS = ['抹零', '优惠让利', '质量折让', '坏账核销', '其他']
+const REVIEW_THRESHOLD = 50
+const BIG_WAIVE = 500
+
+const SCENES = [
+  { key: 'pay', label: '普通收款', note: '<strong>普通收款</strong>输入实收，下面的结余条跟着变。试试输 <code>1870</code>、<code>1877.4</code>、<code>2000</code>。', state: {} },
+  { key: 'payWo', label: '收款 + 抹零', note: '<strong>收款 + 抹零</strong>最常见：实收 1,870，选「减免掉」，7.40 自动抹掉，一次保存存成两条流水。', state: { paid: '1870', settle: 'waive' } },
+  { key: 'partial', label: '只减一部分', note: '<strong>只减一部分</strong>还差 377.40，只让利 77.40，剩下 300 仍欠。超过 ¥50 提示要复核。', state: { paid: '1500', settle: 'waive', waive: '77.40', waiveTouched: true, reason: '优惠让利' } },
+  { key: 'woOnly', label: '只减免（坏账）', note: '<strong>只减免</strong>实收不填，选「减免掉」，整笔核销；收款方式变灰不用选。', state: { settle: 'waive', reason: '坏账核销', remark: '工地停工，协商核销尾款' } },
+  { key: 'deposit', label: '定金抵扣 + 抹零', note: '<strong>定金抵扣</strong>实收由定金带出、不能改；剩下的零头照样能减免，存成单独一条，不碰定金那笔。', state: { paid: '1870', deposit: '#464', method: '农业银行', settle: 'waive' } },
+  { key: 'reminder', label: '从流水待办来', note: '<strong>从每日流水待办进来</strong>金额和收款方式带好了；还差的零头在这里一起处理。', state: { paid: '1870', reminder: '10-22 每日流水 微信 ¥1,870.00' } },
+  { key: 'editPay', label: '编辑收款', note: '<strong>编辑一条收款</strong>一次只改这一条，结余条只显示改完后的结果，不出现减免选项。', state: { edit: 'PAYMENT', paid: '1870', base: 1877.40, ledgerNow: 7.40 } },
+  { key: 'editWo', label: '编辑减免', note: '<strong>编辑一条减免</strong>页签换成「减免」，金额就是减免金额，下面选原因；没有收款方式。', state: { edit: 'WRITE_OFF', paid: '7.40', base: 7.40, ledgerNow: 0, reason: '抹零' } },
+  { key: 'debt', label: '记欠款', note: '<strong>记欠款</strong>这次不改，只是页签从三个变成两个。', state: { mode: 'DEBT', paid: '680' } },
+]
+
+let scene = SCENES[0]
+let s
+let errors = {}
+
+function freshState(extra) {
+  return Object.assign({
+    mode: 'PAYMENT', edit: null, paid: '', method: '微信', deposit: null, reminder: null,
+    settle: 'keep', waive: '', waiveTouched: false, reason: '抹零', remark: '', orderSeq: '',
+    base: LEDGER.total, ledgerNow: LEDGER.total,
+  }, structuredClone(extra))
+}
+
+const num = v => { const n = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0 }
+const r2 = n => Math.round(n * 100) / 100
+const fmt = n => Math.abs(r2(n)).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+/* ── 推导 ── */
+const paid = () => (s.edit === 'WRITE_OFF' ? 0 : num(s.paid))
+const remainder = () => r2(s.base - paid())
+const waiving = () => s.mode === 'PAYMENT' && !s.edit && s.settle === 'waive' && remainder() > 0
+const waiveAmt = () => (waiving() ? (s.waiveTouched ? num(s.waive) : remainder()) : 0)
+const editWoAmt = () => (s.edit === 'WRITE_OFF' ? num(s.paid) : 0)
+const after = () => {
+  if (s.mode === 'DEBT') return r2(LEDGER.total + num(s.paid))
+  return r2(s.base - paid() - waiveAmt() - editWoAmt())
+}
+
+const ICON = {
+  pin: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  cal: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  open: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
+  done: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>',
+  info: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
+  tag: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8" r="1.5"/></svg>',
+}
+
+/* ── 渲染 ── */
+function render() {
+  // 整块重画，输入框焦点和光标位置还原，打字不会被打断
+  const active = document.activeElement
+  const focusId = active && active.id
+  const sel = focusId && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null
+  document.getElementById('dlg').innerHTML = header() + ctxBar() + body() + footer()
+  if (focusId) {
+    const el = document.getElementById(focusId)
+    if (el) { el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]) } catch {} }
+  }
+}
+
+function header() {
+  const sub = s.edit === 'WRITE_OFF' ? '编辑当前减免记录' : s.edit ? '编辑当前流水记录'
+    : s.mode === 'DEBT' ? '为该账本登记一笔欠款' : '为该账本登记一笔收款，没收齐的部分可以一并减免'
+  return `<div class="dtx-hd"><h2 class="dtx-title" id="dlgTitle">流水管理</h2><p class="dtx-subtitle">${sub}</p>
+    <button type="button" class="dtx-close" aria-label="关闭" data-act="toast" data-msg="关闭弹窗">✕</button></div>`
+}
+
+function ctxBar() {
+  const now = s.ledgerNow
+  const p = paid(), w = waiveAmt() + editWoAmt()
+  let calc = ''
+  if (s.mode === 'DEBT' && num(s.paid)) {
+    calc = `<div class="dtx-calc-row"><span class="sign-debt">+</span><span class="num">¥${fmt(num(s.paid))}</span></div>`
+  } else if (p + w > 0) {
+    const split = p && w ? `<span class="split">收 ${fmt(p)} + 减 ${fmt(w)}</span>` : (w && !p ? '<span class="split">减免</span>' : '')
+    calc = `<div class="dtx-calc-row"><span class="sign-paid">−</span><span class="num">¥${fmt(p + w)}</span>${split}</div>`
+  }
+  const a = after()
+  const result = calc ? `<div class="dtx-calc-result"><span class="dtx-calc-lbl">变动后:</span>
+    <span class="dtx-calc-val num ${a === 0 ? 'clr-clear' : a < 0 ? 'clr-credit' : ''}">${a < 0 ? '-' : ''}¥${fmt(a)}</span></div>` : ''
+  return `<div class="dtx-ctx">
+    <div class="dtx-ctx-top">
+      <div class="dtx-ctx-col"><span class="dtx-ctx-cap">客户</span><span class="dtx-ctx-name">${esc(LEDGER.customer)}</span></div>
+      <div class="dtx-ctx-col r"><span class="dtx-ctx-cap">当前待收</span><span class="dtx-ctx-debt num ${now === 0 ? 'clr-clear' : ''}">¥${fmt(now)}</span></div>
+    </div>
+    <div class="dtx-ctx-divider"></div>
+    <div class="dtx-ctx-bottom">
+      <div class="dtx-ctx-addr">${ICON.pin}<div class="dtx-ctx-col"><span class="dtx-ctx-cap">送货地址</span><span class="dtx-ctx-addr-val">${esc(LEDGER.address)}</span></div></div>
+      <div class="dtx-calc">${calc}${result}</div>
+    </div>
+  </div>`
+}
+
+function tabs() {
+  if (s.edit === 'WRITE_OFF') {
+    return `<div class="dtx-seg" role="tablist" aria-label="流水类型" style="grid-template-columns:1fr">
+      <button type="button" class="dtx-seg-btn wo active" role="tab" aria-selected="true">${ICON.tag}<span>减免</span></button></div>`
+  }
+  const lock = Boolean(s.edit)
+  return `<div class="dtx-seg" role="tablist" aria-label="流水类型">
+    <button type="button" class="dtx-seg-btn debt ${s.mode === 'DEBT' ? 'active' : ''}" role="tab" aria-selected="${s.mode === 'DEBT'}" data-act="mode" data-v="DEBT" ${lock || s.reminder ? 'disabled' : ''}>记欠款</button>
+    <button type="button" class="dtx-seg-btn pay ${s.mode === 'PAYMENT' ? 'active' : ''}" role="tab" aria-selected="${s.mode === 'PAYMENT'}" data-act="mode" data-v="PAYMENT" ${lock ? 'disabled' : ''}>记收款</button>
+  </div>`
+}
+
+function body() {
+  let html = `<div class="dtx-body ${s.edit ? '' : 'is-fixed'}">${tabs()}`
+  if (s.mode === 'DEBT') html += debtFields()
+  else if (s.edit === 'WRITE_OFF') html += editWriteOffFields()
+  else html += paymentFields()
+  html += remarkField()
+  return html + '</div>'
+}
+
+function paymentFields() {
+  const locked = Boolean(s.deposit || s.reminder)
+  const onlyWaive = waiving() && paid() <= 0
+  const aside = s.deposit ? `<span class="dtx-lbl-aside">定金 <b>${esc(s.deposit)}</b> 抵扣，金额不能改</span>`
+    : s.reminder ? `<span class="dtx-lbl-aside">对应 <b>${esc(s.reminder)}</b></span>`
+    : onlyWaive ? '<span class="dtx-lbl-aside">只减免，不收钱</span>' : ''
+  const side = s.edit ? '' : `<button type="button" class="dtx-side-btn" data-act="toast" data-msg="打开定金选择（同现有）">${s.deposit ? '更换定金' : '定金'}</button>`
+  return `
+    <div class="dtx-field">
+      <div class="dtx-lbl-row"><label class="dtx-lbl" for="iptPaid">实收金额</label>${aside}</div>
+      <div class="dtx-amount-wrap ${locked ? 'is-locked' : ''} ${errors.paid ? 'is-invalid' : ''}">
+        <span class="dtx-amount-yen">¥</span>
+        <input id="iptPaid" class="dtx-amount-num num" inputmode="decimal" autocomplete="off" placeholder="${onlyWaive ? '不收钱可以不填' : '输入金额'}" value="${esc(s.paid)}" ${locked ? 'disabled' : ''}>
+        ${side}
+      </div>
+      ${errors.paid ? `<span class="dtx-err">${errors.paid}</span>` : ''}
+    </div>
+    <div class="dtx-field">
+      <span class="dtx-lbl">收款方式（可以在系统设置中管理）${onlyWaive ? '<span class="dtx-lbl-hint">　只减免不用选</span>' : '<span class="dtx-req">*</span>'}</span>
+      <div class="dtx-pill-grid" role="radiogroup" aria-label="收款方式">
+        ${METHODS.map(m => `<button type="button" class="dtx-pill ${s.method === m && !onlyWaive ? 'active' : ''}" role="radio" aria-checked="${s.method === m && !onlyWaive}" data-act="method" data-v="${m}" ${s.deposit || onlyWaive ? 'disabled' : ''}>${m}</button>`).join('')}
+      </div>
+      ${errors.method ? `<span class="dtx-err">${errors.method}</span>` : ''}
+    </div>
+    ${settleBar()}`
+}
+
+/* 结余条：这次收完，账本还剩多少、剩下的怎么处理 */
+function settleBar() {
+  const rem = remainder()
+  const p = paid()
+  if (s.edit === 'PAYMENT') {
+    const a = after()
+    const msg = a === 0 ? '改完后账本<b>清零</b>' : a < 0 ? `改完后形成客户结余 <b class="num">¥${fmt(a)}</b>` : `改完后账本还欠 <b class="num">¥${fmt(a)}</b>`
+    return `<div class="settle ${a === 0 ? 'is-done' : a < 0 ? 'is-credit' : ''}">
+      <div class="settle-top"><span class="settle-icon">${a === 0 ? ICON.done : ICON.info}</span><span class="settle-msg">${msg}</span></div>
+      <div class="settle-bottom"><span class="settle-note">编辑一次只改这一条收款；要补减免，回账本新记一笔</span></div></div>`
+  }
+  if (rem === 0 && p > 0) {
+    return `<div class="settle is-done">
+      <div class="settle-top"><span class="settle-icon">${ICON.done}</span><span class="settle-msg"><b>收齐了</b>，保存后账本清零</span></div>
+      <div class="settle-bottom"><span class="settle-note">没有剩下的钱要处理</span></div></div>`
+  }
+  if (rem < 0) {
+    return `<div class="settle is-credit">
+      <div class="settle-top"><span class="settle-icon">${ICON.info}</span><span class="settle-msg">多收 <b class="num">¥${fmt(rem)}</b>，保存后形成客户结余</span></div>
+      <div class="settle-bottom"><span class="settle-note">多收的钱留在账本上，显示为客户结余</span></div></div>`
+  }
+  const isWaive = s.settle === 'waive'
+  const w = waiveAmt()
+  const left = r2(rem - w)
+  const msg = `${p > 0 ? '还差' : '账本待收'} <b class="num">¥${fmt(rem)}</b> 没收`
+  const choice = `<span class="settle-choice" role="radiogroup" aria-label="剩下的钱怎么处理">
+    <button type="button" class="keep" role="radio" aria-checked="${!isWaive}" data-act="settle" data-v="keep">留作欠款</button>
+    <button type="button" class="waive" role="radio" aria-checked="${isWaive}" data-act="settle" data-v="waive">减免掉</button></span>`
+  if (!isWaive) {
+    return `<div class="settle">
+      <div class="settle-top"><span class="settle-icon">${ICON.open}</span><span class="settle-msg">${msg}</span>${choice}</div>
+      <div class="settle-bottom"><span class="settle-note">${p > 0 ? `保存后账本还欠 ¥${fmt(rem)}，下次收款再结` : '先输入实收；不收钱、只减免（坏账、整单折让）就选「减免掉」'}</span></div>
+    </div>`
+  }
+  // 减免掉：第二行填金额、选原因；第三行固定一行小字说结果，复核提示也在这行，输数字时高度不变
+  let foot = left <= 0 ? '减免后账本清零' : w > 0 ? `减免 ¥${fmt(w)} 后仍欠 ¥${fmt(left)}` : ''
+  let warn = false
+  if (w > BIG_WAIVE) { foot += '；大额减免，确认是坏账再选，保存后要复核'; warn = true }
+  else if (w > REVIEW_THRESHOLD) { foot += `；超过 ¥${REVIEW_THRESHOLD}，保存后要管理员复核`; warn = true }
+  return `<div class="settle is-waive">
+    <div class="settle-top"><span class="settle-icon">${ICON.tag}</span><span class="settle-msg">${msg}</span>${choice}</div>
+    <div class="settle-bottom">
+      <label class="wo-amt ${errors.waive ? 'is-invalid' : ''}" title="减免金额，默认等于还差的数，可以改小"><span>减</span>
+        <input id="iptWaive" class="num" inputmode="decimal" autocomplete="off" aria-label="减免金额" value="${esc(s.waiveTouched ? s.waive : fmt(rem).replace(/,/g, ''))}"></label>
+      <span class="wo-reasons" role="radiogroup" aria-label="减免原因">
+        ${REASONS.map(r => `<button type="button" class="wo-reason ${s.reason === r ? 'active' : ''}" role="radio" aria-checked="${s.reason === r}" data-act="reason" data-v="${r}">${r}</button>`).join('')}
+      </span>
+    </div>
+    <div class="settle-foot ${errors.waive ? 'is-error' : warn ? 'is-warn' : ''}">${errors.waive || foot.replace(/^；/, '')}</div>
+  </div>`
+}
+
+function editWriteOffFields() {
+  const w = num(s.paid)
+  return `
+    <div class="dtx-field">
+      <div class="dtx-lbl-row"><label class="dtx-lbl" for="iptPaid">减免金额</label>
+        ${w > REVIEW_THRESHOLD ? `<span class="dtx-lbl-aside" style="color:var(--fui-warning-fg)">超过 ¥${REVIEW_THRESHOLD}，保存后要复核</span>` : '<span class="dtx-lbl-aside">减免不算收款、不进每日流水</span>'}</div>
+      <div class="dtx-amount-wrap ${errors.paid ? 'is-invalid' : ''}"><span class="dtx-amount-yen">¥</span>
+        <input id="iptPaid" class="dtx-amount-num num" inputmode="decimal" autocomplete="off" value="${esc(s.paid)}"></div>
+      ${errors.paid ? `<span class="dtx-err">${errors.paid}</span>` : ''}
+    </div>
+    <div class="dtx-field">
+      <span class="dtx-lbl">减免原因<span class="dtx-req">*</span></span>
+      <div class="dtx-pill-grid five" role="radiogroup" aria-label="减免原因">
+        ${REASONS.map(r => `<button type="button" class="dtx-pill wo ${s.reason === r ? 'active' : ''}" role="radio" aria-checked="${s.reason === r}" data-act="reason" data-v="${r}">${r}</button>`).join('')}
+      </div>
+    </div>`
+}
+
+function debtFields() {
+  return `
+    <div class="dtx-field">
+      <label class="dtx-lbl" for="iptPaid">金额</label>
+      <div class="dtx-amount-wrap"><span class="dtx-amount-yen">¥</span>
+        <input id="iptPaid" class="dtx-amount-num num" inputmode="decimal" autocomplete="off" placeholder="输入金额" value="${esc(s.paid)}">
+        <button type="button" class="dtx-side-btn neutral" data-act="toast" data-msg="切换成费用类目（同现有）">费用</button></div>
+    </div>
+    <div class="dtx-field">
+      <span class="dtx-lbl">销售单号<span class="dtx-req">*</span></span>
+      <div class="dtx-order">
+        <div class="dtx-order-row"><span class="dtx-order-prefix">XSCKD</span><span class="dtx-order-date num">2026-10-23</span>
+          <input id="iptSeq" class="dtx-order-seq num" placeholder="单号(自动补全)" value="${esc(s.orderSeq)}"></div>
+        <div class="dtx-order-preview">完整单号预览：<span class="num">XSCKD-20261023-${esc(s.orderSeq ? s.orderSeq.padStart(4, '0') : '')}</span></div>
+      </div>
+    </div>`
+}
+
+function remarkField() {
+  const need = (waiving() || s.edit === 'WRITE_OFF') && s.reason === '其他'
+  const ph = s.edit === 'WRITE_OFF' || (waiving() && paid() <= 0) ? '减免说明，如：工地停工协商核销、破损两片折让…'
+    : waiving() ? '经手人 / 货品概要；收款和减免两条流水都记这条备注' : '经手人 / 货品概要...'
+  return `<div class="dtx-field grow">
+    <label class="dtx-lbl" for="iptRemark">备注 ${need ? '<span class="dtx-req">*</span>' : '<span class="dtx-lbl-hint">(选填)</span>'}</label>
+    <textarea id="iptRemark" class="dtx-textarea ${errors.remark ? 'is-invalid' : ''}" rows="3" placeholder="${ph}">${esc(s.remark)}</textarea>
+    ${errors.remark ? `<span class="dtx-err">${errors.remark}</span>` : ''}
+  </div>`
+}
+
+function footer() {
+  return `<div class="dtx-ft">
+    <span class="dtx-ft-date">${ICON.cal}<span class="num">10-23 (今天)</span></span>
+    <div class="dtx-ft-actions">
+      <button type="button" class="dtx-btn" data-act="toast" data-msg="取消">取消</button>
+      ${s.edit ? '' : '<button type="button" class="dtx-btn" data-act="save" data-v="continue">保存并继续</button>'}
+      <button type="button" class="dtx-btn primary" data-act="save" data-v="close">${s.edit ? '保存修改' : '保存并关闭'}</button>
+    </div>
+  </div>`
+}
+
+/* ── 交互 ── */
+function save(next) {
+  errors = {}
+  const p = paid(), rem = remainder()
+  if (s.mode === 'DEBT') {
+    if (!num(s.paid)) errors.paid = '请输入金额'
+  } else if (s.edit === 'WRITE_OFF') {
+    if (num(s.paid) <= 0) errors.paid = '请输入减免金额'
+    if (s.reason === '其他' && !s.remark.trim()) errors.remark = '减免原因选「其他」时请写明说明'
+  } else {
+    if (p <= 0 && !waiving()) errors.paid = '请输入实收金额；不收钱只减免，就在下面选「减免掉」'
+    if (p > 0 && !s.method) errors.method = '请选择收款方式'
+    if (waiving()) {
+      const w = waiveAmt()
+      if (w <= 0) errors.waive = '减免金额要大于 0，不减免就选「留作欠款」'
+      else if (w > rem) errors.waive = `减免不能超过还差的 ¥${fmt(rem)}`
+      if (s.reason === '其他' && !s.remark.trim()) errors.remark = '减免原因选「其他」时请写明说明'
+    }
+  }
+  if (Object.keys(errors).length) { render(); return }
+  const parts = []
+  if (s.mode === 'DEBT') parts.push(`欠款 ¥${fmt(num(s.paid))}`)
+  else if (s.edit === 'WRITE_OFF') parts.push(`减免 ¥${fmt(num(s.paid))}（${s.reason}）`)
+  else {
+    if (p > 0) parts.push(`收款 ¥${fmt(p)}（${s.deposit ? '定金抵扣' : s.method}）`)
+    if (waiving()) parts.push(`减免 ¥${fmt(waiveAmt())}（${s.reason}）`)
+  }
+  toast(`已保存：${parts.join(' + ')}${parts.length > 1 ? '，存成两条流水' : ''}`)
+  if (next === 'continue') { s = freshState({}); render(); document.getElementById('iptPaid')?.focus() }
+}
+
+document.getElementById('dlg').addEventListener('input', e => {
+  const id = e.target.id
+  if (id === 'iptPaid') { s.paid = e.target.value; delete errors.paid; delete errors.waive; if (!s.waiveTouched) s.waive = '' }
+  else if (id === 'iptWaive') { s.waive = e.target.value; s.waiveTouched = true; delete errors.waive }
+  else if (id === 'iptRemark') { s.remark = e.target.value; delete errors.remark; return }
+  else if (id === 'iptSeq') { s.orderSeq = e.target.value }
+  render()
+})
+
+document.getElementById('dlg').addEventListener('click', e => {
+  const el = e.target.closest('[data-act]')
+  if (!el || el.disabled) return
+  const v = el.dataset.v
+  switch (el.dataset.act) {
+    case 'mode': s.mode = v; errors = {}; break
+    case 'method': s.method = v; delete errors.method; break
+    case 'settle':
+      s.settle = v; s.waiveTouched = false; s.waive = ''; delete errors.waive; delete errors.paid
+      break
+    case 'reason': s.reason = v; if (v !== '其他') delete errors.remark; break
+    case 'save': save(v); return
+    case 'toast': toast(el.dataset.msg); return
+  }
+  render()
+  // 键盘选完后焦点留在同一组里
+  if (el.getAttribute('role') === 'radio') document.querySelector(`[data-act="${el.dataset.act}"][data-v="${v}"]`)?.focus()
+})
+
+/* 单选组：左右方向键切换 */
+document.getElementById('dlg').addEventListener('keydown', e => {
+  const el = e.target
+  if (el.id === 'iptPaid' && e.key === 'Enter') { e.preventDefault(); (document.querySelector('.settle-choice [aria-checked="true"]') || document.getElementById('iptRemark')).focus(); return }
+  if (el.getAttribute?.('role') !== 'radio' || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return
+  e.preventDefault()
+  const group = [...el.closest('[role="radiogroup"]').querySelectorAll('[role="radio"]:not(:disabled)')]
+  const next = group[(group.indexOf(el) + (e.key === 'ArrowRight' ? 1 : group.length - 1)) % group.length]
+  next.click()
+})
+
+let toastTimer
+function toast(msg) {
+  const t = document.getElementById('toast')
+  t.textContent = msg
+  t.classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2600)
+}
+
+function showScene(sc) {
+  scene = sc
+  s = freshState(sc.state)
+  errors = {}
+  document.querySelectorAll('#scenes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.key === sc.key)))
+  document.getElementById('sceneNote').innerHTML = sc.note
+  render()
+}
+
+document.getElementById('scenes').innerHTML = SCENES.map(sc => `<button type="button" data-key="${sc.key}" aria-pressed="false">${sc.label}</button>`).join('')
+document.getElementById('scenes').addEventListener('click', e => {
+  const b = e.target.closest('button')
+  if (b) showScene(SCENES.find(sc => sc.key === b.dataset.key))
+})
+showScene(SCENES[0])
+</script>
+</body>
+</html>

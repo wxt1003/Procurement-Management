@@ -1,0 +1,1924 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>流水管理弹窗 · 减免并入收款 · Pro UX 升级版 (v3)</title>
+<style>
+:root {
+  /* 现代高端中台调色板 - Slate & Indigo & Emerald */
+  --bg-app: #0f172a08;
+  --bg-page: #f8fafc;
+  --bg-card: #ffffff;
+  --bg-surface: #f1f5f9;
+  --bg-subtle: #f8fafc;
+
+  --border-subtle: #f1f5f9;
+  --border-base: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --border-focus: #3b82f6;
+
+  --text-main: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --text-inverse: #ffffff;
+
+  /* 语义化色彩 */
+  --brand-primary: #2563eb;
+  --brand-primary-hover: #1d4ed8;
+  --brand-light: #eff6ff;
+  --brand-border: #bfdbfe;
+
+  --success-text: #059669;
+  --success-bg: #ecfdf5;
+  --success-border: #a7f3d0;
+  --success-solid: #10b981;
+
+  --warning-text: #b45309;
+  --warning-bg: #fffbeb;
+  --warning-border: #fde68a;
+  --warning-solid: #f59e0b;
+
+  --danger-text: #e11d48;
+  --danger-bg: #fff1f2;
+  --danger-border: #fecdd3;
+  --danger-solid: #f43f5e;
+
+  --shadow-dialog: 0 20px 25px -5px rgba(15, 23, 42, 0.1), 0 8px 10px -6px rgba(15, 23, 42, 0.06), 0 0 1px 1px rgba(15, 23, 42, 0.05);
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-card: 0 2px 4px 0 rgba(0,0,0,0.04);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --font-num: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+}
+
+/* 深色模式适配 */
+html.dark {
+  --bg-page: #0b1120;
+  --bg-card: #1e293b;
+  --bg-surface: #0f172a;
+  --bg-subtle: #1e293b;
+
+  --border-subtle: #1e293b;
+  --border-base: #334155;
+  --border-strong: #475569;
+  --border-focus: #60a5fa;
+
+  --text-main: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #64748b;
+  --text-inverse: #0f172a;
+
+  --brand-primary: #3b82f6;
+  --brand-primary-hover: #60a5fa;
+  --brand-light: rgba(59, 130, 246, 0.12);
+  --brand-border: rgba(59, 130, 246, 0.3);
+
+  --success-text: #34d399;
+  --success-bg: rgba(16, 185, 129, 0.12);
+  --success-border: rgba(16, 185, 129, 0.25);
+
+  --warning-text: #fbbf24;
+  --warning-bg: rgba(245, 158, 11, 0.12);
+  --warning-border: rgba(245, 158, 11, 0.25);
+
+  --danger-text: #fb7185;
+  --danger-bg: rgba(244, 63, 94, 0.12);
+  --danger-border: rgba(244, 63, 94, 0.25);
+
+  --shadow-dialog: 0 25px 35px -5px rgba(0, 0, 0, 0.5), 0 0 1px 1px rgba(255, 255, 255, 0.1);
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] { display: none !important; }
+
+/* ── 顶部操作栏 ── */
+.top-nav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 24px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border-base);
+  backdrop-filter: blur(8px);
+}
+.brand-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand-badge-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, #1e40af, #3b82f6);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13px;
+}
+.brand-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.brand-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: var(--brand-light);
+  color: var(--brand-primary);
+  border: 1px solid var(--brand-border);
+}
+
+.scene-tabs {
+  display: flex;
+  overflow-x: auto;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+}
+.scene-tab {
+  border: 0;
+  background: transparent;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.scene-tab:hover {
+  color: var(--text-main);
+}
+.scene-tab.active {
+  background: var(--bg-card);
+  color: var(--brand-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+.nav-tool-btn {
+  padding: 5px 12px;
+  font-size: 12px;
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.nav-tool-btn:hover {
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
+
+/* ── 演示主舞台 ── */
+.stage {
+  display: grid;
+  grid-template-columns: 530px minmax(280px, 420px);
+  gap: 28px;
+  align-items: start;
+  justify-content: center;
+  padding: 28px 20px 60px;
+}
+@media (max-width: 960px) {
+  .stage { grid-template-columns: minmax(0, 530px); }
+  .stage-sidebar { position: static !important; }
+}
+
+/* ── 弹窗主体卡片 (The Modal Dialog) ── */
+.dlg {
+  background: var(--bg-card);
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-dialog);
+  overflow: hidden;
+  position: relative;
+  transition: box-shadow 0.2s ease;
+}
+
+/* 弹窗头部 */
+.dlg-hd {
+  position: relative;
+  padding: 18px 24px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.dlg-hd-text { min-width: 0; }
+.dlg-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: -0.3px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dlg-title .mode-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 4px;
+}
+.dlg-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.dlg-close-btn {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  transition: all 0.15s ease;
+}
+.dlg-close-btn:hover {
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
+
+/* 客户账本条目 (Context Header) */
+.ctx-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 24px;
+  background: var(--bg-subtle);
+  border-top: 1px solid var(--border-base);
+  border-bottom: 1px solid var(--border-base);
+}
+.ctx-customer-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ctx-name-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ctx-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.ctx-tag {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-base);
+}
+.ctx-addr {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 290px;
+}
+.ctx-balance-box {
+  text-align: right;
+  flex-shrink: 0;
+}
+.ctx-balance-lbl {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.ctx-balance-val {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--danger-solid);
+}
+.ctx-balance-val.cleared {
+  color: var(--success-text);
+}
+
+/* 弹窗内容区 */
+.dlg-body {
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* 记欠款 / 记收款 页签切换 */
+.segmented-control {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-md);
+  gap: 4px;
+}
+.segmented-btn {
+  height: 34px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.segmented-btn:hover:not(.active) {
+  color: var(--text-main);
+}
+.segmented-btn.active.pay {
+  background: var(--bg-card);
+  color: var(--success-text);
+  box-shadow: var(--shadow-sm);
+}
+.segmented-btn.active.debt {
+  background: var(--bg-card);
+  color: var(--danger-text);
+  box-shadow: var(--shadow-sm);
+}
+
+/* 表单字段通用规范 */
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 18px;
+}
+.field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.field-label .req {
+  color: var(--danger-text);
+  font-weight: bold;
+}
+.field-label .opt {
+  font-size: 11px;
+  font-weight: normal;
+  color: var(--text-muted);
+}
+.field-right-action {
+  font-size: 12px;
+  color: var(--brand-primary);
+  cursor: pointer;
+  text-decoration: none;
+}
+.field-right-action:hover {
+  text-decoration: underline;
+}
+
+/* 大金额输入卡片 */
+.amount-input-group {
+  display: flex;
+  align-items: stretch;
+  height: 48px;
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  overflow: hidden;
+  transition: all 0.15s ease;
+}
+.amount-input-group:focus-within {
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+.amount-input-group.has-error {
+  border-color: var(--danger-solid);
+  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.12);
+}
+.amount-input-group.is-locked {
+  background: var(--bg-surface);
+}
+.amount-currency {
+  display: flex;
+  align-items: center;
+  padding: 0 4px 0 14px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-muted);
+  user-select: none;
+}
+.amount-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  padding: 0 10px;
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+.amount-input::placeholder {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+/* 输入框侧边快捷操作按钮组 */
+.amount-side-actions {
+  display: flex;
+  align-items: stretch;
+  border-left: 1px solid var(--border-base);
+}
+.btn-side {
+  border: 0;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.btn-side-full {
+  background: var(--bg-subtle);
+  color: var(--brand-primary);
+  border-right: 1px solid var(--border-base);
+}
+.btn-side-full:hover {
+  background: var(--brand-light);
+}
+.btn-side-deposit {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+.btn-side-deposit:hover {
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
+.btn-side-deposit.active {
+  background: var(--brand-light);
+  color: var(--brand-primary);
+}
+
+/* 锁定定金徽章 */
+.deposit-locked-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--brand-primary);
+  background: var(--brand-light);
+  padding: 1px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--brand-border);
+}
+
+/* 收款方式 Radio 芯片组 */
+.payment-methods-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.method-chip {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+.method-chip:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+.method-chip.selected {
+  border-color: var(--brand-primary);
+  background: var(--brand-light);
+  color: var(--brand-primary);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--brand-primary);
+}
+.method-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: var(--bg-surface);
+}
+
+.method-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.dot-wx { background: #10b981; }
+.dot-ali { background: #0284c7; }
+.dot-bank { background: #6366f1; }
+.dot-cash { background: #f59e0b; }
+
+/* ── 减免核心区块 (Write-Off Smart Block) ── */
+.writeoff-card {
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  transition: all 0.2s ease;
+  overflow: hidden;
+}
+
+/* 收起状态的快捷栏 */
+.wo-collapsed-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-lg);
+  font-size: 13px;
+}
+.wo-collapsed-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+.wo-collapsed-left b {
+  font-family: var(--font-mono);
+  color: var(--text-main);
+  font-weight: 700;
+}
+.wo-collapsed-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 快捷抹零胶囊按钮 */
+.btn-quick-wo {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+}
+.btn-quick-wo.safe {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: var(--success-border);
+}
+.btn-quick-wo.safe:hover {
+  background: var(--success-border);
+}
+.btn-quick-wo.warning {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border-color: var(--warning-border);
+}
+.btn-quick-wo.warning:hover {
+  background: var(--warning-border);
+}
+.btn-text-action {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+.btn-text-action:hover {
+  color: var(--text-main);
+  background: var(--bg-surface);
+}
+
+/* 展开状态的减免卡片 */
+.writeoff-card.expanded {
+  border-color: var(--warning-border);
+  background: var(--bg-card);
+  box-shadow: 0 4px 12px -2px rgba(245, 158, 11, 0.08);
+}
+.wo-header {
+  padding: 10px 14px;
+  background: var(--warning-bg);
+  border-bottom: 1px solid var(--warning-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.wo-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wo-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--warning-text);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.wo-badge-review {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+.wo-badge-safe {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.btn-wo-remove {
+  border: 0;
+  background: transparent;
+  color: var(--warning-text);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.btn-wo-remove:hover {
+  background: rgba(180, 83, 9, 0.1);
+}
+
+.wo-content-body {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wo-input-row {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+.wo-amount-wrap {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  padding: 0 8px;
+}
+.wo-amount-wrap:focus-within {
+  border-color: var(--warning-solid);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.15);
+}
+.wo-amount-wrap.has-error {
+  border-color: var(--danger-solid);
+}
+.wo-amount-input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--warning-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.reason-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.reason-chip {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.reason-chip:hover {
+  border-color: var(--border-strong);
+}
+.reason-chip.active {
+  border-color: var(--warning-solid);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-weight: 600;
+}
+
+.wo-remark-input {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  outline: 0;
+  transition: all 0.15s ease;
+}
+.wo-remark-input:focus {
+  border-color: var(--warning-solid);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.15);
+}
+.wo-remark-input.has-error {
+  border-color: var(--danger-solid);
+}
+
+/* 备注框 */
+.remark-textarea {
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--text-main);
+  resize: vertical;
+  outline: 0;
+}
+.remark-textarea:focus {
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+}
+
+/* ── 实时动态结算卡片 (Smart Reconciliation Strip) ── */
+.recon-card {
+  padding: 12px 24px;
+  background: var(--bg-subtle);
+  border-top: 1px solid var(--border-base);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.recon-formula {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  flex-wrap: wrap;
+}
+.recon-term {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.recon-term-lbl {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.recon-term-val {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+.recon-term-val.val-pay { color: var(--success-text); }
+.recon-term-val.val-wo { color: var(--warning-text); }
+.recon-term-val.val-ghost { color: var(--text-muted); font-weight: normal; }
+.recon-op {
+  font-size: 14px;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.recon-status-badge {
+  text-align: right;
+  flex-shrink: 0;
+}
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
+.status-pill.cleared {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border: 1px solid var(--success-border);
+}
+.status-pill.owing {
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-base);
+}
+.status-pill.credit {
+  background: var(--brand-light);
+  color: var(--brand-primary);
+  border: 1px solid var(--brand-border);
+}
+.status-pill .recon-rem-num {
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+
+/* ── 弹窗底部操作栏 ── */
+.dlg-footer {
+  padding: 12px 24px;
+  border-top: 1px solid var(--border-base);
+  background: var(--bg-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dlg-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.dlg-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-default {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.btn-default:hover {
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
+.btn-primary-action {
+  height: 34px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--brand-primary);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn-primary-action:hover {
+  background: var(--brand-primary-hover);
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
+}
+.btn-primary-action.success-mode {
+  background: var(--success-solid);
+  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);
+}
+.btn-primary-action.success-mode:hover {
+  background: #059669;
+}
+
+/* 错误提示 */
+.field-error-text {
+  font-size: 11px;
+  color: var(--danger-solid);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 记欠款模式专用组件 */
+.debt-order-input-wrap {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--bg-card);
+}
+.debt-order-prefix {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 12px;
+  font-weight: 700;
+  border-right: 1px solid var(--danger-border);
+}
+.debt-order-date {
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-right: 1px solid var(--border-base);
+}
+.debt-order-input {
+  flex: 1;
+  border: 0;
+  outline: 0;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--text-main);
+  background: transparent;
+}
+
+/* ── 右侧场景说明面板 ── */
+.stage-sidebar {
+  position: sticky;
+  top: 70px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.info-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-card);
+}
+.info-card-header {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.info-card-text {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+.badge-pro-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--brand-light);
+  color: var(--brand-primary);
+}
+
+.guideline-item {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.guideline-item strong {
+  color: var(--text-main);
+}
+
+/* 浮动 Toast */
+.toast-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 30px;
+  transform: translateX(-50%) translateY(20px);
+  padding: 10px 20px;
+  border-radius: var(--radius-md);
+  background: #0f172a;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+  opacity: 0;
+  pointer-events: none;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 100;
+}
+.toast-notice.active {
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+}
+</style>
+</head>
+<body>
+
+<!-- 顶部条 -->
+<header class="top-nav">
+  <div class="brand-box">
+    <div class="brand-badge-icon">账</div>
+    <span class="brand-title">流水与减免对账体系</span>
+    <span class="brand-pill">v3.0 交互高保真</span>
+  </div>
+
+  <nav class="scene-tabs" id="sceneNav">
+    <button type="button" class="scene-tab active" data-scene="pay">① 普通收款</button>
+    <button type="button" class="scene-tab" data-scene="payWo">② 收款 + 抹零 (核心)</button>
+    <button type="button" class="scene-tab" data-scene="woOnly">③ 纯减免/坏账核销</button>
+    <button type="button" class="scene-tab" data-scene="deposit">④ 定金抵扣 + 抹零</button>
+    <button type="button" class="scene-tab" data-scene="editWo">⑤ 编辑减免</button>
+    <button type="button" class="scene-tab" data-scene="editPay">⑥ 编辑收款</button>
+    <button type="button" class="scene-tab" data-scene="debt">⑦ 记欠款</button>
+  </nav>
+
+  <div style="display:flex;gap:8px;align-items:center;">
+    <button type="button" class="nav-tool-btn" id="themeToggleBtn" onclick="toggleDarkMode()">切换暗色</button>
+  </div>
+</header>
+
+<!-- 演示台 -->
+<main class="stage">
+  <!-- 弹窗容器 -->
+  <div class="dlg" id="dlgCard" role="dialog" aria-modal="true">
+    <!-- JS 动态注入 -->
+  </div>
+
+  <!-- 右侧说明与方案评审 -->
+  <aside class="stage-sidebar">
+    <div class="info-card">
+      <div class="info-card-header">
+        <span id="sceneTitle">当前场景解析</span>
+        <span class="badge-pro-tag">UX 指南</span>
+      </div>
+      <div class="info-card-text" id="sceneDesc"></div>
+    </div>
+
+    <div class="info-card">
+      <div class="info-card-header">v3 核心交互与设计改进亮点</div>
+      <div class="guideline-item">
+        <strong>1. 全额收款一键填充</strong>：实收框右侧新增「全额收」，一键填满待收金额 ¥1,877.40，免去 80% 场景下的手动输数字。
+      </div>
+      <div class="guideline-item">
+        <strong>2. 智能减免阶梯防护</strong>：
+        • 剩余 $\le$ 50 元：绿色高信任度「一键抹零」；<br>
+        • 剩余 50~500 元：琥珀色提示需审批；<br>
+        • 剩余 $>$ 500 元：防呆拦截，隐藏一键按钮，必须手动输入并强制填写说明。
+      </div>
+      <div class="guideline-item">
+        <strong>3. 实时对账状态条</strong>：不仅算清「待收 − 实收 − 减免 = 结清」，右侧以明确的彩色徽章动态反馈结清进度，保存按钮同步升级为「确认结清并保存」。
+      </div>
+      <div class="guideline-item">
+        <strong>4. 杜绝中文输入法闪烁</strong>：优化局部组件渲染与光标位置保持，彻底解决 v2 在输入金额、拼音备注时全量重绘导致的打断问题。
+      </div>
+    </div>
+  </aside>
+</main>
+
+<div class="toast-notice" id="toastNotice"></div>
+
+<script>
+// 基础演示数据集
+const LEDGER = {
+  customer: '张女士',
+  tag: '老客户 · 装修大户',
+  address: '复地君屿墅F区5-3',
+  total: 1877.40
+};
+
+const METHODS = [
+  { name: '微信', dot: 'dot-wx' },
+  { name: '支付宝', dot: 'dot-ali' },
+  { name: '农业银行', dot: 'dot-bank' },
+  { name: '现金', dot: 'dot-cash' }
+];
+
+const REASONS = ['抹零', '优惠让利', '质量折让', '坏账核销', '其他'];
+const SAFE_WO_THRESHOLD = 50;   // 小于等于50属于安全抹零
+const MAX_QUICK_WO_LIMIT = 500; // 超过500元绝不给一键抹零快捷按钮，防止手滑抹掉大账
+
+// 场景定义
+const SCENES = {
+  pay: {
+    title: '普通收款场景',
+    desc: '输完实收金额后，如果存在零头，系统会自动感知并在下方出现减免推荐。试试点击实收框右侧的<b>「全额」</b>一键秒收，或者手动输入 <code>1870</code>。',
+    state: () => ({ mode: 'PAYMENT', amount: '', method: '微信', wo: null })
+  },
+  payWo: {
+    title: '收款 + 抹零 (实体店 87% 经典场景)',
+    desc: '客户应付 1,877.40 元，实收 1,870.00 元整，抹掉零头 7.40 元。一次点击「确认结清并保存」，后端在一个原子事务中生成两条记录。',
+    state: () => ({ mode: 'PAYMENT', amount: '1870', method: '微信', wo: { amount: '7.40', reason: '抹零', remark: '' } })
+  },
+  woOnly: {
+    title: '纯减免 / 坏账核销',
+    desc: '针对瓷砖破损退款抵扣或工程无法收回的坏账核销：实收留空，收款渠道自动淡化并禁用，直接登记减免，触发高亮审批复核标记。',
+    state: () => ({ mode: 'PAYMENT', amount: '', method: '', wo: { amount: '1877.40', reason: '坏账核销', remark: '工地停工协商核销尾款' } })
+  },
+  deposit: {
+    title: '定金抵扣 + 抹零',
+    desc: '由前期收取的定金单带出实收金额并自动锁定；此时减免模块依然完全可用，可将抵扣后剩余零头一并核平。',
+    state: () => ({ mode: 'PAYMENT', amount: '1800', method: '微信', deposit: 'XSDJ-20261015-0003', wo: null })
+  },
+  editWo: {
+    title: '编辑单笔减免记录',
+    desc: '编辑已有减免流水：实收与付款方式自动隐藏，专注修改减免金额与原因，对账式精准反向加回当前条目计算基准。',
+    state: () => ({ mode: 'PAYMENT', amount: '', method: '', wo: { amount: '7.40', reason: '抹零', remark: '' }, edit: 'WRITE_OFF', ledgerTotal: 0, orig: 7.40 })
+  },
+  editPay: {
+    title: '编辑单笔收款记录',
+    desc: '编辑收款时不出现减免块；如需补录减免，引导收银员在账本明细中单列登记。',
+    state: () => ({ mode: 'PAYMENT', amount: '1870', method: '微信', wo: null, edit: 'PAYMENT', ledgerTotal: 7.40, orig: 1870 })
+  },
+  debt: {
+    title: '登记新欠款',
+    desc: '出库挂账或补砖欠款登记，输入金额并绑定出库单号，保存后直接增加客户账本的待收总额。',
+    state: () => ({ mode: 'DEBT', amount: '680', method: '微信', wo: null })
+  }
+};
+
+let currentSceneKey = 'pay';
+let appState = SCENES.pay.state();
+let formErrors = {};
+
+// 算力工具函数
+const num = v => {
+  const n = Number(String(v || '').replace(/,/g, ''));
+  return Number.isFinite(n) ? n : 0;
+};
+const r2 = n => Math.round(n * 100) / 100;
+const fmt = n => r2(Math.abs(n)).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function getPayAmount() {
+  return appState.edit === 'WRITE_OFF' ? 0 : num(appState.amount);
+}
+function getWoAmount() {
+  return appState.wo ? num(appState.wo.amount) : 0;
+}
+function getLedgerBase() {
+  return appState.edit ? r2(appState.ledgerTotal + appState.orig) : LEDGER.total;
+}
+function getFinalRemain() {
+  return r2(getLedgerBase() - getPayAmount() - getWoAmount());
+}
+
+// 渲染弹窗
+function renderDialog() {
+  const dlg = document.getElementById('dlgCard');
+  const isPay = appState.mode === 'PAYMENT';
+  const isDebt = appState.mode === 'DEBT';
+  const editingWo = appState.edit === 'WRITE_OFF';
+  const editingPay = appState.edit === 'PAYMENT';
+  const isOnlyWo = isPay && !editingWo && getPayAmount() <= 0 && getWoAmount() > 0;
+
+  const baseTotal = getLedgerBase();
+  const currentPay = getPayAmount();
+  const remainBeforeWo = r2(baseTotal - currentPay);
+  const finalRemain = getFinalRemain();
+
+  // 1. 标题与副标题
+  let headerTitle = '登记收款流水';
+  let headerSub = '录入实收金额，如有零头或优惠可一并减免结平';
+  let modeBadge = '';
+
+  if (isDebt) {
+    headerTitle = '登记客户欠款';
+    headerSub = '生成一笔新欠款挂账，增加该客户待收';
+    modeBadge = '<span class="mode-pill" style="background:var(--danger-bg);color:var(--danger-text)">记欠款</span>';
+  } else if (editingWo) {
+    headerTitle = '修改减免流水';
+    headerSub = '仅调整此笔减免金额与原因，不变更主款项';
+    modeBadge = '<span class="mode-pill" style="background:var(--warning-bg);color:var(--warning-text)">编辑减免</span>';
+  } else if (editingPay) {
+    headerTitle = '修改收款流水';
+    headerSub = '调整此笔收款的入账金额与结算途径';
+    modeBadge = '<span class="mode-pill" style="background:var(--brand-light);color:var(--brand-primary)">编辑收款</span>';
+  }
+
+  // 2. 客户条
+  const balDisplay = appState.edit ? appState.ledgerTotal : LEDGER.total;
+  const isZeroBal = balDisplay === 0;
+
+  let html = `
+    <!-- 头部 -->
+    <div class="dlg-hd">
+      <div class="dlg-hd-text">
+        <h2 class="dlg-title">
+          ${headerTitle}
+          ${modeBadge}
+        </h2>
+        <p class="dlg-sub">${headerSub}</p>
+      </div>
+      <button type="button" class="dlg-close-btn" title="关闭 (Esc)" onclick="showToast('点击了关闭')">✕</button>
+    </div>
+
+    <!-- 客户账本上下文条 -->
+    <div class="ctx-banner">
+      <div class="ctx-customer-info">
+        <div class="ctx-name-line">
+          <span class="ctx-name">${esc(LEDGER.customer)}</span>
+          <span class="ctx-tag">${esc(LEDGER.tag)}</span>
+        </div>
+        <span class="ctx-addr" title="${esc(LEDGER.address)}">${esc(LEDGER.address)}</span>
+      </div>
+      <div class="ctx-balance-box">
+        <div class="ctx-balance-lbl">${appState.edit ? '改前待收' : '当前待收欠款'}</div>
+        <div class="ctx-balance-val ${isZeroBal ? 'cleared' : ''}">¥${fmt(balDisplay)}</div>
+      </div>
+    </div>
+
+    <!-- 表单主体 -->
+    <div class="dlg-body">
+  `;
+
+  // 页签选择 (非编辑模式下显示)
+  if (!appState.edit) {
+    html += `
+      <div class="segmented-control" role="tablist">
+        <button type="button" class="segmented-btn pay ${isPay ? 'active' : ''}" data-action="switch-mode" data-mode="PAYMENT">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          记收款 (含一并减免)
+        </button>
+        <button type="button" class="segmented-btn debt ${isDebt ? 'active' : ''}" data-action="switch-mode" data-mode="DEBT">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          记欠款 (新增挂账)
+        </button>
+      </div>
+    `;
+  }
+
+  // 记欠款模式视图
+  if (isDebt) {
+    html += `
+      <div class="form-field">
+        <div class="field-label-row">
+          <label class="field-label" for="iptDebtAmt">欠款金额 <span class="req">*</span></label>
+        </div>
+        <div class="amount-input-group ${formErrors.amount ? 'has-error' : ''}">
+          <span class="amount-currency">¥</span>
+          <input id="iptDebtAmt" class="amount-input" inputmode="decimal" placeholder="0.00" value="${esc(appState.amount)}">
+        </div>
+        ${formErrors.amount ? `<span class="field-error-text">⚠️ ${formErrors.amount}</span>` : ''}
+      </div>
+
+      <div class="form-field">
+        <label class="field-label">关联销售出库单号 <span class="req">*</span></label>
+        <div class="debt-order-input-wrap">
+          <span class="debt-order-prefix">XSCKD</span>
+          <span class="debt-order-date">20261022-</span>
+          <input class="debt-order-input" placeholder="输入后4位流水单号，如 0008" value="">
+        </div>
+        <span style="font-size:11px;color:var(--text-muted)">系统将自动关联对应出库货品清单并生成挂账</span>
+      </div>
+
+      <div class="form-field">
+        <label class="field-label" for="iptRemark">欠款备注 / 经手人 <span class="opt">（选填）</span></label>
+        <textarea id="iptRemark" class="remark-textarea" placeholder="如：木工代签收、补砖2件挂账…">${esc(appState.remark || '')}</textarea>
+      </div>
+    `;
+  } else {
+    // 记收款模式视图
+    if (!editingWo) {
+      const isDepositLocked = Boolean(appState.deposit);
+      html += `
+        <!-- 实收金额 -->
+        <div class="form-field">
+          <div class="field-label-row">
+            <label class="field-label" for="iptPayAmt">
+              实收金额
+              ${isOnlyWo ? '<span class="opt">（只记减免时可留空）</span>' : '<span class="req">*</span>'}
+            </label>
+            ${isDepositLocked ? `
+              <span class="deposit-locked-pill">
+                <span>定金抵扣: ${appState.deposit}</span>
+              </span>
+            ` : ''}
+          </div>
+
+          <div class="amount-input-group ${isDepositLocked ? 'is-locked' : ''} ${formErrors.amount ? 'has-error' : ''}">
+            <span class="amount-currency">¥</span>
+            <input id="iptPayAmt" class="amount-input" inputmode="decimal" placeholder="0.00"
+              value="${esc(appState.amount)}" ${isDepositLocked ? 'disabled' : ''}>
+
+            ${!appState.edit ? `
+              <div class="amount-side-actions">
+                ${!isDepositLocked ? `
+                  <button type="button" class="btn-side btn-side-full" data-action="quick-full-pay" title="一键填满当前全部待收金额">
+                    全额收
+                  </button>
+                ` : ''}
+                <button type="button" class="btn-side btn-side-deposit ${isDepositLocked ? 'active' : ''}" data-action="toggle-deposit">
+                  ${isDepositLocked ? '更换定金' : '定金抵扣'}
+                </button>
+              </div>
+            ` : ''}
+          </div>
+          ${formErrors.amount ? `<span class="field-error-text">⚠️ ${formErrors.amount}</span>` : ''}
+        </div>
+
+        <!-- 收款方式 -->
+        <div class="form-field">
+          <div class="field-label-row">
+            <label class="field-label">
+              入账方式
+              ${isOnlyWo ? '<span class="opt">（纯减免不入账，无需选择）</span>' : '<span class="req">*</span>'}
+            </label>
+          </div>
+          <div class="payment-methods-grid">
+            ${METHODS.map(m => `
+              <button type="button" class="method-chip ${appState.method === m.name ? 'selected' : ''}"
+                data-action="select-method" data-method="${m.name}"
+                ${isDepositLocked || isOnlyWo ? 'disabled' : ''}>
+                <span class="method-dot ${m.dot}"></span>
+                ${m.name}
+              </button>
+            `).join('')}
+          </div>
+          ${formErrors.method ? `<span class="field-error-text">⚠️ ${formErrors.method}</span>` : ''}
+        </div>
+      `;
+    }
+
+    // 智能减免卡片区
+    if (appState.edit !== 'PAYMENT') {
+      html += renderWriteOffSection(remainBeforeWo, editingWo);
+    }
+
+    // 综合备注
+    html += `
+      <div class="form-field">
+        <label class="field-label" for="iptRemark">
+          收款备注 / 经手人备忘
+          <span class="opt">（选填）</span>
+        </label>
+        <textarea id="iptRemark" class="remark-textarea" placeholder="填写转账单号尾号、经手收银员或客户要求…">${esc(appState.remark || '')}</textarea>
+      </div>
+    `;
+  }
+
+  html += `</div>`; // .dlg-body 闭合
+
+  // 3. 财务实时结算条 (Smart Reconciliation Bar)
+  html += renderReconStrip(isDebt, editingWo, finalRemain);
+
+  // 4. 底部操作栏
+  html += renderFooterActions(isDebt, editingWo, finalRemain);
+
+  dlg.innerHTML = html;
+  bindEvents();
+}
+
+// 减免子区块渲染
+function renderWriteOffSection(remainBeforeWo, editingWo) {
+  // 如果实收已经完全覆盖待收且没有正在编辑减免，不需要减免
+  if (!appState.wo && remainBeforeWo <= 0 && getPayAmount() > 0) {
+    return '';
+  }
+
+  // 1. 未展开状态：提供智能推荐胶囊
+  if (!appState.wo) {
+    const hasRemain = remainBeforeWo > 0 && getPayAmount() > 0;
+    const isSafe = remainBeforeWo <= SAFE_WO_THRESHOLD;
+    const isOverLimit = remainBeforeWo > MAX_QUICK_WO_LIMIT;
+
+    return `
+      <div class="writeoff-card">
+        <div class="wo-collapsed-bar">
+          <div class="wo-collapsed-left">
+            <span>减免与抹零</span>
+            ${hasRemain ? `
+              <span>· 还剩 <b>¥${fmt(remainBeforeWo)}</b> 未收</span>
+            ` : `<span style="font-size:12px;color:var(--text-muted)">尾数抹零、破损折让可在此一并登记</span>`}
+          </div>
+
+          <div class="wo-collapsed-actions">
+            ${hasRemain && !isOverLimit ? `
+              <button type="button" class="btn-quick-wo ${isSafe ? 'safe' : 'warning'}" data-action="quick-wo" data-amount="${remainBeforeWo}">
+                ${isSafe ? `✨ 一键抹零 ¥${fmt(remainBeforeWo)}` : `一并减免 ¥${fmt(remainBeforeWo)} (需复核)`}
+              </button>
+            ` : ''}
+
+            <button type="button" class="btn-text-action" data-action="open-wo">
+              ${hasRemain ? '手动填金额' : '+ 添加减免'}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 2. 展开编辑状态
+  const woVal = getWoAmount();
+  const isReviewNeeded = woVal > SAFE_WO_THRESHOLD;
+  const isOtherReason = appState.wo.reason === '其他';
+
+  return `
+    <div class="writeoff-card expanded">
+      <div class="wo-header">
+        <div class="wo-title-wrap">
+          <span class="wo-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="8" y1="12" x2="16" y2="12"></line></svg>
+            ${editingWo ? '减免金额与原因' : '一并减免金额'}
+          </span>
+          ${isReviewNeeded ? `
+            <span class="wo-badge-review">⚠️ 超过 ¥${SAFE_WO_THRESHOLD} 元，保存后需店长/财务在账本复核</span>
+          ` : `
+            <span class="wo-badge-safe">不计入现金流水 · 自动核销账本尾数</span>
+          `}
+        </div>
+
+        ${!editingWo ? `
+          <button type="button" class="btn-wo-remove" data-action="remove-wo">✕ 不减免了</button>
+        ` : ''}
+      </div>
+
+      <div class="wo-content-body">
+        <div class="wo-input-row">
+          <div class="wo-amount-wrap ${formErrors.wo ? 'has-error' : ''}">
+            <span style="font-weight:700;color:var(--warning-text);margin-right:4px;">¥</span>
+            <input id="iptWoAmt" class="wo-amount-input" inputmode="decimal" placeholder="0.00" value="${esc(appState.wo.amount)}">
+          </div>
+
+          <div class="reason-chips-row">
+            ${REASONS.map(r => `
+              <button type="button" class="reason-chip ${appState.wo.reason === r ? 'active' : ''}"
+                data-action="select-reason" data-reason="${r}">
+                ${r}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+        ${formErrors.wo ? `<span class="field-error-text">⚠️ ${formErrors.wo}</span>` : ''}
+
+        ${!editingWo ? `
+          <input id="iptWoRemark" class="wo-remark-input ${formErrors.woRemark ? 'has-error' : ''}"
+            placeholder="${isOtherReason ? '请详细填写减免理由（必填）' : '减免说明（选填，如：800大板微角破损折让、抹掉尾数）'}"
+            value="${esc(appState.wo.remark || '')}">
+          ${formErrors.woRemark ? `<span class="field-error-text">⚠️ ${formErrors.woRemark}</span>` : ''}
+        ` : ''}
+      </div>
+    </div>
+  `;
+}
+
+// 财务对账计算条
+function renderReconStrip(isDebt, editingWo, finalRemain) {
+  if (isDebt) {
+    const a = num(appState.amount);
+    const after = r2(LEDGER.total + a);
+    return `
+      <div class="recon-card">
+        <div class="recon-formula">
+          <div class="recon-term">
+            <span class="recon-term-lbl">当前待收</span>
+            <span class="recon-term-val">¥${fmt(LEDGER.total)}</span>
+          </div>
+          <span class="recon-op">+</span>
+          <div class="recon-term">
+            <span class="recon-term-lbl">本次新增欠款</span>
+            <span class="recon-term-val" style="color:var(--danger-text)">¥${fmt(a)}</span>
+          </div>
+          <span class="recon-op">=</span>
+        </div>
+        <div class="recon-status-badge">
+          <div class="status-pill owing">
+            <span>保存后待收:</span>
+            <span class="recon-rem-num">¥${fmt(after)}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  const p = getPayAmount();
+  const w = getWoAmount();
+  const base = getLedgerBase();
+
+  let statusClass = 'owing';
+  let statusText = '仍有待收';
+  if (finalRemain === 0) {
+    statusClass = 'cleared';
+    statusText = '✓ 本次全部结清';
+  } else if (finalRemain < 0) {
+    statusClass = 'credit';
+    statusText = 'ℹ️ 形成客户预存结余';
+  }
+
+  return `
+    <div class="recon-card">
+      <div class="recon-formula">
+        <div class="recon-term">
+          <span class="recon-term-lbl">${appState.edit ? '改前基准' : '原待收'}</span>
+          <span class="recon-term-val">¥${fmt(base)}</span>
+        </div>
+
+        ${!editingWo ? `
+          <span class="recon-op">−</span>
+          <div class="recon-term">
+            <span class="recon-term-lbl">实收</span>
+            <span class="recon-term-val ${p > 0 ? 'val-pay' : 'val-ghost'}">¥${fmt(p)}</span>
+          </div>
+        ` : ''}
+
+        ${appState.wo || editingWo ? `
+          <span class="recon-op">−</span>
+          <div class="recon-term">
+            <span class="recon-term-lbl">减免/抹零</span>
+            <span class="recon-term-val ${w > 0 ? 'val-wo' : 'val-ghost'}">¥${fmt(w)}</span>
+          </div>
+        ` : ''}
+
+        <span class="recon-op">=</span>
+      </div>
+
+      <div class="recon-status-badge">
+        <div class="status-pill ${statusClass}">
+          <span>${statusText}:</span>
+          <span class="recon-rem-num">¥${fmt(finalRemain)}</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// 底部按钮栏
+function renderFooterActions(isDebt, editingWo, finalRemain) {
+  let primaryBtnText = '保存收款';
+  let isSuccessMode = false;
+
+  if (appState.edit) {
+    primaryBtnText = '保存修改并同步账本';
+  } else if (isDebt) {
+    primaryBtnText = '确认生成欠款';
+  } else {
+    const p = getPayAmount() > 0;
+    const w = getWoAmount() > 0;
+    if (finalRemain === 0) {
+      primaryBtnText = '✓ 确认结清并保存';
+      isSuccessMode = true;
+    } else if (p && w) {
+      primaryBtnText = '保存收款与减免';
+    } else if (w) {
+      primaryBtnText = '保存减免核销';
+    } else {
+      primaryBtnText = '保存单笔收款';
+    }
+  }
+
+  return `
+    <div class="dlg-footer">
+      <div class="dlg-footer-left">
+        <span>📅 业务日期：10-22 (今天)</span>
+      </div>
+
+      <div class="dlg-footer-actions">
+        <button type="button" class="btn-default" onclick="showToast('已取消操作')">取消</button>
+        ${!appState.edit ? `
+          <button type="button" class="btn-default" data-action="save-and-continue">保存并记下一笔</button>
+        ` : ''}
+        <button type="button" class="btn-primary-action ${isSuccessMode ? 'success-mode' : ''}" data-action="submit-save">
+          ${primaryBtnText}
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+// 事件绑定
+function bindEvents() {
+  const dlg = document.getElementById('dlgCard');
+
+  // 实收金额输入（保持焦点与丝滑体验）
+  const iptPay = dlg.querySelector('#iptPayAmt');
+  if (iptPay) {
+    iptPay.addEventListener('input', e => {
+      appState.amount = e.target.value;
+      formErrors.amount = '';
+      updateDynamicViews();
+    });
+  }
+
+  // 欠款金额输入
+  const iptDebt = dlg.querySelector('#iptDebtAmt');
+  if (iptDebt) {
+    iptDebt.addEventListener('input', e => {
+      appState.amount = e.target.value;
+      formErrors.amount = '';
+      updateDynamicViews();
+    });
+  }
+
+  // 减免金额输入
+  const iptWo = dlg.querySelector('#iptWoAmt');
+  if (iptWo) {
+    iptWo.addEventListener('input', e => {
+      if (appState.wo) {
+        appState.wo.amount = e.target.value;
+        formErrors.wo = '';
+        updateDynamicViews();
+      }
+    });
+  }
+
+  // 减免说明输入
+  const iptWoRemark = dlg.querySelector('#iptWoRemark');
+  if (iptWoRemark) {
+    iptWoRemark.addEventListener('input', e => {
+      if (appState.wo) {
+        appState.wo.remark = e.target.value;
+        formErrors.woRemark = '';
+      }
+    });
+  }
+
+  // 备注输入
+  const iptRemark = dlg.querySelector('#iptRemark');
+  if (iptRemark) {
+    iptRemark.addEventListener('input', e => {
+      appState.remark = e.target.value;
+    });
+  }
+
+  // 动作委托
+  dlg.onclick = e => {
+    const target = e.target.closest('[data-action]');
+    if (!target) return;
+    const action = target.dataset.action;
+
+    switch (action) {
+      case 'switch-mode':
+        appState.mode = target.dataset.mode;
+        formErrors = {};
+        renderDialog();
+        break;
+
+      case 'select-method':
+        appState.method = target.dataset.method;
+        formErrors.method = '';
+        renderDialog();
+        break;
+
+      case 'quick-full-pay':
+        // 一键全额收
+        appState.amount = String(LEDGER.total);
+        formErrors.amount = '';
+        if (appState.wo) appState.wo = null;
+        renderDialog();
+        showToast('已一键填入全额应收金额：¥' + fmt(LEDGER.total));
+        break;
+
+      case 'toggle-deposit':
+        showToast('（演示联动）调起定金单据筛选中台');
+        break;
+
+      case 'quick-wo':
+        // 一键抹零
+        const woAmtVal = target.dataset.amount;
+        appState.wo = { amount: woAmtVal, reason: '抹零', remark: '' };
+        formErrors.wo = '';
+        renderDialog();
+        showToast('已匹配抹零金额：¥' + fmt(woAmtVal));
+        break;
+
+      case 'open-wo':
+        appState.wo = { amount: '', reason: '抹零', remark: '' };
+        renderDialog();
+        const woInput = document.getElementById('iptWoAmt');
+        if (woInput) woInput.focus();
+        break;
+
+      case 'remove-wo':
+        appState.wo = null;
+        formErrors.wo = '';
+        formErrors.woRemark = '';
+        renderDialog();
+        break;
+
+      case 'select-reason':
+        if (appState.wo) {
+          appState.wo.reason = target.dataset.reason;
+          formErrors.woRemark = '';
+          renderDialog();
+        }
+        break;
+
+      case 'submit-save':
+        handleSave(false);
+        break;
+
+      case 'save-and-continue':
+        handleSave(true);
+        break;
+    }
+  };
+}
+
+// 局部动态刷新，避免输入打断与 DOM 闪烁
+function updateDynamicViews() {
+  const isDebt = appState.mode === 'DEBT';
+  const editingWo = appState.edit === 'WRITE_OFF';
+  const finalRemain = getFinalRemain();
+
+  // 更新对账条与底部主按钮状态
+  const reconContainer = document.querySelector('.recon-card');
+  if (reconContainer) {
+    const parent = reconContainer.parentNode;
+    const tempDiv = document.createElement('div');
+    tempDiv.innerHTML = renderReconStrip(isDebt, editingWo, finalRemain);
+    parent.replaceChild(tempDiv.firstElementChild, reconContainer);
+  }
+
+  // 更新底部按钮文字
+  const footerActions = document.querySelector('.dlg-footer-actions');
+  if (footerActions) {
+    const btnPrimary = footerActions.querySelector('.btn-primary-action');
+    if (btnPrimary) {
+      if (appState.edit) {
+        btnPrimary.textContent = '保存修改并同步账本';
+        btnPrimary.classList.remove('success-mode');
+      } else if (isDebt) {
+        btnPrimary.textContent = '确认生成欠款';
+        btnPrimary.classList.remove('success-mode');
+      } else if (finalRemain === 0) {
+        btnPrimary.textContent = '✓ 确认结清并保存';
+        btnPrimary.classList.add('success-mode');
+      } else {
+        btnPrimary.classList.remove('success-mode');
+        const p = getPayAmount() > 0;
+        const w = getWoAmount() > 0;
+        if (p && w) btnPrimary.textContent = '保存收款与减免';
+        else if (w) btnPrimary.textContent = '保存减免核销';
+        else btnPrimary.textContent = '保存单笔收款';
+      }
+    }
+  }
+
+  // 如果是在收起状态下输入实收，动态刷新快捷抹零按钮
+  const collapsedBar = document.querySelector('.wo-collapsed-bar');
+  if (collapsedBar && !appState.wo) {
+    const baseTotal = getLedgerBase();
+    const currentPay = getPayAmount();
+    const remainBeforeWo = r2(baseTotal - currentPay);
+    const parentCard = collapsedBar.closest('.writeoff-card');
+    if (parentCard) {
+      const tempCard = document.createElement('div');
+      tempCard.innerHTML = renderWriteOffSection(remainBeforeWo, editingWo);
+      if (tempCard.firstElementChild) {
+        parentCard.parentNode.replaceChild(tempCard.firstElementChild, parentCard);
+      }
+    }
+  }
+}
+
+// 保存逻辑校验
+function handleSave(isContinue) {
+  formErrors = {};
+  const isPay = appState.mode === 'PAYMENT';
+  const editingWo = appState.edit === 'WRITE_OFF';
+
+  if (isPay) {
+    const p = getPayAmount();
+    const w = getWoAmount();
+
+    if (!editingWo && p <= 0 && w <= 0) {
+      formErrors.amount = appState.wo ? '实收和减免至少需填一项' : '请录入实收金额';
+    }
+    if (!editingWo && p > 0 && !appState.method) {
+      formErrors.method = '请选择资金收款途径';
+    }
+    if (appState.wo && w <= 0 && (p > 0 || editingWo)) {
+      formErrors.wo = '请录入有效减免金额，或点击右上角「不减免了」';
+    }
+    if (appState.wo && !editingWo && appState.wo.reason === '其他' && !(appState.wo.remark || '').trim()) {
+      formErrors.woRemark = '当减免原因选择「其他」时，必须填写详细说明';
+    }
+  } else {
+    // 欠款模式
+    if (num(appState.amount) <= 0) {
+      formErrors.amount = '请填写有效的欠款金额';
+    }
+  }
+
+  if (Object.keys(formErrors).length > 0) {
+    renderDialog();
+    return;
+  }
+
+  // 成功提示
+  let logText = '';
+  if (appState.mode === 'DEBT') {
+    logText = `成功登记欠款 ¥${fmt(num(appState.amount))}`;
+  } else {
+    const list = [];
+    if (getPayAmount() > 0 && appState.edit !== 'WRITE_OFF') {
+      list.push(`实收 ¥${fmt(getPayAmount())}（${appState.deposit ? '定金抵扣' : appState.method}）`);
+    }
+    if (getWoAmount() > 0) {
+      list.push(`减免 ¥${fmt(getWoAmount())}（${appState.wo.reason}）`);
+    }
+    logText = `已成功入账：${list.join(' + ')}`;
+  }
+
+  showToast(`${appState.edit ? '修改已生效' : logText}！${isContinue ? '请继续记下一笔' : ''}`);
+
+  if (isContinue) {
+    appState = SCENES.pay.state();
+    renderDialog();
+  }
+}
+
+// Toast 提示
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toastNotice');
+  t.textContent = msg;
+  t.classList.add('active');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('active'), 2800);
+}
+
+// 切换暗色模式
+function toggleDarkMode() {
+  document.documentElement.classList.toggle('dark');
+  const isDark = document.documentElement.classList.contains('dark');
+  document.getElementById('themeToggleBtn').textContent = isDark ? '切换亮色' : '切换暗色';
+}
+
+// 场景切换逻辑
+document.getElementById('sceneNav').addEventListener('click', e => {
+  const btn = e.target.closest('.scene-tab');
+  if (!btn) return;
+  document.querySelectorAll('.scene-tab').forEach(b => b.classList.toggle('active', b === btn));
+  currentSceneKey = btn.dataset.scene;
+  const sceneData = SCENES[currentSceneKey];
+
+  document.getElementById('sceneTitle').textContent = sceneData.title;
+  document.getElementById('sceneDesc').innerHTML = sceneData.desc;
+
+  appState = sceneData.state();
+  formErrors = {};
+  renderDialog();
+});
+
+// 初始化启动
+document.getElementById('sceneTitle').textContent = SCENES.pay.title;
+document.getElementById('sceneDesc').innerHTML = SCENES.pay.desc;
+renderDialog();
+</script>
+</body>
+</html>

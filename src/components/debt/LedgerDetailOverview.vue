@@ -84,19 +84,19 @@ function handleArchive() {
         </div>
         <div class="balance-last-tx">最近流水 {{ inlineLedger!.lastTx || '暂无记录' }}</div>
 
+        <!-- 累计欠款 − 累计收款 − 累计减免 = 当前欠款，三项始终并成一行三列（2026-10-23 用户定：没减免也显示 ¥0） -->
         <div class="balance-stats-list">
           <div class="balance-stat-item">
             <span class="label"><FluentIcon name="trending-up" :size="12" />累计欠款</span>
-            <span class="value num-debt">¥{{ inlineAccDebt.toLocaleString() }}</span>
+            <span class="value num-debt" :title="`¥${inlineAccDebt.toLocaleString()}`">¥{{ inlineAccDebt.toLocaleString() }}</span>
           </div>
           <div class="balance-stat-item">
             <span class="label"><FluentIcon name="trending-down" :size="12" />累计收款</span>
-            <span class="value num-clear">¥{{ inlineAccPaid.toLocaleString() }}</span>
+            <span class="value num-clear" :title="`¥${inlineAccPaid.toLocaleString()}`">¥{{ inlineAccPaid.toLocaleString() }}</span>
           </div>
-          <!-- 有过减免才显示：累计欠款 − 累计收款 − 累计减免 = 当前欠款，三个数要能对上 -->
-          <div v-if="inlineAccWriteOff > 0" class="balance-stat-item">
+          <div class="balance-stat-item">
             <span class="label"><FluentIcon name="tag" :size="12" />累计减免</span>
-            <span class="value num-clear">¥{{ inlineAccWriteOff.toLocaleString() }}</span>
+            <span class="value" :class="inlineAccWriteOff > 0 ? 'num-write-off' : 'num-zero'" :title="`¥${inlineAccWriteOff.toLocaleString()}`">¥{{ inlineAccWriteOff.toLocaleString() }}</span>
           </div>
         </div>
       </div>
@@ -367,11 +367,15 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover); color: var
 .balance-last-tx { margin-top: 2px; color: var(--fui-text-2); font-size: var(--fui-fs-sm); font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .balance-stats-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
   margin-top: 6px;
   padding-top: 6px;
   border-top: 1px solid var(--fui-stroke-2);
+}
+/* 余额卡最窄只有 220px，三列每列不到 60px：去掉小图标，「累计减免」四个字才不折行 */
+.balance-stats-list .label :deep(.fui-icon) {
+  display: none;
 }
 .balance-stat-item {
   display: flex;
@@ -538,6 +542,10 @@ button.profile-info-row:hover { background: var(--fui-neutral-hover); color: var
 .num-debt { color: var(--fui-danger-fg); }
 .num-clear { color: var(--fui-success-fg); }
 .num-credit { color: var(--fui-brand); }
+/* 减免不是钱：和流水弹窗里的「减免」同一个琥珀色，跟收款的绿区分开 */
+.num-write-off { color: var(--fui-warning-fg); }
+/* 没有减免：¥0 用灰色，不抢前两项的眼 */
+.num-zero { color: var(--fui-text-3); }
 
 @media (max-width: 1420px) {
   .ip-overview { grid-template-columns: minmax(260px, 1.2fr) minmax(210px, .8fr); }

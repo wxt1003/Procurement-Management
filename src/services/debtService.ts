@@ -1,7 +1,7 @@
 import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
   Customer, Ledger, DebtTransaction,
-  CreateCustomerDto, CreateLedgerDto, CustomerProfileDto, CustomerProfileResult, CreateDebtTxDto, DebtSalesOrder, AccountPaymentReminder,
+  CreateCustomerDto, CreateLedgerDto, CustomerProfileDto, CustomerProfileResult, CreateDebtTxDto, CreatedDebtTx, DebtSalesOrder, AccountPaymentReminder,
   AccountPaymentReminderIgnoreResult, DebtDashboardStats, MissingAccountEntries, PendingDebtReview,
 } from '../types'
 
@@ -87,8 +87,8 @@ export async function updateLedger(ledgerId: number, dto: CreateLedgerDto & { re
   return apiPut<Ledger>(`/api/debt/ledgers/${ledgerId}`, dto)
 }
 
-export async function createDebtTransaction(dto: CreateDebtTxDto): Promise<DebtTransaction> {
-  return apiPost<DebtTransaction>('/api/debt/transactions', dto)
+export async function createDebtTransaction(dto: CreateDebtTxDto): Promise<CreatedDebtTx> {
+  return apiPost<CreatedDebtTx>('/api/debt/transactions', dto)
 }
 
 export async function debtOrderNoExists(orderNo: string, excludeTxId?: number | string): Promise<boolean> {

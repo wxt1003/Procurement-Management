@@ -703,8 +703,50 @@ export function updateDebtLedger(db: AppDatabase, id: number, data: DebtLedgerIn
   return getDebtLedger(db, id)
 }
 
-/** operatorId：流水单号对得上销售单时记进单据履历（sales_order_events），谁记的欠款 */
-export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInput, operatorId?: number) {
+/**
+ * operatorId：流水单号对得上销售单时记进单据履历（sales_order_events），谁记的欠款。
+ *
+ * 收款带 writeOff（2026-10-23，记收款时把没收齐的部分一并减免）：同一事务里先记收款、再记一条减免，
+ * 日期和备注跟收款一样；任何一条失败两条都不存。减免不能超过收款后账本还欠的数。
+ * 返回收款那条，减免那条挂在 writeOff 上。
+ */
+export type CreatedDebtTransaction = ReturnType<typeof rowToDebtTx> & { writeOff?: ReturnType<typeof rowToDebtTx> }
+
+export function createDebtTransaction(db: AppDatabase, data: DebtTransactionInput, operatorId?: number): CreatedDebtTransaction {
+  if (data.writeOff == null) return createSingleDebtTransaction(db, data, operatorId)
+  const raw = data.writeOff as { amount?: unknown; reason?: unknown }
+  const createBoth = db.transaction(() => {
+    if (String(data.type ?? '').trim() !== 'PAYMENT') throw createValidationError('只有收款能一并减免')
+    const payment = createSingleDebtTransaction(db, { ...data, writeOff: undefined }, operatorId)
+    const owedCents = getDebtLedgerBalanceCents(db, payment.ledgerId)
+    const writeOffCents = moneyToCents(raw.amount)
+    if (writeOffCents > owedCents) {
+      throw createValidationError(`减免不能超过收款后还欠的 ¥${centsToMoney(Math.max(owedCents, 0)).toFixed(2)}`)
+    }
+    const writeOff = createSingleDebtTransaction(db, {
+      ledgerId: payment.ledgerId,
+      type: 'WRITE_OFF',
+      amount: raw.amount,
+      date: payment.date,
+      writeOffReason: raw.reason,
+      remark: data.remark,
+    }, operatorId)
+    return { ...payment, writeOff }
+  })
+  return createBoth()
+}
+
+/** 账本当前还欠多少（分）：欠款加、收款和减免减 */
+function getDebtLedgerBalanceCents(db: AppDatabase, ledgerId: number) {
+  const row = db.prepare(`
+    SELECT COALESCE(SUM(CASE WHEN type = 'DEBT' THEN amount_cents ELSE -amount_cents END), 0) AS cents
+    FROM debt_transactions
+    WHERE ledger_id = ? AND COALESCE(deleted_at, '') = ''
+  `).get(ledgerId) as { cents: number }
+  return Number(row.cents)
+}
+
+function createSingleDebtTransaction(db: AppDatabase, data: DebtTransactionInput, operatorId?: number) {
   const createTx = db.transaction((input: DebtTransactionInput) => {
     const clean = normalizeDebtTransactionInput(input)
     const ledger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?').get(clean.ledgerId) as { status: string } | undefined

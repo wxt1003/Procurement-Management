@@ -711,6 +711,8 @@ export interface DebtTransactionInput {
   /** 减免原因（type = 'WRITE_OFF' 时必填，固定选项） */
   writeOffReason?: unknown
   remark?: unknown
+  /** 收款时一并减免（2026-10-23）：{ amount, reason }，和收款同一事务存成另一条减免流水 */
+  writeOff?: unknown
 }
 
 export interface Organization {
