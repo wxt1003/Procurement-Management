@@ -17,8 +17,10 @@ export interface SalesDraftItem {
   priceSource: PriceSource
   priceSourceNote: string
   remark: string
-  /** 可用库存（草稿现取），只用于超量提示，不提交 */
+  /** 可用库存（草稿现取）：选了库位是那一处的数量，没选是整批结存。只用于提示，不提交 */
   availableQty: number
+  /** 整批结存（不分库位，草稿现取）。超量拦截按它，不提交 */
+  batchQty: number
   /** 开单时选的库位（同一批货分放几处时按处选），提交；过账先从这一处扣。空串 = 不指定，按先进先出 */
   location: string
   /** 没选库位的老草稿：这批货现在分在哪，只展示，不提交 */
@@ -48,6 +50,7 @@ export function draftFromItem(item: SalesOrderItem): SalesDraftItem {
     remark: item.remark,
     // 后端只给草稿带可用量；拿不到就用开单量兜住，免得整列标红
     availableQty: item.availableQty ?? item.qty,
+    batchQty: item.batchQty ?? item.availableQty ?? item.qty,
     location: item.location,
     locationSummary: item.locationSummary ?? '',
     specId: item.specId ?? 0,
@@ -69,6 +72,49 @@ export function toItemDto(item: SalesDraftItem): SalesOrderItemDto {
     remark: item.remark.trim(),
     location: item.location,
   }
+}
+
+/** 一个「编号 × 色号」开单量超过了整批结存 */
+export interface SalesBatchShortage {
+  goodsId: number
+  code: string
+  colorCode: string
+  unit: string
+  /** 同一「编号 × 色号」各行（各库位）合计 */
+  qty: number
+  batchQty: number
+}
+
+/**
+ * 超出结存的批次：同一「编号 × 色号」按库位分了几行时，几行合计和整批结存比——
+ * 选的那一处不够，过账会先进先出从别处补，只有整批都不够才是真的缺货（拦不拦由负库存策略定）
+ */
+export function batchShortages(items: SalesDraftItem[]): SalesBatchShortage[] {
+  const groups = new Map<string, SalesBatchShortage>()
+  for (const item of items) {
+    const key = `${item.goodsId}|${item.colorCode}`
+    const group = groups.get(key)
+    if (group) group.qty = roundQty(group.qty + Number(item.qty || 0))
+    else groups.set(key, {
+      goodsId: item.goodsId, code: item.code, colorCode: item.colorCode, unit: item.unit,
+      qty: roundQty(Number(item.qty || 0)), batchQty: item.batchQty,
+    })
+  }
+  return [...groups.values()].filter(group => group.qty > group.batchQty)
+}
+
+/**
+ * 选了库位、但那一处不够的行：只提醒，不拦——过账时不足的部分先进先出从别处补。
+ * 整批都不够的不算在这里（batchShortages 已经报了）
+ */
+export function locationShortLines(items: SalesDraftItem[]): SalesDraftItem[] {
+  const short = new Set(batchShortages(items).map(group => `${group.goodsId}|${group.colorCode}`))
+  return items.filter(item => item.location && Number(item.qty || 0) > item.availableQty
+    && !short.has(`${item.goodsId}|${item.colorCode}`))
+}
+
+function roundQty(value: number) {
+  return Math.round(value * 10000) / 10000
 }
 
 /**

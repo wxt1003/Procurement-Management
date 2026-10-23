@@ -42,8 +42,8 @@ import { canPrintSilently, loadPrintChoice, savePrintChoice, useDotMatrixPrint, 
 import type { DotMatrixKind } from '../domain/dotMatrixLayout'
 import { useDocPrint } from '../composables/useDocPrint'
 import {
-  conversionRowOf, draftFromItem, feeDraftFrom, feeErrors, feeTotalCents, lineCents, toFeeDtos, toItemDto,
-  type SalesDraftItem, type SalesFeeDraft,
+  batchShortages, conversionRowOf, draftFromItem, feeDraftFrom, feeErrors, feeTotalCents, lineCents, locationShortLines,
+  toFeeDtos, toItemDto, type SalesDraftItem, type SalesFeeDraft,
 } from '../components/sales/salesDraft'
 import { useSalesConversion } from '../composables/useSalesConversion'
 import {
@@ -602,10 +602,18 @@ const depositOptions = computed(() => ({
   },
 }))
 
-/** 超出可用库存的行。拦不拦由负库存策略决定：禁止 → 不能过账；警告 → 过账后转负；关闭 → 不管 */
+/**
+ * 整批结存都不够的「编号 × 色号」（同色号按库位分的几行合计）。拦不拦由负库存策略决定：
+ * 禁止 → 不能过账；警告 → 过账后转负；关闭 → 不管
+ */
 const overLines = computed(() => (editable.value && policy.value !== 'OFF')
-  ? items.value.filter(item => item.qty > item.availableQty)
+  ? batchShortages(items.value)
   : [])
+/** 选了库位、那一处不够但整批够的行：只提醒，过账时不足的部分先进先出从别处补 */
+const locationShort = computed(() => editable.value && docType.value !== 'RETURN' ? locationShortLines(items.value) : [])
+const locationShortText = (item: SalesDraftItem) =>
+  `${item.code}/${colorLabel(item.colorCode)} 本单 ${item.qty}，${item.location} 只有 ${item.availableQty}，`
+  + `不足的 ${Math.round((item.qty - item.availableQty) * 10000) / 10000} 从别处补`
 
 /* ── 保存 ── */
 /** leaving：从「有未保存的修改」弹窗保存后离开——正在离开，新单存完不要再跳到它的单据页 */
@@ -696,7 +704,7 @@ async function confirmPost(print = false) {
     if (overLines.value.length && policy.value === 'FORBID') {
       appToast.error(
         '库存不足，不能过账',
-        `当前禁止负库存：${overLines.value.map(i => `${i.code}/${colorLabel(i.colorCode)} 本单 ${i.qty}，可用 ${i.availableQty}`).join('；')}`,
+        `当前禁止负库存：${overLines.value.map(i => `${i.code}/${colorLabel(i.colorCode)} 本单 ${i.qty}，结存 ${i.batchQty}`).join('；')}`,
       )
       return
     }
@@ -726,7 +734,8 @@ async function confirmPost(print = false) {
   // 已付款（已退款）直接过账，不弹确认；只有库存会转负时仍要先提醒一次
   const unpaid = !target.paymentMethod
   const overStock = !isReturn && overLines.value.length > 0
-  if (!unpaid && !overStock) {
+  const shortAt = isReturn ? [] : locationShort.value
+  if (!unpaid && !overStock && !shortAt.length) {
     await doPost(target, print)
     return
   }
@@ -736,9 +745,10 @@ async function confirmPost(print = false) {
     body: unpaid
       ? `这张单据还未${isReturn ? '退款' : '付款'}，是否继续过账！`
       : '是否继续过账？',
-    note: overStock
-      ? `${overLines.value.length} 行超出可用库存，过账后这些编号的结存会变成负数。`
-      : undefined,
+    note: [
+      overStock ? `${overLines.value.length} 个编号超出可用库存，过账后这些编号的结存会变成负数。` : '',
+      shortAt.length ? `选的库位不够，不足的部分从别处补：${shortAt.map(locationShortText).join('；')}` : '',
+    ].filter(Boolean).join('\n') || undefined,
     acceptLabel: '确认过账',
     onAccept: () => doPost(target, print),
   })
@@ -969,8 +979,9 @@ async function copyAsDraft(source: SalesOrder) {
         ...walkIn,
         ledgerId: source.ledgerId,
         reason: source.reason || undefined,
+        // 同色号可能按库位分了几行退：带上库位，不然几行撞成同一行
         lines: (source.items ?? []).map(item => ({
-          goodsId: item.goodsId, colorCode: item.colorCode, qty: item.qty, priceCents: item.priceCents,
+          goodsId: item.goodsId, colorCode: item.colorCode, qty: item.qty, priceCents: item.priceCents, location: item.location,
         })),
       })
       : await createSalesOrder({
@@ -1322,11 +1333,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </div>
         <div v-if="overLines.length" class="sd-callout" :class="policy === 'FORBID' ? 'is-danger' : 'is-warn'">
           <div>
-            <strong>{{ overLines.length }} 行超出可用库存。</strong>
+            <strong>{{ overLines.length }} 个编号超出可用库存。</strong>
             {{ policy === 'FORBID' ? '当前禁止负库存，改好之前不能过账。' : '当前是警告后放行，过账后这些编号的结存会变成负数。' }}
             <ul>
-              <li v-for="item in overLines" :key="`${item.goodsId}|${item.colorCode}|${item.location}`" class="tnum">
-                {{ item.code }} / {{ colorLabel(item.colorCode) }}<template v-if="item.location"> / {{ item.location }}</template>：本单 {{ item.qty }}，可用 {{ item.availableQty }} {{ item.unit }}
+              <li v-for="item in overLines" :key="`${item.goodsId}|${item.colorCode}`" class="tnum">
+                {{ item.code }} / {{ colorLabel(item.colorCode) }}：本单 {{ item.qty }}，结存 {{ item.batchQty }} {{ item.unit }}
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div v-if="locationShort.length" class="sd-callout is-warn">
+          <div>
+            <strong>{{ locationShort.length }} 行选的库位不够。</strong>
+            可以过账：不足的部分按先进先出从这批货的其他库位补，配货单上会写明各从哪儿拿。
+            <ul>
+              <li v-for="item in locationShort" :key="`${item.goodsId}|${item.colorCode}|${item.location}`" class="tnum">
+                {{ item.code }} / {{ colorLabel(item.colorCode) }} / {{ item.location }}：本单 {{ item.qty }}，这一处只有 {{ item.availableQty }} {{ item.unit }}
               </li>
             </ul>
           </div>
@@ -1536,7 +1558,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
                     <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
                     <td>
-                      <span v-if="item.location || item.locationSummary" class="sd-loc">{{ item.location || item.locationSummary }}</span>
+                      <span v-if="item.pickedLocation || item.location || item.locationSummary" class="sd-loc">{{ item.pickedLocation || item.location || item.locationSummary }}</span>
                       <span v-else class="sd-loc-none">未记库位</span>
                     </td>
                     <td class="num">

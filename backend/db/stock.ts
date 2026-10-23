@@ -778,7 +778,7 @@ export interface StockMovementInput {
    * 出库：先扣这一处（红冲、采购退货按原入库行），不填按先进先出
    */
   location?: unknown
-  /** 调用方自己处理库位分布（编号合并把被合并批次的分布整个并过去），这里不动 */
+  /** 调用方自己处理库位分布（编号合并把被合并批次的分布整个并过去、销售红冲按原单位置放回），这里不动 */
   skipLocation?: boolean
 }
 
@@ -791,8 +791,11 @@ export interface StockPostResult {
   balanceQty: number
   /** 这笔过账是否把结存推成了负数（WARN 策略下会发生，调用方据此提示/记录） */
   wentNegative: boolean
-  /** 出库时各库位扣了多少（location 空串 = 未指定库位的货）；入库为空数组 */
-  locationsTaken: StockLocationSplit[]
+  /**
+   * 各库位动了多少（location 空串 = 未指定库位的货）：出库是各处扣了多少，入库是放进了哪一处。
+   * skipLocation 时为空数组
+   */
+  locationSplits: StockLocationSplit[]
 }
 
 /**
@@ -870,10 +873,10 @@ export function postStockMovement(db: AppDatabase, input: StockMovementInput): S
     }
 
     const balanceQty = refreshStockBalance(db, goodsId, colorCode, warehouseId)
-    const locationsTaken = data.skipLocation
+    const locationSplits = data.skipLocation
       ? []
       : applyLocationMovement(db, goodsId, colorCode, warehouseId, qty, data.location, balanceQty)
-    return { movementId, goodsId, colorCode, warehouseId, balanceQty, wentNegative, locationsTaken }
+    return { movementId, goodsId, colorCode, warehouseId, balanceQty, wentNegative, locationSplits }
   })
   return post(input)
 }

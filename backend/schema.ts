@@ -794,8 +794,11 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       remark       TEXT    NOT NULL DEFAULT '',
       -- 退货行引用的原单明细行。已退量按它汇总，所以退货必须逐行对得上原单
       source_item_id INTEGER NOT NULL DEFAULT 0,
-      -- 库位。草稿：开单选的那一处，过账从这一处扣；过账后是实际扣的位置快照；退货单是货放回的那一处
+      -- 库位：开单时选的那一处（出库先从这儿扣 / 退货放回这儿），空串 = 不指定。过账后也不改——它是唯一约束的一部分
       location     TEXT    NOT NULL DEFAULT '',
+      -- 过账时库存实际在哪几处动了多少（JSON [{location, qty}]，location 空串 = 未指定库位的货）：
+      -- 出库是各处扣了多少（配货照它拿），退货是放回了哪一处。红冲按它把货原样放回 / 扣回。草稿为空串
+      picked_locations TEXT NOT NULL DEFAULT '',
       FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE,
       CHECK (TRIM(color_code) <> ''),
       CHECK (qty > 0),
@@ -1248,9 +1251,10 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'sales_order_items', column: 'cost_amount_cents', definition: 'INTEGER' },
   // 单据费用合计（sales_order_fees 汇总），total_cents 已包含它；老单据没有费用，默认 0
   { table: 'sales_orders', column: 'fee_cents', definition: 'INTEGER NOT NULL DEFAULT 0' },
-  // 出库行过账时的批次库位快照。批次之后挪了位置，这张单打印出来的配货位置也不该变；
-  // 草稿不落库，查看时现取批次当前库位
+  // 开单时选的库位（2026-10-23 前是出库行过账时的批次库位快照，老单据里留着的就是那个快照）
   { table: 'sales_order_items', column: 'location', definition: "TEXT NOT NULL DEFAULT ''" },
+  // 过账时库存实际在哪几处动了多少（JSON），配货位置和红冲放回都看它。老单据为空串
+  { table: 'sales_order_items', column: 'picked_locations', definition: "TEXT NOT NULL DEFAULT ''" },
   // 收银台：出库单 = 当场收款的方式，退货单 = 当场退款的方式（payment_methods.name）。
   // 空串 = 未付 / 未退；有值 = 已结清。组合支付时记「组合」，逐笔明细在 sales_order_payments。只是记录，不写每日流水
   { table: 'sales_orders', column: 'payment_method', definition: "TEXT NOT NULL DEFAULT ''" },

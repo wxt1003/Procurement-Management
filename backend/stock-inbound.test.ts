@@ -627,7 +627,7 @@ try {
 
   // 出库先进先出：先扣最早进货的 A-01，扣完再扣 B-02
   const fifo = postStockMovement(database, { date: locDate, type: 'SALES_OUT', goodsId: tile.id, colorCode: 'L1', qty: -12, warehouseId })
-  assert.deepEqual(fifo.locationsTaken, [{ location: 'A-01', qty: 10 }, { location: 'B-02', qty: 2 }], '记下从哪几处扣的')
+  assert.deepEqual(fifo.locationSplits, [{ location: 'A-01', qty: 10 }, { location: 'B-02', qty: 2 }], '记下从哪几处扣的')
   assert.deepEqual(locRow().locations, [{ location: 'B-02', qty: 6 }], 'A-01 扣空后不再显示')
 
   /* ── 17. 已出完的批次：审核时仍可选，补货回到原批次 ──────────

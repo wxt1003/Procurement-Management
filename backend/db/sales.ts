@@ -68,7 +68,15 @@ import {
 } from './stock'
 import { displayColorCode } from './stockAlertRules'
 import { resolveStorageLocation } from './storageLocation'
-import { composeSplits, formatLocationSplits, getLocationSplits, locationRowsSql, parseLocationRows } from './stockLocation'
+import {
+  absorbLocationSplits,
+  composeSplits,
+  formatLocationSplits,
+  getLocationSplits,
+  locationRowsSql,
+  parseLocationRows,
+  type StockLocationSplit,
+} from './stockLocation'
 import { normalizeMoreInfo, rowToMoreInfo, type SalesMoreInfo, writeMoreInfo } from './salesMoreInfo'
 
 export const SALES_SOURCE_TYPE = 'sales_order_item'
@@ -141,13 +149,20 @@ export interface SalesOrderItem {
   priceSource: PriceSource
   priceSourceNote: string
   remark: string
-  /** 草稿才带：开单时的当前可用库存，不落库 */
+  /** 草稿才带：可用库存，不落库。选了库位时是那一处的数量，没选是整批结存 */
   availableQty?: number
+  /** 草稿才带：整批结存（不分库位）。超量拦截按它——选的那一处不够，过账会从别处补 */
+  batchQty?: number
   /**
-   * 库位。草稿：开单时选的那一处（同一批货分放几处时按处选，2026-10-23），空串 = 不指定、过账按先进先出扣；
-   * 出库单过账后改成实际扣的位置快照（扣了几处时如「A区(25)、B区(5)」）；退货单是货放回的那一处
+   * 开单时选的库位（同一批货分放几处时按处选，2026-10-23）：出库先从这一处扣，退货放回这一处。
+   * 空串 = 不指定，出库按先进先出扣。过账后不改（它是唯一约束的一部分）；
+   * 2026-10-23 之前过账的老单据，这里是当时的配货位置快照
    */
   location: string
+  /** 过账时库存实际在哪几处动了多少：出库是各处扣了多少，退货是放回了哪一处。草稿为空数组 */
+  pickedLocations: StockLocationSplit[]
+  /** pickedLocations 的一行文字（配货位置），如「A区」「A区(25)、B区(5)」；没动到任何库位为空串 */
+  pickedLocation: string
   /** 草稿没选库位时才带：这批货现在分在哪（同库存台账的文字），只展示 */
   locationSummary?: string
   /** 旧版（按单退货）遗留的原单行 id；按地址退货后恒为 0 */
@@ -446,9 +461,10 @@ export function getSalesOrder(db: AppDatabase, id: number): SalesOrder {
   if (order.status === 'DRAFT') {
     for (const item of items) {
       item.availableQty = getStockBalanceQty(db, item.goodsId, item.colorCode, order.warehouseId)
+      item.batchQty = item.availableQty
       if (order.docType !== 'OUT') continue
       if (item.location) {
-        // 开单时选了库位：可用量看那一处
+        // 开单时选了库位：可用量看那一处（不够的过账时从别处补，超量拦截看 batchQty）
         const split = getLocationSplits(db, item.goodsId, item.colorCode, order.warehouseId)
           .find(entry => entry.location === item.location)
         item.availableQty = split?.qty ?? 0
@@ -685,16 +701,13 @@ export function getBatchLocation(db: AppDatabase, goodsId: number, colorCode: st
 }
 
 /**
- * 出库这一笔实际从哪几处扣的（先进先出，见 db/stockLocation.ts），记成配货位置。
- * 只扣了一处时只写库位名；扣不到库位（负库存、从没记过库位）时退回批次的分布
+ * 过账时库存实际在哪几处动了多少（见 db/stockLocation.ts），写成配货位置。
+ * 只动了一处时只写库位名；一处库位都没动到（都是未指定库位的货）为空串
  */
-function takenLocationText(
-  taken: Array<{ location: string; qty: number }>,
-  fallback: () => string,
-) {
-  if (!taken.some(item => item.location)) return fallback()
-  if (taken.length === 1) return taken[0].location
-  return taken.map(item => `${item.location || '未指定'}(${item.qty})`).join('、')
+function pickedLocationText(picked: StockLocationSplit[]) {
+  if (!picked.some(item => item.location)) return ''
+  if (picked.length === 1) return picked[0].location
+  return picked.map(item => `${item.location || '未指定'}(${item.qty})`).join('、')
 }
 
 /* ── 建单 / 改单 / 删单 ───────────────────────────────────── */
@@ -833,19 +846,28 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
     const date = String(row.date)
     const operator = readPositiveNumber(operatorId) ?? 0
     const negativeLines: SalesPostResult['negativeLines'] = []
-    // 出库行记下过账这一刻的批次库位：之后批次挪了位置，这张单的配货位置也不该跟着变
-    const snapLocation = docType === 'OUT'
-      ? db.prepare('UPDATE sales_order_items SET location = ? WHERE id = ?')
-      : null
+    // 记下这一单库存实际在哪几处动了多少：之后批次挪了位置，配货位置也不跟着变；红冲照它原样放回 / 扣回
+    const savePicked = db.prepare('UPDATE sales_order_items SET picked_locations = ? WHERE id = ?')
 
     for (const item of items) {
+      const goodsId = Number(item.goods_id)
+      const colorCode = String(item.color_code ?? 'DF')
+      // 红冲单的明细抄了原单行实际动过的位置（见 salesReturn.ts reverseSalesOrder）
+      const sourcePicked = docType === 'REVERSAL' ? parseLocationRows(item.picked_locations) : []
+      // 冲出库单（回补）：原单从哪几处扣的就放回哪几处，一笔流水分到几处，库位分布由这里补
+      const restoring = docType === 'REVERSAL' && plan.sign > 0 && sourcePicked.length > 0
+      // 出库：先扣开单时选的那一处；退货：放回选的那一处；冲退货单（扣减）：先扣当初放回的那一处。
+      // 没有记录的老单据红冲按先进先出 / 放进最近那一处
+      const location = docType !== 'REVERSAL'
+        ? String(item.location ?? '')
+        : plan.sign < 0 ? (sourcePicked.find(split => split.location)?.location ?? '') : ''
       const result = postStockMovement(db, {
         date,
         type: plan.movementType,
-        goodsId: Number(item.goods_id),
+        goodsId,
         code: item.code,
         spec: item.spec,
-        colorCode: item.color_code,
+        colorCode,
         unit: item.unit,
         warehouseId,
         // 出库为负、退货为正（货回到库里）；红冲与原单相反
@@ -855,15 +877,11 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
         sourceLineId: Number(item.id),
         operatorId: operator,
         remark: String(item.remark ?? ''),
-        // 出库：先扣开单时选的那一处；退货：货放回选的那一处。
-        // 红冲单抄的是原单的配货位置快照（可能是「A区(25)、B区(5)」这种文字），不当库位用
-        location: docType === 'REVERSAL' ? '' : String(item.location ?? ''),
+        location,
+        skipLocation: restoring,
       })
-      // 同一批货分放几处时，记下这一单从哪几处扣的（过账后才知道），配货照这个去拿
-      snapLocation?.run(
-        takenLocationText(result.locationsTaken, () => getBatchLocation(db, result.goodsId, result.colorCode, warehouseId)),
-        Number(item.id),
-      )
+      if (restoring) absorbLocationSplits(db, sourcePicked, goodsId, colorCode, warehouseId)
+      savePicked.run(JSON.stringify(restoring ? sourcePicked : result.locationSplits), Number(item.id))
       if (result.wentNegative) {
         negativeLines.push({
           code: String(item.code ?? ''),
@@ -1009,8 +1027,11 @@ export interface SalesGoodsOption {
   spec: string
   unit: string
   colorCode: string
+  /** 这一处的可用量（同一批货分放几处时每处一行） */
   availableQty: number
-  /** 批次当前库位，空串 = 没记过 */
+  /** 整批结存（不分库位）。选的那一处不够时过账从别处补，超量拦截按它 */
+  batchQty: number
+  /** 库位，空串 = 未指定库位的货（从没记过库位） */
   location: string
   /** 商品绑定的规格 id（0 = 跟随尺寸默认），开单时显示折合用 */
   specId: number
@@ -1182,6 +1203,7 @@ export function searchSalesGoods(
       spec: String(row.spec ?? ''),
       unit: String(row.unit ?? ''),
       colorCode: String(row.color_code ?? '') || normalizeColorCode(''),
+      batchQty: balance,
       specId: Number(row.spec_id ?? 0),
       priceCents: price.priceCents,
       priceSource: price.source,
@@ -1503,6 +1525,7 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
 }
 
 export function rowToItem(row: Record<string, unknown>): SalesOrderItem {
+  const pickedLocations = parseLocationRows(row.picked_locations)
   return {
     id: Number(row.id),
     sourceItemId: Number(row.source_item_id ?? 0),
@@ -1518,6 +1541,8 @@ export function rowToItem(row: Record<string, unknown>): SalesOrderItem {
     priceSourceNote: String(row.price_source_note ?? ''),
     remark: String(row.remark ?? ''),
     location: String(row.location ?? ''),
+    pickedLocations,
+    pickedLocation: pickedLocationText(pickedLocations),
     ...(row.spec_id !== undefined ? { specId: Number(row.spec_id ?? 0) } : {}),
     ...(row.goods_spec !== undefined ? { goodsSpec: String(row.goods_spec ?? '') } : {}),
   }

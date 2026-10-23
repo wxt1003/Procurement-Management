@@ -555,15 +555,16 @@ export function reverseSalesOrder(
     const insert = db.prepare(`
       INSERT INTO sales_order_items
         (order_id, goods_id, code, spec, color_code, unit, qty,
-         price_cents, amount_cents, price_source, price_source_note, remark, source_item_id, location)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         price_cents, amount_cents, price_source, price_source_note, remark, source_item_id, location, picked_locations)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     for (const item of items) {
-      // 整单原样复制（含库位快照）。红冲只能整单冲，所以没有「选行」这回事
+      // 整单原样复制。红冲只能整单冲，所以没有「选行」这回事。
+      // picked_locations 抄原单行实际动过的位置：过账时照它把货原样放回（冲出库单）/ 从放回的那一处扣（冲退货单）
       insert.run(
         reversalId, item.goodsId, item.code, item.spec, item.colorCode, item.unit, item.qty,
         item.priceCents, item.amountCents, item.priceSource, item.priceSourceNote, item.remark, item.id,
-        item.location,
+        item.location, item.pickedLocations.length ? JSON.stringify(item.pickedLocations) : '',
       )
     }
 

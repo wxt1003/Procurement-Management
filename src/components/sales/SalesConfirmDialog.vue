@@ -153,6 +153,8 @@ const ICONS: Record<SalesConfirmTone, IconName> = {
   line-height: 1.6;
 }
 .sales-confirm .sc-note svg { flex: none; margin-top: 4px; }
+/* 几条提醒用换行分开（过账时缺货 + 库位不够） */
+.sales-confirm .sc-note span { white-space: pre-line; }
 
 .sales-confirm .sc-footer {
   padding: 12px 24px;

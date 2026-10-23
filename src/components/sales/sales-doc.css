@@ -375,6 +375,7 @@
 .sd-cell-input:focus { border-color: var(--fui-stroke-focus-1); }
 .sd-cell-input:disabled { color: var(--fui-text-disabled); }
 .sd-cell-input.is-err, .sd-cell-input.is-err:hover { border-color: var(--fui-danger-fg); color: var(--fui-danger-fg); }
+.sd-cell-input.is-warn, .sd-cell-input.is-warn:hover { border-color: var(--fui-warning-fg); }
 .sd-cell-input.is-text { width: 100%; text-align: left; font-family: var(--fui-font-base); }
 
 /* 明细行的编号 / 色号格：下拉框，编号点开就是搜索框（候选浮层各页自己画） */

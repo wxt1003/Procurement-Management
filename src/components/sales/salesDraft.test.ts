@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { conversionRowOf, lineCents, toItemDto, type SalesDraftItem } from './salesDraft'
+import { batchShortages, conversionRowOf, lineCents, locationShortLines, toItemDto, type SalesDraftItem } from './salesDraft'
 import { describeConversion } from '../../domain/specConversion'
 import type { SpecProfile } from '../../types'
 
 const base: SalesDraftItem = {
   goodsId: 1, code: '84301', spec: '400*800', colorCode: 'DF', unit: '片',
-  qty: 1, price: 0, priceSource: 'MANUAL', priceSourceNote: '', remark: '', availableQty: 10, location: '', locationSummary: '',
+  qty: 1, price: 0, priceSource: 'MANUAL', priceSourceNote: '', remark: '', availableQty: 10, batchQty: 10, location: '', locationSummary: '',
   specId: 0, goodsSpec: '400*800',
 }
 
@@ -25,6 +25,18 @@ assert.equal(toItemDto({ ...base, price: Number.NaN }).priceCents, 0)
 // 选的库位要提交（过账先从这一处扣）；只用来展示的分布不提交
 assert.equal(toItemDto({ ...base, location: 'A区' }).location, 'A区')
 assert.equal('locationSummary' in toItemDto({ ...base, locationSummary: 'A区(3)、B区(2)' }), false)
+
+// 超量看整批结存：选的那一处不够只是提醒（过账从别处补），同色号各库位合计超过结存才算缺货
+{
+  const a = { ...base, location: 'A区', qty: 8, availableQty: 5, batchQty: 20 }
+  assert.deepEqual(batchShortages([a]), [], 'A区 只有 5，但整批有 20：不算缺货')
+  assert.deepEqual(locationShortLines([a]), [a], '只提醒 A区 不够')
+  const b = { ...base, location: 'B区', qty: 15, availableQty: 15, batchQty: 20 }
+  const short = batchShortages([a, b])
+  assert.deepEqual(short.map(group => [group.qty, group.batchQty]), [[23, 20]], '两行合计 23 超过结存 20')
+  assert.deepEqual(locationShortLines([a, b]), [], '整批都不够的已经报了缺货，不再重复提醒库位')
+  assert.deepEqual(locationShortLines([{ ...base, qty: 15, availableQty: 10, batchQty: 10 }]), [], '没选库位的行不提醒库位')
+}
 
 
 // 折合按档案规格匹配尺寸：明细 spec 是「规格 + 品牌」，直接拿它去匹配永远对不上

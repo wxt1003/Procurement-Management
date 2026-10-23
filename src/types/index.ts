@@ -1402,13 +1402,19 @@ export interface SalesOrderItem {
   priceSource: PriceSource
   priceSourceNote: string
   remark: string
-  /** 草稿才带：开单时的当前可用库存。已过账的单是历史事实，不现取 */
+  /** 草稿才带：可用库存。选了库位时是那一处的数量，没选是整批结存。已过账的单是历史事实，不现取 */
   availableQty?: number
+  /** 草稿才带：整批结存（不分库位）。超量拦截按它——选的那一处不够，过账会从别处补 */
+  batchQty?: number
   /**
-   * 库位。草稿：开单时选的那一处（同一批货分放几处时按处选），空串 = 不指定、过账按先进先出扣；
-   * 出库单过账后是实际扣的位置快照（扣了几处时如「A区(25)、B区(5)」）；退货单是货放回的那一处
+   * 开单时选的库位：出库先从这一处扣，退货放回这一处；空串 = 不指定。过账后不改。
+   * 2026-10-23 之前过账的老单据，这里是当时的配货位置快照
    */
   location: string
+  /** 过账时库存实际在哪几处动了多少：出库是各处扣了多少，退货是放回了哪一处。草稿为空数组 */
+  pickedLocations?: StockLocationSplit[]
+  /** 配货位置文字，如「A区」「A区(25)、B区(5)」；草稿、没动到任何库位时为空串 */
+  pickedLocation?: string
   /** 草稿没选库位时才带：这批货现在分在哪，只展示 */
   locationSummary?: string
   /** 旧版（按单退货）遗留字段；按地址退货后恒为 0 */
@@ -1712,6 +1718,8 @@ export interface SalesGoodsOption {
   colorCode: string
   /** 这一处的可用量（同一批货分放几处时每处一行） */
   availableQty: number
+  /** 整批结存（不分库位）。选的那一处不够时过账从别处补，超量拦截按它 */
+  batchQty: number
   /** 库位，空串 = 未指定库位的货（从没记过库位） */
   location: string
   /** 商品绑定的规格 id（0 = 跟随尺寸默认），开单时显示折合用 */

@@ -90,7 +90,8 @@ function takeFrom(rows: SplitRow[], qty: number, taken: StockLocationSplit[]): n
 
 /**
  * 一笔流水过账后更新库位分布，由 postStockMovement 调用（结存已经刷新过）。
- * 返回出库时各库位扣了多少（入库返回空数组），销售单据拿它记配货位置。
+ * 返回各库位动了多少：出库是各处扣了多少，入库是放进了哪一处（location 空串 = 未指定库位）。
+ * 销售单据拿它记配货位置，红冲再按它原样放回 / 扣回。
  */
 export function applyLocationMovement(
   db: AppDatabase,
@@ -116,7 +117,8 @@ export function applyLocationMovement(
     } else if (named) {
       rows.push({ location: named, qty, since: nowLocal() })
     }
-    // 既没指定、也从没记过库位：留在「未指定」里，不用写
+    // 既没指定、也从没记过库位：留在「未指定」里，不用写（记成放进了 location 空串那一处）
+    taken.push({ location: target?.location ?? named, qty })
   } else {
     let remaining = -qty
     // 未指定库位的货：过账前结存比各库位之和多出来的那部分（要在动库位数量之前算）
@@ -230,8 +232,9 @@ export function parseLocationRows(value: unknown): Array<{ location: string; qty
 }
 
 /**
- * 编号合并：被合并批次的库位分布并进保留的批次，同名库位数量相加。
- * 数量已经由合并流水转过去了（那笔入库流水带 skipLocation，不自动落库位），这里只补分布。
+ * 把一份库位分布并进批次，同名库位数量相加；location 空串的部分留在「未指定」里。
+ * 数量已经由流水加过了（那笔入库流水带 skipLocation，不自动落库位），这里只补分布。
+ * 用在编号合并（被合并批次的分布并过来）和销售单红冲（按原单实际扣的位置放回去）。
  */
 export function absorbLocationSplits(
   db: AppDatabase,

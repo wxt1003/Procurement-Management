@@ -58,11 +58,11 @@ try {
   assert.deepEqual(splits(), [{ location: 'A区', qty: 30 }, { location: 'B区', qty: 25 }, { location: '', qty: 10 }])
 
   /* ── 出库：先扣未指定的，再先进先出 ── */
-  assert.deepEqual(move(-15).locationsTaken, [{ location: '', qty: 10 }, { location: 'A区', qty: 5 }])
+  assert.deepEqual(move(-15).locationSplits, [{ location: '', qty: 10 }, { location: 'A区', qty: 5 }])
   assert.deepEqual(splits(), [{ location: 'A区', qty: 25 }, { location: 'B区', qty: 25 }])
 
   /* ── 指明库位的出库先扣那一处（采购退货 / 红冲按原入库行） ── */
-  assert.deepEqual(move(-30, 'B区').locationsTaken, [{ location: 'B区', qty: 25 }, { location: 'A区', qty: 5 }])
+  assert.deepEqual(move(-30, 'B区').locationSplits, [{ location: 'B区', qty: 25 }, { location: 'A区', qty: 5 }])
   assert.deepEqual(splits(), [{ location: 'A区', qty: 20 }])
 
   /* ── 卖超（负库存）：各库位扣空，之和不超过结存 ── */
@@ -112,6 +112,12 @@ try {
       INSERT INTO sales_orders (id) VALUES (1), (2);
       INSERT INTO sales_order_items (order_id, goods_id, color_code, qty, cost_amount_cents) VALUES (1, 7, 'K1', 3, 900), (2, 7, 'K1', 1, 300);
       INSERT INTO sales_return_sources VALUES (2, 1);
+      -- 和销售明细不相干的表里早就有的悬空引用：换表只核对牵涉的表，不能因为它升级失败
+      CREATE TABLE quotes (id INTEGER PRIMARY KEY);
+      CREATE TABLE quote_items (id INTEGER PRIMARY KEY, quote_id INTEGER NOT NULL, FOREIGN KEY (quote_id) REFERENCES quotes(id));
+      PRAGMA foreign_keys = OFF;
+      INSERT INTO quote_items (quote_id) VALUES (999);
+      PRAGMA foreign_keys = ON;
     `)
     relaxSalesItemUniqueness(legacy as unknown as AppDatabase)
     const items = legacy.prepare('SELECT id, qty, cost_amount_cents, location FROM sales_order_items ORDER BY id').all()

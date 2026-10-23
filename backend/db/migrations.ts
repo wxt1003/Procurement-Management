@@ -1108,7 +1108,7 @@ export function upgradeDebtWriteOffType(db: AppDatabase) {
  * · 先关外键（PRAGMA 只能在事务外切），整个换表在一个事务里；
  * · 新表的建表语句取库里旧表的原文，只改表名和那条 UNIQUE——旧表上后来 ALTER 加的列（成本快照、库位……）
  *   都在原文里，一列不丢；
- * · 换完跑 foreign_key_check，有任何悬空引用就回滚，再开回外键。
+ * · 换完对销售明细和引用它的两张表跑 foreign_key_check，有悬空引用就回滚，再开回外键。
  * 索引随旧表一起删了，runApiMigrations 末尾的建索引语句会重建。幂等：已经是新约束就什么都不做。
  */
 export function relaxSalesItemUniqueness(db: AppDatabase) {
@@ -1137,7 +1137,10 @@ export function relaxSalesItemUniqueness(db: AppDatabase) {
       db.exec(`INSERT INTO sales_order_items_v2 (${columns}) SELECT ${columns} FROM sales_order_items`)
       db.exec('DROP TABLE sales_order_items')
       db.exec('ALTER TABLE sales_order_items_v2 RENAME TO sales_order_items')
-      const broken = db.prepare('PRAGMA foreign_key_check').all()
+      // 只查这次换表牵涉的三张表：不带表名会查整个库，别处早就有的悬空引用（和这次换表无关）会让升级失败、库打不开
+      const broken = ['sales_order_items', 'sales_return_allocations', 'sales_return_sources']
+        .filter(table => tableExists(db, table))
+        .flatMap(table => db.prepare(`PRAGMA foreign_key_check(${table})`).all())
       if (broken.length > 0) {
         throw new Error(`销售明细换表后外键对不上（${broken.length} 处），已回滚：${JSON.stringify(broken.slice(0, 3))}`)
       }

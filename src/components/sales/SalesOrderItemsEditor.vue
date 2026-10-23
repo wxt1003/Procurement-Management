@@ -16,7 +16,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { searchSalesGoods } from '../../services/salesService'
 import { useAppToast } from '../../composables/useAppToast'
 import { formatMoney } from '../../utils/money'
-import { conversionRowOf, lineCents, type SalesColorChoice, type SalesDraftItem } from './salesDraft'
+import { batchShortages, conversionRowOf, lineCents, type SalesColorChoice, type SalesDraftItem } from './salesDraft'
 import type { SalesGoodsOption } from '../../types'
 import SalesGoodsAdvancedSearch from './SalesGoodsAdvancedSearch.vue'
 import SalesColorSelect from './SalesColorSelect.vue'
@@ -258,6 +258,7 @@ function pick(option: SalesGoodsOption, target = activeIndex.value ?? -1) {
     current.location = option.location
     current.locationSummary = ''
     current.availableQty = option.availableQty
+    current.batchQty = option.batchQty
     void focusRow(option.goodsId, option.colorCode, option.location, 'qty')
     return
   }
@@ -277,6 +278,7 @@ function pick(option: SalesGoodsOption, target = activeIndex.value ?? -1) {
     priceSourceNote: keepPrice || noPrice ? '' : option.priceSourceNote,
     remark: old?.remark ?? '',
     availableQty: option.availableQty,
+    batchQty: option.batchQty,
     location: option.location,
     locationSummary: '',
     specId: option.specId ?? 0,
@@ -305,6 +307,17 @@ async function loadColors(item: SalesDraftItem): Promise<SalesColorChoice<SalesG
       current: option.colorCode === item.colorCode && option.location === item.location,
       value: option,
     }))
+}
+
+/** 整批都不够的「编号 × 色号」（同色号各库位行合计和结存比）：数量框标红 */
+const shortBatches = computed(() => new Set(batchShortages(items.value).map(group => `${group.goodsId}|${group.colorCode}`)))
+const isBatchShort = (item: SalesDraftItem) => shortBatches.value.has(`${item.goodsId}|${item.colorCode}`)
+/** 选了库位、那一处不够（整批够）：数量框标黄，过账时不足的部分从别处补 */
+const isLocationShort = (item: SalesDraftItem) => Boolean(item.location) && item.qty > item.availableQty && !isBatchShort(item)
+function qtyTitle(item: SalesDraftItem) {
+  if (isBatchShort(item)) return `超出可用库存（整批结存 ${item.batchQty}）`
+  if (isLocationShort(item)) return `${item.location} 只有 ${item.availableQty}，过账时不足的 ${Math.round((item.qty - item.availableQty) * 10000) / 10000} 从别处补`
+  return undefined
 }
 
 function pickColor(index: number, choice: SalesColorChoice<SalesGoodsOption>) {
@@ -465,9 +478,9 @@ defineExpose({ focusCode })
           </td>
           <td class="num">
             <input
-              class="sd-cell-input qty-input" :class="{ 'is-err': item.qty > item.availableQty }"
+              class="sd-cell-input qty-input" :class="{ 'is-err': isBatchShort(item), 'is-warn': isLocationShort(item) }"
               @keydown.enter="enterTo($event, 'price')"
-              :value="item.qty" :title="item.qty > item.availableQty ? `超出可用库存（可用 ${item.availableQty}）` : undefined"
+              :value="item.qty" :title="qtyTitle(item)"
               @change="setQty(item, ($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value = String(item.qty)"
             >
             <span class="muted unit">{{ item.unit }}</span>

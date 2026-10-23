@@ -124,7 +124,8 @@ function cellText(key: string, item: SalesOrderItem, index: number) {
     case 'code': return item.code
     case 'spec': return item.spec
     case 'color': return colorLabel(item.colorCode)
-    case 'location': return item.location
+    // 过账后打实际配货位置（可能分几处），草稿打选的库位
+    case 'location': return item.pickedLocation || item.location
     case 'unit': return item.unit
     case 'qty': return qtyText(item.qty)
     case 'price': return money(item.priceCents)
