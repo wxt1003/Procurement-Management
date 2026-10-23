@@ -1,5 +1,6 @@
 /** 商品、规格、供应商、进货记录、采购单、报价单 */
 import {
+  PERMISSION_KEYS,
   addGoodsSpec,
   addGoodsUnit,
   addSupplierType,
@@ -72,85 +73,92 @@ import {
   readQuoteFilters,
   readSupplierFilters,
 } from '../requestFilters'
-import type { RouteDef } from '../router'
+import type { RouteAuth, RouteDef } from '../router'
 
-/** 商品档案、供应商、进货、报价由店员日常维护，登录即可操作 */
+/*
+ * 进货记录、采购单分查看 / 编辑两个权限点（2026-10-23）。编辑含查看，所以读接口两个都认；
+ * EDIT 放前面，两个都没有时报错文案落在「查看进货管理」上
+ */
+const PURCHASE_VIEW: RouteAuth = { permission: [PERMISSION_KEYS.PURCHASE_EDIT, PERMISSION_KEYS.PURCHASE_VIEW] }
+const PURCHASE_EDIT: RouteAuth = { permission: PERMISSION_KEYS.PURCHASE_EDIT }
+
+/** 商品档案、供应商、报价由店员日常维护，登录即可操作；进货要单独授权 */
 export const catalogRoutes: RouteDef[] = [
   /* ── 进货记录 ── */
-  { method: 'GET', path: '/api/purchases', auth: 'user', handler: ({ db, url }) => getPurchases(db, readPurchaseFilters(url)) },
+  { method: 'GET', path: '/api/purchases', auth: PURCHASE_VIEW, handler: ({ db, url }) => getPurchases(db, readPurchaseFilters(url)) },
   {
-    method: 'GET', path: '/api/purchases/addresses', auth: 'user',
+    method: 'GET', path: '/api/purchases/addresses', auth: PURCHASE_VIEW,
     handler: ({ db, query }) => getPurchaseAddresses(db, query('query') || ''),
   },
   {
-    method: 'GET', path: '/api/purchases/dashboard-stats', auth: 'user',
+    method: 'GET', path: '/api/purchases/dashboard-stats', auth: PURCHASE_VIEW,
     handler: ({ db, url }) => getDashboardStats(db, readPurchaseFilters(url)),
   },
-  { method: 'GET', path: '/api/purchases/:id', auth: 'user', handler: ({ db, id }) => getPurchase(db, id()) },
-  { method: 'POST', path: '/api/purchases', auth: 'user', handler: async ({ body, db }) => createPurchase(db, await body()) },
+  { method: 'GET', path: '/api/purchases/:id', auth: PURCHASE_VIEW, handler: ({ db, id }) => getPurchase(db, id()) },
+  { method: 'POST', path: '/api/purchases', auth: PURCHASE_EDIT, handler: async ({ body, db }) => createPurchase(db, await body()) },
   {
-    method: 'PUT', path: '/api/purchases/:id', auth: 'user',
+    method: 'PUT', path: '/api/purchases/:id', auth: PURCHASE_EDIT,
     handler: async ({ body, db, id }) => {
       const purchaseId = id()
       return updatePurchase(db, purchaseId, await body())
     },
   },
-  { method: 'DELETE', path: '/api/purchases/:id', auth: 'user', handler: ({ db, id }) => { deletePurchase(db, id()) } },
+  { method: 'DELETE', path: '/api/purchases/:id', auth: PURCHASE_EDIT, handler: ({ db, id }) => { deletePurchase(db, id()) } },
 
   /* ── 采购单 ── */
   {
-    method: 'GET', path: '/api/purchase-orders', auth: 'user',
+    method: 'GET', path: '/api/purchase-orders', auth: PURCHASE_VIEW,
     handler: ({ db, url }) => getPurchaseOrders(db, readPurchaseOrderFilters(url)),
   },
   {
-    method: 'GET', path: '/api/purchase-orders/stats', auth: 'user',
+    method: 'GET', path: '/api/purchase-orders/stats', auth: PURCHASE_VIEW,
     handler: ({ db, url }) => getPurchaseOrderStats(db, readPurchaseOrderFilters(url)),
   },
-  { method: 'GET', path: '/api/purchase-orders/next-number', auth: 'user', handler: ({ db }) => getNextPurchaseOrderNo(db) },
+  { method: 'GET', path: '/api/purchase-orders/next-number', auth: PURCHASE_VIEW, handler: ({ db }) => getNextPurchaseOrderNo(db) },
   {
-    method: 'GET', path: '/api/purchase-orders/items/export', auth: 'user',
+    method: 'GET', path: '/api/purchase-orders/items/export', auth: PURCHASE_VIEW,
     handler: ({ db, url }) => getPurchaseOrderItemsForExport(db, readPurchaseOrderFilters(url)),
   },
-  { method: 'GET', path: '/api/purchase-orders/:id', auth: 'user', handler: ({ db, id }) => getPurchaseOrder(db, id()) },
-  { method: 'POST', path: '/api/purchase-orders', auth: 'user', handler: async ({ body, db }) => createPurchaseOrder(db, await body()) },
+  { method: 'GET', path: '/api/purchase-orders/:id', auth: PURCHASE_VIEW, handler: ({ db, id }) => getPurchaseOrder(db, id()) },
+  { method: 'POST', path: '/api/purchase-orders', auth: PURCHASE_EDIT, handler: async ({ body, db }) => createPurchaseOrder(db, await body()) },
   {
-    method: 'PUT', path: '/api/purchase-orders/:id/payment', auth: 'user',
+    method: 'PUT', path: '/api/purchase-orders/:id/payment', auth: PURCHASE_EDIT,
     handler: async ({ body, db, id }) => {
       const orderId = id()
       return payPurchaseOrder(db, orderId, await body())
     },
   },
   {
-    method: 'PUT', path: '/api/purchase-orders/:id/payment-correction', auth: 'user',
+    method: 'PUT', path: '/api/purchase-orders/:id/payment-correction', auth: PURCHASE_EDIT,
     handler: async ({ body, db, id }) => {
       const orderId = id()
       return correctPurchaseOrderPayAmount(db, orderId, await body())
     },
   },
-  { method: 'DELETE', path: '/api/purchase-orders/:id/payment', auth: 'user', handler: ({ db, id }) => undoPurchaseOrderPayment(db, id()) },
+  { method: 'DELETE', path: '/api/purchase-orders/:id/payment', auth: PURCHASE_EDIT, handler: ({ db, id }) => undoPurchaseOrderPayment(db, id()) },
   {
-    method: 'PUT', path: '/api/purchase-orders/:id', auth: 'user',
+    method: 'PUT', path: '/api/purchase-orders/:id', auth: PURCHASE_EDIT,
     handler: async ({ body, db, id }) => {
       const orderId = id()
       return updatePurchaseOrder(db, orderId, await body())
     },
   },
-  { method: 'DELETE', path: '/api/purchase-orders/:id', auth: 'user', handler: ({ db, id }) => { deletePurchaseOrder(db, id()) } },
-  { method: 'POST', path: '/api/purchase-orders/:id/open', auth: 'user', handler: ({ db, id }) => openPurchaseOrder(db, id()) },
-  { method: 'POST', path: '/api/purchase-orders/:id/void', auth: 'user', handler: ({ db, id }) => voidPurchaseOrder(db, id()) },
+  { method: 'DELETE', path: '/api/purchase-orders/:id', auth: PURCHASE_EDIT, handler: ({ db, id }) => { deletePurchaseOrder(db, id()) } },
+  { method: 'POST', path: '/api/purchase-orders/:id/open', auth: PURCHASE_EDIT, handler: ({ db, id }) => openPurchaseOrder(db, id()) },
+  { method: 'POST', path: '/api/purchase-orders/:id/void', auth: PURCHASE_EDIT, handler: ({ db, id }) => voidPurchaseOrder(db, id()) },
   {
-    method: 'POST', path: '/api/purchase-orders/:id/pickups', auth: 'user',
+    method: 'POST', path: '/api/purchase-orders/:id/pickups', auth: PURCHASE_EDIT,
     handler: async ({ body, db, id }) => {
       const orderId = id()
       return createPurchasePickupBatch(db, orderId, await body())
     },
   },
   {
-    method: 'DELETE', path: '/api/purchase-pickup-batches/:key', auth: 'user',
+    method: 'DELETE', path: '/api/purchase-pickup-batches/:key', auth: PURCHASE_EDIT,
     handler: ({ db, params }) => deletePurchasePickupBatch(db, params.key),
   },
-  { method: 'POST', path: '/api/purchase-pickups', auth: 'user', handler: async ({ body, db }) => createPurchasePickup(db, await body()) },
-  { method: 'DELETE', path: '/api/purchase-pickups/:id', auth: 'user', handler: ({ db, id }) => deletePurchasePickup(db, id()) },
+  { method: 'POST', path: '/api/purchase-pickups', auth: PURCHASE_EDIT, handler: async ({ body, db }) => createPurchasePickup(db, await body()) },
+  { method: 'DELETE', path: '/api/purchase-pickups/:id', auth: PURCHASE_EDIT, handler: ({ db, id }) => deletePurchasePickup(db, id()) },
 
   /* ── 报价单 ── */
   { method: 'GET', path: '/api/quotes', auth: 'user', handler: ({ db, url }) => getQuotes(db, readQuoteFilters(url)) },

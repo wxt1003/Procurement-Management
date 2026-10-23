@@ -89,7 +89,7 @@ export function getStorageLocationUsageMap(db: AppDatabase): Record<string, Stor
     if (usage) usage.inboundItems = Number(row.count ?? 0)
   }
   const batchRows = db.prepare(`
-    SELECT location, COUNT(*) AS count FROM stock_batch_locations GROUP BY location
+    SELECT location, COUNT(*) AS count FROM stock_location_balances GROUP BY location
   `).all() as { location: string; count: number }[]
   for (const row of batchRows) {
     const usage = map[row.location]

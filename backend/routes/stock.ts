@@ -37,7 +37,7 @@ import {
   setGoodsPrices,
   setStockAlertRules,
   setStockNegativePolicy,
-  updateBatchLocation,
+  moveBatchLocation,
   updatePriceTier,
   updateStockCountOrder,
   voidStockCountOrder,
@@ -70,12 +70,22 @@ export const stockRoutes: RouteDef[] = [
     method: 'GET', path: '/api/stock/balances', auth: 'user', versionCheck: false,
     handler: ({ db, url }) => getStockBalances(db, readStockBalanceFilters(url)),
   },
-  // 台账上改批次库位（货挪了地方）。只动位置不动数量；谁能在入库时定库位，谁就能改
+  // 台账上挪库位（货挪了地方）：把某一处的数量（全部或部分）挪到另一处，不动结存总数。
+  // 目标库位已有这批货时返回 409 LOCATION_MERGE_REQUIRED，前端问过用户再带 merge: true 重发。
+  // 谁能在入库时定库位，谁就能改
   {
     method: 'PUT', path: '/api/stock/batch-location', auth: INBOUND_APPROVE, versionCheck: false,
     handler: async ({ body, db }) => {
       const data = await body()
-      return updateBatchLocation(db, data?.goodsId, data?.colorCode, data?.warehouseId, data?.location)
+      return moveBatchLocation(db, {
+        goodsId: data?.goodsId,
+        colorCode: data?.colorCode,
+        warehouseId: data?.warehouseId,
+        from: data?.from,
+        to: data?.to,
+        qty: data?.qty,
+        merge: data?.merge,
+      })
     },
   },
   // 台账上禁用 / 启用批次（这批不会再到货）。只拦入库，所以和改库位一样归「审核采购入库」

@@ -21,6 +21,7 @@ import PurchasePaymentPopover from './purchase/PurchasePaymentPopover.vue'
 import GoodsFormModal from './goods/GoodsFormModal.vue'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
+import { usePermissions } from '../composables/usePermissions'
 import { useSpecProfiles } from '../composables/useSpecProfiles'
 import { usePurchaseList } from '../composables/purchase/usePurchaseList'
 import { usePurchasePayment } from '../composables/purchase/usePurchasePayment'
@@ -33,6 +34,8 @@ import { formatSignedNumber } from '../domain/purchasePresentation'
 import type { PurchaseOrder, PurchaseRecord } from '../types'
 
 const toast = useToast()
+/* 只有「查看进货管理」：录入区、新建采购单、编辑 / 删除 / 付款都不显示（后端同样拦写接口） */
+const { canEditPurchase } = usePermissions()
 const PURCHASE_TOAST_LIFE = 3000
 function showToast(message: ToastMessageOptions) {
   toast.add({ ...message, life: PURCHASE_TOAST_LIFE })
@@ -291,6 +294,7 @@ async function onPurchaseShortcut(e: KeyboardEvent) {
   // 录入区两个 Tab 下都在，所以 F1/F2 只按弹窗屏蔽，不按 Tab 屏蔽
   // Don't fire while any modal is open (payment / picker / quick-add / copy)
   if (paymentTarget.value || pickerVisible.value || quickAddVisible.value || purchaseCopyDialogVisible.value) return
+  if (!canEditPurchase.value) return
   if (e.key === 'Escape' && editingRecord.value) {
     e.preventDefault()
     e.stopPropagation()
@@ -372,6 +376,11 @@ async function openFromRoute() {
   }
   const id = Number(route.query.edit)
   if (!(id > 0) || deepLinkBusy) return
+  if (!canEditPurchase.value) {
+    void router.replace({ query: { ...route.query, edit: undefined } })
+    showToast({ severity: 'warn', summary: '没有编辑进货的权限', detail: '只能查看进货记录' })
+    return
+  }
   deepLinkBusy = true
   try {
     void router.replace({ query: { ...route.query, edit: undefined } })
@@ -442,7 +451,7 @@ onBeforeUnmount(disablePurchaseShortcut)
           <FluentIcon :name="exportBusy ? 'sync' : 'document-table'" :size="14" :class="{ spin: exportBusy }" />
           <span>导出 Excel</span>
         </Button>
-        <Button size="small" title="一次向供货商开单多个编号，货可分批提取" @click="createOrder">
+        <Button v-if="canEditPurchase" size="small" title="一次向供货商开单多个编号，货可分批提取" @click="createOrder">
           <FluentIcon name="add" :size="14" />
           <span>新建采购单</span>
         </Button>
@@ -455,6 +464,7 @@ onBeforeUnmount(disablePurchaseShortcut)
 
     <!-- 录入区常驻：直发单行录入是高频动作，两个页签下都在；备货走「新建采购单」单据页 -->
     <PurchaseEntryPanel
+      v-if="canEditPurchase"
       ref="entryPanel"
       :describe-conversion="describeRow"
       :form="form"
@@ -503,6 +513,7 @@ onBeforeUnmount(disablePurchaseShortcut)
         :describe-conversion="describeRow"
         :format-signed-number="formatSignedNumber"
         :copy-purchase-cell="copyPurchaseCell"
+        :readonly="!canEditPurchase"
         @row-contextmenu="onPurchaseRowContextMenu"
         @cycle-pay="onCyclePay"
         @edit="openEdit"

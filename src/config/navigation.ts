@@ -1,4 +1,5 @@
 import type { IconName } from '../components/common/icons'
+import type { PermissionKey } from '../types'
 /**
  * 左侧导航的分组与页面，同时也是顶部标题栏路径（面包屑）的数据来源。
  * 两处共用一份，页面名和分组调整后侧边栏与标题栏的「分组 > 页面」一起变。
@@ -8,6 +9,8 @@ export interface NavItem {
   label: string
   icon: IconName
   adminOnly?: boolean
+  /** 持有其中任一业务权限才显示（管理员总是显示） */
+  permissions?: readonly PermissionKey[]
   /** 只在本门店有老系统（lk361）数据时显示 */
   needsLegacy?: boolean
 }
@@ -33,7 +36,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: '销售与采购',
     items: [
       { path: '/sales-orders', label: '销售业务', icon: 'cart' },
-      { path: '/purchase', label: '进货管理', icon: 'receipt' },
+      { path: '/purchase', label: '进货管理', icon: 'receipt', permissions: ['purchase.view', 'purchase.edit'] },
       { path: '/stock-inbound', label: '采购入库', icon: 'clipboard-list' },
       // 结存台账与盘点单是同一页的两个页签
       { path: '/stock', label: '库存管理', icon: 'box' },
@@ -80,11 +83,18 @@ export const SETTINGS_NAV: NavSection = {
   items: [{ path: '/settings', label: '参数设置', icon: 'settings' }],
 }
 
-export function visibleNavSections(isAdmin: boolean, hasLegacy = false): NavSection[] {
+export function visibleNavSections(
+  isAdmin: boolean,
+  hasLegacy = false,
+  granted: readonly PermissionKey[] = [],
+): NavSection[] {
+  const permitted = (item: NavItem) =>
+    isAdmin || !item.permissions || item.permissions.some(key => granted.includes(key))
   return NAV_SECTIONS
     .map(section => ({
       ...section,
-      items: section.items.filter(item => (isAdmin || !item.adminOnly) && (hasLegacy || !item.needsLegacy)),
+      items: section.items.filter(item =>
+        (isAdmin || !item.adminOnly) && (hasLegacy || !item.needsLegacy) && permitted(item)),
     }))
     .filter(section => section.items.length > 0)
 }

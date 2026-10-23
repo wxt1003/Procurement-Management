@@ -19,8 +19,10 @@ export interface SalesDraftItem {
   remark: string
   /** 可用库存（草稿现取），只用于超量提示，不提交 */
   availableQty: number
-  /** 批次当前库位，只展示，不提交——过账时后端自己快照 */
+  /** 开单时选的库位（同一批货分放几处时按处选），提交；过账先从这一处扣。空串 = 不指定，按先进先出 */
   location: string
+  /** 没选库位的老草稿：这批货现在分在哪，只展示，不提交 */
+  locationSummary: string
   /** 商品绑定的规格 id（0 = 跟随尺寸默认），只用于显示折合，不提交 */
   specId: number
   /** 商品档案上的规格（不含品牌），折合按它匹配尺寸；spec 是「规格 + 品牌」。只展示，不提交 */
@@ -47,6 +49,7 @@ export function draftFromItem(item: SalesOrderItem): SalesDraftItem {
     // 后端只给草稿带可用量；拿不到就用开单量兜住，免得整列标红
     availableQty: item.availableQty ?? item.qty,
     location: item.location,
+    locationSummary: item.locationSummary ?? '',
     specId: item.specId ?? 0,
     goodsSpec: item.goodsSpec ?? '',
   }
@@ -64,6 +67,7 @@ export function toItemDto(item: SalesDraftItem): SalesOrderItemDto {
     priceSource: item.priceSource,
     priceSourceNote: item.priceSourceNote,
     remark: item.remark.trim(),
+    location: item.location,
   }
 }
 
@@ -84,6 +88,10 @@ export interface SalesColorChoice<V> {
   warn?: boolean
   /** 不能选（比如已退完） */
   disabled?: boolean
+  /** 同一色号分放几处时每处一项，用它区分；不传按色号 */
+  key?: string
+  /** 是不是这一行现在的那一项；不传按色号相同判断 */
+  current?: boolean
   value: V
 }
 

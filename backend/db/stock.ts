@@ -37,7 +37,14 @@ import {
   maskCostFieldsAll,
 } from './permission'
 import { writeLog } from './log'
-import { getStorageLocations } from './storageLocation'
+import {
+  applyLocationMovement,
+  composeSplits,
+  formatLocationSplits,
+  locationRowsSql,
+  parseLocationRows,
+  type StockLocationSplit,
+} from './stockLocation'
 import { batchAverageCostSql } from './salesCost'
 import { displayColorCode, getDfLabel, getStockAlertRules, getStockStaleDays } from './stockAlertRules'
 
@@ -118,8 +125,10 @@ export interface StockBalance {
   warehouseName: string
   qty: number
   updatedAt: string
-  /** 批次当前库位（最近一次入库时指定的），空串 = 没记过 */
+  /** 库位分布的一行文字：一处时是库位名，多处时如「A区-3(30)、B区-1(20)」；空串 = 没记过 */
   location: string
+  /** 库位分布，先进货的在前；location 空串 = 未指定库位的货 */
+  locations: StockLocationSplit[]
   /**
    * 该格子最近一笔入库的成本（整数分）。无 `view.cost` 权限时被置 null。
    * 取「最近一笔」而不是加权平均：M6 才做成本核算，在那之前给个参考值，
@@ -240,7 +249,7 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
       g.code, g.brand, g.spec, g.spec_unit, g.unit, g.spec_id,
       w.name AS warehouse_name,
       COALESCE(s.name, '') AS supplier_name,
-      COALESCE(l.location, '') AS location,
+      ${locationRowsSql('b')} AS location_rows,
       (dis.goods_id IS NOT NULL) AS disabled,
       (
         SELECT m.cost_cents FROM stock_movements m
@@ -253,8 +262,6 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
     JOIN goods g ON g.id = b.goods_id
     LEFT JOIN suppliers s ON s.id = g.supplier_id
     LEFT JOIN warehouses w ON w.id = b.warehouse_id
-    LEFT JOIN stock_batch_locations l
-      ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
     LEFT JOIN stock_batch_disabled dis
       ON dis.goods_id = b.goods_id AND dis.color_code = b.color_code AND dis.warehouse_id = b.warehouse_id
     WHERE ${whereSql}${extraWhere}
@@ -316,6 +323,7 @@ function idleDaysSince(since: unknown, qty: number): number | null {
 const BALANCE_COST_FIELDS = ['lastCostCents'] as const
 
 function rowToStockBalance(row: Record<string, unknown>): StockBalance {
+  const locations = composeSplits(parseLocationRows(row.location_rows), roundQty(Number(row.qty ?? 0)))
   return {
     goodsId: Number(row.goods_id ?? 0),
     code: String(row.code ?? ''),
@@ -330,7 +338,8 @@ function rowToStockBalance(row: Record<string, unknown>): StockBalance {
     warehouseName: String(row.warehouse_name ?? ''),
     qty: Number(row.qty ?? 0),
     updatedAt: String(row.updated_at ?? ''),
-    location: String(row.location ?? ''),
+    location: formatLocationSplits(locations),
+    locations,
     lastCostCents: row.last_cost_cents == null ? null : Number(row.last_cost_cents),
     idleDays: idleDaysSince(row.idle_since, Number(row.qty ?? 0)),
     disabled: Number(row.disabled ?? 0) === 1,
@@ -764,6 +773,13 @@ export interface StockMovementInput {
   sourceLineId?: unknown
   operatorId?: unknown
   remark?: unknown
+  /**
+   * 库位（db/stockLocation.ts）。入库：放到这一处，不填放进最近进货的那一处；
+   * 出库：先扣这一处（红冲、采购退货按原入库行），不填按先进先出
+   */
+  location?: unknown
+  /** 调用方自己处理库位分布（编号合并把被合并批次的分布整个并过去），这里不动 */
+  skipLocation?: boolean
 }
 
 export interface StockPostResult {
@@ -775,6 +791,8 @@ export interface StockPostResult {
   balanceQty: number
   /** 这笔过账是否把结存推成了负数（WARN 策略下会发生，调用方据此提示/记录） */
   wentNegative: boolean
+  /** 出库时各库位扣了多少（location 空串 = 未指定库位的货）；入库为空数组 */
+  locationsTaken: StockLocationSplit[]
 }
 
 /**
@@ -852,7 +870,10 @@ export function postStockMovement(db: AppDatabase, input: StockMovementInput): S
     }
 
     const balanceQty = refreshStockBalance(db, goodsId, colorCode, warehouseId)
-    return { movementId, goodsId, colorCode, warehouseId, balanceQty, wentNegative }
+    const locationsTaken = data.skipLocation
+      ? []
+      : applyLocationMovement(db, goodsId, colorCode, warehouseId, qty, data.location, balanceQty)
+    return { movementId, goodsId, colorCode, warehouseId, balanceQty, wentNegative, locationsTaken }
   })
   return post(input)
 }
@@ -969,8 +990,10 @@ export function resolveBatchColorCode(db: AppDatabase, goodsId: number, warehous
 export interface StockBatch {
   colorCode: string
   qty: number
-  /** 这批货现在放在哪个库位，空串 = 没记过 */
+  /** 这批货的「当前库位」：最近进货的那一处，入库没选库位时放这里。空串 = 没记过 */
   location: string
+  /** 库位分布，先进的在前（同库存台账） */
+  locations: StockLocationSplit[]
   /** 最近一次采购入库 / 盘点建账的日期；补货多半补最近进过的那几批，批次选择按它排。没有为空串 */
   lastInDate: string
   /**
@@ -990,7 +1013,7 @@ export function getBatchesByGoods(db: AppDatabase, goodsIds: number[], warehouse
   if (ids.length === 0) return result
   const rows = db.prepare(`
     SELECT
-      b.goods_id, b.color_code, b.qty, COALESCE(l.location, '') AS location,
+      b.goods_id, b.color_code, b.qty, ${locationRowsSql('b')} AS location_rows,
       (dis.goods_id IS NOT NULL) AS disabled,
       (
         SELECT MAX(m.date) FROM stock_movements m
@@ -998,92 +1021,28 @@ export function getBatchesByGoods(db: AppDatabase, goodsIds: number[], warehouse
           AND m.type IN ('PURCHASE_IN', 'OPENING')
       ) AS last_in_date
     FROM (${CELLS_WITH_SOLD_OUT_SQL}) b
-    LEFT JOIN stock_batch_locations l
-      ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
     LEFT JOIN stock_batch_disabled dis
       ON dis.goods_id = b.goods_id AND dis.color_code = b.color_code AND dis.warehouse_id = b.warehouse_id
     WHERE b.warehouse_id = ? AND b.goods_id IN (SELECT value FROM json_each(?))
     ORDER BY b.goods_id, (b.qty = 0), last_in_date DESC, b.color_code
   `).all(warehouseId, JSON.stringify(ids)) as Array<{
-    goods_id: number; color_code: string; qty: number; location: string; disabled: number; last_in_date: string | null
+    goods_id: number; color_code: string; qty: number; location_rows: string | null; disabled: number; last_in_date: string | null
   }>
   for (const row of rows) {
     const list = result.get(row.goods_id) ?? []
+    const locationRows = parseLocationRows(row.location_rows)
     list.push({
       colorCode: row.color_code,
       qty: roundQty(Number(row.qty)),
-      location: String(row.location ?? ''),
+      // 行按进货先后排，最后一行就是最近进货的那一处
+      location: locationRows[locationRows.length - 1]?.location ?? '',
+      locations: composeSplits(locationRows, roundQty(Number(row.qty))),
       lastInDate: String(row.last_in_date ?? ''),
       disabled: Number(row.disabled) === 1,
     })
     result.set(row.goods_id, list)
   }
   return result
-}
-
-/** 记下批次现在放在哪个库位，覆盖旧值。location 为空时不动——没指定不等于「搬走了」 */
-export function setBatchLocation(
-  db: AppDatabase,
-  goodsId: number,
-  colorCode: string,
-  warehouseId: number,
-  location: string,
-) {
-  const clean = location.trim()
-  if (!(goodsId > 0) || !clean) return
-  db.prepare(`
-    INSERT INTO stock_batch_locations (goods_id, color_code, warehouse_id, location, updated_at)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT (goods_id, color_code, warehouse_id)
-    DO UPDATE SET location = excluded.location, updated_at = excluded.updated_at
-  `).run(goodsId, colorCode, warehouseId, clean, nowLocal())
-}
-
-/**
- * 台账上手工改库位：货挪了地方，不经过任何单据。与 setBatchLocation 不同，
- * 这里空串表示「清掉库位」，而且只认库位字典里的名字（和入库时一样）。
- * 只改位置、不动数量，所以不写流水，只记操作日志。
- */
-export function updateBatchLocation(
-  db: AppDatabase,
-  goodsId: unknown,
-  colorCode: unknown,
-  warehouseId: unknown,
-  location: unknown,
-): string {
-  const gid = readPositiveNumber(goodsId)
-  const wid = readPositiveNumber(warehouseId)
-  const color = String(colorCode ?? '').trim()
-  if (!gid || !wid || !color) throw createValidationError('请指定要调整库位的批次')
-  const batch = db.prepare(`
-    SELECT g.code, COALESCE(l.location, '') AS location
-    FROM (${CELLS_WITH_SOLD_OUT_SQL}) b
-    JOIN goods g ON g.id = b.goods_id
-    LEFT JOIN stock_batch_locations l
-      ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
-    WHERE b.goods_id = ? AND b.color_code = ? AND b.warehouse_id = ?
-  `).get(gid, color, wid) as { code: string; location: string } | undefined
-  if (!batch) throw createValidationError('这个批次没有库存记录')
-
-  const clean = String(location ?? '').trim()
-  if (clean && !getStorageLocations(db).includes(clean)) {
-    throw createValidationError(`库位「${clean}」不在库位字典里，先到 设置 → 系统字段管理 添加`)
-  }
-  if (clean === batch.location) return clean
-
-  if (clean) {
-    setBatchLocation(db, gid, color, wid, clean)
-  } else {
-    db.prepare('DELETE FROM stock_batch_locations WHERE goods_id = ? AND color_code = ? AND warehouse_id = ?')
-      .run(gid, color, wid)
-  }
-  writeLog(
-    db,
-    `调整库位：<strong>${escapeHtml(batch.code)}</strong> 色号 ${escapeHtml(color)}，`
-      + `${escapeHtml(batch.location || '未指定')} → <strong>${escapeHtml(clean || '未指定')}</strong>`,
-    'goods',
-  )
-  return clean
 }
 
 /* ── 禁用批次 ─────────────────────────────────────────────── */

@@ -161,7 +161,7 @@ function onUpdateVisible(value: boolean) {
             <tr v-else-if="!searched" class="empty"><td colspan="7">填好条件，回车或点「搜索」</td></tr>
             <tr v-else-if="!results.length" class="empty"><td colspan="7">没有符合条件的商品</td></tr>
             <tr
-              v-for="option in results" v-else :key="`${option.goodsId}|${option.colorCode}`"
+              v-for="option in results" v-else :key="`${option.goodsId}|${option.colorCode}|${option.location}`"
               class="as-row" tabindex="0" @click="emit('pick', option)" @keydown.enter.stop.prevent="emit('pick', option)"
             >
               <td class="strong tnum">{{ option.code }}</td>

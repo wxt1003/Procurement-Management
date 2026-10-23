@@ -41,7 +41,7 @@ import {
   updateSalesReturn,
 } from '../services/salesService'
 import { getCustomers } from '../services/debtService'
-import { getPaymentMethods } from '../services/settingsService'
+import { getPaymentMethods, getStorageLocations } from '../services/settingsService'
 import { usePermissions } from '../composables/usePermissions'
 import { useCurrentWarehouse, useWarehouseSwitchGuard } from '../composables/useCurrentWarehouse'
 import { useAppToast } from '../composables/useAppToast'
@@ -125,7 +125,7 @@ const walkInAddressRef = ref<HTMLInputElement | null>(null)
 const emptyCashier = (): SalesCashierValue => ({ payments: [], roundOffCents: 0 })
 const cashier = ref<SalesCashierValue>(emptyCashier())
 const paymentMethods = ref<string[]>([])
-/** 本次退货量 / 单价（元，原样保存输入）。key = `${goodsId}|${colorCode}` */
+/** 本次退货量 / 单价（元，原样保存输入）。key = keyOf(line)，即 `${goodsId}|${colorCode}|${location}` */
 const qtyMap = ref<Record<string, string>>({})
 const priceMap = ref<Record<string, string>>({})
 const fees = ref<SalesFeeDraft[]>([])
@@ -199,7 +199,12 @@ function addRow() {
 
 /** 散客从商品库添加的行没有出货记录（free）：累计已售 / 已退 / 可退不适用 */
 type ReturnLine = LedgerReturnableLine & { free?: boolean }
-const keyOf = (line: LedgerReturnableLine) => `${line.goodsId}|${line.colorCode}`
+/**
+ * 一行 = 编号 × 色号 × 库位：退回的货分放几处时，同色号按库位分几行（2026-10-23），各放回各的库位。
+ * 可退量是按「编号 × 色号」算的，同色号几行合计不能超（colorKeyOf / colorQty）
+ */
+const keyOf = (line: LedgerReturnableLine) => `${line.goodsId}|${line.colorCode}|${line.location}`
+const colorKeyOf = (line: { goodsId: number; colorCode: string }) => `${line.goodsId}|${line.colorCode}`
 /** 「已退完」：散客不限数量，永远不算退完 */
 const isDoneLine = (line: LedgerReturnableLine) => !isWalkIn.value && line.returnableQty <= 0
 
@@ -327,7 +332,7 @@ function mergeLines(found: ReturnLine[], at?: number) {
   const next = [...current.lines]
   if (at === undefined) {
     next.push(...added)
-    next.sort((a, b) => a.code.localeCompare(b.code) || a.colorCode.localeCompare(b.colorCode))
+    next.sort((a, b) => a.code.localeCompare(b.code) || a.colorCode.localeCompare(b.colorCode) || a.location.localeCompare(b.location))
   } else {
     next.splice(Math.min(at, next.length), 0, ...added)
   }
@@ -463,9 +468,12 @@ async function placeLine(line: ReturnLine, target = activeKey.value) {
 async function loadColors(line: LedgerReturnableLine): Promise<SalesColorChoice<ReturnLine>[]> {
   if (isWalkIn.value) {
     const options = (await findWalkInGoods(line.code)).filter(option => option.goodsId === line.goodsId)
+    // 同一色号分放几处时每处一项：选的那一处就是退回的货放回去的地方
     return options.map(option => ({
       colorCode: option.colorCode,
       side: option.location || '未记库位',
+      key: `${option.colorCode}|${option.location}`,
+      current: option.colorCode === line.colorCode && option.location === line.location,
       value: freeLine(option, option.priceCents ?? 0),
     }))
   }
@@ -509,10 +517,10 @@ const brandSupplier = (option: SalesGoodsOption) => [option.brand, option.suppli
 
 /** 把这几个「编号 × 色号」从这个地址的出货记录里查出来并进清单（累计已售 / 已退 / 可退按地址汇总） */
 async function loadLinesFor(wanted: Array<{ goodsId: number; code: string; colorCode: string }>) {
-  const keys = new Set(wanted.map(item => `${item.goodsId}|${item.colorCode}`))
+  const keys = new Set(wanted.map(colorKeyOf))
   const codes = [...new Set(wanted.map(item => item.code))]
   const results = await Promise.all(codes.map(code => prepareLedgerReturn(ledgerId.value, code, warehouseId.value || undefined)))
-  mergeLines(results.flatMap(result => result.lines).filter(line => keys.has(keyOf(line))))
+  mergeLines(results.flatMap(result => result.lines).filter(line => keys.has(colorKeyOf(line))))
 }
 
 /** 从出库单点退货进来：只载入那张单开过的「编号 × 色号」，不列这个地址的其他出库记录 */
@@ -643,6 +651,63 @@ function setQty(line: LedgerReturnableLine, raw: string) {
   qtyMap.value = { ...qtyMap.value, [keyOf(line)]: raw.trim() }
 }
 
+/** 同一「编号 × 色号」各库位行的退货量合计：可退量按它核 */
+function colorQty(line: LedgerReturnableLine) {
+  const key = colorKeyOf(line)
+  return lines.value.filter(item => colorKeyOf(item) === key).reduce((sum, item) => sum + qtyOf(item), 0)
+}
+
+/* ── 库位：退回的货放哪。同色号可以分几处放，一处一行 ── */
+const storageLocations = ref<string[]>([])
+
+/** 把一行的数量、单价、展开状态从旧 key 挪到新 key（库位变了 key 就变了） */
+function rekey(oldKey: string, newKey: string) {
+  const qty = { ...qtyMap.value }
+  const price = { ...priceMap.value }
+  if (oldKey in qty) { qty[newKey] = qty[oldKey]; delete qty[oldKey] }
+  if (oldKey in price) { price[newKey] = price[oldKey]; delete price[oldKey] }
+  qtyMap.value = qty
+  priceMap.value = price
+  if (expanded.value.has(oldKey)) {
+    const open = new Set(expanded.value)
+    open.delete(oldKey)
+    open.add(newKey)
+    expanded.value = open
+  }
+}
+
+/** 这一行的货改放到别的库位。同色号已经有一行放在那儿时不改，提示去那一行填数量 */
+function relocateLine(line: LedgerReturnableLine, to: string, select?: HTMLSelectElement) {
+  if (to === line.location || !prepared.value) return
+  const target = { ...line, location: to }
+  if (lines.value.some(item => keyOf(item) === keyOf(target))) {
+    appToast.info('这个库位已经有一行了', `${line.code} / 色号 ${colorLabel(line.colorCode)} / ${to || '不指定'}，直接在那一行填数量`, 2500)
+    if (select) select.value = line.location
+    return
+  }
+  const oldKey = keyOf(line)
+  prepared.value = { ...prepared.value, lines: prepared.value.lines.map(item => (keyOf(item) === oldKey ? target : item)) }
+  rekey(oldKey, keyOf(target))
+}
+
+/** 「再退一处」：同色号加一行，放到还没用过的库位（先挑字典里第一个没用的），数量由用户填 */
+async function addLocationLine(line: LedgerReturnableLine) {
+  if (!prepared.value) return
+  const used = new Set(lines.value.filter(item => colorKeyOf(item) === colorKeyOf(line)).map(item => item.location))
+  const free = [...storageLocations.value, ''].find(name => !used.has(name))
+  if (free === undefined) {
+    appToast.info('库位都用上了', '这个色号每个库位都已经有一行', 2500)
+    return
+  }
+  const sibling = { ...line, location: free }
+  const index = prepared.value.lines.findIndex(item => keyOf(item) === keyOf(line))
+  const next = [...prepared.value.lines]
+  next.splice(index + 1, 0, sibling)
+  prepared.value = { ...prepared.value, lines: next }
+  await nextTick()
+  qtyInputs.value[keyOf(sibling)]?.focus()
+}
+
 /** 「规格 / 品牌」一列：规格在前，品牌在后（和出库单一致） */
 const specBrand = (line: LedgerReturnableLine) => [line.spec, line.brand].filter(Boolean).join(' ')
 
@@ -675,12 +740,18 @@ const lineConversions = computed(() => new Map(lines.value.map(line => [
 ])))
 const errors = computed(() => {
   const list: string[] = []
+  const overChecked = new Set<string>()
   for (const line of lines.value) {
     const q = qtyOf(line)
     const raw = qtyMap.value[keyOf(line)]
     const name = `${line.code}/${colorLabel(line.colorCode)}`
     if (raw && raw.trim() && !(Number(raw) >= 0)) list.push(`${name} 退货量不是有效数字`)
-    else if (!isWalkIn.value && q > line.returnableQty) list.push(`${name} 最多还能退 ${line.returnableQty}，填了 ${q}`)
+    else if (!isWalkIn.value && !overChecked.has(colorKeyOf(line))) {
+      // 同色号分几个库位退时，几行合计不能超过可退量；每个色号只报一次
+      overChecked.add(colorKeyOf(line))
+      const total = colorQty(line)
+      if (total > line.returnableQty) list.push(`${name} 最多还能退 ${line.returnableQty}，填了 ${total}`)
+    }
     if (q > 0 && !Number.isFinite(priceCentsOf(line))) list.push(`${name} 单价无效`)
   }
   return list
@@ -767,7 +838,8 @@ async function save(post: boolean, print = false, leaving = false): Promise<bool
       roundOffCents: cashier.value.payments.length ? cashier.value.roundOffCents : 0,
       lines: lines.value
         .filter(line => qtyOf(line) > 0)
-        .map(line => ({ goodsId: line.goodsId, colorCode: line.colorCode, qty: qtyOf(line), priceCents: priceCentsOf(line) })),
+        // 库位 = 退回的货放哪：散客按选的那一处，普通客户默认这批货最近进货的那一处
+        .map(line => ({ goodsId: line.goodsId, colorCode: line.colorCode, qty: qtyOf(line), priceCents: priceCentsOf(line), location: line.location })),
       fees: toFeeDtos(fees.value),
     }
     const saved = editing.value
@@ -876,12 +948,31 @@ async function load() {
 
 /** 草稿里的数量和单价回填到可退清单上；单价与现在的上次出货价不同的，按手填显示 */
 function applyDraftItems(order: SalesOrder) {
+  // 草稿里同色号可能按库位分了几行：可退清单里每个色号一行，按草稿的库位展开成几行
+  const items = order.items ?? []
+  const itemsByColor = new Map<string, typeof items>()
+  for (const item of items) {
+    const list = itemsByColor.get(colorKeyOf(item)) ?? []
+    list.push(item)
+    itemsByColor.set(colorKeyOf(item), list)
+  }
+  if (prepared.value) {
+    const seenColor = new Set<string>()
+    const expandedLines = prepared.value.lines.flatMap(line => {
+      const own = itemsByColor.get(colorKeyOf(line))
+      if (!own) return [line]
+      if (seenColor.has(colorKeyOf(line))) return []
+      seenColor.add(colorKeyOf(line))
+      return own.map(item => ({ ...line, location: item.location }))
+    })
+    prepared.value = { ...prepared.value, lines: expandedLines }
+  }
   const byKey = new Map(lines.value.map(line => [keyOf(line), line]))
   const qty: Record<string, string> = {}
   const price: Record<string, string> = {}
   const missing: string[] = []
-  for (const item of order.items ?? []) {
-    const key = `${item.goodsId}|${item.colorCode}`
+  for (const item of items) {
+    const key = `${item.goodsId}|${item.colorCode}|${item.location}`
     const line = byKey.get(key)
     if (!line) {
       missing.push(`${item.code}/${colorLabel(item.colorCode)}`)
@@ -908,6 +999,7 @@ watch(() => route.fullPath, (next, prev) => {
   if (next !== prev && route.path.startsWith('/sales-orders/returns/')) void load()
 })
 onMounted(() => {
+  getStorageLocations().then(list => { storageLocations.value = list }).catch(() => {})
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('resize', placePop)
   window.addEventListener('scroll', placePop, true)
@@ -1143,7 +1235,7 @@ onBeforeUnmount(() => {
                 <span>品牌 · 供货商</span>
               </div>
               <button
-                v-for="(option, i) in goodsOptions" :key="`${option.goodsId}|${option.colorCode}`"
+                v-for="(option, i) in goodsOptions" :key="`${option.goodsId}|${option.colorCode}|${option.location}`"
                 type="button" class="entry-opt" :class="{ 'is-hl': i === highlight }" @click="pickGoods(option)"
               >
                 <span class="entry-opt-main">
@@ -1168,9 +1260,9 @@ onBeforeUnmount(() => {
             <div ref="tableRef" class="sd-table-scroll"><table class="sd-table">
               <colgroup>
                 <!-- 按内容定宽（单元格左右各留 12px），省下的宽度都给「规格 / 品牌」（不定宽的那列），规格显示不完的悬停看全：
-                     编号 150 ≈ 11 个字符；色号 88 = 徽标 + 下拉箭头；库位 68 = 3–4 个字符的徽标；累计已售 72 / 已退 52 / 可退 56 = 表头字数或 4 位数；
+                     编号 150 ≈ 11 个字符；色号 88 = 徽标 + 下拉箭头；库位 120 = 下拉框 + 「再退一处」按钮；累计已售 72 / 已退 52 / 可退 56 = 表头字数或 4 位数；
                      本次退货 128 = 输入框 56 + 单位约 30 + 换算图标 18；单价 96 = 输入框 72（9999.00）；退款 100 =「−¥1,234.00」 -->
-                <col style="width: 40px"><col style="width: 28px"><col style="width: 150px"><col><col style="width: 88px"><col style="width: 68px">
+                <col style="width: 40px"><col style="width: 28px"><col style="width: 150px"><col><col style="width: 88px"><col style="width: 120px">
                 <col style="width: 72px"><col style="width: 52px"><col style="width: 56px"><col style="width: 128px"><col style="width: 96px">
                 <col style="width: 100px"><col style="width: 44px">
               </colgroup>
@@ -1206,8 +1298,28 @@ onBeforeUnmount(() => {
                     <SalesColorSelect :color-code="line.colorCode" :load="() => loadColors(line)" @pick="pickColor(line, $event)" />
                   </td>
                   <td>
-                    <span v-if="line.location" class="sd-loc">{{ line.location }}</span>
-                    <span v-else class="sd-loc-none">未记库位</span>
+                    <!-- 退回的货放哪：可改；同色号要分几处放就点 + 再加一行 -->
+                    <span class="rp-loc">
+                      <select
+                        v-if="storageLocations.length && !isDoneLine(line)" class="rp-loc-select" :value="line.location"
+                        title="退回的货放到哪个库位" aria-label="退回库位"
+                        @change="relocateLine(line, ($event.target as HTMLSelectElement).value, $event.target as HTMLSelectElement)"
+                      >
+                        <option value="">不指定</option>
+                        <option v-if="line.location && !storageLocations.includes(line.location)" :value="line.location">{{ line.location }}</option>
+                        <option v-for="name in storageLocations" :key="name" :value="name">{{ name }}</option>
+                      </select>
+                      <template v-else>
+                        <span v-if="line.location" class="sd-loc">{{ line.location }}</span>
+                        <span v-else class="sd-loc-none">未记库位</span>
+                      </template>
+                      <button
+                        v-if="storageLocations.length && !isDoneLine(line)" type="button" class="rp-loc-add"
+                        title="同一色号再退一处库位（分几处放回时各填各的数量）" aria-label="再退一处库位" @click="addLocationLine(line)"
+                      >
+                        <FluentIcon name="add" :size="12" />
+                      </button>
+                    </span>
                   </td>
                   <td class="num" :class="{ muted: (line as ReturnLine).free }">{{ (line as ReturnLine).free ? '—' : line.soldQty }}</td>
                   <td class="num muted">{{ (line as ReturnLine).free ? '—' : (line.returnedQty || '—') }}</td>
@@ -1215,7 +1327,7 @@ onBeforeUnmount(() => {
                   <td class="num">
                     <input
                       :ref="el => { qtyInputs[keyOf(line)] = el as HTMLInputElement | null }"
-                      class="sd-cell-input qty-input" :class="{ 'is-err': !isWalkIn && qtyOf(line) > line.returnableQty }"
+                      class="sd-cell-input qty-input" :class="{ 'is-err': !isWalkIn && colorQty(line) > line.returnableQty }"
                       :value="qtyMap[keyOf(line)] ?? ''" :disabled="isDoneLine(line)"
                       :placeholder="isDoneLine(line) ? '已退完' : '0'"
                       @input="setQty(line, ($event.target as HTMLInputElement).value)"
@@ -1493,6 +1605,23 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .row-remove:hover { background: var(--fui-danger-bg); }
+
+/* 退回库位：下拉 + 「再退一处」 */
+.rp-loc { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.rp-loc-select {
+  flex: 1; min-width: 0; height: 24px; padding: 0 4px;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
+  font-family: inherit; font-size: var(--fui-fs-sm); cursor: pointer;
+}
+.rp-loc-select:focus { outline: none; border-color: var(--fui-stroke-focus-1); }
+.rp-loc-add {
+  flex: none; width: 24px; height: 24px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
+  background: transparent; color: var(--fui-text-3); cursor: pointer;
+}
+.rp-loc-add:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
 
 tr.is-done td { color: var(--fui-text-disabled); }
 /* 压过 .sd-in-words 的灰字：保存按钮为什么是灰的，要看得出来 */

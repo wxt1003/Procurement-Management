@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261020
+export const CURRENT_SCHEMA_VERSION = 20261023
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -662,16 +662,21 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       CHECK (own_mode IN ('none', 'fixed', 'rate'))
     );
 
-    -- 批次当前放在哪个库位。单独成表而不是加在 stock_balances 上：
-    -- 结存归零时那一行会被删掉，库位不该跟着丢——同一批补货进来多半还放老地方。
-    -- 只记「现在在哪」，不按库位拆数量；每次入库指定了库位就覆盖。
-    CREATE TABLE IF NOT EXISTS stock_batch_locations (
+    -- 批次的库位分布（2026-10-23 起；之前是 stock_batch_locations，一个批次只记一个库位）：
+    -- 同一批货分放几处时各记各的数量，入库选了别的库位不再把整批改过去。
+    -- 结存总数仍以 stock_balances 为准，这里各库位之和 ≤ 结存，差额是「未指定库位」的货。
+    -- 单独成表而不是加在 stock_balances 上：结存归零时那一行会被删，库位不该跟着丢——
+    -- 出完后留最近那一处（qty = 0），同一批补货进来多半还放老地方。逻辑见 db/stockLocation.ts
+    CREATE TABLE IF NOT EXISTS stock_location_balances (
       goods_id     INTEGER NOT NULL,
       color_code   TEXT    NOT NULL DEFAULT 'DF',
       warehouse_id INTEGER NOT NULL DEFAULT 1,
       location     TEXT    NOT NULL,
+      qty          REAL    NOT NULL DEFAULT 0,
+      -- 这一处开始进货的时间：出库按它先进先出，入库没选库位时放进最近的那一处
+      since        TEXT    NOT NULL,
       updated_at   TEXT    NOT NULL,
-      PRIMARY KEY (goods_id, color_code, warehouse_id),
+      PRIMARY KEY (goods_id, color_code, warehouse_id, location),
       FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
       CHECK (TRIM(location) <> '')
     );
@@ -789,14 +794,17 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       remark       TEXT    NOT NULL DEFAULT '',
       -- 退货行引用的原单明细行。已退量按它汇总，所以退货必须逐行对得上原单
       source_item_id INTEGER NOT NULL DEFAULT 0,
+      -- 库位。草稿：开单选的那一处，过账从这一处扣；过账后是实际扣的位置快照；退货单是货放回的那一处
+      location     TEXT    NOT NULL DEFAULT '',
       FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE,
       CHECK (TRIM(color_code) <> ''),
       CHECK (qty > 0),
       CHECK (typeof(price_cents) = 'integer' AND price_cents >= 0),
       CHECK (typeof(amount_cents) = 'integer'),
       CHECK (price_source IN ('TIER', 'LAST_CUSTOMER', 'LAST_GLOBAL', 'MANUAL')),
-      -- 同一张单里一个 (编号, 色号) 只能出现一次，否则出库时同一格会被扣两遍
-      UNIQUE (order_id, goods_id, color_code)
+      -- 同一张单里一个 (编号, 色号, 库位) 只能出现一次。同色号可以按库位分几行开
+      -- （A 库位不够、要出 B 库位的货时，各开一行各扣各的，2026-10-23；之前是 (编号, 色号) 唯一）
+      UNIQUE (order_id, goods_id, color_code, location)
     );
 
     -- 单据费用行（出库单 / 退货单；红冲单照抄原单）。金额可正可负，按单据自己的方向

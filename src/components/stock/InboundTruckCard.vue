@@ -179,11 +179,18 @@ function locationInfo(line: PendingInboundLine) {
     effective: effectiveLocation(line, draft),
     /** 下拉里「不选」那一项怎么写 */
     emptyLabel: inherited ? `沿用 ${inherited}` : '不指定',
-    /** 下面那行小字 */
+    /**
+     * 下面那行小字。选了别的库位：这一车单独记一处，原来那处的货不动（2026-10-23 起不再整批搬过去）
+     */
     note: !chosen
       ? (inherited ? '这批货现在放这' : '')
-      : (inherited && inherited !== chosen ? `原在 ${inherited}` : ''),
+      : (inherited && inherited !== chosen ? `与 ${inherited} 分开记` : ''),
   }
+}
+
+/** 批次选择里的库位列：分放几处时都列出来 */
+function batchLocationText(batch: StockBatch) {
+  return batch.locations.map(split => split.location).filter(Boolean).join('、')
 }
 
 const anyLocationChosen = computed(() => lines.value.some(line => props.draftOf(line).location.trim() !== ''))
@@ -854,7 +861,7 @@ function onKeydown(event: KeyboardEvent) {
                     <span v-else-if="item.similar" class="badge is-sim">相似</span>
                   </span>
                   <span class="q">{{ item.batch.qty }}</span>
-                  <span class="l">{{ item.batch.location || '—' }}</span>
+                  <span class="l" :title="batchLocationText(item.batch)">{{ batchLocationText(item.batch) || '—' }}</span>
                   <span class="d">{{ shortDate(item.batch.lastInDate) }}</span>
                 </button>
               </template>

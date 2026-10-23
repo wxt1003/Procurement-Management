@@ -55,6 +55,7 @@ import {
   seedAccountDayRevisions,
   upgradeSalesOrderEventsTable,
   upgradeStockMovementTypes,
+  relaxSalesItemUniqueness,
   upgradeDebtWriteOffType,
 } from './migrations'
 import { seedPurchaseFeeNames } from './purchaseFee'
@@ -63,6 +64,7 @@ import {
 } from './seed'
 import { backfillSalesItemCosts } from './salesCost'
 import { backfillVoidOrderNos } from './sales'
+import { migrateBatchLocationsToSplits } from './stockLocation'
 
 /**
  * 账号和业务建在同一个文件里（单元测试、老的单店库）。服务端不再用它：
@@ -250,6 +252,8 @@ export function runApiMigrations(
   backfillVoidOrderNos(db)
   upgradeSalesOrderEventsTable(db)
   upgradeStockMovementTypes(db)
+  migrateBatchLocationsToSplits(db)
+  relaxSalesItemUniqueness(db)
   releaseRejectedPurchaseRecords(db)
   migrateSpecProfileUnits(db)
   assertDebtDepositUniqueness(db)

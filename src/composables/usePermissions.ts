@@ -45,6 +45,19 @@ async function load(force = false) {
   return inflight
 }
 
+/** 能进进货管理的权限点，菜单和路由守卫共用 */
+export const PURCHASE_PERMISSIONS: readonly PermissionKey[] = ['purchase.view', 'purchase.edit']
+
+export function hasAnyPermission(granted: readonly PermissionKey[], keys: readonly PermissionKey[]) {
+  return keys.some(key => granted.includes(key))
+}
+
+/** 路由守卫用：确保当前账号的权限已拉到，再返回权限列表 */
+export async function ensurePermissions(): Promise<PermissionKey[]> {
+  await load()
+  return permissions.value
+}
+
 export function usePermissions() {
   void load()
 
@@ -67,6 +80,9 @@ export function usePermissions() {
     canEditAccount: computed(() => permissions.value.includes('account.edit')),
     /** 复核账本里对不上资金流水的收款；删除 / 改小欠款也要它（后端同样拦） */
     canReviewDebt: computed(() => permissions.value.includes('debt.review')),
+    /** 进货管理（调货记录 + 采购单）：编辑含查看；两个都没有时菜单不显示、路由进不去 */
+    canViewPurchase: computed(() => hasAnyPermission(permissions.value, PURCHASE_PERMISSIONS)),
+    canEditPurchase: computed(() => permissions.value.includes('purchase.edit')),
     refreshPermissions: () => load(true),
   }
 }

@@ -214,13 +214,20 @@ function brandSupplier(option: SalesGoodsOption) {
   return [option.brand, option.supplierName].filter(Boolean).join(' · ') || '—'
 }
 
-const rowKey = (goodsId: number, colorCode: string) => `${goodsId}|${colorCode}`
+/**
+ * 候选和明细都按 编号 × 色号 × 库位 分（2026-10-23）：同一批货分放几处时，A 库位不够、要出 B 库位的货，
+ * 就再选一次 B 库位那一项，各开一行、过账各从各的库位扣。
+ */
+const optionKey = (option: SalesGoodsOption) => `${option.goodsId}|${option.colorCode}|${option.location}`
+const rowKey = (goodsId: number, colorCode: string, location: string) => `${goodsId}|${colorCode}|${location}`
+const sameLine = (item: SalesDraftItem, option: SalesGoodsOption) =>
+  item.goodsId === option.goodsId && item.colorCode === option.colorCode && item.location === option.location
 
 /** 把光标放到某一行的数量 / 单价框上（并选中里面的内容，直接打字就是覆盖） */
-async function focusRow(goodsId: number, colorCode: string, field: 'qty' | 'price') {
+async function focusRow(goodsId: number, colorCode: string, location: string, field: 'qty' | 'price') {
   await nextTick()
   const row = [...(tableRef.value?.querySelectorAll<HTMLElement>('tr[data-row]') ?? [])]
-    .find(el => el.dataset.row === rowKey(goodsId, colorCode))
+    .find(el => el.dataset.row === rowKey(goodsId, colorCode, location))
   const input = row?.querySelector<HTMLInputElement>(`.${field}-input`)
   input?.focus()
   input?.select()
@@ -233,12 +240,25 @@ async function focusRow(goodsId: number, colorCode: string, field: 'qty' | 'pric
  */
 function pick(option: SalesGoodsOption, target = activeIndex.value ?? -1) {
   stopEdit()
-  const existing = items.value.findIndex(item => item.goodsId === option.goodsId && item.colorCode === option.colorCode)
+  const existing = items.value.findIndex(item => sameLine(item, option))
   if (existing >= 0 && existing === target) return
   if (existing >= 0) {
-    // 同一 (编号, 色号) 只留一行：后端有唯一约束
-    appToast.info('这个商品已经在明细里', `${option.code} / 色号 ${colorLabel(option.colorCode)}，直接改数量`, 2000)
-    void focusRow(option.goodsId, option.colorCode, 'qty')
+    // 同一 (编号, 色号, 库位) 只留一行：后端有唯一约束
+    appToast.info(
+      '这个商品已经在明细里',
+      `${option.code} / 色号 ${colorLabel(option.colorCode)}${option.location ? ` / ${option.location}` : ''}，直接改数量`,
+      2000,
+    )
+    void focusRow(option.goodsId, option.colorCode, option.location, 'qty')
+    return
+  }
+  // 在这一行里换了同色号的另一处库位：只换库位和可用量，数量、单价都留着
+  const current = target >= 0 ? items.value[target] : undefined
+  if (current && current.goodsId === option.goodsId && current.colorCode === option.colorCode) {
+    current.location = option.location
+    current.locationSummary = ''
+    current.availableQty = option.availableQty
+    void focusRow(option.goodsId, option.colorCode, option.location, 'qty')
     return
   }
   // 取不到价就先放 0、来源转手填，并提示去行里填——0 是合法价格（赠品），所以要明确提醒
@@ -258,6 +278,7 @@ function pick(option: SalesGoodsOption, target = activeIndex.value ?? -1) {
     remark: old?.remark ?? '',
     availableQty: option.availableQty,
     location: option.location,
+    locationSummary: '',
     specId: option.specId ?? 0,
     goodsSpec: option.spec,
   }
@@ -268,7 +289,7 @@ function pick(option: SalesGoodsOption, target = activeIndex.value ?? -1) {
     blankRow.value = false
   }
   if (noPrice) appToast.warn('没有这个编号对该客户的价', `${option.code}：请在明细行里填写单价`, 3500)
-  void focusRow(option.goodsId, option.colorCode, 'qty')
+  void focusRow(option.goodsId, option.colorCode, option.location, 'qty')
 }
 
 /** 色号下拉的候选：同一编号在当前仓库的各色号，带库位和可用量（可用量为 0 的也列出来，标红） */
@@ -280,6 +301,8 @@ async function loadColors(item: SalesDraftItem): Promise<SalesColorChoice<SalesG
       colorCode: option.colorCode,
       side: `${option.location || '未记库位'} · 可用 ${option.availableQty} ${option.unit}`,
       warn: option.availableQty <= 0,
+      key: optionKey(option),
+      current: option.colorCode === item.colorCode && option.location === item.location,
       value: option,
     }))
 }
@@ -374,7 +397,7 @@ defineExpose({ focusCode })
       </div>
       <div v-if="!shownOptions.length" class="entry-pop-empty">匹配到的商品可用量都是 0，已隐藏；取消下面的勾选可以看到它们</div>
       <button
-        v-for="(option, i) in shownOptions" :key="`${option.goodsId}|${option.colorCode}`"
+        v-for="(option, i) in shownOptions" :key="optionKey(option)"
         type="button" class="entry-opt" :class="{ 'is-hl': i === highlight }" @click="pick(option)"
       >
         <span class="entry-opt-main">
@@ -417,7 +440,7 @@ defineExpose({ focusCode })
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(item, index) in items" :key="rowKey(item.goodsId, item.colorCode)" :data-row="rowKey(item.goodsId, item.colorCode)">
+        <tr v-for="(item, index) in items" :key="rowKey(item.goodsId, item.colorCode, item.location)" :data-row="rowKey(item.goodsId, item.colorCode, item.location)">
           <td class="num muted">{{ index + 1 }}</td>
           <td>
             <span class="sd-code-select" :class="{ 'is-open': activeIndex === index }">
@@ -435,8 +458,8 @@ defineExpose({ focusCode })
           <td>
             <SalesColorSelect :color-code="item.colorCode" :load="() => loadColors(item)" @pick="pickColor(index, $event)" />
           </td>
-          <td class="loc-qty" :title="`${item.location || '未记库位'} · 可用 ${item.availableQty} ${item.unit}`">
-            <span v-if="item.location" class="sd-loc">{{ item.location }}</span>
+          <td class="loc-qty" :title="`${item.location || item.locationSummary || '未记库位'} · 可用 ${item.availableQty} ${item.unit}`">
+            <span v-if="item.location || item.locationSummary" class="sd-loc">{{ item.location || item.locationSummary }}</span>
             <span v-else class="sd-loc-none">未记库位</span>
             <span class="tnum avail" :class="{ 'is-err-text': item.availableQty <= 0 }" :title="`可用量 ${item.availableQty} ${item.unit}`">{{ item.availableQty }}</span>
           </td>

@@ -273,6 +273,22 @@ function onPickFilter(key: string, value: string) {
   else setStockScope(value as StockScope)
 }
 
+/*
+ * ── 按库位拆行 ──
+ * 同一批货分放几处时一处一行（2026-10-23）：和一个编号有几个色号一样，编号前面出箭头，展开后按库位逐行显示。
+ * 每行的数量是那一处的数量，location 是那一处的库位名（空串 = 未指定库位）。
+ */
+function splitByLocation(rows: StockBalance[]): StockBalance[] {
+  return rows.flatMap(row => {
+    if (row.locations.length <= 1) {
+      const only = row.locations[0]
+      return [{ ...row, location: only?.location ?? '', locations: only ? [only] : [] }]
+    }
+    return row.locations.map(split => ({ ...row, qty: split.qty, location: split.location, locations: [split] }))
+  })
+}
+const locationRows = computed(() => splitByLocation(balances.value))
+
 /* ── 按编号分组 ── */
 interface BalanceGroup {
   goodsId: number
@@ -285,6 +301,8 @@ interface BalanceGroup {
   /** 各仓库都出完了的色号数 */
   soldOutColorCount: number
   warehouseCount: number
+  /** 各行的库位（去重，含「未指定」的空串）；汇总行只有一处时直接显示它 */
+  locationNames: string[]
   hasNegative: boolean
   /** 各格子里停得最久的天数 */
   idleDays: number | null
@@ -293,7 +311,7 @@ interface BalanceGroup {
 
 const groups = computed<BalanceGroup[]>(() => {
   const map = new Map<number, StockBalance[]>()
-  for (const row of balances.value) {
+  for (const row of locationRows.value) {
     const list = map.get(row.goodsId)
     if (list) list.push(row)
     else map.set(row.goodsId, [row])
@@ -310,6 +328,7 @@ const groups = computed<BalanceGroup[]>(() => {
       activeColors,
       soldOutColorCount: colorCount - activeColors.length,
       warehouseCount: new Set(cells.map(c => c.warehouseId)).size,
+      locationNames: [...new Set(cells.map(c => c.location))],
       hasNegative: cells.some(c => c.qty < 0),
       idleDays: cells.reduce<number | null>(
         (max, c) => (c.idleDays != null && (max == null || c.idleDays > max) ? c.idleDays : max),
@@ -472,14 +491,15 @@ async function exportExcel() {
         '编号', '供货商', '品牌', '规格', '色号', '仓库', '库位', '结存', '单位', '折合', '最后变动',
         ...(onlyStale ? ['停滞天数'] : []),
       ],
-      rows,
+      // 和台账一样按库位拆行：同一批货分放几处时每处一行
+      rows: splitByLocation(rows),
       mapRow: row => [
         row.code, row.supplierName, row.brand, row.spec, colorLabel(row.colorCode), row.warehouseName, row.location,
         String(row.qty), row.unit, packText(row, row.qty), row.updatedAt,
         ...(onlyStale ? [row.idleDays == null ? '' : String(row.idleDays)] : []),
       ],
     })
-    appToast.success('导出成功', `${rows.length} 条`, 2000)
+    appToast.success('导出成功', `${splitByLocation(rows).length} 条`, 2000)
   } finally {
     exporting.value = false
   }
@@ -732,7 +752,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                 <th style="width: 100px">规格</th>
                 <th style="width: 90px" class="ctr">色号</th>
                 <th style="width: 100px">仓库</th>
-                <th style="width: 100px" :title="canApproveInbound ? '这批货现在放在哪；点一下可修改' : '这批货现在放在哪'">库位</th>
+                <th style="width: 100px" :title="canApproveInbound ? '这批货放在哪；分放几处时一处一行。点一下可修改，改成同色号已有的库位会询问是否合并' : '这批货放在哪；分放几处时一处一行'">库位</th>
                 <th style="width: 100px" class="num">结存</th>
                 <th style="width: 56px">单位</th>
                 <th style="width: 100px" class="num" title="按规格换算规则折成包装单位">折合</th>
@@ -772,7 +792,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   <td>
                     <StockLocationCell
                       :row="group.first" :locations="locations" :editable="canApproveInbound"
-                      @saved="group.first.location = $event"
+                      @saved="reload({ silent: true })"
                     />
                   </td>
                   <td class="num">
@@ -841,7 +861,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       </span>
                     </td>
                     <td class="muted">{{ group.warehouseCount === 1 ? group.first.warehouseName : `${group.warehouseCount} 个仓库` }}</td>
-                    <td></td>
+                    <td class="muted">{{ group.locationNames.length === 1 ? (group.locationNames[0] || '—') : `${group.locationNames.length} 个库位` }}</td>
                     <td class="num nowrap">
                       <button
                         type="button"
@@ -861,7 +881,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   <template v-if="expanded.has(group.goodsId)">
                     <tr
                       v-for="cell in group.cells"
-                      :key="`${cell.colorCode}-${cell.warehouseId}`"
+                      :key="`${cell.colorCode}-${cell.warehouseId}-${cell.location}`"
                       class="is-row is-child"
                       :class="{ 'is-negative': cell.qty < 0, 'is-soldout': cell.qty === 0 }"
                       tabindex="0"
@@ -880,7 +900,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       <td>
                         <StockLocationCell
                           :row="cell" :locations="locations" :editable="canApproveInbound"
-                          @saved="cell.location = $event"
+                          @saved="reload({ silent: true })"
                         />
                       </td>
                       <td class="num">
@@ -912,7 +932,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
         </div>
 
         <footer class="sk-foot">
-          <span>结存来自出入库流水汇总 · 多个格子的编号点左侧箭头展开 · 已出完的色号灰显，点结存数仍可查流水</span>
+          <span>结存来自出入库流水汇总 · 多个色号、库位的编号点左侧箭头展开 · 已出完的色号灰显，点结存数仍可查流水</span>
           <Pagination
             :total="total"
             :page="page"

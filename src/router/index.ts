@@ -1,6 +1,8 @@
 import { createRouter, createWebHashHistory, type RouteLocation } from 'vue-router'
 import { serverStatus } from '../services/serverStatus'
 import { isAuthenticated, isSystemAdmin } from '../services/authSession'
+import { PURCHASE_PERMISSIONS, ensurePermissions, hasAnyPermission } from '../composables/usePermissions'
+import type { PermissionKey } from '../types'
 
 /*
  * 页面全部按需加载：以前 20 多个页面（含 2000+ 行的考勤、设置、报价编辑）同步打进首包。
@@ -60,13 +62,13 @@ const routes = [
   {
     path: '/purchase',
     component: PurchaseView,
-    meta: { title: '进货记录', navKey: 'purchase', keepAlive: true },
+    meta: { title: '进货记录', navKey: 'purchase', keepAlive: true, permissions: PURCHASE_PERMISSIONS },
   },
   {
     // 采购单据页：id = new 为新建（2026-10-11 替换新建 / 编辑采购单弹窗和列表展开详情）
     path: '/purchase/orders/:id',
     component: () => import('../views/PurchaseOrderDocView.vue'),
-    meta: { title: '采购单', navKey: 'purchase' },
+    meta: { title: '采购单', navKey: 'purchase', permissions: PURCHASE_PERMISSIONS },
   },
   {
     path: '/account',
@@ -256,6 +258,15 @@ router.beforeEach((to, _from, next) => {
 
   if (to.meta.adminOnly && !isSystemAdmin()) {
     return next({ path: '/analytics' })
+  }
+
+  // 要业务权限的页面（进货管理）：持有其中任一个才放行。权限首次要等接口拉回来
+  const required = to.meta.permissions as readonly PermissionKey[] | undefined
+  if (required && !isSystemAdmin()) {
+    ensurePermissions()
+      .then(granted => (hasAnyPermission(granted, required) ? next() : next({ path: '/analytics' })))
+      .catch(() => next({ path: '/analytics' }))
+    return
   }
 
   next()

@@ -14,6 +14,7 @@ import type {
   StockBalance,
   StockBalanceFilters,
   StockBalancePage,
+  StockLocationSplit,
   StockMovement,
   StockMovementFilters,
   StockMovementPage,
@@ -81,14 +82,21 @@ export async function getStockStats(warehouseId?: number): Promise<StockStats> {
   catch { return { ...EMPTY_STATS } }
 }
 
-/** 改批次库位，location 传空串 = 清掉。返回落库后的库位 */
-export async function updateBatchLocation(input: {
+/**
+ * 台账上挪库位：把 from 那一处的货（qty 不传 = 全部）挪到 to。空串表示「未指定库位」。
+ * to 已经有这批货而没带 merge 时，接口报 409 LOCATION_MERGE_REQUIRED（details 里有合并前后的数量），
+ * 问过用户再带 merge: true 重发。返回挪完后的库位分布
+ */
+export async function moveBatchLocation(input: {
   goodsId: number
   colorCode: string
   warehouseId: number
-  location: string
-}): Promise<string> {
-  return apiPut<string>('/api/stock/batch-location', input)
+  from: string
+  to: string
+  qty?: number
+  merge?: boolean
+}): Promise<StockLocationSplit[]> {
+  return apiPut<StockLocationSplit[]>('/api/stock/batch-location', input)
 }
 
 /** 禁用 / 启用批次（编号 × 色号 × 仓库）。只有结存为 0 才能禁用。返回落库后的状态 */

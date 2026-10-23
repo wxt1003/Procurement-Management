@@ -33,6 +33,7 @@ declare module 'vue' {
     AppTopBar: typeof import('./components/layout/AppTopBar.vue')['default']
     AttendanceSalaryPanel: typeof import('./components/attendance/AttendanceSalaryPanel.vue')['default']
     BaseEntityDialog: typeof import('./components/common/BaseEntityDialog.vue')['default']
+    copy: typeof import('./components/debt/DebtTxFormModal.vue/index.js')['default']
     CustomerDetailDrawer: typeof import('./components/debt/CustomerDetailDrawer.vue')['default']
     CustomerDossierPane: typeof import('./components/debt/CustomerDossierPane.vue')['default']
     DailyReportMobileSheet: typeof import('./components/account/DailyReportMobileSheet.vue')['default']

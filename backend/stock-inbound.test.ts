@@ -25,7 +25,7 @@ import {
   postStockMovement,
   isBatchDisabled,
   setBatchDisabled,
-  updateBatchLocation,
+  moveBatchLocation,
   getStorageLocationUsageMap,
   getStorageLocations,
   reorderStorageLocations,
@@ -555,7 +555,8 @@ try {
   assert.equal(released.rejectReason, '', '驳回原因一并清掉')
 
   /* ── 16. 库位：字典维护，入库时选填 ──────────────────────────
-     记在入库明细上，同时成为这个批次的「当前库位」；没指定不覆盖老库位。 */
+     记在入库明细上，同时记进批次的库位分布；没指定放进最近进货的那一处。
+     同色号入到别的库位单独记一处，不再把整批的库位改过去（2026-10-23）。 */
   addStorageLocation(database, 'A-01')
   addStorageLocation(database, 'B-02')
   expectError(() => addStorageLocation(database, ' A-01 '), '已存在')
@@ -592,22 +593,42 @@ try {
   assert.equal(noLocOrder.items![0].location, '')
   assert.equal((batchLocation() as Array<{ location: string }>)[0].location, 'A-01', '没指定不等于搬走了')
 
-  // 指定了新库位就覆盖
+  // 同色号入到别的库位：分开记两处，原来那处的货不跟着「搬家」
   const loc3 = mkRecord({ date: locDate, supplierId: 8, supplierName: '库位测试', qty: 3 })
   approveInbound(database, {
     warehouseId, lines: [{ recordId: loc3.id, receivedQty: 3, colorCode: 'L1', location: 'B-02' }],
   }, bob.id)
-  assert.equal((batchLocation() as Array<{ location: string }>)[0].location, 'B-02')
+  type LocRow = { location: string; locations: Array<{ location: string; qty: number }>; qty: number }
+  const locRow = () => (batchLocation() as LocRow[])[0]
+  assert.deepEqual(locRow().locations, [{ location: 'A-01', qty: 15 }, { location: 'B-02', qty: 3 }], '两处各记各的数量')
+  assert.equal(locRow().qty, 18, '结存总数不变')
+  assert.equal(locRow().location, 'A-01(15)、B-02(3)')
 
   // 被入库单用过的不能删；没用过的可以删
   const usage = getStorageLocationUsageMap(database)
   assert.equal(usage['A-01'].inUse, true)
-  assert.equal(usage['A-01'].batches, 0, 'A-01 上的批次已经搬到 B-02')
+  assert.equal(usage['A-01'].batches, 1, 'A-01 上的货还在')
   assert.equal(usage['B-02'].batches, 1)
   expectError(() => deleteStorageLocation(database, 'A-01'), '不能删除')
   addStorageLocation(database, 'C-03')
   deleteStorageLocation(database, 'C-03')
   assert.deepEqual(getStorageLocations(database), ['B-02', 'A-01'])
+
+  // 台账上挪库位：挪到已有这批货的库位要先确认合并
+  const move = (from: string, to: string, qty?: number, merge = false) =>
+    moveBatchLocation(database, { goodsId: tile.id, colorCode: 'L1', warehouseId, from, to, qty, merge })
+  expectError(() => move('A-01', 'B-02', 5), 'B-02」已有这批货 3，挪过去后合并成 8')
+  assert.deepEqual(locRow().locations, [{ location: 'A-01', qty: 15 }, { location: 'B-02', qty: 3 }], '没确认就不动')
+  assert.deepEqual(move('A-01', 'B-02', 5, true), [{ location: 'A-01', qty: 10 }, { location: 'B-02', qty: 8 }], '确认后合并')
+  expectError(() => move('A-01', 'B-02', 11, true), '只有 10')
+  // 清掉库位 = 变成未指定；再从未指定挪回去
+  assert.deepEqual(move('B-02', ''), [{ location: 'A-01', qty: 10 }, { location: '', qty: 8 }])
+  assert.deepEqual(move('', 'B-02'), [{ location: 'A-01', qty: 10 }, { location: 'B-02', qty: 8 }])
+
+  // 出库先进先出：先扣最早进货的 A-01，扣完再扣 B-02
+  const fifo = postStockMovement(database, { date: locDate, type: 'SALES_OUT', goodsId: tile.id, colorCode: 'L1', qty: -12, warehouseId })
+  assert.deepEqual(fifo.locationsTaken, [{ location: 'A-01', qty: 10 }, { location: 'B-02', qty: 2 }], '记下从哪几处扣的')
+  assert.deepEqual(locRow().locations, [{ location: 'B-02', qty: 6 }], 'A-01 扣空后不再显示')
 
   /* ── 17. 已出完的批次：审核时仍可选，补货回到原批次 ──────────
      结存归零时结存表会删掉那一格，但它在流水里有过账，批次选择里要有它。 */
@@ -655,7 +676,7 @@ try {
   assert.equal(getStockBalanceQty(database, tile.id, 'L1', warehouseId), 0, '被拒后结存不变')
 
   // 已出完的格子台账上也能改库位（以前只认结存表，零结存的格子会报「没有库存记录」）
-  assert.equal(updateBatchLocation(database, tile.id, 'L1', warehouseId, 'A-01'), 'A-01')
+  assert.deepEqual(move('B-02', 'A-01'), [{ location: 'A-01', qty: 0 }], '已出完的只改记住的那一处')
 
   assert.equal(setBatchDisabled(database, tile.id, 'L1', warehouseId, false, bob.id), false, '启用不限结存')
   approveInbound(database, { warehouseId, lines: [{ recordId: blocked.id, receivedQty: 4, colorCode: 'L1' }] }, bob.id)

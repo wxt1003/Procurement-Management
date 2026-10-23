@@ -38,6 +38,8 @@ import {
   writeLog,
 } from './log'
 import { normalizeMoreInfo, writeMoreInfo } from './salesMoreInfo'
+import { primaryLocationOf } from './stockLocation'
+import { resolveStorageLocation } from './storageLocation'
 import {
   getLedgerLineQty,
   getSalesOrder,
@@ -201,16 +203,14 @@ export function prepareLedgerReturn(
   // 出库后才补的品牌显示不出来，前端再拼一次档案品牌又会重复（2026-10-21）。保存退货单时后端同样按档案重算。
   const wh = readPositiveNumber(warehouseId) ?? getDefaultWarehouseId(db)
   const findGoodsInfo = db.prepare('SELECT brand, spec, COALESCE(spec_id, 0) AS spec_id FROM goods WHERE id = ?')
-  const findLocation = db.prepare(
-    'SELECT location FROM stock_batch_locations WHERE goods_id = ? AND color_code = ? AND warehouse_id = ?',
-  )
   for (const line of lines) {
     const goods = findGoodsInfo.get(line.goodsId) as { brand?: string; spec?: string; spec_id?: number } | undefined
     if (goods) line.spec = String(goods.spec ?? '')
     line.brand = String(goods?.brand ?? '')
     line.goodsSpec = String(goods?.spec ?? '')
     line.specId = Number(goods?.spec_id ?? 0)
-    line.location = String((findLocation.get(line.goodsId, line.colorCode, wh) as { location?: string } | undefined)?.location ?? '')
+    // 退回的货放进这批货最近进货的那一处（过账时库存同样这么记，见 db/stockLocation.ts）
+    line.location = primaryLocationOf(db, line.goodsId, line.colorCode, wh)
   }
   return {
     ledgerId: id,
@@ -341,6 +341,8 @@ export function updateSalesReturn(db: AppDatabase, id: number, input: SalesRetur
 
 type ResolvedReturnLine = {
   line: LedgerReturnableLine
+  /** 退回的货放到哪个库位（开单员选的），空串 = 放进这批货最近进货的那一处 */
+  location: string
   qty: number
   priceCents: number
   priceEdited: boolean
@@ -357,6 +359,8 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
   const requested = Array.isArray(lines) ? lines as Array<Record<string, unknown>> : []
 
   const seen = new Set<string>()
+  /** 同一「编号 × 色号」按库位分几行退时（2026-10-23），可退量按几行合计算 */
+  const usedByColor = new Map<string, number>()
   const rows: ResolvedReturnLine[] = []
   for (const raw of requested) {
     const qty = roundQty(readNumber(raw?.qty))
@@ -381,12 +385,21 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
         `这个地址没有卖出过该编号的色号 ${displayColorCode(db, colorCode)}。退回的货必须是当初发出去的那一批`,
       )
     }
-    if (seen.has(key)) throw createValidationError(`${line.code}（色号 ${displayColorCode(db, colorCode)}）重复出现`)
-    seen.add(key)
-
-    if (!walkIn && qty > line.returnableQty) {
+    // 退回的货放到哪一处：同色号可以分几处放，各占一行，只有同色号同库位不能重复
+    const location = resolveStorageLocation(db, raw?.location, line.code)
+    const lineKey = `${key}|${location}`
+    if (seen.has(lineKey)) {
       throw createValidationError(
-        `${line.code}（色号 ${displayColorCode(db, colorCode)}）最多还能退 ${line.returnableQty}，本次填了 ${qty}。`
+        `${line.code}（色号 ${displayColorCode(db, colorCode)}${location ? ` / ${location}` : ''}）重复出现`,
+      )
+    }
+    seen.add(lineKey)
+
+    const used = roundQty((usedByColor.get(key) ?? 0) + qty)
+    usedByColor.set(key, used)
+    if (!walkIn && used > line.returnableQty) {
+      throw createValidationError(
+        `${line.code}（色号 ${displayColorCode(db, colorCode)}）最多还能退 ${line.returnableQty}，本次${used === qty ? '' : '几个库位合计'}填了 ${used}。`
         + `这个地址累计卖出 ${line.soldQty}，已退 ${line.returnedQty}。`,
       )
     }
@@ -397,7 +410,7 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
       throw createValidationError(`${line.code}（色号 ${displayColorCode(db, colorCode)}）的退货单价不能为负`)
     }
     // 没有出货记录的散客退货行没有「上次出货价」可比，单价一律算手填
-    rows.push({ line, qty, priceCents, priceEdited: synthetic || priceCents !== line.lastPriceCents })
+    rows.push({ line, location, qty, priceCents, priceEdited: synthetic || priceCents !== line.lastPriceCents })
   }
   if (rows.length === 0) throw createValidationError('没有填任何退货量')
   return rows
@@ -413,20 +426,21 @@ function writeReturnItems(db: AppDatabase, orderId: number, rows: ResolvedReturn
   const insertItem = db.prepare(`
     INSERT INTO sales_order_items
       (order_id, goods_id, code, spec, color_code, unit, qty,
-       price_cents, amount_cents, price_source, price_source_note, remark, source_item_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 0)
+       price_cents, amount_cents, price_source, price_source_note, remark, source_item_id, location)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 0, ?)
   `)
   const insertSource = db.prepare(`
     INSERT OR IGNORE INTO sales_return_sources (return_item_id, source_order_id, seq) VALUES (?, ?, ?)
   `)
 
-  for (const { line, qty, priceCents, priceEdited } of rows) {
+  for (const { line, location, qty, priceCents, priceEdited } of rows) {
     const amountCents = Math.round(priceCents * qty)
     const itemId = Number(insertItem.run(
       orderId, line.goodsId, line.code, line.spec, line.colorCode, line.unit, qty,
       priceCents, amountCents,
       priceEdited ? 'MANUAL' : 'LAST_CUSTOMER',
       priceEdited ? '' : `上次出货价 · ${line.lastOrderNo}`,
+      location,
     ).lastInsertRowid)
     const orderIds = [...new Set(line.sources.map(source => source.orderId))]
     orderIds.forEach((sourceOrderId, seq) => insertSource.run(itemId, sourceOrderId, seq))
@@ -628,9 +642,16 @@ function assertReversableOrder(db: AppDatabase, order: SalesOrder) {
   if (order.docType !== 'OUT') return
   const qtyMap = getLedgerLineQty(db, order.ledgerId)
   const blockers: string[] = []
-  // 一张单里同一「编号 × 色号」只有一行（表上的 UNIQUE），逐行算即可
+  // 同一「编号 × 色号」可以按库位分几行（2026-10-23），先按色号合计这张单的出库量再比
+  const orderQty = new Map<string, { code: string; colorCode: string; qty: number }>()
   for (const item of order.items ?? []) {
-    const line = qtyMap.get(`${item.goodsId}|${item.colorCode}`) ?? { sold: 0, returned: 0 }
+    const key = `${item.goodsId}|${item.colorCode}`
+    const hit = orderQty.get(key)
+    if (hit) hit.qty = roundQty(hit.qty + item.qty)
+    else orderQty.set(key, { code: item.code, colorCode: item.colorCode, qty: item.qty })
+  }
+  for (const [key, item] of orderQty) {
+    const line = qtyMap.get(key) ?? { sold: 0, returned: 0 }
     const after = roundQty(line.sold - item.qty)
     if (line.returned > after) {
       blockers.push(`${item.code}（色号 ${displayColorCode(db, item.colorCode)}）已退 ${line.returned}，红冲后出库只剩 ${after}`)

@@ -13,6 +13,7 @@
  *
  * 整个合并在一个事务里，任何一步出错全部回滚。
  */
+import { absorbLocationSplits, composeSplits, formatLocationSplits, getLocationSplits, locationRowsSql, parseLocationRows } from './stockLocation'
 import {
   type AppDatabase,
   createValidationError,
@@ -151,12 +152,10 @@ function loadGoods(db: AppDatabase, ids: number[]): GoodsMergeGoods[] {
   const cellRows = db.prepare(`
     SELECT b.goods_id, b.color_code, b.warehouse_id, b.qty,
       COALESCE(w.name, '') AS warehouse_name,
-      COALESCE(l.location, '') AS location,
+      ${locationRowsSql('b')} AS location_rows,
       (dis.goods_id IS NOT NULL) AS disabled
     FROM stock_balances b
     LEFT JOIN warehouses w ON w.id = b.warehouse_id
-    LEFT JOIN stock_batch_locations l
-      ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
     LEFT JOIN stock_batch_disabled dis
       ON dis.goods_id = b.goods_id AND dis.color_code = b.color_code AND dis.warehouse_id = b.warehouse_id
     WHERE b.goods_id IN (SELECT value FROM json_each(?)) AND b.qty <> 0
@@ -184,7 +183,7 @@ function loadGoods(db: AppDatabase, ids: number[]): GoodsMergeGoods[] {
         warehouseId: Number(cell.warehouse_id),
         warehouseName: String(cell.warehouse_name ?? ''),
         qty: roundQty(Number(cell.qty ?? 0)),
-        location: String(cell.location ?? ''),
+        location: formatLocationSplits(composeSplits(parseLocationRows(cell.location_rows), roundQty(Number(cell.qty ?? 0)))),
         disabled: Boolean(cell.disabled),
         avgCostCents: iq > 0 ? ic / iq : null,
         inboundQty: roundQty(iq),
@@ -295,7 +294,6 @@ export function mergeGoods(db: AppDatabase, input: GoodsMergeInput, operatorId =
       INSERT INTO goods_merge_lines (merge_id, from_goods_id, from_code, from_color, to_color, warehouse_id, qty, cost_cents)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `)
-    const hasLocation = db.prepare('SELECT 1 FROM stock_batch_locations WHERE goods_id = ? AND color_code = ? AND warehouse_id = ?')
     const hadCell = db.prepare('SELECT 1 FROM stock_movements WHERE goods_id = ? AND color_code = ? AND warehouse_id = ? LIMIT 1')
     const date = todayLocal()
     let movedCells = 0
@@ -308,22 +306,21 @@ export function mergeGoods(db: AppDatabase, input: GoodsMergeInput, operatorId =
         const isNewBatch = !hadCell.get(target.id, to, cell.warehouseId)
         const lineId = Number(insertLine.run(mergeId, g.id, g.code, cell.colorCode, to, cell.warehouseId, cell.qty, cost).lastInsertRowid)
         const fromLabel = displayColorCode(db, cell.colorCode)
+        // 库位分布整个跟过去（同名库位数量相加），所以两笔流水都不自动落库位
+        const splits = getLocationSplits(db, g.id, cell.colorCode, cell.warehouseId)
         postStockMovement(db, {
           date, type: 'MERGE_OUT', goodsId: g.id, colorCode: cell.colorCode, warehouseId: cell.warehouseId,
           qty: -cell.qty, costCents: cost, sourceType: GOODS_MERGE_OUT_SOURCE, sourceLineId: lineId,
           operatorId, remark: `合并到 ${finalCode}${to === cell.colorCode ? '' : ` 色号 ${displayColorCode(db, to)}`}`,
+          skipLocation: true,
         })
         postStockMovement(db, {
           date, type: 'MERGE_IN', goodsId: target.id, colorCode: to, warehouseId: cell.warehouseId,
           qty: cell.qty, costCents: cost, sourceType: GOODS_MERGE_IN_SOURCE, sourceLineId: lineId,
           operatorId, remark: `由 ${g.code} 色号 ${fromLabel} 合并转入`,
+          skipLocation: true,
         })
-        // 库位：保留编号这一格还没记过库位，就沿用被合并批次的
-        if (cell.location && !hasLocation.get(target.id, to, cell.warehouseId)) {
-          db.prepare(`
-            INSERT INTO stock_batch_locations (goods_id, color_code, warehouse_id, location, updated_at) VALUES (?, ?, ?, ?, ?)
-          `).run(target.id, to, cell.warehouseId, cell.location, now)
-        }
+        absorbLocationSplits(db, splits, target.id, to, cell.warehouseId)
         // 禁用状态：整批转过去成了新批次时跟着带过去；并进已有批次的以保留编号为准
         if (cell.disabled && isNewBatch) {
           db.prepare(`
@@ -337,7 +334,7 @@ export function mergeGoods(db: AppDatabase, input: GoodsMergeInput, operatorId =
     /* 已发出的报价单改挂；被合并的档案连同库位、禁用记录一起删（售价级联删除） */
     const otherJson = JSON.stringify(others.map(g => g.id))
     db.prepare('UPDATE quote_items SET goods_id = ? WHERE goods_id IN (SELECT value FROM json_each(?))').run(target.id, otherJson)
-    db.prepare('DELETE FROM stock_batch_locations WHERE goods_id IN (SELECT value FROM json_each(?))').run(otherJson)
+    db.prepare('DELETE FROM stock_location_balances WHERE goods_id IN (SELECT value FROM json_each(?))').run(otherJson)
     db.prepare('DELETE FROM stock_batch_disabled WHERE goods_id IN (SELECT value FROM json_each(?))').run(otherJson)
     db.prepare('DELETE FROM goods WHERE id IN (SELECT value FROM json_each(?))').run(otherJson)
 

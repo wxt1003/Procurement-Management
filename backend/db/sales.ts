@@ -67,6 +67,8 @@ import {
   postStockMovement,
 } from './stock'
 import { displayColorCode } from './stockAlertRules'
+import { resolveStorageLocation } from './storageLocation'
+import { composeSplits, formatLocationSplits, getLocationSplits, locationRowsSql, parseLocationRows } from './stockLocation'
 import { normalizeMoreInfo, rowToMoreInfo, type SalesMoreInfo, writeMoreInfo } from './salesMoreInfo'
 
 export const SALES_SOURCE_TYPE = 'sales_order_item'
@@ -142,10 +144,12 @@ export interface SalesOrderItem {
   /** 草稿才带：开单时的当前可用库存，不落库 */
   availableQty?: number
   /**
-   * 批次库位。出库单过账时快照落库；草稿不落库，查看时现取批次当前库位。
-   * 空串 = 这个批次没记过库位
+   * 库位。草稿：开单时选的那一处（同一批货分放几处时按处选，2026-10-23），空串 = 不指定、过账按先进先出扣；
+   * 出库单过账后改成实际扣的位置快照（扣了几处时如「A区(25)、B区(5)」）；退货单是货放回的那一处
    */
   location: string
+  /** 草稿没选库位时才带：这批货现在分在哪（同库存台账的文字），只展示 */
+  locationSummary?: string
   /** 旧版（按单退货）遗留的原单行 id；按地址退货后恒为 0 */
   sourceItemId: number
   /** 商品当前绑定的规格 id（0 = 跟随尺寸默认），打印折合用；只有详情带 */
@@ -442,8 +446,14 @@ export function getSalesOrder(db: AppDatabase, id: number): SalesOrder {
   if (order.status === 'DRAFT') {
     for (const item of items) {
       item.availableQty = getStockBalanceQty(db, item.goodsId, item.colorCode, order.warehouseId)
-      if (order.docType === 'OUT') {
-        item.location = getBatchLocation(db, item.goodsId, item.colorCode, order.warehouseId)
+      if (order.docType !== 'OUT') continue
+      if (item.location) {
+        // 开单时选了库位：可用量看那一处
+        const split = getLocationSplits(db, item.goodsId, item.colorCode, order.warehouseId)
+          .find(entry => entry.location === item.location)
+        item.availableQty = split?.qty ?? 0
+      } else {
+        item.locationSummary = getBatchLocation(db, item.goodsId, item.colorCode, order.warehouseId)
       }
     }
   }
@@ -667,13 +677,24 @@ export function getLedgerLineQty(db: AppDatabase, ledgerId: number, excludeOrder
   return result
 }
 
-/** 批次当前库位，空串 = 没记过 */
+/**
+ * 批次放在哪：只有一处时是库位名，分放几处时带数量，如「A区-3(30)、B区-1(20)」。空串 = 没记过
+ */
 export function getBatchLocation(db: AppDatabase, goodsId: number, colorCode: string, warehouseId: number) {
-  const row = db.prepare(`
-    SELECT location FROM stock_batch_locations
-    WHERE goods_id = ? AND color_code = ? AND warehouse_id = ?
-  `).get(goodsId, colorCode, warehouseId) as { location?: string } | undefined
-  return String(row?.location ?? '')
+  return formatLocationSplits(getLocationSplits(db, goodsId, colorCode, warehouseId))
+}
+
+/**
+ * 出库这一笔实际从哪几处扣的（先进先出，见 db/stockLocation.ts），记成配货位置。
+ * 只扣了一处时只写库位名；扣不到库位（负库存、从没记过库位）时退回批次的分布
+ */
+function takenLocationText(
+  taken: Array<{ location: string; qty: number }>,
+  fallback: () => string,
+) {
+  if (!taken.some(item => item.location)) return fallback()
+  if (taken.length === 1) return taken[0].location
+  return taken.map(item => `${item.location || '未指定'}(${item.qty})`).join('、')
 }
 
 /* ── 建单 / 改单 / 删单 ───────────────────────────────────── */
@@ -818,10 +839,6 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
       : null
 
     for (const item of items) {
-      snapLocation?.run(
-        getBatchLocation(db, Number(item.goods_id), String(item.color_code ?? 'DF'), warehouseId),
-        Number(item.id),
-      )
       const result = postStockMovement(db, {
         date,
         type: plan.movementType,
@@ -838,7 +855,15 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
         sourceLineId: Number(item.id),
         operatorId: operator,
         remark: String(item.remark ?? ''),
+        // 出库：先扣开单时选的那一处；退货：货放回选的那一处。
+        // 红冲单抄的是原单的配货位置快照（可能是「A区(25)、B区(5)」这种文字），不当库位用
+        location: docType === 'REVERSAL' ? '' : String(item.location ?? ''),
       })
+      // 同一批货分放几处时，记下这一单从哪几处扣的（过账后才知道），配货照这个去拿
+      snapLocation?.run(
+        takenLocationText(result.locationsTaken, () => getBatchLocation(db, result.goodsId, result.colorCode, warehouseId)),
+        Number(item.id),
+      )
       if (result.wentNegative) {
         negativeLines.push({
           code: String(item.code ?? ''),
@@ -1085,7 +1110,8 @@ export function getWalkInLedger(db: AppDatabase): SalesLedgerOption {
 }
 
 /**
- * 开单时按编号搜可售的 (编号 × 色号)。
+ * 开单时按编号搜可售的 (编号 × 库位 × 色号)。同一批货分放几处时每处一行（2026-10-23），
+ * 开单员按客户要的那一处选，过账时从那一处扣。
  *
  * **零结存也返回，但标出来**——开单员需要知道「这个色号有过但卖完了」，
  * 隐藏会让他以为从来没进过货。
@@ -1129,12 +1155,10 @@ export function searchSalesGoods(
 
   const rows = db.prepare(`
     SELECT g.id AS goods_id, g.code, g.brand, g.spec, g.unit, COALESCE(g.spec_id, 0) AS spec_id, COALESCE(s.name, '') AS supplier_name,
-           b.color_code, b.qty, COALESCE(l.location, '') AS location
+           b.color_code, b.qty, ${locationRowsSql('b')} AS location_rows
     FROM goods g
     LEFT JOIN suppliers s ON s.id = g.supplier_id
     LEFT JOIN stock_balances b ON b.goods_id = g.id AND b.warehouse_id = ?
-    LEFT JOIN stock_batch_locations l
-      ON l.goods_id = b.goods_id AND l.color_code = b.color_code AND l.warehouse_id = b.warehouse_id
     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
     ORDER BY (COALESCE(b.qty, 0) <= 0), g.code, (b.qty IS NULL), b.qty DESC
     LIMIT ${advanced ? 200 : 60}
@@ -1142,13 +1166,15 @@ export function searchSalesGoods(
 
   // 取价按 (客户, 编号) 一次算好，同一编号的多个色号共用——色号不影响定价
   const priceCache = new Map<number, ReturnType<typeof resolvePrice>>()
-  return rows.map(row => {
+  return rows.flatMap(row => {
     const goodsId = Number(row.goods_id)
     if (!priceCache.has(goodsId)) {
       priceCache.set(goodsId, resolvePrice(db, readPositiveNumber(customerId) ?? 0, goodsId))
     }
     const price = priceCache.get(goodsId)!
-    return {
+    const balance = roundQty(Number(row.qty ?? 0))
+    const splits = composeSplits(parseLocationRows(row.location_rows), balance)
+    const base = {
       goodsId,
       code: String(row.code ?? ''),
       brand: String(row.brand ?? ''),
@@ -1156,13 +1182,15 @@ export function searchSalesGoods(
       spec: String(row.spec ?? ''),
       unit: String(row.unit ?? ''),
       colorCode: String(row.color_code ?? '') || normalizeColorCode(''),
-      availableQty: roundQty(Number(row.qty ?? 0)),
-      location: String(row.location ?? ''),
       specId: Number(row.spec_id ?? 0),
       priceCents: price.priceCents,
       priceSource: price.source,
       priceSourceNote: price.note,
     }
+    if (splits.length === 0) return [{ ...base, availableQty: balance, location: '' }]
+    return splits
+      .filter(split => !inStock || split.qty > 0)
+      .map(split => ({ ...base, availableQty: split.qty, location: split.location }))
   })
 }
 
@@ -1254,8 +1282,8 @@ function replaceItems(db: AppDatabase, orderId: number, items: unknown) {
   const insert = db.prepare(`
     INSERT INTO sales_order_items
       (order_id, goods_id, code, spec, color_code, unit, qty,
-       price_cents, amount_cents, price_source, price_source_note, remark, source_item_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       price_cents, amount_cents, price_source, price_source_note, remark, source_item_id, location)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
   const findGoods = db.prepare('SELECT id, code, spec, unit, brand FROM goods WHERE id = ?')
 
@@ -1267,9 +1295,14 @@ function replaceItems(db: AppDatabase, orderId: number, items: unknown) {
     if (!goods) throw createValidationError(`商品不存在（ID:${goodsId}）`)
 
     const colorCode = normalizeColorCode(raw?.colorCode, db)
-    const key = `${goodsId}|${colorCode}`
+    // 开单时选的库位，过账从这一处扣（不够才按先进先出从别处补）；空串 = 不指定。
+    // 同色号可以按库位分几行开：A 库位不够、要出 B 库位的货，就各开一行（2026-10-23）
+    const location = resolveStorageLocation(db, raw?.location, String(goods.code ?? ''))
+    const key = `${goodsId}|${colorCode}|${location}`
     if (seen.has(key)) {
-      throw createValidationError(`同一张销售单里「${goods.code} / 色号 ${displayColorCode(db, colorCode)}」重复出现`)
+      throw createValidationError(
+        `同一张销售单里「${goods.code} / 色号 ${displayColorCode(db, colorCode)}${location ? ` / ${location}` : ''}」重复出现`,
+      )
     }
     seen.add(key)
 
@@ -1298,6 +1331,7 @@ function replaceItems(db: AppDatabase, orderId: number, items: unknown) {
       priceSource, String(raw?.priceSourceNote ?? '').trim(),
       String(raw?.remark ?? '').trim(),
       readPositiveNumber(raw?.sourceItemId) ?? 0,
+      location,
     )
   }
 }
@@ -1387,11 +1421,20 @@ function assertReturnWithinLedger(db: AppDatabase, row: Record<string, unknown>,
   // 散客退货不限制是否买过、不限数量（见 salesReturn.ts 的 resolveReturnLines）
   if (isWalkInCustomerId(db, Number(row.customer_id ?? 0))) return
   const qtyMap = getLedgerLineQty(db, Number(row.ledger_id ?? 0), Number(row.id))
+  // 同一「编号 × 色号」可以按库位分几行退（2026-10-23），按色号合计再比
+  const wanted = new Map<string, { code: string; colorCode: string; qty: number }>()
   for (const item of items) {
     const colorCode = String(item.color_code ?? 'DF')
-    const line = qtyMap.get(`${Number(item.goods_id)}|${colorCode}`) ?? { sold: 0, returned: 0 }
+    const key = `${Number(item.goods_id)}|${colorCode}`
+    const hit = wanted.get(key)
+    if (hit) hit.qty = roundQty(hit.qty + Number(item.qty ?? 0))
+    else wanted.set(key, { code: String(item.code ?? ''), colorCode, qty: roundQty(Number(item.qty ?? 0)) })
+  }
+  for (const [key, item] of wanted) {
+    const colorCode = item.colorCode
+    const line = qtyMap.get(key) ?? { sold: 0, returned: 0 }
     const left = roundQty(line.sold - line.returned)
-    const qty = roundQty(Number(item.qty ?? 0))
+    const qty = item.qty
     if (qty > left) {
       throw createValidationError(
         `${String(item.code ?? '')}（色号 ${displayColorCode(db, colorCode)}）这个地址现在最多还能退 ${left}，这张草稿要退 ${qty}——`

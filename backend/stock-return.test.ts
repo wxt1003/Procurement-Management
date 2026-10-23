@@ -34,6 +34,9 @@ import {
   createDebtTransaction,
   getSalesOrder,
   searchSalesGoods,
+  addStorageLocation,
+  getLocationSplits,
+  moveBatchLocation,
   updateSalesReturn,
   deleteSalesOrder,
   getDefaultWarehouseId,
@@ -409,21 +412,110 @@ try {
   /* ── 13c. 欠款状态、状态 / 欠款筛选、排序、库位快照 ───────────── */
   // 库位：草稿现取批次当前库位，过账时快照；之后批次挪了位置，过账的单不跟着变
   database.prepare(`
-    INSERT INTO stock_batch_locations (goods_id, color_code, warehouse_id, location, updated_at)
-    VALUES (?, 'DF', ?, 'B-03', '2026-09-27 10:00:00')
+    INSERT INTO stock_location_balances (goods_id, color_code, warehouse_id, location, qty, since, updated_at)
+    SELECT goods_id, color_code, warehouse_id, 'B-03', qty, '2026-09-27 10:00:00', '2026-09-27 10:00:00'
+    FROM stock_balances WHERE goods_id = ? AND color_code = 'DF' AND warehouse_id = ?
   `).run(tileB.id, warehouseId)
   const locDraft = createSalesOrder(database, {
     date: '2026-09-27', ledgerId: ledger.id, items: [{ goodsId: tileB.id, qty: 1, priceCents: 500 }],
   })
-  assert.equal(getSalesOrder(database, locDraft.id).items![0].location, 'B-03', '草稿带出批次当前库位')
+  const draftItem = getSalesOrder(database, locDraft.id).items![0]
+  assert.equal(draftItem.location, '', '没选库位的草稿：库位留空，过账按先进先出扣')
+  assert.equal(draftItem.locationSummary, 'B-03', '草稿带出这批货现在放在哪，只展示')
   const locSale = postSalesOrder(database, locDraft.id, 7).order
-  database.prepare("UPDATE stock_batch_locations SET location = 'Z-99' WHERE goods_id = ? AND color_code = 'DF'")
+  database.prepare("UPDATE stock_location_balances SET location = 'Z-99' WHERE goods_id = ? AND color_code = 'DF'")
     .run(tileB.id)
   assert.equal(getSalesOrder(database, locSale.id).items![0].location, 'B-03', '过账的单看快照，不跟批次走')
   assert.equal(
     searchSalesGoods(database, '48006', customer.id).find(o => o.colorCode === 'DF')?.location, 'Z-99',
     '开单搜编号时带出批次当前库位',
   )
+
+  // 同一批货分放两处：开单时按 编号 × 库位 × 色号 分别列出，选哪一处就从哪一处扣（2026-10-23）
+  addStorageLocation(database, 'Z-99')
+  addStorageLocation(database, 'C-05')
+  const dfTotal = getStockBalanceQty(database, tileB.id, 'DF', warehouseId)
+  database.prepare(`UPDATE stock_location_balances SET qty = ? WHERE goods_id = ? AND color_code = 'DF'`).run(dfTotal - 2, tileB.id)
+  database.prepare(`
+    INSERT INTO stock_location_balances (goods_id, color_code, warehouse_id, location, qty, since, updated_at)
+    VALUES (?, 'DF', ?, 'C-05', 2, '2026-09-28 10:00:00', '2026-09-28 10:00:00')
+  `).run(tileB.id, warehouseId)
+  const dfOptions = searchSalesGoods(database, '48006', customer.id).filter(o => o.goodsId === tileB.id && o.colorCode === 'DF')
+  assert.deepEqual(
+    dfOptions.map(o => [o.location, o.availableQty]), [['Z-99', dfTotal - 2], ['C-05', 2]],
+    '同色号两处各列一行，可用量是那一处的',
+  )
+  expectError(() => createSalesOrder(database, {
+    date: '2026-09-28', ledgerId: ledger.id, items: [{ goodsId: tileB.id, qty: 1, priceCents: 500, location: '没这个库位' }],
+  }), '库位「没这个库位」不存在')
+  // 一个色号仍只占一行：选了 C-05 却要 3 片，C-05 只有 2 片，不够的从别处补
+  const fromC05 = createSalesOrder(database, {
+    date: '2026-09-28', ledgerId: ledger.id, items: [{ goodsId: tileB.id, qty: 3, priceCents: 500, location: 'C-05' }],
+  })
+  const draftByPlace = getSalesOrder(database, fromC05.id).items![0]
+  assert.deepEqual([draftByPlace.location, draftByPlace.availableQty], ['C-05', 2], '草稿记着选的那一处，可用量看那一处')
+  postSalesOrder(database, fromC05.id, 7)
+  assert.deepEqual(
+    getLocationSplits(database, tileB.id, 'DF', warehouseId), [{ location: 'Z-99', qty: dfTotal - 3 }],
+    '先扣选的 C-05，不够的 1 片从 Z-99 补',
+  )
+  assert.equal(getSalesOrder(database, fromC05.id).items![0].location, 'C-05(2)、Z-99(1)', '配货位置快照写明各从哪儿拿')
+
+  // 同色号按库位分几行开：A 库位不够、要出 B 库位的货，各开一行各扣各的，不会先进先出扣到别处
+  moveBatchLocation(database, { goodsId: tileB.id, colorCode: 'DF', warehouseId, from: 'Z-99', to: 'C-05', qty: 2 })
+  expectError(() => createSalesOrder(database, {
+    date: '2026-09-28', ledgerId: ledger.id, items: [
+      { goodsId: tileB.id, qty: 1, priceCents: 500, location: 'C-05' },
+      { goodsId: tileB.id, qty: 1, priceCents: 500, location: 'C-05' },
+    ],
+  }), '重复出现')
+  const split = createSalesOrder(database, {
+    date: '2026-09-28', ledgerId: ledger.id, items: [
+      { goodsId: tileB.id, qty: 2, priceCents: 500, location: 'C-05' },
+      { goodsId: tileB.id, qty: 1, priceCents: 500, location: 'Z-99' },
+    ],
+  })
+  postSalesOrder(database, split.id, 7)
+  assert.deepEqual(
+    getLocationSplits(database, tileB.id, 'DF', warehouseId), [{ location: 'Z-99', qty: dfTotal - 6 }],
+    'C-05 扣 2、Z-99 扣 1',
+  )
+  assert.deepEqual(getSalesOrder(database, split.id).items!.map(i => i.location), ['C-05', 'Z-99'], '各行记各自的配货位置')
+  reverseSalesOrder(database, split.id, { reason: '开错客户' }, 9)
+  assert.equal(getStockBalanceQty(database, tileB.id, 'DF', warehouseId), dfTotal - 3, '红冲两行一起冲回')
+
+  // 退货同样可以按库位分几行：同色号退回两处，各放回各的库位；可退量按几行合计核
+  const sold = createSalesOrder(database, {
+    date: '2026-09-28', ledgerId: ledger.id, items: [{ goodsId: tileB.id, qty: 3, priceCents: 500, location: 'Z-99' }],
+  })
+  postSalesOrder(database, sold.id, 7)
+  const returnable = prepareLedgerReturn(database, ledger.id).lines
+    .find(line => line.goodsId === tileB.id && line.colorCode === 'DF')!.returnableQty
+  expectError(() => createSalesReturn(database, {
+    ledgerId: ledger.id, lines: [
+      { goodsId: tileB.id, colorCode: 'DF', qty: 1, location: 'C-05' },
+      { goodsId: tileB.id, colorCode: 'DF', qty: 1, location: 'C-05' },
+    ],
+  }), '重复出现')
+  expectError(() => createSalesReturn(database, {
+    ledgerId: ledger.id, lines: [
+      { goodsId: tileB.id, colorCode: 'DF', qty: returnable, location: 'C-05' },
+      { goodsId: tileB.id, colorCode: 'DF', qty: 1, location: 'Z-99' },
+    ],
+  }), `几个库位合计填了 ${returnable + 1}`)
+  const before = getLocationSplits(database, tileB.id, 'DF', warehouseId)
+  const zBefore = before.find(item => item.location === 'Z-99')?.qty ?? 0
+  const splitReturn = createSalesReturn(database, {
+    ledgerId: ledger.id, lines: [
+      { goodsId: tileB.id, colorCode: 'DF', qty: 2, location: 'C-05' },
+      { goodsId: tileB.id, colorCode: 'DF', qty: 1, location: 'Z-99' },
+    ],
+  })
+  assert.deepEqual(getSalesOrder(database, splitReturn.id).items!.map(i => [i.location, i.qty]), [['C-05', 2], ['Z-99', 1]], '草稿按库位存两行')
+  postSalesOrder(database, splitReturn.id, 7)
+  const after = getLocationSplits(database, tileB.id, 'DF', warehouseId)
+  assert.equal(after.find(item => item.location === 'C-05')?.qty, 2, '2 片放回 C-05')
+  assert.equal(after.find(item => item.location === 'Z-99')?.qty, zBefore + 1, '1 片放回 Z-99')
 
   // 欠款状态只陈述事实：未记账 / 已记账 / 红冲后欠款还挂着 / 退货欠款记反
   assert.equal(getSalesOrder(database, locSale.id).debtState, 'none', '没记欠款的出库单 = 未记账，不算待办')

@@ -60,7 +60,6 @@ import {
   getDefaultWarehouseId,
   postStockMovement,
   resolveBatchColorCode,
-  setBatchLocation,
   warehouseNameOf,
 } from './stock'
 import { getBatchAverageCostCents } from './salesCost'
@@ -591,8 +590,9 @@ export function approveInbound(
           sourceLineId: itemId,
           operatorId: approver,
           remark: item.diffReason,
+          // 同色号放在别处的货单独记一处，不再把整批的库位改过来（2026-10-23）
+          location: item.location,
         })
-        setBatchLocation(db, goodsId, item.colorCode, warehouseId, item.location)
       }
 
       /*

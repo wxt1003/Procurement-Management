@@ -39,6 +39,8 @@ const props = defineProps<{
   describeConversion: (row: ConvertibleRow) => ConversionDisplay | null
   formatSignedNumber: (value: number, digits?: number) => string
   copyPurchaseCell: (value: unknown, label: string) => void | Promise<void>
+  /** 只有「查看进货管理」权限：付款状态只显示不能点，没有编辑 / 删除菜单 */
+  readonly?: boolean
 }>()
 
 const detailRecord = ref<PurchaseRecord | null>(null)
@@ -460,7 +462,12 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
 
             <!-- 付款状态：点开登记付款浮层；已付款的点了是撤销确认 -->
             <td class="ctr">
+              <span
+                v-if="readonly" class="pill" :class="r.payStatus === 1 ? 'pill--done' : 'pill--pending'"
+                v-tooltip.top="getPaymentTooltipConfig(r)"
+              >{{ getPayLabel(r) }}</span>
               <button
+                v-else
                 type="button"
                 class="pill pr-pay-btn"
                 :class="r.payStatus === 1 ? 'pill--done' : 'pill--pending'"
@@ -498,6 +505,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                   <FluentIcon name="eye" :size="14" />
                 </button>
                 <button
+                  v-if="!readonly"
                   type="button" class="pr-icon-btn" title="更多操作"
                   aria-haspopup="menu" :aria-expanded="openActionMenuId === r.id" :aria-label="`打开 ${r.code} 的更多操作`"
                   @click.stop="toggleActionMenu(r)"

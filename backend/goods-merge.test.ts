@@ -70,7 +70,7 @@ try {
   stockIn(keep.id, '2', 110, 6850, 1); sale(keep.id, '2', 25, 1)           // 结存 85
   stockIn(keep.id, 'DF', 48, 7734, 2)
   stockIn(dup.id, '2', 88, 4030, 3); sale(dup.id, '2', 80, 2)             // 结存 8
-  database.prepare(`INSERT INTO stock_batch_locations (goods_id, color_code, warehouse_id, location, updated_at) VALUES (?, '2', ?, 'A4', '2026-10-01')`).run(dup.id, wh)
+  database.prepare(`INSERT INTO stock_location_balances (goods_id, color_code, warehouse_id, location, qty, since, updated_at) VALUES (?, '2', ?, 'A4', 8, '2026-10-01', '2026-10-01')`).run(dup.id, wh)
 
   const preview = previewGoodsMerge(database, [keep.id, dup.id])
   assert.deepEqual(preview.goods.map(g => g.code), ['TF715F062DB', 'TF715070'], '按传入顺序返回，第一个是基准')
@@ -114,7 +114,7 @@ try {
   stockIn(a.id, 'DF', 15, 4980, 4)
   stockIn(b.id, 'df', 54, 4980, 5)     // 大小写不同也算同一色号
   stockIn(b.id, '12', 18, 4455, 6)
-  database.prepare(`INSERT INTO stock_batch_locations (goods_id, color_code, warehouse_id, location, updated_at) VALUES (?, '12', ?, 'A3', '2026-10-01')`).run(b.id, wh)
+  database.prepare(`INSERT INTO stock_location_balances (goods_id, color_code, warehouse_id, location, qty, since, updated_at) VALUES (?, '12', ?, 'A3', 18, '2026-10-01', '2026-10-01')`).run(b.id, wh)
 
   expectError(() => mergeGoods(database, {
     goodsIds: [a.id, b.id], targetId: a.id, newCode: 'X-TAKEN',
@@ -135,7 +135,7 @@ try {
   assert.equal(getStockBalanceQty(database, a.id, 'DF', wh), 15, '原来的 DF 不动')
   assert.equal(getStockBalanceQty(database, a.id, 'B9', wh), 54, '改成新色号（大写）')
   assert.equal(getStockBalanceQty(database, a.id, '12', wh), 18, '只有被合并编号有的色号直接带过去')
-  assert.equal(one(`SELECT location FROM stock_batch_locations WHERE goods_id = ? AND color_code = '12'`, a.id)?.location, 'A3', '库位跟过去')
+  assert.deepEqual(one(`SELECT location, qty FROM stock_location_balances WHERE goods_id = ? AND color_code = '12'`, a.id), { location: 'A3', qty: 18 }, '库位连同数量跟过去')
   const mergeRow = one('SELECT target_code, old_code FROM goods_merges WHERE id = ?', renamed.mergeId) as { target_code: string; old_code: string }
   assert.deepEqual(mergeRow, { target_code: 'F612F015', old_code: 'F612F015MBS' })
 

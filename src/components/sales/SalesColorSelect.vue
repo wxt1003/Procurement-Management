@@ -16,6 +16,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ pick: [choice: SalesColorChoice<T>] }>()
 
+/** 同一色号分放几处时由调用方标出现在是哪一处，没标就按色号相同 */
+function isCurrent(choice: SalesColorChoice<unknown>) {
+  return choice.current ?? choice.colorCode === props.colorCode
+}
+
 const { colorLabel } = useColorLabel()
 const appToast = useAppToast()
 
@@ -64,7 +69,7 @@ async function show() {
     const list = await props.load()
     if (!open.value) return
     choices.value = list
-    highlight.value = list.findIndex(choice => choice.colorCode === props.colorCode)
+    highlight.value = list.findIndex(isCurrent)
     await nextTick()
     place()
   } catch (err) {
@@ -90,7 +95,8 @@ function toggle() {
 function choose(choice: SalesColorChoice<T>) {
   if (choice.disabled) return
   close()
-  if (choice.colorCode !== props.colorCode) emit('pick', choice)
+  // 同一色号换一处库位也算换了（2026-10-23 起一个色号可以分放几处）
+  if (!isCurrent(choice)) emit('pick', choice)
 }
 
 function move(step: number) {
@@ -136,8 +142,8 @@ onBeforeUnmount(() => listen(false))
       <div v-if="loading" class="color-empty">正在读取色号…</div>
       <div v-else-if="!choices.length" class="color-empty">没有可选的色号</div>
       <button
-        v-for="(choice, i) in choices" :key="choice.colorCode" type="button" class="color-opt"
-        :class="{ 'is-hl': i === highlight, 'is-current': choice.colorCode === colorCode, 'is-done': choice.disabled }"
+        v-for="(choice, i) in choices" :key="choice.key ?? choice.colorCode" type="button" class="color-opt"
+        :class="{ 'is-hl': i === highlight, 'is-current': isCurrent(choice), 'is-done': choice.disabled }"
         @click="choose(choice)"
       >
         <span class="sd-batch" :class="{ 'is-df': choice.colorCode === 'DF' }">{{ colorLabel(choice.colorCode) }}</span>

@@ -43,6 +43,8 @@ export const PERMISSION_KEYS = {
   STOCK_REVERSE: 'stock.reverse',
   ACCOUNT_EDIT: 'account.edit',
   DEBT_REVIEW: 'debt.review',
+  PURCHASE_VIEW: 'purchase.view',
+  PURCHASE_EDIT: 'purchase.edit',
 } as const
 
 export type PermissionKey = typeof PERMISSION_KEYS[keyof typeof PERMISSION_KEYS]
@@ -51,11 +53,30 @@ export interface PermissionDefinition {
   key: PermissionKey
   label: string
   description: string
-  group: '库存操作' | '销售操作' | '财务' | '数据可见'
+  group: '进货' | '库存操作' | '销售操作' | '财务' | '数据可见'
+  /** 影响账实或报表、建议只给一两个人的权限，授权界面上加「慎重」标记 */
+  sensitive?: boolean
+  /** 被另一个权限包含（如编辑含查看）：持有那个权限时这一项视同已有 */
+  impliedBy?: PermissionKey
 }
 
 /** 前端权限勾选界面直接渲染这份清单，不在 .vue 里再抄一遍文案 */
 export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
+  {
+    // 进货管理页（调货记录 + 采购单）只分查看 / 编辑两档（2026-10-23 用户定）。
+    // 编辑包含查看；两个都没有 = 侧边栏不显示、接口 403
+    key: PERMISSION_KEYS.PURCHASE_VIEW,
+    label: '查看进货管理',
+    description: '可查看调货记录、采购单及导出；不能录入、修改、删除、提货、付款',
+    group: '进货',
+    impliedBy: PERMISSION_KEYS.PURCHASE_EDIT,
+  },
+  {
+    key: PERMISSION_KEYS.PURCHASE_EDIT,
+    label: '编辑进货管理',
+    description: '可录入、修改、删除调货记录，开采购单、登记提货和付款；含查看权限',
+    group: '进货',
+  },
   {
     key: PERMISSION_KEYS.STOCK_INBOUND_APPROVE,
     label: '审核采购入库（含查看成本）',
@@ -73,6 +94,7 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     label: '库存调整',
     description: '手工增减库存，绕过单据。账实差异将无法追溯到具体单据，建议只给 1 人',
     group: '库存操作',
+    sensitive: true,
   },
   {
     key: PERMISSION_KEYS.STOCK_OUTBOUND_CREATE,
@@ -87,6 +109,7 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
       '整单反向冲销已过账的出库单或入库单。红冲的单不计入销售统计，给错人会让报表失真，'
       + '且原单从此永久只读——建议只给 1~2 人',
     group: '库存操作',
+    sensitive: true,
   },
   {
     // 每日流水、定金一个权限点（2026-10-10 用户定）：只分「编辑 / 只读」，不分流水和定金。
@@ -103,6 +126,7 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     label: '复核地址账本',
     description: '可复核每日流水里对不上的账本收款与退货冲减，可删除或改小欠款记录。建议只给老板或财务',
     group: '财务',
+    sensitive: true,
   },
 ]
 

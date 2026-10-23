@@ -1325,8 +1325,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <strong>{{ overLines.length }} 行超出可用库存。</strong>
             {{ policy === 'FORBID' ? '当前禁止负库存，改好之前不能过账。' : '当前是警告后放行，过账后这些编号的结存会变成负数。' }}
             <ul>
-              <li v-for="item in overLines" :key="`${item.goodsId}|${item.colorCode}`" class="tnum">
-                {{ item.code }} / {{ colorLabel(item.colorCode) }}：本单 {{ item.qty }}，可用 {{ item.availableQty }} {{ item.unit }}
+              <li v-for="item in overLines" :key="`${item.goodsId}|${item.colorCode}|${item.location}`" class="tnum">
+                {{ item.code }} / {{ colorLabel(item.colorCode) }}<template v-if="item.location"> / {{ item.location }}</template>：本单 {{ item.qty }}，可用 {{ item.availableQty }} {{ item.unit }}
               </li>
             </ul>
           </div>
@@ -1536,7 +1536,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
                     <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
                     <td>
-                      <span v-if="item.location" class="sd-loc">{{ item.location }}</span>
+                      <span v-if="item.location || item.locationSummary" class="sd-loc">{{ item.location || item.locationSummary }}</span>
                       <span v-else class="sd-loc-none">未记库位</span>
                     </td>
                     <td class="num">

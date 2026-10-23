@@ -21,12 +21,7 @@ const USER_WRITE_ROUTES = [
   'DELETE /api/goods-units/*name',
   'DELETE /api/goods/:id',
   'DELETE /api/price-tiers/*code',
-  'DELETE /api/purchase-orders/:id',
   // 撤销付款：和登记付款、更正已付同级（2026-10-21）
-  'DELETE /api/purchase-orders/:id/payment',
-  'DELETE /api/purchase-pickup-batches/:key',
-  'DELETE /api/purchase-pickups/:id',
-  'DELETE /api/purchases/:id',
   'DELETE /api/quotes/:id',
   'DELETE /api/sales-orders/:id',
   'DELETE /api/settings/dot-matrix/:kind/presets',
@@ -56,12 +51,6 @@ const USER_WRITE_ROUTES = [
   'POST /api/goods-specs',
   'POST /api/goods-units',
   'POST /api/price-tiers',
-  'POST /api/purchase-orders',
-  'POST /api/purchase-orders/:id/open',
-  'POST /api/purchase-orders/:id/void',
-  'POST /api/purchase-orders/:id/pickups',
-  'POST /api/purchase-pickups',
-  'POST /api/purchases',
   'POST /api/quotes',
   'POST /api/sales-orders',
   'POST /api/sales-orders/:id/void',
@@ -90,10 +79,6 @@ const USER_WRITE_ROUTES = [
   'PUT /api/goods/:id',
   'PUT /api/goods/:id/prices',
   'PUT /api/price-tiers/*code',
-  'PUT /api/purchase-orders/:id',
-  'PUT /api/purchase-orders/:id/payment',
-  'PUT /api/purchase-orders/:id/payment-correction',
-  'PUT /api/purchases/:id',
   'PUT /api/quotes/:id',
   'PUT /api/quotes/:id/status',
   'PUT /api/sales-orders/:id',
@@ -256,6 +241,36 @@ async function checkHttp() {
     assert.equal(granted.ok, true, JSON.stringify(granted.error))
     const deposit = await readBody(await fetch(`${base}/api/deposits`, { method: 'POST', headers: clerk, body: depositBody }))
     assert.equal(deposit.ok, true, `授权后能新增定金：${JSON.stringify(deposit.error)}`)
+
+    // 进货管理：没有 purchase.view / purchase.edit 读写都 403；只给查看能读不能写；给编辑全能
+    assert.equal((await fetch(`${base}/api/purchases`, { headers: clerk })).status, 403, '无进货权限不能看调货记录')
+    assert.equal((await fetch(`${base}/api/purchase-orders`, { headers: clerk })).status, 403, '无进货权限不能看采购单')
+    const grantPurchase = async (keys: string[]) => {
+      const result = await readBody(await fetch(`${base}/api/users/${created.data?.id}/permissions`, {
+        method: 'PUT', headers: admin, body: JSON.stringify({ permissions: keys }),
+      }))
+      assert.equal(result.ok, true, JSON.stringify(result.error))
+    }
+    await grantPurchase(['purchase.view'])
+    assert.equal((await fetch(`${base}/api/purchases`, { headers: clerk })).status, 200, '查看权限能看调货记录')
+    assert.equal((await fetch(`${base}/api/purchase-orders/stats`, { headers: clerk })).status, 200, '查看权限能看采购单指标')
+    for (const [method, url] of [
+      ['POST', '/api/purchases'],
+      ['PUT', '/api/purchases/1'],
+      ['DELETE', '/api/purchases/1'],
+      ['POST', '/api/purchase-orders'],
+      ['PUT', '/api/purchase-orders/1/payment'],
+      ['POST', '/api/purchase-pickups'],
+    ] as const) {
+      const response = await fetch(`${base}${url}`, { method, headers: clerk, body: '{}' })
+      assert.equal(response.status, 403, `只有查看权限调 ${method} ${url} 应被拒绝`)
+    }
+    await grantPurchase(['purchase.edit'])
+    assert.equal((await fetch(`${base}/api/purchases`, { headers: clerk })).status, 200, '编辑权限含查看')
+    const draftOrder = await readBody(await fetch(`${base}/api/purchase-orders`, {
+      method: 'POST', headers: clerk, body: JSON.stringify({ date: today, supplierId: 0, supplierName: '', items: [] }),
+    }))
+    assert.notEqual(draftOrder.error?.code, 'FORBIDDEN', '编辑权限能开采购单')
 
     // 未登录的健康检查只给版本信息，不给在线用户名单和客户端 IP
     const publicHealth = await readBody(await fetch(`${base}/api/health`))

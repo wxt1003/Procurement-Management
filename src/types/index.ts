@@ -699,8 +699,13 @@ export interface StockBalance {
   warehouseName: string
   qty: number
   updatedAt: string
-  /** 批次当前库位（最近一次入库时指定的），空串 = 没记过 */
+  /**
+   * 库位分布的一行文字：只有一处时是库位名，多处时如「A区-3(30)、B区-1(20)」；空串 = 没记过。
+   * 同一批货可以分放几处（2026-10-23），各处数量看 locations
+   */
   location: string
+  /** 库位分布，先进货的在前；location 空串 = 未指定库位的货。各处之和 = 结存 */
+  locations: StockLocationSplit[]
   /** 最近一笔入库的成本（整数分）。无 `view.cost` 权限时后端置 null */
   lastCostCents: number | null
   /** 停滞天数：距最近一次销售出库多少天，从没卖过的从第一笔流水算。结存不为正时为 null */
@@ -1135,11 +1140,19 @@ export interface PendingInboundLine {
   batchCosts: Record<string, number> | null
 }
 
+/** 批次在某个库位上的数量。location 空串 = 未指定库位 */
+export interface StockLocationSplit {
+  location: string
+  qty: number
+}
+
 export interface StockBatch {
   colorCode: string
   qty: number
-  /** 这批货现在放在哪个库位，空串 = 没记过 */
+  /** 「当前库位」：最近进货的那一处，入库没选库位时放这里。空串 = 没记过 */
   location: string
+  /** 库位分布，先进货的在前 */
+  locations: StockLocationSplit[]
   /** 最近一次采购入库 / 盘点建账的日期，没有为空串。批次选择按它排 */
   lastInDate: string
   /** 已禁用（这批不会再到货）：批次选择里不列出；录入的色号撞上它时拦下，提示先启用 */
@@ -1391,8 +1404,13 @@ export interface SalesOrderItem {
   remark: string
   /** 草稿才带：开单时的当前可用库存。已过账的单是历史事实，不现取 */
   availableQty?: number
-  /** 批次库位。出库单过账时快照；草稿现取批次当前库位。空串 = 没记过 */
+  /**
+   * 库位。草稿：开单时选的那一处（同一批货分放几处时按处选），空串 = 不指定、过账按先进先出扣；
+   * 出库单过账后是实际扣的位置快照（扣了几处时如「A区(25)、B区(5)」）；退货单是货放回的那一处
+   */
   location: string
+  /** 草稿没选库位时才带：这批货现在分在哪，只展示 */
+  locationSummary?: string
   /** 旧版（按单退货）遗留字段；按地址退货后恒为 0 */
   sourceItemId: number
   /** 商品当前绑定的规格 id（0 = 跟随尺寸默认），打印折合用；只有详情带 */
@@ -1596,6 +1614,8 @@ export interface SalesOrderItemDto {
   priceSource?: PriceSource
   priceSourceNote?: string
   remark?: string
+  /** 开单时选的库位，过账先从这一处扣；空串 / 不传 = 按先进先出 */
+  location?: string
 }
 
 /** 收银台的一笔收款（退货单是一笔退款）：一种付款方式 + 金额（分，> 0） */
@@ -1690,8 +1710,9 @@ export interface SalesGoodsOption {
   spec: string
   unit: string
   colorCode: string
+  /** 这一处的可用量（同一批货分放几处时每处一行） */
   availableQty: number
-  /** 批次当前库位，空串 = 没记过 */
+  /** 库位，空串 = 未指定库位的货（从没记过库位） */
   location: string
   /** 商品绑定的规格 id（0 = 跟随尺寸默认），开单时显示折合用 */
   specId?: number
@@ -1756,6 +1777,8 @@ export interface SalesReturnLineDto {
   qty: number
   /** 不传 = 按上次出货价 */
   priceCents?: number
+  /** 退回的货放到哪个库位；不传 = 放进这批货最近进货的那一处 */
+  location?: string
 }
 
 export interface SalesReturnDto extends Partial<SalesMoreInfoDto> {
@@ -1862,12 +1885,18 @@ export type PermissionKey =
   | 'stock.reverse'
   | 'account.edit'
   | 'debt.review'
+  | 'purchase.view'
+  | 'purchase.edit'
 
 export interface PermissionDefinition {
   key: PermissionKey
   label: string
   description: string
-  group: '库存操作' | '销售操作' | '财务' | '数据可见'
+  group: '进货' | '库存操作' | '销售操作' | '财务' | '数据可见'
+  /** 建议只给一两个人的权限，界面上加「慎重」标记 */
+  sensitive?: boolean
+  /** 被另一个权限包含（如编辑含查看）：持有那个权限时这一项视同已有 */
+  impliedBy?: PermissionKey
   /** 持有该权限的启用账号数（含管理员）。审核权不足 2 人时入库流程会卡死 */
   holderCount: number
 }

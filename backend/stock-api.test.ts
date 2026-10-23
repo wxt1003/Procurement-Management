@@ -355,8 +355,8 @@ async function main() {
         method: 'POST', headers: adminHeaders, body: JSON.stringify({ name }),
       }), `新增库位 ${name}`)
     }
-    const move = (headers: Record<string, string>, location: string) => fetch(`${base}/api/stock/batch-location`, {
-      method: 'PUT', headers, body: JSON.stringify({ goodsId, colorCode: '2605', warehouseId, location }),
+    const move = (headers: Record<string, string>, from: string, to: string) => fetch(`${base}/api/stock/batch-location`, {
+      method: 'PUT', headers, body: JSON.stringify({ goodsId, colorCode: '2605', warehouseId, from, to }),
     })
     const readLocation = async () => (await readOk(
       await fetch(`${base}/api/stock/balances`, { headers: adminHeaders }), '读库位',
@@ -365,27 +365,27 @@ async function main() {
     await readOk(await fetch(`${base}/api/users/${staff.data.id}/permissions`, {
       method: 'PUT', headers: adminHeaders, body: JSON.stringify({ permissions: [] }),
     }), '收回权限')
-    const moveDenied = await readResponse(await move(staffHeaders, 'A-01'))
+    const moveDenied = await readResponse(await move(staffHeaders, '', 'A-01'))
     assert.equal(moveDenied.error?.code, 'FORBIDDEN', '改库位要审核入库权限，后端必须拦')
 
     await readOk(await fetch(`${base}/api/users/${staff.data.id}/permissions`, {
       method: 'PUT', headers: adminHeaders, body: JSON.stringify({ permissions: ['stock.inbound.approve'] }),
     }), '重新授予审核入库权限')
-    await readOk(await move(staffHeaders, 'A-01'), '改库位')
+    await readOk(await move(staffHeaders, '', 'A-01'), '改库位')
     assert.equal(await readLocation(), 'A-01')
-    await readOk(await move(staffHeaders, 'B-02'), '再挪一次')
-    assert.equal(await readLocation(), 'B-02', '改库位是覆盖，不是只在空时写入')
+    await readOk(await move(staffHeaders, 'A-01', 'B-02'), '再挪一次')
+    assert.equal(await readLocation(), 'B-02', '整处挪走，A-01 不再有货')
 
-    const unknownLocation = await readResponse(await move(staffHeaders, '不存在的库位'))
+    const unknownLocation = await readResponse(await move(staffHeaders, 'B-02', '不存在的库位'))
     assert.equal(unknownLocation.ok, false, '只能选库位字典里的')
     assert.equal(await readLocation(), 'B-02')
 
     const noBatch = await readResponse(await fetch(`${base}/api/stock/batch-location`, {
-      method: 'PUT', headers: staffHeaders, body: JSON.stringify({ goodsId, colorCode: '9999', warehouseId, location: 'A-01' }),
+      method: 'PUT', headers: staffHeaders, body: JSON.stringify({ goodsId, colorCode: '9999', warehouseId, from: '', to: 'A-01' }),
     }))
     assert.equal(noBatch.ok, false, '没有库存记录的批次不能凭空建库位')
 
-    await readOk(await move(staffHeaders, ''), '清空库位')
+    await readOk(await move(staffHeaders, 'B-02', ''), '清空库位')
     assert.equal(await readLocation(), '', '传空串就是清掉库位')
 
     /* ── 多门店（2026-10-05）：每个门店一个库，独立核算 ─────────────

@@ -20,7 +20,7 @@ import {
 import type { PendingInboundLine, StockBatch } from '../types'
 
 const bt = (colorCode: string, qty: number, location = '', extra: Partial<StockBatch> = {}): StockBatch =>
-  ({ colorCode, qty, location, lastInDate: '', disabled: false, ...extra })
+  ({ colorCode, qty, location, locations: location ? [{ location, qty }] : [], lastInDate: '', disabled: false, ...extra })
 
 function line(patch: Partial<PendingInboundLine> = {}): PendingInboundLine {
   return {

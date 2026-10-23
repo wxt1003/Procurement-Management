@@ -14,6 +14,7 @@ import { getTodoTasks } from '../../services/todoService'
 import LockScreenOverlay from './LockScreenOverlay.vue'
 import { SETTINGS_NAV, visibleNavSections, type NavSection } from '../../config/navigation'
 import { getLegacyStatus } from '../../services/legacyService'
+import { usePermissions } from '../../composables/usePermissions'
 // 和窗口图标、安装包图标同一个源文件（electron/main.ts 与 electron-builder.json5
 // 都指向它），换图标只需替换 build/icon.ico 一处
 import appIconUrl from '../../../build/icon.ico'
@@ -44,7 +45,9 @@ const isLocked = ref(false)
 // 「历史数据 → 老系统单据」只在本门店有 lk361 历史库时显示（渝北店）
 const hasLegacy = ref(false)
 getLegacyStatus().then(status => { hasLegacy.value = status.available }).catch(() => {})
-const sections = computed<NavSection[]>(() => visibleNavSections(isAdmin.value, hasLegacy.value))
+// 进货管理等页面按业务权限显示
+const { permissions } = usePermissions()
+const sections = computed<NavSection[]>(() => visibleNavSections(isAdmin.value, hasLegacy.value, permissions.value))
 const settingsLabel = SETTINGS_NAV.items[0].label
 
 function matches(itemPath: string) {

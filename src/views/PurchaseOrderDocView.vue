@@ -49,6 +49,7 @@ import { createGoods, getGoodsSpecs, getGoodsUnits } from '../services/goodsServ
 import { getPaymentMethods, getPurchaseFeeNames } from '../services/settingsService'
 import { useCurrentWarehouse, useWarehouseSwitchGuard } from '../composables/useCurrentWarehouse'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
+import { usePermissions } from '../composables/usePermissions'
 import { useAppToast } from '../composables/useAppToast'
 import { useSalesConfirm } from '../composables/useSalesConfirm'
 import { useSalesConversion } from '../composables/useSalesConversion'
@@ -93,6 +94,9 @@ const status = computed<'NEW' | 'DRAFT' | 'OPEN' | 'VOID'>(() => order.value?.st
 const opened = computed(() => status.value === 'OPEN')
 /** 已作废：只读，不能改、不能提货付款 */
 const voided = computed(() => status.value === 'VOID')
+/** 只有「查看进货管理」权限：和作废的单一样整张只读，没有任何操作按钮（后端同样拦写接口） */
+const { canEditPurchase } = usePermissions()
+const viewOnly = computed(() => voided.value || !canEditPurchase.value)
 const activeTab = ref<'detail' | 'pickups'>('detail')
 watch(() => route.params.id, () => { activeTab.value = 'detail' })
 
@@ -138,6 +142,11 @@ function absorb(detail: PurchaseOrderDetail) {
 
 async function load() {
   if (!/^\/purchase\/orders\/(new|\d+)$/.test(route.path)) return
+  if (isNew.value && !canEditPurchase.value) {
+    appToast.warn('没有编辑进货的权限', '不能新建采购单', 3000)
+    backToList()
+    return
+  }
   loading.value = true
   try {
     if (!bootstrapped) {
@@ -174,9 +183,9 @@ const supplierOptions = computed(() => suppliers.value.map(supplier => ({
   value: supplier.id,
   subtext: [supplier.address, supplier.phone].filter(Boolean).join(' · '),
 })))
-const supplierLocked = computed(() => opened.value || voided.value || items.value.length > 0)
-/** 单据内容不能改：已开单（过账）或已作废 */
-const contentLocked = computed(() => opened.value || voided.value)
+const supplierLocked = computed(() => opened.value || viewOnly.value || items.value.length > 0)
+/** 单据内容不能改：已开单（过账）、已作废或没有编辑权限 */
+const contentLocked = computed(() => opened.value || viewOnly.value)
 const selectedSupplier = computed(() => suppliers.value.find(supplier => supplier.id === form.supplierId) ?? null)
 function pickSupplier(value: string | number | null) {
   const supplier = suppliers.value.find(item => item.id === Number(value)) ?? null
@@ -610,6 +619,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <div class="po-num"><span>未结清</span><b class="tnum" :class="{ 'is-warn-text': order.unpaidAmount > 0 }">{{ yuan(order.unpaidAmount) }}</b></div>
             </div>
             <!-- 还欠钱：主按钮登记付款；结清了：描边按钮，进去更正已付 -->
+            <template v-if="canEditPurchase">
             <Button
               v-if="order.unpaidAmount > 0 || order.payAmount <= 0" size="small"
               :disabled="warehouseMismatch" @click="openPayment"
@@ -629,6 +639,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <FluentIcon name="arrow-undo" :size="13" />
               <span>撤销付款</span>
             </Button>
+            </template>
           </div>
         </template>
 
@@ -668,7 +679,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </div>
           </div>
 
-          <div v-if="!voided" class="sd-actions">
+          <div v-if="!viewOnly" class="sd-actions">
             <template v-if="!opened">
               <Button v-if="!order" size="small" severity="secondary" outlined @click="backToList">放弃</Button>
               <Button v-else size="small" severity="danger" outlined :disabled="warehouseMismatch" @click="confirmDelete">删除草稿</Button>
@@ -700,6 +711,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <div v-if="voided" class="sd-callout is-warn">
           <div>这张采购单已于 {{ order?.voidedAt.slice(0, 16) }} 作废。明细和提货记录按作废时的样子留档，不计入待提货、待入库审核和统计，不能再修改。</div>
+        </div>
+        <div v-else-if="!canEditPurchase" class="sd-callout is-info">
+          <div>你只有查看进货管理的权限，这张采购单只能查看，不能修改、提货或付款。</div>
         </div>
         <div v-else-if="warehouseMismatch" class="sd-callout is-warn">
           <div>这张单属于「{{ warehouseName }}」，不是当前仓库。保存、提货、付款前先在顶栏把当前仓库切换到「{{ warehouseName }}」。</div>
@@ -766,7 +780,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
           <PurchaseOrderItemsEditor
             ref="editorRef" v-model="items" :supplier-id="form.supplierId" :supplier-name="form.supplierName"
-            :opened="opened || voided" :readonly="voided" :locked="opened" :picking-key="pickTarget?.key ?? null"
+            :opened="opened || voided" :readonly="viewOnly" :locked="opened" :picking-key="pickTarget?.key ?? null"
             @pick="onPickRow" @quick-add="openQuickAdd"
           />
 
@@ -813,7 +827,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <PurchasePickupRecords
           v-if="(opened || voided) && order" v-show="activeTab === 'pickups'"
-          :items="order.items" :pickups="order.pickups" :busy="busy" :readonly="voided"
+          :items="order.items" :pickups="order.pickups" :busy="busy" :readonly="viewOnly"
           @undo="undoPickup"
         />
       </main>

@@ -363,8 +363,8 @@ function onWaiveInput(event: any) {
 }
 
 const SETTLE_OPTIONS = [
-  { value: 'keep', label: '留作欠款' },
-  { value: 'waive', label: '减免掉' },
+  { value: 'keep', label: '保留欠款' },
+  { value: 'waive', label: '记减免' },
 ] as const
 const SETTLE_VALUES = SETTLE_OPTIONS.map(option => option.value as string)
 function selectSettleValue(value: string) {

@@ -47,6 +47,14 @@ assert.equal(hasUsers(visibleNavSections(true)), true)
 // 非管理员时不改动共享配置本身
 assert.equal(hasUsers(NAV_SECTIONS), true)
 
+// 进货管理：持有查看或编辑权限才显示，管理员总是显示
+const hasPurchase = (sections: typeof NAV_SECTIONS) => sections.some(s => s.items.some(i => i.path === '/purchase'))
+assert.equal(hasPurchase(visibleNavSections(false)), false)
+assert.equal(hasPurchase(visibleNavSections(false, false, ['purchase.view'])), true)
+assert.equal(hasPurchase(visibleNavSections(false, false, ['purchase.edit'])), true)
+assert.equal(hasPurchase(visibleNavSections(false, false, ['account.edit'])), false)
+assert.equal(hasPurchase(visibleNavSections(true)), true)
+
 // 老系统单据：本门店没有 lk361 数据时整组「历史数据」不显示
 const hasLegacy = (sections: typeof NAV_SECTIONS) => sections.some(s => s.title === '历史数据')
 assert.equal(hasLegacy(visibleNavSections(true)), false)
