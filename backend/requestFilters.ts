@@ -49,6 +49,7 @@ export function readSalesOrderFilters(url: URL): SalesOrderFilters {
     ledgerId: readOptionalNumber(url.searchParams.get('ledgerId')),
     dateFrom: url.searchParams.get('dateFrom') || undefined,
     dateTo: url.searchParams.get('dateTo') || undefined,
+    untracked: url.searchParams.get('untracked') || undefined,
     page: readOptionalNumber(url.searchParams.get('page')),
     pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
   }

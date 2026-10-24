@@ -135,13 +135,13 @@ try {
   assert.equal(lineBLater.brand, '东鹏')
   database.prepare("UPDATE goods SET brand = '' WHERE id = ?").run(tileB.id)
 
-  /* ── 3. 退货按地址开；只能退这个地址卖出过的批次 ─────────── */
+  /* ── 3. 退货按地址开；这个地址没卖过的批次也能退，记成无出货记录（2026-10-24） ── */
   expectError(() => createSalesReturn(database, { lines: [] }), '请先选择送货地址')
-  expectError(
-    () => createSalesReturn(database, { ledgerId: ledger.id, lines: [{ goodsId: tileA.id, colorCode: '9999', qty: 1 }] }),
-    '没有卖出过',
-    '色号必须是当初发出去的批次',
-  )
+  const neverSoldColor = createSalesReturn(database, { ledgerId: ledger.id, lines: [{ goodsId: tileA.id, colorCode: '9999', qty: 1 }] })
+  assert.equal(neverSoldColor.items![0].untrackedQty, 1, '没卖过的色号整行都是无出货记录')
+  assert.equal(neverSoldColor.untrackedQty, 1, '单头汇总无出货记录数量')
+  assert.deepEqual(neverSoldColor.items![0].sources, [], '无出货记录的行没有来源原单')
+  deleteSalesOrder(database, neverSoldColor.id)
   expectError(() => createSalesReturn(database, { ledgerId: ledger.id, lines: [] }), '没有填任何退货量')
 
   // 没过账的出库单货没出去过，不算进可退量
@@ -197,9 +197,13 @@ try {
   assert.equal(lineA2.returnedQty, 26)
   assert.equal(lineA2.returnableQty, 74)
 
-  expectError(() => createSalesReturn(database, {
+  // 超出可退量不再拦：74 对得上出货记录，多出来的 1 记成无出货记录
+  const overReturn = createSalesReturn(database, {
     ledgerId: ledger.id, lines: [{ goodsId: tileA.id, colorCode: '2605', qty: 75 }],
-  }), '最多还能退 74', '退货量不能超过累计卖出减已退')
+  })
+  assert.deepEqual([overReturn.items![0].qty, overReturn.items![0].untrackedQty], [75, 1])
+  assert.equal(overReturn.items![0].priceCents, 900, '有出货记录的行单价仍取上次出货价')
+  deleteSalesOrder(database, overReturn.id)
 
   // 剩下的 74 全退掉，不填原因——原因是选填的
   const rest = createSalesReturn(database, {
@@ -213,9 +217,11 @@ try {
     '全额退货后结存应回到出库前的原值',
   )
   assert.equal(prepareLedgerReturn(database, ledger.id).lines.find(l => l.code === '84301')!.returnableQty, 0)
-  expectError(() => createSalesReturn(database, {
+  const afterAll = createSalesReturn(database, {
     ledgerId: ledger.id, lines: [{ goodsId: tileA.id, colorCode: '2605', qty: 1 }],
-  }), '最多还能退 0')
+  })
+  assert.equal(afterAll.items![0].untrackedQty, 1, '已经退完的批次再退，整行都是无出货记录')
+  deleteSalesOrder(database, afterAll.id)
 
   /* ── 6. 退货草稿可以改数量和单价，但不能走出库单的修改接口、不能换地址 ── */
   const returnToEdit = createSalesReturn(database, {
@@ -233,9 +239,9 @@ try {
   assert.equal(edited.items![0].priceSource, 'MANUAL', '改过的单价记为手填')
   assert.equal(edited.totalCents, 3 * 450)
   assert.deepEqual(edited.items![0].sources?.map(src => src.orderNo), [sale.orderNo], '改明细后来源快照重新生成')
-  expectError(() => updateSalesReturn(database, returnToEdit.id, {
+  assert.equal(updateSalesReturn(database, returnToEdit.id, {
     lines: [{ goodsId: tileB.id, qty: 31 }],
-  }), '最多还能退 30', '改草稿同样不能超退')
+  }).items![0].untrackedQty, 1, '改草稿时同样重算：超出可退量的 1 记成无出货记录')
   expectError(() => updateSalesReturn(database, returnToEdit.id, {
     lines: [{ goodsId: tileB.id, qty: 1, priceCents: -1 }],
   }), '不能为负')
@@ -531,12 +537,15 @@ try {
       { goodsId: tileB.id, colorCode: 'DF', qty: 1, location: 'C-05' },
     ],
   }), '重复出现')
-  expectError(() => createSalesReturn(database, {
+  // 几个库位行合计超出可退量：可退量按行的先后分，后面那一行分不到的记成无出货记录
+  const overSplit = createSalesReturn(database, {
     ledgerId: ledger.id, lines: [
       { goodsId: tileB.id, colorCode: 'DF', qty: returnable, location: 'C-05' },
       { goodsId: tileB.id, colorCode: 'DF', qty: 1, location: 'Z-99' },
     ],
-  }), `几个库位合计填了 ${returnable + 1}`)
+  })
+  assert.deepEqual(overSplit.items!.map(i => [i.location, i.untrackedQty]), [['C-05', 0], ['Z-99', 1]])
+  deleteSalesOrder(database, overSplit.id)
   const before = getLocationSplits(database, tileB.id, 'DF', warehouseId)
   const zBefore = before.find(item => item.location === 'Z-99')?.qty ?? 0
   const cBefore = before.find(item => item.location === 'C-05')?.qty ?? 0

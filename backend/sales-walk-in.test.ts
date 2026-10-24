@@ -20,6 +20,7 @@ import {
   createDebtCustomerWithLedger,
   createSalesOrder,
   createSalesReturn,
+  deleteSalesOrder,
   getDebtCustomers,
   getDebtLedgers,
   getDefaultWarehouseId,
@@ -165,10 +166,12 @@ try {
   assert.equal(freeReturn.items?.[0]?.code, '77001', '商品库里的任何一件货都能退，行上的编号 / 规格来自商品档案')
   assert.equal(freeReturn.items?.[0]?.priceSource, 'MANUAL', '没有出货记录的行，单价算手填')
   assert.equal(postSalesOrder(database, freeReturn.id).order.status, 'POSTED')
-  // 普通客户仍然必须卖出过才能退
-  assert.throws(() => createSalesReturn(database, {
+  // 普通客户也能退没买过的（老系统时期卖的货，2026-10-24）：记成无出货记录
+  const normalFree = createSalesReturn(database, {
     date: today, ledgerId: normalLedger.id, lines: [{ goodsId: neverSold.id, colorCode: '2605', qty: 1, priceCents: 900 }],
-  }), /没有卖出过/, '普通客户没买过不能退')
+  })
+  assert.equal(normalFree.items?.[0]?.untrackedQty, 1, '普通客户没买过的整行记成无出货记录')
+  deleteSalesOrder(database, normalFree.id)
 
   /* ── 5. 散客转正式客户：走一次建档，建完单据能改挂新地址 ─────── */
   const created = createDebtCustomerWithLedger(database, {

@@ -161,6 +161,11 @@ export interface SalesOrderItem {
   location: string
   /** 过账时库存实际在哪几处动了多少：出库是各处扣了多少，退货是放回了哪一处。草稿为空数组 */
   pickedLocations: StockLocationSplit[]
+  /**
+   * 退货行里对不上这个地址新系统出货记录的数量（老系统时期卖的货、超出可退量的部分，2026-10-24）。
+   * 照常回补库存、退款 / 冲欠款，只是不算进地址的「已退」。出库单、红冲单为 0
+   */
+  untrackedQty: number
   /** pickedLocations 的一行文字（配货位置），如「A区」「A区(25)、B区(5)」；没动到任何库位为空串 */
   pickedLocation: string
   /** 草稿没选库位时才带：这批货现在分在哪（同库存台账的文字），只展示 */
@@ -261,6 +266,8 @@ export interface SalesOrder extends SalesMoreInfo {
   createdAt: string
   updatedAt: string
   itemCount: number
+  /** 退货单：各行无出货记录的数量合计（老系统时期卖的货等）；其余单据为 0 */
+  untrackedQty: number
   items?: SalesOrderItem[]
   /** 详情才带 */
   fees?: SalesOrderFee[]
@@ -311,6 +318,7 @@ function salesOrderRowsSql(whereSql: string, light = false) {
          JOIN sales_orders so ON so.id = s.source_order_id
         WHERE ri.order_id = o.id) AS return_source_nos,
       (SELECT COUNT(*) FROM sales_order_items i WHERE i.order_id = o.id) AS item_count,
+      (SELECT COALESCE(SUM(i.untracked_qty), 0) FROM sales_order_items i WHERE i.order_id = o.id) AS untracked_qty,
       (SELECT COALESCE(SUM(CASE WHEN t.type = 'DEBT' THEN t.amount_cents ELSE -t.amount_cents END), 0)
          FROM debt_transactions t
         WHERE t.ledger_id = o.ledger_id AND COALESCE(t.deleted_at, '') = '') AS ledger_balance_cents,
@@ -419,6 +427,9 @@ export function getSalesOrders(db: AppDatabase, filters: SalesOrderFilters = {})
   if (filters.dateTo) {
     where.push('o.date <= ?')
     params.push(String(filters.dateTo).trim())
+  }
+  if (String(filters.untracked ?? '') === '1') {
+    where.push('EXISTS (SELECT 1 FROM sales_order_items i WHERE i.order_id = o.id AND i.untracked_qty > 0)')
   }
 
   const debtKey = String(filters.debt ?? '').trim()
@@ -677,7 +688,8 @@ export function getLedgerLineQty(db: AppDatabase, ledgerId: number, excludeOrder
   const rows = db.prepare(`
     SELECT i.goods_id, i.color_code,
            COALESCE(SUM(CASE WHEN o.doc_type = 'OUT' AND o.reversed_by_id = 0 THEN i.qty ELSE 0 END), 0) AS sold,
-           COALESCE(SUM(CASE WHEN o.doc_type = 'RETURN' AND o.reversed_by_id = 0 THEN i.qty ELSE 0 END), 0) AS returned
+           -- 无出货记录的退货（untracked_qty）不算：它退的是老系统时期卖的货，不占这个地址新系统出货的可退量
+           COALESCE(SUM(CASE WHEN o.doc_type = 'RETURN' AND o.reversed_by_id = 0 THEN i.qty - i.untracked_qty ELSE 0 END), 0) AS returned
     FROM sales_order_items i
     JOIN sales_orders o ON o.id = i.order_id
     WHERE o.ledger_id = ? AND o.status = 'POSTED' AND o.id <> ?
@@ -1444,14 +1456,16 @@ function assertReturnWithinLedger(db: AppDatabase, row: Record<string, unknown>,
   // 散客退货不限制是否买过、不限数量（见 salesReturn.ts 的 resolveReturnLines）
   if (isWalkInCustomerId(db, Number(row.customer_id ?? 0))) return
   const qtyMap = getLedgerLineQty(db, Number(row.ledger_id ?? 0), Number(row.id))
-  // 同一「编号 × 色号」可以按库位分几行退（2026-10-23），按色号合计再比
+  // 同一「编号 × 色号」可以按库位分几行退（2026-10-23），按色号合计再比。
+  // 只核「按出货记录退」的部分（数量 − 无出货记录的数量）：无记录的部分本来就不限
   const wanted = new Map<string, { code: string; colorCode: string; qty: number }>()
   for (const item of items) {
     const colorCode = String(item.color_code ?? 'DF')
     const key = `${Number(item.goods_id)}|${colorCode}`
+    const tracked = roundQty(Number(item.qty ?? 0) - Number(item.untracked_qty ?? 0))
     const hit = wanted.get(key)
-    if (hit) hit.qty = roundQty(hit.qty + Number(item.qty ?? 0))
-    else wanted.set(key, { code: String(item.code ?? ''), colorCode, qty: roundQty(Number(item.qty ?? 0)) })
+    if (hit) hit.qty = roundQty(hit.qty + tracked)
+    else wanted.set(key, { code: String(item.code ?? ''), colorCode, qty: tracked })
   }
   for (const [key, item] of wanted) {
     const colorCode = item.colorCode
@@ -1459,9 +1473,11 @@ function assertReturnWithinLedger(db: AppDatabase, row: Record<string, unknown>,
     const left = roundQty(line.sold - line.returned)
     const qty = item.qty
     if (qty > left) {
+      // 不在过账时悄悄改成「无出货记录」：出货记录变少多半是原单开错被红冲了，要人看一眼
       throw createValidationError(
-        `${String(item.code ?? '')}（色号 ${displayColorCode(db, colorCode)}）这个地址现在最多还能退 ${left}，这张草稿要退 ${qty}——`
-        + '开草稿之后，有别的退货单过账了，或者原出库单被红冲了。请修改这张退货草稿',
+        `${String(item.code ?? '')}（色号 ${displayColorCode(db, colorCode)}）这个地址现在对得上出货记录的只剩 ${left}，`
+        + `这张草稿按出货记录退 ${qty}——开草稿之后，有别的退货单过账了，或者原出库单被红冲了。`
+        + '请打开这张退货草稿重新保存（对不上的部分会记成无出货记录）后再过账',
       )
     }
   }
@@ -1521,6 +1537,7 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     createdAt: String(row.created_at ?? ''),
     updatedAt: String(row.updated_at ?? ''),
     itemCount: Number(row.item_count ?? 0),
+    untrackedQty: Number(row.untracked_qty ?? 0),
     ...rowToMoreInfo(row),
   }
 }
@@ -1544,6 +1561,7 @@ export function rowToItem(row: Record<string, unknown>): SalesOrderItem {
     location: String(row.location ?? ''),
     pickedLocations,
     pickedLocation: pickedLocationText(pickedLocations),
+    untrackedQty: Number(row.untracked_qty ?? 0),
     ...(row.spec_id !== undefined ? { specId: Number(row.spec_id ?? 0) } : {}),
     ...(row.goods_spec !== undefined ? { goodsSpec: String(row.goods_spec ?? '') } : {}),
   }

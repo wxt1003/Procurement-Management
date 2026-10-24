@@ -38,6 +38,7 @@ import {
   writeLog,
 } from './log'
 import { normalizeMoreInfo, writeMoreInfo } from './salesMoreInfo'
+import { resolvePrice, type PriceSource } from './pricing'
 import { primaryLocationOf } from './stockLocation'
 import { resolveStorageLocation } from './storageLocation'
 import {
@@ -228,10 +229,10 @@ export function prepareLedgerReturn(
 /**
  * 按地址开一张销售退货草稿。
  *
- * 硬约束都在这里挡死：
- * 1. 只能退这个地址**卖出过**的「编号 × 色号」——色号必须是当初发出去的批次。
- * 2. 每个「编号 × 色号」的退货量 ≤ 该地址累计卖出 − 累计已退。
- * 3. 单价不传就取这个地址最近一次出货价；传了就按传的（允许为 0，不允许为负）。
+ * 1. 任何商品都能退、不限数量（2026-10-24）：对不上这个地址新系统出货记录的部分记成无出货记录，
+ *    见 resolveReturnLines。
+ * 2. 单价不传：有出货记录的取这个地址最近一次出货价，没有的取客户现在的售价；
+ *    传了就按传的（允许为 0，不允许为负）。
  *
  * 退货原因选填，95% 的情况是「完工退货」。
  */
@@ -344,23 +345,35 @@ type ResolvedReturnLine = {
   /** 退回的货放到哪个库位（开单员选的），空串 = 放进这批货最近进货的那一处 */
   location: string
   qty: number
+  /** 其中对不上这个地址出货记录的数量（老系统时期卖的货、超出可退量的部分） */
+  untrackedQty: number
   priceCents: number
-  priceEdited: boolean
+  priceSource: PriceSource
+  priceSourceNote: string
 }
 
-/** 逐行校验退货请求：卖出过、没超退、单价合法。没填退货量的行直接跳过，不当成错误 */
+/**
+ * 逐行校验退货请求，没填退货量的行直接跳过，不当成错误。
+ *
+ * **所有客户都能退任何商品、不限数量**（2026-10-24 用户定）：新系统接替老进销存，老客户在新系统里
+ * 没有出货记录，按出货记录卡死就开不了退货单；老系统认人只能靠电话、编号名称也变过，对不上来源。
+ * 所以每行拆成两部分：
+ * · 对得上这个地址新系统出货记录的（同一「编号 × 色号」各库位行合计 ≤ 可退量）——照旧算「已退」；
+ * · 对不上的（从没卖过的编号、超出可退量的部分）记成**无出货记录**（untracked_qty）：照常回补库存、
+ *   退款 / 冲欠款，但不算进地址的「已退」，不占新系统出货的可退量、不挡出库单红冲。
+ * 散客同样这么记（散客本来就不限）。
+ *
+ * 单价不传时：有出货记录的取这个地址最近一次出货价；这个地址从没卖过的取客户现在的售价（同开出库单的取价链）。
+ */
 function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): ResolvedReturnLine[] {
   const prepared = prepareLedgerReturn(db, ledgerId)
   const lineMap = new Map(prepared.lines.map(line => [`${line.goodsId}|${line.colorCode}`, line]))
-  // 散客退货不要求当初卖给过「这个地址」：散客是零散顾客，没有可追溯的购买记录，
-  // 商品库里的任何一件货都能退，也不限数量（核对靠开单员认实物）
-  const walkIn = isWalkInLedgerId(db, ledgerId)
   const findGoods = db.prepare('SELECT id, code, spec, unit FROM goods WHERE id = ?')
   const requested = Array.isArray(lines) ? lines as Array<Record<string, unknown>> : []
 
   const seen = new Set<string>()
-  /** 同一「编号 × 色号」按库位分几行退时（2026-10-23），可退量按几行合计算 */
-  const usedByColor = new Map<string, number>()
+  /** 同一「编号 × 色号」各库位行已经用掉的有记录可退量（按行的先后分配） */
+  const trackedByColor = new Map<string, number>()
   const rows: ResolvedReturnLine[] = []
   for (const raw of requested) {
     const qty = roundQty(readNumber(raw?.qty))
@@ -369,21 +382,16 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
     const goodsId = readPositiveNumber(raw?.goodsId) ?? 0
     const colorCode = normalizeColorCode(raw?.colorCode, db)
     const key = `${goodsId}|${colorCode}`
-    let line = lineMap.get(key)
-    let synthetic = false
-    if (!line && walkIn) {
+    const sold = lineMap.get(key)
+    let line = sold
+    if (!line) {
+      // 这个地址在新系统里没卖过：老系统时期卖的货，按商品档案建一行，整行都是无出货记录
       const goods = findGoods.get(goodsId) as { id: number; code: string; spec: string; unit: string } | undefined
       if (!goods) throw createValidationError(`商品不存在（ID:${goodsId}）`)
       line = {
         goodsId, code: String(goods.code ?? ''), spec: String(goods.spec ?? ''), brand: '', location: '', specId: 0, goodsSpec: '', unit: String(goods.unit ?? ''), colorCode,
         soldQty: 0, returnedQty: 0, returnableQty: 0, lastPriceCents: 0, lastOrderNo: '', sources: [],
       }
-      synthetic = true
-    }
-    if (!line) {
-      throw createValidationError(
-        `这个地址没有卖出过该编号的色号 ${displayColorCode(db, colorCode)}。退回的货必须是当初发出去的那一批`,
-      )
     }
     // 退回的货放到哪一处：同色号可以分几处放，各占一行，只有同色号同库位不能重复
     const location = resolveStorageLocation(db, raw?.location, line.code)
@@ -395,22 +403,31 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
     }
     seen.add(lineKey)
 
-    const used = roundQty((usedByColor.get(key) ?? 0) + qty)
-    usedByColor.set(key, used)
-    if (!walkIn && used > line.returnableQty) {
-      throw createValidationError(
-        `${line.code}（色号 ${displayColorCode(db, colorCode)}）最多还能退 ${line.returnableQty}，本次${used === qty ? '' : '几个库位合计'}填了 ${used}。`
-        + `这个地址累计卖出 ${line.soldQty}，已退 ${line.returnedQty}。`,
-      )
-    }
+    // 有记录可退量按行的先后分给同色号各库位行，分不到的就是无出货记录
+    const usedTracked = trackedByColor.get(key) ?? 0
+    const tracked = roundQty(Math.max(0, Math.min(qty, Math.max(0, line.returnableQty) - usedTracked)))
+    trackedByColor.set(key, roundQty(usedTracked + tracked))
+    const untrackedQty = roundQty(qty - tracked)
 
+    // 默认单价：有出货记录取上次出货价；没有的取客户现在的售价，取不到为 0
+    const current = sold ? null : resolvePrice(db, prepared.customerId, goodsId)
+    const defaultCents = sold ? line.lastPriceCents : (current?.priceCents ?? 0)
     const hasPrice = raw?.priceCents !== undefined && raw?.priceCents !== null && raw?.priceCents !== ''
-    const priceCents = hasPrice ? Math.trunc(readNumber(raw.priceCents)) : line.lastPriceCents
+    const priceCents = hasPrice ? Math.trunc(readNumber(raw.priceCents)) : defaultCents
     if (!Number.isFinite(priceCents) || priceCents < 0) {
       throw createValidationError(`${line.code}（色号 ${displayColorCode(db, colorCode)}）的退货单价不能为负`)
     }
-    // 没有出货记录的散客退货行没有「上次出货价」可比，单价一律算手填
-    rows.push({ line, location, qty, priceCents, priceEdited: synthetic || priceCents !== line.lastPriceCents })
+    // 单价来源：没改过默认价的照实记（上次出货价 / 客户现价的出处），改过的记手填
+    let priceSource: PriceSource = 'MANUAL'
+    let priceSourceNote = ''
+    if (sold && priceCents === line.lastPriceCents) {
+      priceSource = 'LAST_CUSTOMER'
+      priceSourceNote = `上次出货价 · ${line.lastOrderNo}`
+    } else if (current && current.priceCents != null && priceCents === current.priceCents) {
+      priceSource = current.source
+      priceSourceNote = current.note
+    }
+    rows.push({ line, location, qty, untrackedQty, priceCents, priceSource, priceSourceNote })
   }
   if (rows.length === 0) throw createValidationError('没有填任何退货量')
   return rows
@@ -418,29 +435,24 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
 
 /**
  * 落明细与来源快照。单头合计由调用方随后 recalcTotals（要连同费用一起算）。
- *
- * 单价来源：没改过的记 LAST_CUSTOMER（「这个地址上次出货价」，备注写出是哪张单），
- * 改过的记 MANUAL。不新增来源值——price_source 有 CHECK 约束，SQLite 改不了。
+ * 无出货记录的行没有来源原单，不写来源快照。
  */
 function writeReturnItems(db: AppDatabase, orderId: number, rows: ResolvedReturnLine[]) {
   const insertItem = db.prepare(`
     INSERT INTO sales_order_items
       (order_id, goods_id, code, spec, color_code, unit, qty,
-       price_cents, amount_cents, price_source, price_source_note, remark, source_item_id, location)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 0, ?)
+       price_cents, amount_cents, price_source, price_source_note, remark, source_item_id, location, untracked_qty)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 0, ?, ?)
   `)
   const insertSource = db.prepare(`
     INSERT OR IGNORE INTO sales_return_sources (return_item_id, source_order_id, seq) VALUES (?, ?, ?)
   `)
 
-  for (const { line, location, qty, priceCents, priceEdited } of rows) {
+  for (const { line, location, qty, untrackedQty, priceCents, priceSource, priceSourceNote } of rows) {
     const amountCents = Math.round(priceCents * qty)
     const itemId = Number(insertItem.run(
       orderId, line.goodsId, line.code, line.spec, line.colorCode, line.unit, qty,
-      priceCents, amountCents,
-      priceEdited ? 'MANUAL' : 'LAST_CUSTOMER',
-      priceEdited ? '' : `上次出货价 · ${line.lastOrderNo}`,
-      location,
+      priceCents, amountCents, priceSource, priceSourceNote, location, untrackedQty,
     ).lastInsertRowid)
     const orderIds = [...new Set(line.sources.map(source => source.orderId))]
     orderIds.forEach((sourceOrderId, seq) => insertSource.run(itemId, sourceOrderId, seq))

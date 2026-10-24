@@ -1443,6 +1443,8 @@ export interface SalesOrderItem {
   pickedLocations?: StockLocationSplit[]
   /** 配货位置文字，如「A区」「A区(25)、B区(5)」；草稿、没动到任何库位时为空串 */
   pickedLocation?: string
+  /** 退货行里没有出货记录的数量（老系统时期卖的货、超出可退量的部分）：照常退，不占可退量。其余为 0 */
+  untrackedQty?: number
   /** 草稿没选库位时才带：这批货现在分在哪，只展示 */
   locationSummary?: string
   /** 旧版（按单退货）遗留字段；按地址退货后恒为 0 */
@@ -1591,6 +1593,8 @@ export interface SalesOrder extends SalesMoreInfo {
   createdAt: string
   updatedAt: string
   itemCount: number
+  /** 退货单：各行无出货记录的数量合计（老系统时期卖的货等）；其余单据为 0 */
+  untrackedQty?: number
   items?: SalesOrderItem[]
   /** 详情才带 */
   fees?: SalesOrderFee[]
@@ -1626,6 +1630,8 @@ export interface SalesOrderFilters {
   ledgerId?: number
   dateFrom?: string
   dateTo?: string
+  /** '1' = 只看含无出货记录退货的退货单（事后核对用） */
+  untracked?: string
   page?: number
   pageSize?: number
 }

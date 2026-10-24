@@ -357,6 +357,19 @@ async function main() {
     assert.equal(midStats.data.returnDraftCount, 1)
     assert.equal(midStats.data.debtAttentionCount, 0)
 
+    // 无出货记录退货（老系统时期卖的货，2026-10-24）：超出可退量也能开，多出来的记成无出货记录；列表能单独筛出来
+    const legacyReturn = await readOk(await fetch(`${base}/api/sales-returns`, {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ ledgerId, date: '2026-09-23', lines: [{ goodsId, colorCode: '2605', qty: returnLine.returnableQty + 5 }] }),
+    }), '超出可退量的退货')
+    assert.equal(legacyReturn.data.items[0].untrackedQty, 5, '超出可退量的 5 记成无出货记录（草稿不算已退）')
+    const untrackedList = await readOk(await fetch(
+      `${base}/api/sales-orders?docType=RETURN&untracked=1&page=1&pageSize=10`, { headers: adminHeaders },
+    ), '无出货记录筛选')
+    assert.deepEqual(untrackedList.data.rows.map((o: { id: number }) => o.id), [legacyReturn.data.id], '只筛出含无出货记录的退货单')
+    assert.equal(untrackedList.data.rows[0].untrackedQty, 5, '列表行带出无出货记录数量')
+    await readOk(await fetch(`${base}/api/sales-orders/${legacyReturn.data.id}`, { method: 'DELETE', headers: adminHeaders }), '删掉这张草稿')
+
     const returnPosted = await readOk(await fetch(`${base}/api/sales-orders/${salesReturn.data.id}/post`, {
       method: 'POST', headers: adminHeaders,
     }), '退货过账')

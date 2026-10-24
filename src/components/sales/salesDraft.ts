@@ -113,6 +113,26 @@ export function locationShortLines(items: SalesDraftItem[]): SalesDraftItem[] {
     && !short.has(`${item.goodsId}|${item.colorCode}`))
 }
 
+/**
+ * 退货单各行里「无出货记录」的数量（老系统时期卖的货、超出可退量的部分，2026-10-24）。
+ * 同一「编号 × 色号」按库位分了几行时，可退量按行的先后分，分不到的就是无出货记录——
+ * 口径同后端 salesReturn.ts resolveReturnLines。这个地址没卖过的行 returnableQty 传 0。
+ */
+export function untrackedReturnQty(
+  lines: Array<{ key: string; colorKey: string; qty: number; returnableQty: number }>,
+): Map<string, number> {
+  const used = new Map<string, number>()
+  const result = new Map<string, number>()
+  for (const line of lines) {
+    const qty = Math.max(0, Number(line.qty) || 0)
+    const before = used.get(line.colorKey) ?? 0
+    const tracked = Math.max(0, Math.min(qty, Math.max(0, line.returnableQty) - before))
+    used.set(line.colorKey, roundQty(before + tracked))
+    result.set(line.key, roundQty(qty - tracked))
+  }
+  return result
+}
+
 function roundQty(value: number) {
   return Math.round(value * 10000) / 10000
 }

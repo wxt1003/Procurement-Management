@@ -735,7 +735,9 @@ async function confirmPost(print = false) {
   const unpaid = !target.paymentMethod
   const overStock = !isReturn && overLines.value.length > 0
   const shortAt = isReturn ? [] : locationShort.value
-  if (!unpaid && !overStock && !shortAt.length) {
+  // 退货里有没有出货记录的部分（老系统时期卖的货等）：过账前再提醒一次核对
+  const untracked = isReturn && !target.isWalkIn ? target.untrackedQty ?? 0 : 0
+  if (!unpaid && !overStock && !shortAt.length && !untracked) {
     await doPost(target, print)
     return
   }
@@ -748,6 +750,7 @@ async function confirmPost(print = false) {
     note: [
       overStock ? `${overLines.value.length} 个编号超出可用库存，过账后这些编号的结存会变成负数。` : '',
       shortAt.length ? `选的库位不够，不足的部分从别处补：${shortAt.map(locationShortText).join('；')}` : '',
+      untracked ? `其中 ${untracked} 没有出货记录（多为老系统时期卖的货），照常回补库存、退款，请核对实物和单价。` : '',
     ].filter(Boolean).join('\n') || undefined,
     acceptLabel: '确认过账',
     onAccept: () => doPost(target, print),
@@ -1356,6 +1359,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <div v-if="order?.docType === 'RETURN' && order.status === 'DRAFT'" class="sd-callout is-info">
           <div>过账时库存回补，并按地址再核一次可退量（草稿期间可能有别的退货先过账了）。要改数量或单价，点「编辑」。</div>
         </div>
+        <div v-if="order?.docType === 'RETURN' && !order.isWalkIn && (order.untrackedQty ?? 0) > 0" class="sd-callout is-warn">
+          <div>
+            这张退货单有 <strong class="tnum">{{ order.untrackedQty }}</strong> 没有出货记录（这个地址在新系统里没卖过，或超出了可退量，多为老系统时期卖的货）：
+            照常回补库存、退款 / 冲欠款，不占这个地址的可退量。请核对实物和单价。
+          </div>
+        </div>
         <div v-if="order?.reversedById" class="sd-callout is-danger">
           <div>
             这张单已被
@@ -1609,6 +1618,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                           v-if="itemConversions.get(item.id)" v-tooltip.top="conversionTip(itemConversions.get(item.id) ?? null)"
                           name="info" :size="14" class="sd-conv-icon"
                         />
+                        <span
+                          v-if="(item.untrackedQty ?? 0) > 0" class="sd-untracked"
+                          :title="`其中 ${item.untrackedQty} ${item.unit} 没有出货记录（老系统时期卖的货、超出可退量的部分）：照常退，不占这个地址的可退量`"
+                        >无记录 {{ item.untrackedQty }}</span>
                       </td>
                       <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
                       <td class="num strong">−¥{{ formatMoney(item.amountCents / 100) }}</td>
@@ -1623,7 +1636,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                             <router-link :to="`/sales-orders/${source.orderId}`" class="sd-link tnum">{{ source.orderNo }}</router-link>
                             <span class="muted">{{ source.date }}</span>
                           </div>
-                          <div v-if="!item.sources?.length" class="muted">无</div>
+                          <div v-if="!item.sources?.length" class="muted">{{ (item.untrackedQty ?? 0) > 0 ? '无（这个地址在新系统里没有出货记录，多为老系统时期卖的货）' : '无' }}</div>
                         </div>
                       </td>
                     </tr>

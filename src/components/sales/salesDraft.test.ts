@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { batchShortages, conversionRowOf, lineCents, locationShortLines, toItemDto, type SalesDraftItem } from './salesDraft'
+import { batchShortages, conversionRowOf, lineCents, locationShortLines, toItemDto, untrackedReturnQty, type SalesDraftItem } from './salesDraft'
 import { describeConversion } from '../../domain/specConversion'
 import type { SpecProfile } from '../../types'
 
@@ -38,6 +38,21 @@ assert.equal('locationSummary' in toItemDto({ ...base, locationSummary: 'A区(3)
   assert.deepEqual(locationShortLines([{ ...base, qty: 15, availableQty: 10, batchQty: 10 }]), [], '没选库位的行不提醒库位')
 }
 
+
+// 退货的无出货记录数量：同色号各库位行按先后分可退量，分不到的是无出货记录（口径同后端 resolveReturnLines）
+{
+  const result = untrackedReturnQty([
+    { key: 'A|K1|C区', colorKey: 'A|K1', qty: 6, returnableQty: 10 },
+    { key: 'A|K1|D区', colorKey: 'A|K1', qty: 7, returnableQty: 10 },
+    { key: 'B|DF|', colorKey: 'B|DF', qty: 4, returnableQty: 0 },
+    { key: 'C|DF|', colorKey: 'C|DF', qty: 0, returnableQty: 5 },
+  ])
+  assert.equal(result.get('A|K1|C区'), 0, '第一行全部对得上出货记录')
+  assert.equal(result.get('A|K1|D区'), 3, '可退 10 被第一行用掉 6，第二行只分到 4，多出 3')
+  assert.equal(result.get('B|DF|'), 4, '这个地址没卖过的整行都是无出货记录')
+  assert.equal(result.get('C|DF|'), 0, '没填数量不算')
+  assert.equal(untrackedReturnQty([{ key: 'x', colorKey: 'x', qty: 2, returnableQty: -1 }]).get('x'), 2, '可退量为负（超退的老数据）按 0 算')
+}
 
 // 折合按档案规格匹配尺寸：明细 spec 是「规格 + 品牌」，直接拿它去匹配永远对不上
 {

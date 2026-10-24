@@ -60,6 +60,8 @@ interface TabFilters {
   search: string
   status?: SalesListStatus
   debt?: SalesDebtFilter
+  /** 退货页签：'1' = 只看含无出货记录退货的单（老系统时期卖的货等，事后核对） */
+  untracked?: string
   dateFrom?: string
   dateTo?: string
 }
@@ -108,7 +110,8 @@ function recentWeek() {
   from.setDate(from.getDate() - 6)
   return { dateFrom: dateToIso(from), dateTo: dateToIso(new Date()) }
 }
-const blankFilters = (): TabFilters => ({ search: '', status: undefined, debt: undefined, ...recentWeek() })
+const blankFilters = (): TabFilters => ({ search: '', status: undefined, debt: undefined, untracked: undefined, ...recentWeek() })
+const UNTRACKED_OPTIONS = [{ label: '含无出货记录', value: '1' }]
 
 const stats = ref<SalesStats>({
   monthOrders: 0, monthQty: 0, monthAmountCents: 0,
@@ -172,7 +175,7 @@ const isDefaultDate = computed(() => {
   return filters.value.dateFrom === week.dateFrom && filters.value.dateTo === week.dateTo
 })
 const hasFilters = computed(() => Boolean(
-  filters.value.search || filters.value.status || filters.value.debt
+  filters.value.search || filters.value.status || filters.value.debt || filters.value.untracked
   || ((filters.value.dateFrom || filters.value.dateTo) && !isDefaultDate.value),
 ))
 
@@ -182,6 +185,10 @@ function setStatus(value?: SalesListStatus) {
 }
 function setDebt(value?: SalesDebtFilter) {
   filters.value.debt = value
+  void applyFilters()
+}
+function setUntracked(value?: string) {
+  filters.value.untracked = value
   void applyFilters()
 }
 /** 页头统计是全部日期的：从那里点进来筛，去掉日期范围，筛出来的张数才和统计一致 */
@@ -207,9 +214,14 @@ function clearFilters() {
 const filterFields = computed<FilterMenuField[]>(() => [
   { key: 'status', label: '单据状态', options: STATUS_OPTIONS[tab.value], value: filters.value.status as string | undefined },
   { key: 'debt', label: '欠款状态', options: DEBT_OPTIONS[tab.value], value: filters.value.debt },
+  // 退货里没有出货记录的部分（老系统时期卖的货等）：照常退了，筛出来事后核对
+  ...(tab.value === 'return'
+    ? [{ key: 'untracked', label: '出货记录', options: UNTRACKED_OPTIONS, value: filters.value.untracked }]
+    : []),
 ])
 function onPickFilter(key: string, value: string) {
   if (key === 'status') setStatus(value as SalesListStatus)
+  else if (key === 'untracked') setUntracked(value)
   else setDebt(value as SalesDebtFilter)
 }
 
@@ -375,6 +387,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
       <DateRangeFilter :from="filters.dateFrom" :to="filters.dateTo" @change="setDateRange" />
       <FilterTag v-if="filters.status" label="状态" :value="statusLabel ?? ''" @clear="setStatus(undefined)" />
       <FilterTag v-if="filters.debt" label="欠款" :value="debtLabel ?? ''" @clear="setDebt(undefined)" />
+      <FilterTag v-if="filters.untracked" label="出货记录" value="含无出货记录" @clear="setUntracked(undefined)" />
       <FilterMenu :fields="filterFields" @pick="onPickFilter" />
       <template #search>
         <SearchBox
@@ -532,6 +545,10 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
               <td v-if="order.docType === 'REVERSAL'" class="tnum ellipsis">{{ order.sourceOrderNo || '—' }}</td>
               <td v-else class="tnum ellipsis" :title="order.returnSourceNos.join('、')">
                 {{ order.returnSourceNos[0] || '—' }}<span v-if="order.returnSourceNos.length > 1" class="muted"> 等 {{ order.returnSourceNos.length }} 张</span>
+                <span
+                  v-if="(order.untrackedQty ?? 0) > 0" class="untracked-tag"
+                  :title="`其中 ${order.untrackedQty} 没有出货记录（老系统时期卖的货、超出可退量的部分）`"
+                >无记录 {{ order.untrackedQty }}</span>
               </td>
               <td class="num">{{ order.itemCount }}</td>
               <template v-if="order.docType === 'REVERSAL'">
@@ -600,5 +617,10 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 .is-back { color: var(--fui-success-fg); }
 .addr { margin-left: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .walkin-name { margin-left: 6px; color: var(--fui-text-1); }
+/* 退货里没有出货记录的部分（老系统时期卖的货等），事后核对的提示 */
+.untracked-tag {
+  margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: var(--fui-fs-sm);
+  color: var(--fui-warning-fg); background: var(--fui-warning-bg); border: 1px solid var(--fui-warning-stroke);
+}
 .no-number { color: var(--fui-text-3); font-weight: 400; font-style: italic; }
 </style>

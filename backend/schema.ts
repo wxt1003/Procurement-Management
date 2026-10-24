@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261023
+export const CURRENT_SCHEMA_VERSION = 20261024
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -823,6 +823,10 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       -- 过账时库存实际在哪几处动了多少（JSON [{location, qty}]，location 空串 = 未指定库位的货）：
       -- 出库是各处扣了多少（配货照它拿），退货是放回了哪一处。红冲按它把货原样放回 / 扣回。草稿为空串
       picked_locations TEXT NOT NULL DEFAULT '',
+      -- 退货行里对不上这个地址新系统出货记录的数量（2026-10-24）：老系统时期卖出的货、超出可退量的部分。
+      -- 照常回补库存、照常退款 / 冲欠款，只是不算进这个地址的「已退」——不占新系统出货的可退量、不挡出库单红冲。
+      -- 出库单、红冲单恒为 0
+      untracked_qty REAL NOT NULL DEFAULT 0,
       FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE,
       CHECK (TRIM(color_code) <> ''),
       CHECK (qty > 0),
@@ -1279,6 +1283,8 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'sales_order_items', column: 'location', definition: "TEXT NOT NULL DEFAULT ''" },
   // 过账时库存实际在哪几处动了多少（JSON），配货位置和红冲放回都看它。老单据为空串
   { table: 'sales_order_items', column: 'picked_locations', definition: "TEXT NOT NULL DEFAULT ''" },
+  // 退货行里没有出货记录的数量（老系统时期卖出的货等），不算进地址的「已退」。老单据为 0
+  { table: 'sales_order_items', column: 'untracked_qty', definition: 'REAL NOT NULL DEFAULT 0' },
   // 收银台：出库单 = 当场收款的方式，退货单 = 当场退款的方式（payment_methods.name）。
   // 空串 = 未付 / 未退；有值 = 已结清。组合支付时记「组合」，逐笔明细在 sales_order_payments。只是记录，不写每日流水
   { table: 'sales_orders', column: 'payment_method', definition: "TEXT NOT NULL DEFAULT ''" },

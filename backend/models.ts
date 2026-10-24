@@ -193,6 +193,8 @@ export interface SalesOrderFilters {
   ledgerId?: number | string
   dateFrom?: string
   dateTo?: string
+  /** '1' = 只看含无出货记录退货的退货单（老系统时期卖的货等，事后核对用） */
+  untracked?: string
   page?: number
   pageSize?: number
 }
