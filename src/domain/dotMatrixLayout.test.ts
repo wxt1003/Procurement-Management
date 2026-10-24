@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {
+  DOT_MATRIX_FONTS,
   DOT_MATRIX_LAST_ONLY,
+  dotMatrixFontCss,
   dotMatrixFieldLabel,
   dotMatrixFieldName,
   defaultDotMatrixLayout,
@@ -141,6 +143,23 @@ assert.ok(html.includes('<div data-dm-page>1</div><div data-dm-page>2</div>'))
 assert.ok(!/#[0-9a-f]{3,6}/i.test(html), '不写颜色，墨色默认黑')
 assert.ok(dotMatrixTestPageHtml({ ...sales, offsetX: 1.5, offsetY: -1 }).includes('当前偏移 → 1.5 mm ↓ -1 mm'), '测试页印出当前偏移')
 
+/* ── 打印字体（2026-10-24）：默认微软雅黑；没存过字体的老排版（之前一律宋体）也按微软雅黑打 ── */
+assert.equal(defaultDotMatrixLayout('sales').fontFamily, 'yahei', '默认微软雅黑：宋体在针式打印机上细笔画会断')
+assert.equal(normalizeDotMatrixLayout('return', { offsetX: 1 }).fontFamily, 'yahei', '老排版没有字体字段 → 微软雅黑')
+assert.equal(normalizeDotMatrixLayout('sales', { fontFamily: 'song' }).fontFamily, 'song', '用户选了宋体就照旧')
+assert.equal(normalizeDotMatrixLayout('sales', { fontFamily: 'hei' }).fontFamily, 'hei')
+assert.equal(normalizeDotMatrixLayout('sales', { fontFamily: 'Comic Sans' }).fontFamily, 'yahei', '认不出的字体按默认')
+assert.deepEqual(DOT_MATRIX_FONTS.map(font => font.label), ['微软雅黑', '黑体', '宋体'])
+assert.match(dotMatrixFontCss('yahei'), /^'Microsoft YaHei', '微软雅黑', 'SimHei'/, '微软雅黑没装就退到黑体')
+assert.match(dotMatrixFontCss('song'), /SimSun/)
+assert.equal(dotMatrixFontCss(undefined), dotMatrixFontCss('yahei'))
+{
+  const yaheiPage = dotMatrixTestPageHtml(sales)
+  assert.ok(yaheiPage.includes("font-family:'Microsoft YaHei'"), '测试页用排版选的字体')
+  assert.ok(yaheiPage.includes('微软雅黑 7pt：'), '测试页带各字号样字，看小字清不清楚')
+  assert.ok(dotMatrixTestPageHtml({ ...sales, fontFamily: 'song' }).includes("font-family:'SimSun'"))
+}
+
 /* ── 格式库清单、导出 / 导入文件 ── */
 const presetList = normalizeDotMatrixPresets('sales', [
   { name: '  爱普生  ', savedAt: '2026-10-11T08:00:00.000Z', layout: { offsetX: 2 } },
@@ -154,11 +173,12 @@ assert.equal(presetList[0].layout.offsetX, 2)
 assert.equal(presetList[0].layout.elements.length, sales.elements.length, '格式里的排版也兜底')
 assert.deepEqual(normalizeDotMatrixPresets('sales', null), [])
 
-const edited = normalizeDotMatrixLayout('return', { offsetY: -1.5, continuation: 'full' })
+const edited = normalizeDotMatrixLayout('return', { offsetY: -1.5, continuation: 'full', fontFamily: 'hei' })
 const file = parseDotMatrixFile(dotMatrixFileContent('return', '新纸', edited))
 assert.equal(file.kind, 'return', '单据类型跟着文件走')
 assert.equal(file.name, '新纸')
 assert.deepEqual(file.layout, edited, '导出再导入，排版不变')
+assert.equal(file.layout.fontFamily, 'hei', '字体跟着排版文件走')
 assert.throws(() => parseDotMatrixFile('not json'), /不是排版格式/)
 assert.throws(() => parseDotMatrixFile('{"name":"x"}'), /不是四联排版文件/)
 assert.throws(() => parseDotMatrixFile('{"type":"procurement.dotmatrix-layout","kind":"quote"}'), /单据类型不认识/)

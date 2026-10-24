@@ -39,6 +39,11 @@ try {
   assert.deepEqual(getDotMatrixLayout(database, 'sales'), saved, '读出来和存进去的一样')
   assert.equal(getDotMatrixLayout(database, 'sales').elements.find(e => e.id === 'company')!.x, 20)
   assert.deepEqual(getDotMatrixLayout(database, 'return'), defaultDotMatrixLayout('return'), '退货单那套不受影响')
+  // 打印字体跟着排版存（2026-10-24）
+  assert.equal(getDotMatrixLayout(database, 'sales').fontFamily, 'yahei', '没选过字体 = 微软雅黑')
+  setDotMatrixLayout(database, 'sales', { ...saved, fontFamily: 'song' })
+  assert.equal(getDotMatrixLayout(database, 'sales').fontFamily, 'song', '选了宋体存得住')
+  setDotMatrixLayout(database, 'sales', saved)
 
   const cleaned = setDotMatrixLayout(database, 'return', { offsetX: 999, elements: 'bad' })
   assert.equal(cleaned.offsetX, 20, '存的时候就兜底')
@@ -55,6 +60,8 @@ try {
   presets = saveDotMatrixPreset(database, 'sales', { name: '旧打印机', layout: { offsetX: 3 } })
   assert.deepEqual(presets.map(p => p.name), ['新纸', '旧打印机'], '同名覆盖，位置不变')
   assert.equal(listDotMatrixPresets(database, 'sales')[1].layout.offsetX, 3)
+  assert.equal(saveDotMatrixPreset(database, 'sales', { name: '旧打印机', layout: { offsetX: 3, fontFamily: 'hei' } })[1].layout.fontFamily, 'hei',
+    '格式库里的字体也存得住')
   assert.deepEqual(listDotMatrixPresets(database, 'return'), [], '退货单的格式库不受影响')
   assert.deepEqual(getDotMatrixLayout(database, 'sales'), saved, '另存格式不改正在用的排版')
   assert.throws(() => saveDotMatrixPreset(database, 'sales', { name: '  ', layout: {} }), /格式名称/)

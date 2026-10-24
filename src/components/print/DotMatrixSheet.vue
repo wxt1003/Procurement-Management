@@ -15,6 +15,7 @@ import {
   DOT_MATRIX_CONT_HEADER,
   dotMatrixElementOnPage,
   dotMatrixFieldLabel,
+  dotMatrixFontCss,
   dotMatrixHasContHeader,
   dotMatrixPageGeometry,
   paginateDotMatrix,
@@ -143,7 +144,8 @@ const offsetY = computed(() => (props.mode === 'print' ? props.layout.offsetY : 
 function pageStyle(): CSSProperties {
   return {
     position: 'relative', width: `${props.layout.pageWidth}mm`, height: `${props.layout.pageHeight}mm`,
-    overflow: 'hidden', boxSizing: 'border-box', fontFamily: "'SimSun', '宋体', 'NSimSun', serif",
+    // 字体按排版选的（默认微软雅黑：宋体在针式打印机上细笔画会断）
+    overflow: 'hidden', boxSizing: 'border-box', fontFamily: dotMatrixFontCss(props.layout.fontFamily),
     breakAfter: 'page', pageBreakAfter: 'always',
   }
 }

@@ -59,7 +59,7 @@ async function openPageWindow(html: string, size: PrintPageSize, zoom = 1) {
     fs.rm(file, { force: true }, () => {})
   }
   if (zoom !== 1) win.webContents.setZoomFactor(zoom)
-  // 等系统字体（宋体）排版完再打印 / 截图
+  // 等系统字体（排版选的微软雅黑 / 黑体 / 宋体）排版完再打印 / 截图
   await new Promise(resolve => setTimeout(resolve, 150))
   return win
 }

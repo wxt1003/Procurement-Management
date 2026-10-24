@@ -21,6 +21,25 @@
 export type DotMatrixKind = 'sales' | 'return'
 export type DotMatrixAlign = 'left' | 'center' | 'right'
 export type DotMatrixContinuation = 'simple' | 'full'
+export type DotMatrixFont = 'yahei' | 'hei' | 'song'
+
+/**
+ * 打印字体（2026-10-24）。针式打印机（LQ-630K 一类，180 dpi 左右）打宋体，细横只有一个针点宽，
+ * 小字号下断断续续；微软雅黑、黑体笔画粗细均匀，打出来是实的，所以默认微软雅黑。
+ * 同样字号下雅黑比宋体略宽，窄格子里的编号、金额可能放不下——排版页会标出放不下的字段。
+ * 列表里每种字体都带后备字体：电脑上没装第一个就用下一个，不至于退成浏览器默认字体。
+ */
+export const DOT_MATRIX_FONTS: ReadonlyArray<{ value: DotMatrixFont; label: string; css: string; hint: string }> = [
+  { value: 'yahei', label: '微软雅黑', css: "'Microsoft YaHei', '微软雅黑', 'SimHei', '黑体', sans-serif", hint: '笔画粗细均匀，针式打印最清楚（推荐）' },
+  { value: 'hei', label: '黑体', css: "'SimHei', '黑体', 'Microsoft YaHei', sans-serif", hint: '笔画粗，比微软雅黑略窄' },
+  { value: 'song', label: '宋体', css: "'SimSun', '宋体', 'NSimSun', serif", hint: '笔画细，针式打印小字容易断' },
+]
+export const DEFAULT_DOT_MATRIX_FONT: DotMatrixFont = 'yahei'
+
+/** 排版的字体 → CSS font-family（认不出的按默认字体） */
+export function dotMatrixFontCss(font: DotMatrixFont | undefined): string {
+  return (DOT_MATRIX_FONTS.find(item => item.value === font) ?? DOT_MATRIX_FONTS[0]).css
+}
 
 export type DotMatrixFieldId =
   | 'company' | 'title' | 'no' | 'contact' | 'date'
@@ -71,6 +90,8 @@ export interface DotMatrixLayout {
   /** 每页打几行明细。0 = 按明细表框的高度自动；填了就照填的打，超出框也不管（用户自己调行高） */
   rowsPerPage: number
   continuation: DotMatrixContinuation
+  /** 打印字体，整张单统一一种 */
+  fontFamily: DotMatrixFont
   elements: DotMatrixElement[]
   columns: DotMatrixColumn[]
 }
@@ -133,6 +154,7 @@ export function defaultDotMatrixLayout(kind: DotMatrixKind): DotMatrixLayout {
     padRows: 0,
     rowsPerPage: 0,
     continuation: 'simple',
+    fontFamily: DEFAULT_DOT_MATRIX_FONT,
     elements: [
       el('company', 14, 3, 75, 6, 11, { bold: true }),
       el('title', 89, 3, 63, 6, 13, { bold: true, align: 'center' }),
@@ -201,6 +223,8 @@ export function normalizeDotMatrixLayout(kind: DotMatrixKind, input: unknown): D
     padRows: Math.trunc(num(source.padRows, base.padRows, LIMITS.padRows)),
     rowsPerPage: Math.trunc(num(source.rowsPerPage, base.rowsPerPage, LIMITS.rowsPerPage)),
     continuation: source.continuation === 'full' ? 'full' : 'simple',
+    // 没存过字体的老排版（之前一律宋体）按默认的微软雅黑打：宋体在针式打印机上断字（2026-10-24 用户定）
+    fontFamily: DOT_MATRIX_FONTS.some(item => item.value === source.fontFamily) ? source.fontFamily as DotMatrixFont : base.fontFamily,
     elements: base.elements.map(def => {
       const saved = savedEls.get(def.id)
       if (!saved) return def
@@ -340,7 +364,7 @@ export function dotMatrixDocumentHtml(pages: string[], layout: Pick<DotMatrixLay
  * 测试页：每 10 mm 一道刻度线，标上毫米数，四角各一个十字。打出来量一下十字偏了多少，
  * 填进「打印偏移」。偏移本身也打上去，方便对照。
  */
-export function dotMatrixTestPageHtml(layout: Pick<DotMatrixLayout, 'pageWidth' | 'pageHeight' | 'offsetX' | 'offsetY'>) {
+export function dotMatrixTestPageHtml(layout: Pick<DotMatrixLayout, 'pageWidth' | 'pageHeight' | 'offsetX' | 'offsetY' | 'fontFamily'>) {
   const w = layout.pageWidth
   const h = layout.pageHeight
   const ox = layout.offsetX
@@ -363,7 +387,15 @@ export function dotMatrixTestPageHtml(layout: Pick<DotMatrixLayout, 'pageWidth' 
   }
   parts.push(`<div style="position:absolute;left:${60 + ox}mm;top:${h / 2 - 6 + oy}mm;font-size:10pt;font-weight:700">四联针式打印测试页 ${w} × ${h} mm</div>`)
   parts.push(`<div style="position:absolute;left:${60 + ox}mm;top:${h / 2 + oy}mm;font-size:8pt">十字中心应在距左 / 右、上 / 下各 20 mm 处；当前偏移 → ${ox} mm ↓ ${oy} mm</div>`)
-  const page = `<div data-dm-page style="position:relative;width:${w}mm;height:${h}mm;overflow:hidden;font-family:'SimSun','宋体',serif">${parts.join('')}</div>`
+  // 各种字号的样字：看这种字体的小字打得清不清楚（单据上多是 7 ~ 10 pt）
+  const fontName = (DOT_MATRIX_FONTS.find(item => item.value === layout.fontFamily) ?? DOT_MATRIX_FONTS[0]).label
+  ;[7, 8, 9, 10].forEach((size, index) => parts.push(
+    `<div style="position:absolute;left:${60 + ox}mm;top:${h / 2 + 7 + index * 5 + oy}mm;font-size:${size}pt;white-space:nowrap">`
+    + `${fontName} ${size}pt：销售出库单 编号 84301 色号 2605 数量 120 金额 ¥4,800.00</div>`,
+  ))
+  // 测试页同样用排版选的字体：打出来顺便看这种字体在这台打印机上清不清楚
+  const font = dotMatrixFontCss(layout.fontFamily).replace(/"/g, '&quot;')
+  const page = `<div data-dm-page style="position:relative;width:${w}mm;height:${h}mm;overflow:hidden;font-family:${font}">${parts.join('')}</div>`
   return dotMatrixDocumentHtml([page], layout)
 }
 

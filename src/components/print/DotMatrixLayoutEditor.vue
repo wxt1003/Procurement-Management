@@ -22,6 +22,7 @@ import DotMatrixSheet from './DotMatrixSheet.vue'
 import DocPrintSettingsPanel from './DocPrintSettingsPanel.vue'
 import DotMatrixPresetDialog from './DotMatrixPresetDialog.vue'
 import {
+  DOT_MATRIX_FONTS,
   DOT_MATRIX_LAST_ONLY,
   defaultDotMatrixLayout,
   dotMatrixColumnsWidth,
@@ -286,6 +287,16 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies' || i
           <span class="dme-seg" role="radiogroup" aria-label="续页抬头">
             <button type="button" role="radio" :aria-checked="layout.continuation === 'simple'" :class="{ on: layout.continuation === 'simple' }" title="续页只打一行「标题（续）单号 客户 地址」，能多放几行明细" @click="layout.continuation = 'simple'">简化</button>
             <button type="button" role="radio" :aria-checked="layout.continuation === 'full'" :class="{ on: layout.continuation === 'full' }" title="每页都重打抬头和单据信息" @click="layout.continuation = 'full'">完整</button>
+          </span>
+        </label>
+        <label class="dme-inline">
+          <span class="dme-k">打印字体</span>
+          <span class="dme-seg" role="radiogroup" aria-label="打印字体">
+            <button
+              v-for="font in DOT_MATRIX_FONTS" :key="font.value" type="button" role="radio"
+              :aria-checked="layout.fontFamily === font.value" :class="{ on: layout.fontFamily === font.value }"
+              :title="font.hint" @click="layout.fontFamily = font.value"
+            >{{ font.label }}</button>
           </span>
         </label>
         <label class="dme-inline" title="每台打印机进纸位置差一点：整体往右 / 往下挪几毫米，可以是负数">
