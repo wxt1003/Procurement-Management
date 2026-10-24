@@ -405,8 +405,10 @@ defineExpose({ focusCode })
     >
       <div class="entry-pop-head">
         <span>显示了 {{ shownOptions.length }} 个编号，完整结果请使用高级搜索。</span>
-        <span class="entry-opt-side">库位 · 单价 · 可用量</span>
-        <span>品牌 · 供货商</span>
+        <span>色号</span>
+        <span class="num">可用量</span>
+        <span>库位</span>
+        <span class="num">单价</span>
       </div>
       <div v-if="!shownOptions.length" class="entry-pop-empty">匹配到的商品可用量都是 0，已隐藏；取消下面的勾选可以看到它们</div>
       <button
@@ -414,17 +416,17 @@ defineExpose({ focusCode })
         type="button" class="entry-opt" :class="{ 'is-hl': i === highlight }" @click="pick(option)"
       >
         <span class="entry-opt-main">
-          <span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span>
           <span class="strong tnum">{{ option.code }}</span>
           <span class="muted">{{ option.spec }}</span>
+          <span class="entry-opt-cell muted" :title="brandSupplier(option)">{{ brandSupplier(option) }}</span>
         </span>
-        <span class="entry-opt-side">
+        <span><span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span></span>
+        <span class="num tnum entry-opt-qty" :class="option.availableQty > 0 ? 'strong' : 'is-err-text'">{{ option.availableQty }} {{ option.unit }}</span>
+        <span>
           <span v-if="option.location" class="sd-loc">{{ option.location }}</span>
           <span v-else class="sd-loc-none">未记库位</span>
-          <span class="tnum">{{ option.priceCents == null ? '无参考价' : `¥${formatMoney(option.priceCents / 100)}` }}</span>
-          <span class="tnum entry-opt-qty" :class="option.availableQty > 0 ? 'strong' : 'is-err-text'">{{ option.availableQty }} {{ option.unit }}</span>
         </span>
-        <span class="entry-opt-cell" :title="brandSupplier(option)">{{ brandSupplier(option) }}</span>
+        <span class="num tnum">{{ option.priceCents == null ? '无参考价' : `¥${formatMoney(option.priceCents / 100)}` }}</span>
       </button>
       <div class="entry-pop-foot">
         <label class="entry-hide-zero">
@@ -567,12 +569,15 @@ defineExpose({ focusCode })
   background: var(--fui-neutral-bg-1);
   box-shadow: var(--fui-shadow-flyout);
 }
-/* 表头和每一项共用同一套列：编号 | 品牌 · 供货商 | 库位 · 单价 · 可用量（后两组各自合在一起） */
+/*
+ * 表头和每一项共用同一套列（2026-10-24 用户定的顺序）：
+ * 编号 规格 品牌 · 供货商（合在第一列，品牌供货商放不下就截断）| 色号 | 可用量 | 库位 | 单价
+ */
 .entry-pop-head, .entry-opt {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 230px 150px;
+  grid-template-columns: minmax(0, 1fr) 64px 76px 64px 76px;
   align-items: center;
-  column-gap: 10px;
+  column-gap: 12px;
 }
 .entry-pop-head {
   position: sticky;
@@ -628,7 +633,7 @@ defineExpose({ focusCode })
 .entry-adv:hover { background: var(--fui-neutral-hover); }
 .entry-opt-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry-opt-qty { font-weight: 600; }
-.entry-opt-side { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.entry-pop-head .num, .entry-opt .num { text-align: right; white-space: nowrap; }
 
 /* 4 位数 + 小数够用：数量「1234.5」、单价「9999.00」 */
 .qty-input { width: 56px; }

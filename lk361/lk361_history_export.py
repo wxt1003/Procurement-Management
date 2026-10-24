@@ -6,6 +6,8 @@
 
 · 只读备份库，不改它；输出文件先写到 .tmp 再整体替换，导出中途失败不会留下半个库。
 · 只留查询要用的：单据头、明细、商品。原始压缩数据、预备商品表都不带。
+· 商品带 lk_goods 的档案和统计（分类、包装、库位、品牌、结存、色号、最近进价 / 售价…），
+  「老系统单据 → 商品」页签用；单据里没出现过的商品也带上（2026-10-24）。meta 里 goods_catalog = 1 表示带了。
   也不带导入时的商品对照（lk_goods_map）：新系统库重建后 id 对不上，新老商品按编号文字对。
 · 电话只留数字（多个号码之间用空格隔开），地址去掉空白，后端按这两列匹配开单页的收货电话 / 地址。
 · 新系统后端按「门店库文件名 + .lk361.db」找这个文件，没有就当这个门店没有老系统数据。
@@ -68,11 +70,31 @@ CREATE TABLE line (
 );
 CREATE TABLE goods (
   gid INTEGER PRIMARY KEY,
-  name TEXT NOT NULL DEFAULT '',
-  gcode TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT '',   -- 编号（单据上最新的写法，没有单据的取档案）
+  gcode TEXT NOT NULL DEFAULT '',  -- 货号
   spec TEXT NOT NULL DEFAULT '',
-  brand TEXT NOT NULL DEFAULT '',
-  unit TEXT NOT NULL DEFAULT ''
+  brand TEXT NOT NULL DEFAULT '',  -- 单据上的品牌字段（进货商、品牌混写）
+  unit TEXT NOT NULL DEFAULT '',
+  -- 以下来自 lk_goods（档案 + 备份时算好的统计）
+  brief TEXT NOT NULL DEFAULT '',  -- 简名
+  category TEXT NOT NULL DEFAULT '',
+  pack_unit TEXT NOT NULL DEFAULT '',
+  pack_qty REAL,                   -- 1 pack_unit = pack_qty unit
+  location TEXT NOT NULL DEFAULT '',
+  maker TEXT NOT NULL DEFAULT '',  -- origin 里的中文品牌
+  memo TEXT NOT NULL DEFAULT '',
+  stopped INTEGER NOT NULL DEFAULT 0,
+  stock_qty REAL,                  -- lk361 结存（档案拉取时）
+  created_at TEXT NOT NULL DEFAULT '',
+  colors TEXT NOT NULL DEFAULT '', -- 单据里出现过的色号，逗号隔开
+  first_in_date TEXT NOT NULL DEFAULT '',
+  last_in_date TEXT NOT NULL DEFAULT '',
+  last_in_price REAL,
+  last_sale_date TEXT NOT NULL DEFAULT '',
+  last_sale_price REAL,
+  sale_qty REAL,                   -- 净销量（出库 − 退货）
+  bill_count INTEGER NOT NULL DEFAULT 0,
+  last_bill_date TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX idx_bill_date ON bill(date DESC, post_time DESC);
 CREATE INDEX idx_bill_type ON bill(type, date DESC);
@@ -140,7 +162,28 @@ def export(archive: Path, out: Path) -> dict:
             if gid is not None and (gid not in goods or goods[gid][0] < (date or '')):
                 goods[gid] = ((date or ''), name or '', gcode or '', spec or '', brand or '', unit or '')
 
-    dst.executemany('INSERT INTO goods VALUES (?,?,?,?,?,?)', [(gid, *v[1:]) for gid, v in goods.items()])
+    # 档案：单据里没出现过的商品也要（查结存、查档案）；编号 / 规格 / 品牌 / 单位以单据上最新的写法为准
+    catalog = 0
+    for g in src.execute("""
+      SELECT gid, code, lk_code, COALESCE(spec_norm, spec), brand, base_unit, briefname, category, pack_unit, pack_qty,
+             location, maker, memo, is_stopped, stock_qty, created_at, colors, first_in_date, last_in_date, last_in_price,
+             last_sale_date, last_sale_price, sale_qty, bill_count, last_bill_date
+      FROM lk_goods
+    """):
+        (gid, code, lk_code, spec, brand, unit, brief, category, pack_unit, pack_qty, location, maker, memo, stopped,
+         stock_qty, created_at, colors, first_in, last_in, last_in_price, last_sale, last_sale_price, sale_qty,
+         bill_count, last_bill) = g
+        name, gcode, lspec, lbrand, lunit = goods.pop(gid, ('', code, lk_code, spec, brand, unit))[1:]
+        dst.execute('INSERT INTO goods VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', (
+            gid, name or code or '', gcode or lk_code or '', lspec or spec or '', lbrand or brand or '', lunit or unit or '',
+            brief if brief and brief != code else '', category or '', pack_unit or '', pack_qty, location or '', maker or '',
+            memo or '', 1 if stopped else 0, stock_qty, (created_at or '')[:10], colors or '', first_in or '', last_in or '',
+            last_in_price, last_sale or '', last_sale_price, sale_qty, bill_count or 0, last_bill or '',
+        ))
+        catalog += 1
+    # 单据里有、档案里已经没有的（老系统删了档案）：只有单据上的几项
+    dst.executemany('INSERT INTO goods (gid, name, gcode, spec, brand, unit) VALUES (?,?,?,?,?,?)',
+                    [(gid, *v[1:]) for gid, v in goods.items()])
 
     first, last = dst.execute('SELECT MIN(date), MAX(date) FROM bill').fetchone()
     stats = {
@@ -150,13 +193,20 @@ def export(archive: Path, out: Path) -> dict:
         'line_count': str(sum(len(v) for v in lines_by_bill.values())),
         'first_date': first or '',
         'last_date': last or '',
+        'goods_catalog': '1',
+        'goods_count': str(catalog + len(goods)),
     }
     dst.executemany('INSERT INTO meta VALUES (?,?)', stats.items())
     dst.commit()
     dst.execute('VACUUM')
     dst.close()
     src.close()
-    os.replace(tmp, out)
+    try:
+        os.replace(tmp, out)
+    except PermissionError:
+        # 进销存开着时它占着老单据库，Windows 上换不掉：删掉临时文件，提示先关程序
+        tmp.unlink(missing_ok=True)
+        raise SystemExit(f'替换 {out} 失败：文件被占用。先关掉进销存程序（AIO DataCenter）再运行一次')
     return stats
 
 
@@ -165,7 +215,8 @@ def main() -> None:
     parser.add_argument('--archive', default=str(ROOT / 'lk361' / 'lk361_archive.db'))
     parser.add_argument('--out', default=str(ROOT / 'procurement.lk361.db'))
     args = parser.parse_args()
-    out = Path(args.out).resolve()
+    # PowerShell 不展开 %APPDATA%：原样传进来时这里展开
+    out = Path(os.path.expandvars(args.out)).resolve()
     stats = export(Path(args.archive).resolve(), out)
     size = out.stat().st_size / 1024 / 1024
     print(f"已导出 {stats['bill_count']} 张单据 / {stats['line_count']} 行明细"

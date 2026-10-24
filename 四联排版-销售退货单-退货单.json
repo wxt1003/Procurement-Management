@@ -1,0 +1,393 @@
+{
+  "type": "procurement.dotmatrix-layout",
+  "version": 1,
+  "kind": "return",
+  "name": "退货单",
+  "exportedAt": "2026-10-24T11:09:07.113Z",
+  "layout": {
+    "pageWidth": 241,
+    "pageHeight": 93,
+    "offsetX": 0,
+    "offsetY": 0,
+    "rowHeight": 5,
+    "padRows": 7,
+    "rowsPerPage": 7,
+    "continuation": "simple",
+    "elements": [
+      {
+        "id": "company",
+        "x": 14,
+        "y": 6,
+        "w": 75,
+        "h": 6,
+        "fontSize": 12,
+        "bold": true,
+        "align": "left",
+        "label": false,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "title",
+        "x": 91,
+        "y": 6,
+        "w": 45,
+        "h": 7,
+        "fontSize": 14,
+        "bold": true,
+        "align": "center",
+        "label": false,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "no",
+        "x": 170,
+        "y": 10,
+        "w": 50,
+        "h": 5,
+        "fontSize": 9,
+        "bold": true,
+        "align": "right",
+        "label": false,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "contact",
+        "x": 14,
+        "y": 75,
+        "w": 150,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": false,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "date",
+        "x": 190,
+        "y": 14,
+        "w": 30,
+        "h": 4,
+        "fontSize": 8,
+        "bold": false,
+        "align": "right",
+        "label": false,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "customer",
+        "x": 14,
+        "y": 16,
+        "w": 50,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": true,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "recipient",
+        "x": 70,
+        "y": 16,
+        "w": 50,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": true,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "phone",
+        "x": 128,
+        "y": 16,
+        "w": 50,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": true,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "address",
+        "x": 14,
+        "y": 21,
+        "w": 100,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": true,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "reason",
+        "x": 103,
+        "y": 21,
+        "w": 55,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": true,
+        "visible": false,
+        "text": ""
+      },
+      {
+        "id": "sources",
+        "x": 88,
+        "y": 23,
+        "w": 151,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": true,
+        "visible": false,
+        "text": ""
+      },
+      {
+        "id": "table",
+        "x": 14,
+        "y": 27,
+        "w": 207,
+        "h": 38,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": false,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "totalQty",
+        "x": 179,
+        "y": 20,
+        "w": 40,
+        "h": 5,
+        "fontSize": 9,
+        "bold": true,
+        "align": "left",
+        "label": true,
+        "visible": false,
+        "text": ""
+      },
+      {
+        "id": "upper",
+        "x": 103,
+        "y": 63,
+        "w": 100,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": false,
+        "visible": false,
+        "text": ""
+      },
+      {
+        "id": "total",
+        "x": 166,
+        "y": 70,
+        "w": 55,
+        "h": 5,
+        "fontSize": 10,
+        "bold": true,
+        "align": "right",
+        "label": true,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "pay",
+        "x": 186,
+        "y": 76,
+        "w": 35,
+        "h": 4,
+        "fontSize": 8,
+        "bold": false,
+        "align": "right",
+        "label": false,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "remark",
+        "x": 128,
+        "y": 21,
+        "w": 91,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": true,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "notes",
+        "x": 14,
+        "y": 70,
+        "w": 100,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": false,
+        "visible": true,
+        "text": "退货以实际验收数量为准，破损、已切割或已铺贴的不予退货。"
+      },
+      {
+        "id": "maker",
+        "x": 14,
+        "y": 83,
+        "w": 45,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": true,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "driver",
+        "x": 70,
+        "y": 83,
+        "w": 45,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": true,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "sign",
+        "x": 140,
+        "y": 83,
+        "w": 45,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
+        "align": "left",
+        "label": true,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "page",
+        "x": 191,
+        "y": 84,
+        "w": 30,
+        "h": 4,
+        "fontSize": 8,
+        "bold": true,
+        "align": "right",
+        "label": false,
+        "visible": true,
+        "text": ""
+      },
+      {
+        "id": "copies",
+        "x": 222,
+        "y": 4,
+        "w": 5,
+        "h": 84,
+        "fontSize": 7,
+        "bold": false,
+        "align": "left",
+        "label": false,
+        "visible": true,
+        "text": "①存根联（白）　②客户联（红）　③回单联（蓝）　④记账联（黄）"
+      },
+      {
+        "id": "slogan",
+        "x": 14,
+        "y": 11,
+        "w": 70,
+        "h": 4,
+        "fontSize": 8,
+        "bold": false,
+        "align": "left",
+        "label": false,
+        "visible": true,
+        "text": "每月都有新款，等你来看 进口砖·岩板·手工砖"
+      }
+    ],
+    "columns": [
+      {
+        "key": "idx",
+        "label": "序",
+        "width": 7,
+        "visible": false
+      },
+      {
+        "key": "code",
+        "label": "编号",
+        "width": 45,
+        "visible": true
+      },
+      {
+        "key": "spec",
+        "label": "规格 / 品牌",
+        "width": 40,
+        "visible": true
+      },
+      {
+        "key": "color",
+        "label": "色号",
+        "width": 12,
+        "visible": true
+      },
+      {
+        "key": "location",
+        "label": "库位",
+        "width": 14,
+        "visible": true
+      },
+      {
+        "key": "unit",
+        "label": "单位",
+        "width": 10,
+        "visible": true
+      },
+      {
+        "key": "qty",
+        "label": "退货数",
+        "width": 14,
+        "visible": true
+      },
+      {
+        "key": "price",
+        "label": "单价",
+        "width": 14,
+        "visible": true
+      },
+      {
+        "key": "amount",
+        "label": "退款",
+        "width": 16,
+        "visible": true
+      },
+      {
+        "key": "remark",
+        "label": "备注",
+        "width": 42,
+        "visible": true
+      }
+    ]
+  }
+}

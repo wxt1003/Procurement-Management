@@ -24,6 +24,7 @@ import {
   getStockBalances,
   getStockCountOrder,
   getStockCountOrders,
+  getStockLocationMovements,
   getStockMovements,
   getStockNegativePolicy,
   getStockStats,
@@ -75,9 +76,10 @@ export const stockRoutes: RouteDef[] = [
   // 谁能在入库时定库位，谁就能改
   {
     method: 'PUT', path: '/api/stock/batch-location', auth: INBOUND_APPROVE, versionCheck: false,
-    handler: async ({ body, db }) => {
+    handler: async ({ body, db, user }) => {
       const data = await body()
       return moveBatchLocation(db, {
+        operatorId: user.id,
         goodsId: data?.goodsId,
         colorCode: data?.colorCode,
         warehouseId: data?.warehouseId,
@@ -111,6 +113,11 @@ export const stockRoutes: RouteDef[] = [
   {
     method: 'GET', path: '/api/stock/movements', auth: 'user', versionCheck: false,
     handler: ({ db, url }) => getStockMovements(db, readStockMovementFilters(url)),
+  },
+  // 按库位的流水（出入库流水页）：一笔流水按库位拆行，结存按 编号 × 色号 × 库位 累计，分页
+  {
+    method: 'GET', path: '/api/stock/location-movements', auth: 'user', versionCheck: false,
+    handler: ({ db, url }) => getStockLocationMovements(db, readStockMovementFilters(url)),
   },
   // 负库存策略：全局生效，不按客户区分。读给所有登录用户（开单界面要据此决定拦还是提示），写只给管理员
   {

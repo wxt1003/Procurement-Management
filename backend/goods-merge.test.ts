@@ -32,6 +32,7 @@ import {
   previewGoodsMerge,
   type AppDatabase,
 } from './db'
+import { auditLocationLedger } from './db/stockLocation'
 import { getBatchAverageCostCents } from './db/salesCost'
 import { upgradeStockMovementTypes } from './db/migrations'
 
@@ -211,6 +212,7 @@ try {
   assert.equal(Number(one('SELECT COUNT(*) AS n FROM stock_movements').n), before, '数据原样保留')
   upgradeStockMovementTypes(database)  // 幂等
 
+  assert.deepEqual(auditLocationLedger(database), [], '按库位的流水各库位累计对得上库位分布')
   console.log('编号合并测试通过')
 } finally {
   db?.close()

@@ -4,6 +4,7 @@
  *
  * 两种用法，同一个页面：
  * · 侧边栏「历史数据 → 老系统单据」（宽版）：列表 + 右侧明细，页头「在新窗口打开」。
+ *   页头下两个页签：「单据」和「商品」（老商品档案查询，LegacyGoodsCatalog，2026-10-24；第一次切过去才加载）。
  * · 开单时的浮窗（/legacy-window，compact）：按开单页的收货电话 / 地址 / 客户匹配这位客户的老单，
  *   卡片列表、明细替换列表；「商品价格」页签看某个商品卖过的价格。开着「跟随开单页」时，
  *   开单页换客户这里跟着换；「收起」隐藏窗口，主窗口右下角出小条。
@@ -20,6 +21,9 @@ import SearchBox from '../components/common/SearchBox.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import LegacyBillDetail from '../components/legacy/LegacyBillDetail.vue'
 import LegacyGoodsPrices from '../components/legacy/LegacyGoodsPrices.vue'
+import LegacyGoodsCatalog from '../components/legacy/LegacyGoodsCatalog.vue'
+import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
+import { useRouteTab } from '../composables/useRouteTab'
 import {
   getLegacyStatus,
   listLegacyBills,
@@ -59,6 +63,13 @@ function recentRange() {
 function thisYearRange() {
   return { from: `${new Date().getFullYear()}-01-01`, to: dateToIso(new Date()) }
 }
+
+/* ── 查询页的页签：单据 / 商品（浮窗不用） ── */
+type PageTabKey = 'bills' | 'goods'
+const pageTab = useRouteTab<PageTabKey>('/legacy-bills', ['bills', 'goods'], 'bills')
+const pageTabs: PageTab<PageTabKey>[] = [{ value: 'bills', label: '单据' }, { value: 'goods', label: '商品' }]
+const goodsMounted = ref(pageTab.value === 'goods')
+watch(pageTab, value => { if (value === 'goods') goodsMounted.value = true })
 
 const status = ref<LegacyStatus | null>(null)
 const statusError = ref('')
@@ -361,18 +372,21 @@ const descText = computed(() => {
 
   <!-- ══════════ 查询页（宽版） ══════════ -->
   <div v-else class="sk-page">
-    <header class="sk-bar" role="region" aria-label="老系统单据">
-      <div class="sk-heading">
-        <div class="sk-title"><h1>老系统单据</h1><span class="lgv-ro">只读</span></div>
-        <p class="sk-desc">{{ descText || '老系统（来肯云商）的历史单据' }}</p>
+    <header class="sk-bar" :class="{ 'has-tabs': status?.available }" role="region" aria-label="老系统单据">
+      <div class="sk-bar-row">
+        <div class="sk-heading">
+          <div class="sk-title"><h1>老系统单据</h1><span class="lgv-ro">只读</span></div>
+          <p class="sk-desc">{{ descText || '老系统（来肯云商）的历史单据' }}</p>
+        </div>
+        <span class="sk-spacer" />
+        <div v-if="status?.available && pageTab === 'bills'" class="sk-actions">
+          <Button size="small" severity="secondary" outlined title="开一个浮在上面的小窗口，可以拖到第二块屏幕" @click="popout">
+            <FluentIcon name="arrow-up-right" :size="14" />
+            <span>在新窗口打开</span>
+          </Button>
+        </div>
       </div>
-      <span class="sk-spacer" />
-      <div v-if="status?.available" class="sk-actions">
-        <Button size="small" severity="secondary" outlined title="开一个浮在上面的小窗口，可以拖到第二块屏幕" @click="popout">
-          <FluentIcon name="arrow-up-right" :size="14" />
-          <span>在新窗口打开</span>
-        </Button>
-      </div>
+      <PageTabs v-if="status?.available" v-model="pageTab" :tabs="pageTabs" aria-label="老系统单据页签" />
     </header>
 
     <div v-if="statusError" class="sk-empty"><strong>{{ statusError }}</strong></div>
@@ -381,7 +395,9 @@ const descText = computed(() => {
       <span>老系统单据只导入了渝北店</span>
     </div>
 
-    <template v-else-if="status">
+    <LegacyGoodsCatalog v-if="status?.available && goodsMounted" v-show="pageTab === 'goods'" />
+
+    <div v-if="status?.available" v-show="pageTab === 'bills'" class="lgv-pane">
       <FilterBar aria-label="筛选老单据" :clearable="hasFilters" @clear="clearFilters">
         <SegFilter v-model="filters.segment as any" :options="segmentOptions" label="单据类型" />
         <DateRangeFilter :from="filters.from" :to="filters.to" :presets="DATE_PRESETS" @change="setDateRange" />
@@ -459,7 +475,7 @@ const descText = computed(() => {
           <Pagination :total="total" :page="page" :page-size="pageSize" @change="onPageChange" @update:page-size="onPageSizeChange" />
         </footer>
       </section>
-    </template>
+    </div>
   </div>
 </template>
 
@@ -472,6 +488,8 @@ const descText = computed(() => {
   background: var(--fui-neutral-bg-3); color: var(--fui-text-3); border: 1px solid var(--fui-stroke-2);
 }
 .sk-actions :deep(.p-button) { gap: 6px; }
+/* 「单据」页签的内容：过滤栏 + 列表，高度撑满（同库存管理的 .sk-pane） */
+.lgv-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .lgv-body { flex: 1; min-height: 0; display: flex; }
 .lgv-body > .sk-scroll { flex: 1; min-width: 0; }
 .lgv-detail { width: 52%; flex-shrink: 0; overflow: auto; border-left: 1px solid var(--fui-stroke-2); }

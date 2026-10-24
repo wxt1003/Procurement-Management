@@ -879,6 +879,7 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
         remark: String(item.remark ?? ''),
         location,
         skipLocation: restoring,
+        ledgerSplits: restoring ? sourcePicked : undefined,
       })
       if (restoring) absorbLocationSplits(db, sourcePicked, goodsId, colorCode, warehouseId)
       savePicked.run(JSON.stringify(restoring ? sourcePicked : result.locationSplits), Number(item.id))

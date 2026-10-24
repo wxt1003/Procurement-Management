@@ -17,6 +17,7 @@
  *
  * 筛选栏与销售业务列表同一套：左边已生效的标签 +「＋ 添加筛选」（仓库 / 色号 / 结存），右边搜索。
  * 「结存」一项：在库（默认）/ 含已出完 / 仅负库存 / 仅呆滞；默认值不出标签。
+ * 点「结存」表头按编号的结存合计排序（2026-10-24）：从多到少 → 从少到多 → 回到按编号。排序不算筛选，清除筛选不动它。
  *
  * 预警（M6）：「库存预警」页签集中看负库存、呆滞、DF 混池、低库存，规则也在那里改（2026-10-01 用户定）；
  * 台账顶部的「负库存」「呆滞」两项提示保留，点一下在台账里筛——日常看库存顺带就看到。
@@ -59,7 +60,7 @@ import { useRouteTab } from '../composables/useRouteTab'
 import { downloadExcel as downloadExcelFile } from '../utils/excel'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
-import type { StockAlerts, StockBalance, StockBalanceFilters, StockStats, StockSummaryFigures } from '../types'
+import { NO_LOCATION_FILTER, type StockAlerts, type StockBalance, type StockBalanceFilters, type StockStats, type StockSummaryFigures } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
 
 const { colorLabel, toColorCode, dfLabel } = useColorLabel()
@@ -181,6 +182,20 @@ const stats = ref<StockStats>({
 const exporting = ref(false)
 const cellTotal = ref(0)
 
+/* ── 按结存排序：比的是整个编号的合计（汇总行上的数），后端排好再分页 ── */
+type QtySort = 'qty_desc' | 'qty_asc' | undefined
+const qtySort = ref<QtySort>(undefined)
+const QTY_SORT_NEXT: Record<string, QtySort> = { none: 'qty_desc', qty_desc: 'qty_asc', qty_asc: undefined }
+const qtySortTitle = computed(() => {
+  if (qtySort.value === 'qty_desc') return '按结存从多到少（点一下改为从少到多）'
+  if (qtySort.value === 'qty_asc') return '按结存从少到多（点一下恢复按编号）'
+  return '点一下按结存从多到少排序'
+})
+function toggleQtySort() {
+  qtySort.value = QTY_SORT_NEXT[qtySort.value ?? 'none']
+  void applyFilters()
+}
+
 type BalanceFilters = StockBalanceFilters & {
   search: string; onlyNonZero: boolean; onlyNegative: boolean; onlyStale: boolean
   /** 「结存：含已出完」：整个编号都出完的也显示 */
@@ -217,7 +232,7 @@ const {
   load: async params => {
     const { includeSoldOut: _, ...query } = params
     const result = await getStockBalancesPaged({
-      ...query, search: toColorCode(params.search), groupBy: 'goods', soldOut: soldOutParam(params),
+      ...query, search: toColorCode(params.search), groupBy: 'goods', soldOut: soldOutParam(params), sort: qtySort.value,
     })
     cellTotal.value = result.cellTotal ?? result.rows.length
     return result
@@ -400,7 +415,8 @@ function openLedger(row: StockBalance, cell = true) {
     query: {
       goodsId: String(row.goodsId),
       code: row.code,
-      ...(cell ? { colorCode: row.colorCode, warehouseId: String(row.warehouseId) } : {}),
+      // 台账按库位一处一行，点哪一行就看那一处的流水（未指定库位的货也是单独一处）
+      ...(cell ? { colorCode: row.colorCode, warehouseId: String(row.warehouseId), location: row.location || NO_LOCATION_FILTER } : {}),
     },
   })
 }
@@ -479,7 +495,7 @@ async function exportExcel() {
     const { search, warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale } = filters.value
     const rows = await getStockBalances({
       search: toColorCode(search), warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale,
-      soldOut: soldOutParam(filters.value),
+      soldOut: soldOutParam(filters.value), sort: qtySort.value,
     })
     if (rows.length === 0) {
       appToast.warn('没有可导出的库存数据', undefined, 2000)
@@ -753,7 +769,14 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                 <th style="width: 90px" class="ctr">色号</th>
                 <th style="width: 100px">仓库</th>
                 <th style="width: 100px" :title="canApproveInbound ? '这批货放在哪；分放几处时一处一行。点一下可修改，改成同色号已有的库位会询问是否合并' : '这批货放在哪；分放几处时一处一行'">库位</th>
-                <th style="width: 100px" class="num">结存</th>
+                <th
+                  style="width: 100px" class="num"
+                  :aria-sort="qtySort === 'qty_desc' ? 'descending' : qtySort === 'qty_asc' ? 'ascending' : 'none'"
+                >
+                  <button type="button" class="sk-sort" :class="{ 'is-sorted': qtySort }" :title="qtySortTitle" @click="toggleQtySort">
+                    结存<span class="sk-sort-icon" aria-hidden="true">{{ qtySort === 'qty_asc' ? '↑' : '↓' }}</span>
+                  </button>
+                </th>
                 <th style="width: 56px">单位</th>
                 <th style="width: 100px" class="num" title="按规格换算规则折成包装单位">折合</th>
                 <th v-if="showIdle" style="width: 80px" class="num" title="距最近一次销售出库；从没卖过的从第一次入库算">停滞</th>

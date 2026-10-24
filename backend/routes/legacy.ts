@@ -2,10 +2,12 @@
 import {
   countLegacyMatches,
   getLegacyBill,
+  getLegacyGoodsDetail,
   getLegacyGoodsPrices,
   getLegacyStatus,
   legacyGoodsForNew,
   listLegacyBills,
+  listLegacyGoodsCatalog,
   searchLegacyGoods,
 } from '../db/lk361History'
 import type { RouteDef } from '../router'
@@ -44,6 +46,23 @@ export const legacyRoutes: RouteDef[] = [
       if (goodsIds.length) return legacyGoodsForNew(db, context.dbPath, goodsIds)
       return searchLegacyGoods(context.dbPath, query('search') ?? '')
     },
+  },
+  // 「老系统单据 → 商品」页签：老商品档案列表 / 单个商品的档案、色号汇总、最近明细
+  {
+    method: 'GET', path: '/api/legacy/goods-catalog', auth: 'user',
+    handler: ({ db, context, query }) => listLegacyGoodsCatalog(db, context.dbPath, {
+      search: query('search') ?? '',
+      category: query('category') ?? '',
+      stock: query('stock') ?? '',
+      used: query('used') ?? '',
+      sort: query('sort') ?? '',
+      page: Number(query('page')) || 1,
+      pageSize: Number(query('pageSize')) || 50,
+    }),
+  },
+  {
+    method: 'GET', path: '/api/legacy/goods-catalog/:legacyGoodsId', auth: 'user',
+    handler: ({ db, context, id }) => getLegacyGoodsDetail(db, context.dbPath, id('legacyGoodsId')),
   },
   {
     method: 'GET', path: '/api/legacy/goods/:legacyGoodsId/prices', auth: 'user',

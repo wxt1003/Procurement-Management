@@ -96,6 +96,23 @@
   --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .06), 0 16px 32px rgba(0, 0, 0, .08);
   --fui-dialog-overlay: rgba(0, 0, 0, .32);
 
+  /* ── 右下角提示（toast）：深色底，亮暗主题同一套（2026-10-24 用户要回以前的深色版） ── */
+  --fui-toast-bg:           #171717;
+  --fui-toast-fg:           #FFFFFF;
+  --fui-toast-fg-2:         #BDBDBD;
+  --fui-toast-fg-3:         #999999;
+  --fui-toast-stroke:       rgba(255, 255, 255, .08);
+  --fui-toast-shadow:       0 4px 16px rgba(0, 0, 0, .2);
+  --fui-toast-success:      #59BA8B;
+  --fui-toast-info:         #33A1FF;
+  --fui-toast-warn-bg:      #2A1D15;
+  --fui-toast-warn-fg:      #FFF6EE;
+  --fui-toast-warn-stroke:  #CC5A09;
+  --fui-toast-warn-icon:    #E86C13;
+  --fui-toast-error-bg:     #2D1717;
+  --fui-toast-error-fg:     #FFF1F1;
+  --fui-toast-error-stroke: #E03636;
+
   /* ── 字体 ── */
   --fui-font-base:   "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   /* 数字列：不带西文系统字体，数字和中文同一字族，列宽更稳 */

@@ -6,6 +6,11 @@
   - 没有规格：1,848 个，大多是配件和外调商品。
   - 和新系统对照：编号和规格都能对上的只有 1,225 个，新系统完全没有这个编号的有 6,045 个。
 
+分析页面的数据更新脚本：
+ node lk361/run-import.mjs sales --apply
+旧系统信息查询数据源更新脚本：
+lk361/lk361_history_export.py
+
 老系统迁移session
 claude --resume 653fe88a-152f-4286-a61e-47dfa5d6ef38
 打印功能session

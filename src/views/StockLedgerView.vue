@@ -16,6 +16,10 @@
  * 2026-10-03 筛选栏照销售业务列表重做：左边日期范围（DateRangeFilter，默认本月）+ 已生效的标签 +「＋ 添加筛选」
  * （仓库 / 类型，选定编号后多一项色号）+「清除筛选」；右边是编号框（选定一件商品，不做模糊查询，原因见上）。
  * 日期清掉 = 不限（地址栏里写成空串）；「清除筛选」回到默认（本月、不限编号）。
+ *
+ * 2026-10-24 按「编号 · 色号 · 库位」分开显示（以前按编号 · 色号）：数据取按库位的流水
+ * （/api/stock/location-movements），一笔从两处扣的出库是两行，台账上手工挪库位记成「库位调整」两行；
+ * 结存按库位各自累计。选定编号后多一项「库位」筛选（含已出完的库位，未指定库位的货单独一项）。
  */
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
@@ -26,11 +30,11 @@ import FilterTag from '../components/common/FilterTag.vue'
 import DateRangeFilter from '../components/common/DateRangeFilter.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import StockGoodsLookup from '../components/stock/StockGoodsLookup.vue'
-import { getStockBalances, getStockMovementsPaged } from '../services/stockService'
+import { getStockBalances, getStockLocationMovementsPaged } from '../services/stockService'
 import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { useSpecProfiles } from '../composables/useSpecProfiles'
-import type { Goods, StockBalance, StockMovement, StockMovementSummary, StockMovementType } from '../types'
+import { NO_LOCATION_FILTER, type Goods, type StockBalance, type StockLedgerType, type StockLocationMovement, type StockMovementSummary } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
 
 const { colorLabel } = useColorLabel()
@@ -39,7 +43,7 @@ const route = useRoute()
 const router = useRouter()
 const { describeRow } = useSpecProfiles()
 
-const MOVEMENT_LABELS: Record<StockMovementType, string> = {
+const MOVEMENT_LABELS: Record<StockLedgerType, string> = {
   OPENING: '期初建账',
   PURCHASE_IN: '采购入库',
   SALES_OUT: '销售出库',
@@ -49,9 +53,10 @@ const MOVEMENT_LABELS: Record<StockMovementType, string> = {
   MANUAL_ADJUST: '手工调整',
   MERGE_OUT: '合并调出',
   MERGE_IN: '合并调入',
+  LOCATION_MOVE: '库位调整',
 }
 
-const MOVEMENT_TONE: Record<StockMovementType, string> = {
+const MOVEMENT_TONE: Record<StockLedgerType, string> = {
   OPENING: 'draft',
   PURCHASE_IN: 'done',
   SALES_OUT: 'info',
@@ -61,11 +66,12 @@ const MOVEMENT_TONE: Record<StockMovementType, string> = {
   MANUAL_ADJUST: 'pending',
   MERGE_OUT: 'draft',
   MERGE_IN: 'draft',
+  LOCATION_MOVE: 'pending',
 }
 
 const COUNT_SOURCE_TYPE = 'stock_count_item'
 
-const typeOptions = (Object.keys(MOVEMENT_LABELS) as StockMovementType[]).map(value => ({ label: MOVEMENT_LABELS[value], value: String(value) }))
+const typeOptions = (Object.keys(MOVEMENT_LABELS) as StockLedgerType[]).map(value => ({ label: MOVEMENT_LABELS[value], value: String(value) }))
 
 function localDate(date = new Date()) {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -79,8 +85,10 @@ interface LedgerState {
   goodsId: number | undefined
   code: string
   colorCode: string
+  /** 库位：空串 = 不限，NO_LOCATION_FILTER = 未指定库位的货 */
+  location: string
   warehouseId: number | undefined
-  type: StockMovementType | ''
+  type: StockLedgerType | ''
   /** 地址栏没带时用默认值；带了空串表示「不限」 */
   dateFrom: string
   dateTo: string
@@ -106,9 +114,11 @@ function readQuery(): LedgerState {
     // code 只是选定商品的编号回显；没有 goodsId 时不再拿它做模糊查询（旧链接带着也忽略）
     code: goodsId ? readString('code') : '',
     colorCode: readString('colorCode'),
+    // 库位跟着编号，没选定编号时不筛
+    location: goodsId ? readString('location') : '',
     // 仓库固定为顶栏的当前仓库，地址栏里的 warehouseId（旧链接带着）一律忽略
     warehouseId: currentWarehouseId.value || undefined,
-    type: readString('type') as StockMovementType | '',
+    type: readString('type') as StockLedgerType | '',
     dateFrom: readString('dateFrom', monthStart),
     dateTo: readString('dateTo', today),
     page: Math.max(1, Number(readString('page', '1')) || 1),
@@ -126,6 +136,7 @@ function applyQuery(patch: Partial<LedgerState>, keepPage = false) {
     goodsId: next.goodsId ? String(next.goodsId) : undefined,
     code: next.code || undefined,
     colorCode: next.colorCode || undefined,
+    location: next.location || undefined,
     type: next.type || undefined,
     dateFrom: next.dateFrom,
     dateTo: next.dateTo,
@@ -140,9 +151,11 @@ function resetFilters() {
 }
 
 /* ── 数据 ── */
-const rows = ref<StockMovement[]>([])
+const rows = ref<StockLocationMovement[]>([])
 const total = ref(0)
 const summary = ref<StockMovementSummary | null>(null)
+/** 选定编号时，这个范围（编号、色号）里出现过的库位，含已出完的；空串 = 未指定 */
+const ledgerLocations = ref<string[]>([])
 const loading = ref(false)
 /** 选定编号时，该编号所有格子的当前结存（色号下拉、单位、换算、对账都用它） */
 const goodsCells = ref<StockBalance[]>([])
@@ -151,14 +164,25 @@ let cellsGoodsId: number | undefined
 const colorOptions = computed(() =>
   [...new Set(goodsCells.value.map(c => c.colorCode))].sort().map(value => ({ label: colorLabel(value), value })))
 
-/* 「＋ 添加筛选」：类型；色号跟着编号，选定了商品才有这一项。仓库在顶栏固定选择，不在这里 */
+function locationLabel(location: string) {
+  return location || '未指定'
+}
+/** 地址栏里的库位筛选值 → 库位名（空串 = 未指定） */
+const filterLocation = computed(() => (state.location === NO_LOCATION_FILTER ? '' : state.location))
+const locationOptions = computed(() =>
+  ledgerLocations.value.map(location => ({ label: locationLabel(location), value: location || NO_LOCATION_FILTER })))
+
+/* 「＋ 添加筛选」：类型；色号、库位跟着编号，选定了商品才有。仓库在顶栏固定选择，不在这里 */
 const filterFields = computed<FilterMenuField[]>(() => [
   ...(state.goodsId ? [{ key: 'color', label: '色号', options: colorOptions.value, value: state.colorCode || undefined }] : []),
+  ...(state.goodsId ? [{ key: 'location', label: '库位', options: locationOptions.value, value: state.location || undefined }] : []),
   { key: 'type', label: '类型', options: typeOptions, value: state.type || undefined },
 ])
 function onPickFilter(key: string, value: string) {
-  if (key === 'color') applyQuery({ colorCode: value })
-  else applyQuery({ type: value as StockMovementType })
+  // 换了色号，原来选的库位不一定还有
+  if (key === 'color') applyQuery({ colorCode: value, location: '' })
+  else if (key === 'location') applyQuery({ location: value })
+  else applyQuery({ type: value as StockLedgerType })
 }
 function setDateRange(range: { from?: string; to?: string }) {
   // 清掉 = 不限：地址栏里要显式写成空串，不然读回来又是默认的本月
@@ -181,9 +205,10 @@ async function load() {
         ? await getStockBalances({ goodsId: state.goodsId, warehouseId: state.warehouseId, soldOut: 'all' })
         : []
     }
-    const result = await getStockMovementsPaged({
+    const result = await getStockLocationMovementsPaged({
       goodsId: state.goodsId,
       colorCode: state.colorCode || undefined,
+      location: state.location || undefined,
       warehouseId: state.warehouseId,
       type: state.type || undefined,
       dateFrom: state.dateFrom || undefined,
@@ -196,6 +221,7 @@ async function load() {
     rows.value = result.rows
     total.value = result.total
     summary.value = result.summary ?? null
+    ledgerLocations.value = result.locations ?? []
   } finally {
     loading.value = false
   }
@@ -227,13 +253,13 @@ useDataSyncRefresh(['stock'], async () => {
 function onGoodsSelect(goods: Goods) {
   pickedGoods.value = goods
   if (goods.id === state.goodsId) return
-  // 换了商品，原来选的色号不一定还有
-  applyQuery({ goodsId: goods.id, code: goods.code, colorCode: '' })
+  // 换了商品，原来选的色号、库位不一定还有
+  applyQuery({ goodsId: goods.id, code: goods.code, colorCode: '', location: '' })
 }
 
 function onGoodsClear() {
   pickedGoods.value = null
-  applyQuery({ goodsId: undefined, code: '', colorCode: '' })
+  applyQuery({ goodsId: undefined, code: '', colorCode: '', location: '' })
 }
 
 /* ── 汇总与展示 ── */
@@ -246,10 +272,12 @@ const closingQty = computed(() => {
   return round(summary.value.openingQty + summary.value.inQty - summary.value.outQty)
 })
 
-/** 台账当前结存（同一范围）。截止日到今天且没按类型筛时，期末应与它相等 */
+/** 台账当前结存（同一范围，筛了库位就是那一处的数量）。截止日到今天且没按类型筛时，期末应与它相等 */
 const currentQty = computed(() => round(goodsCells.value
   .filter(c => (!state.colorCode || c.colorCode === state.colorCode) && (!state.warehouseId || c.warehouseId === state.warehouseId))
-  .reduce((sum, c) => sum + c.qty, 0)))
+  .reduce((sum, c) => sum + (state.location
+    ? c.locations.filter(split => split.location === filterLocation.value).reduce((n, split) => n + split.qty, 0)
+    : c.qty), 0)))
 
 const consistency = computed<'ok' | 'drift' | null>(() => {
   if (!scoped.value || state.type || !summary.value) return null
@@ -280,7 +308,7 @@ const titleSpec = computed(() => {
 const titleWarehouse = computed(() => warehouses.value.find(w => w.id === state.warehouseId)?.name ?? '')
 const typeLabel = computed(() => (state.type ? MOVEMENT_LABELS[state.type] ?? state.type : ''))
 const hasFilters = computed(() => Boolean(
-  state.goodsId || state.code || state.colorCode || state.type
+  state.goodsId || state.code || state.colorCode || state.location || state.type
   || state.dateFrom !== monthStart || state.dateTo !== today,
 ))
 
@@ -293,15 +321,15 @@ function signed(value: number) {
   return value > 0 ? `+${text}` : value < 0 ? `−${text}` : '0'
 }
 
-function openSource(row: StockMovement) {
+function openSource(row: StockLocationMovement) {
   if (row.sourceType === COUNT_SOURCE_TYPE && row.sourceOrderId > 0) {
     void router.push(`/stock/counts/${row.sourceOrderId}`)
   }
 }
 
 /** 编号合并：跳到另一头编号的流水（被合并编号档案已删，流水还在） */
-function openMergeOther(row: StockMovement) {
-  applyQuery({ goodsId: row.mergeOtherGoodsId, code: row.mergeOtherCode, colorCode: row.mergeOtherColor })
+function openMergeOther(row: StockLocationMovement) {
+  applyQuery({ goodsId: row.mergeOtherGoodsId, code: row.mergeOtherCode, colorCode: row.mergeOtherColor, location: '' })
 }
 
 function goBack() {
@@ -317,7 +345,7 @@ function goBack() {
         <div class="sk-title">
           <h1>出入库流水</h1>
         </div>
-        <p class="sk-desc">按时间正序 · 「结存」为该格子过完这一笔后的结存</p>
+        <p class="sk-desc">按时间正序 · 一笔从几个库位出入就分几行 · 「结存」为该编号、色号、库位过完这一行后的结存</p>
       </div>
       <span class="sk-spacer"></span>
       <div class="sk-actions">
@@ -331,6 +359,7 @@ function goBack() {
     <FilterBar class="ledger-fbar" aria-label="搜索与筛选" :clearable="hasFilters" @clear="resetFilters">
       <DateRangeFilter label="流水日期" :from="state.dateFrom || undefined" :to="state.dateTo || undefined" @change="setDateRange" />
       <FilterTag v-if="state.colorCode" label="色号" :value="colorLabel(state.colorCode)" @clear="applyQuery({ colorCode: '' })" />
+      <FilterTag v-if="state.location" label="库位" :value="locationLabel(filterLocation)" @clear="applyQuery({ location: '' })" />
       <FilterTag v-if="state.type" label="类型" :value="typeLabel" @clear="applyQuery({ type: '' })" />
       <FilterMenu :fields="filterFields" @pick="onPickFilter" />
       <template #search>
@@ -352,6 +381,7 @@ function goBack() {
         <span v-if="state.colorCode">
           色号<span class="batch" :class="{ 'batch--df': state.colorCode === 'DF' }">{{ colorLabel(state.colorCode) }}</span>
         </span>
+        <span v-if="state.location">库位<b>{{ locationLabel(filterLocation) }}</b></span>
         <span v-if="titleWarehouse">仓库<b>{{ titleWarehouse }}</b></span>
       </div>
       <template v-if="scoped && summary">
@@ -395,7 +425,7 @@ function goBack() {
               <th style="width: 100px">日期</th>
               <th style="width: 110px">类型</th>
               <th style="width: 180px">来源单号</th>
-              <th style="width: 170px">编号 · 色号</th>
+              <th style="width: 240px">编号 · 色号 · 库位</th>
               <th style="width: 100px">仓库</th>
               <th class="num" style="width: 90px">入库</th>
               <th class="num" style="width: 90px">出库</th>
@@ -410,7 +440,10 @@ function goBack() {
               <td class="tnum nowrap">{{ state.dateFrom }} 前</td>
               <td><span class="pill pill--draft pill--plain">期初</span></td>
               <td>—</td>
-              <td>{{ titleCode }}<template v-if="state.colorCode"> · {{ colorLabel(state.colorCode) }}</template></td>
+              <td>
+                {{ titleCode }}<template v-if="state.colorCode"> · {{ colorLabel(state.colorCode) }}</template>
+                <template v-if="state.location"> · {{ locationLabel(filterLocation) }}</template>
+              </td>
               <td>{{ titleWarehouse || '—' }}</td>
               <td class="num">—</td>
               <td class="num">—</td>
@@ -442,6 +475,7 @@ function goBack() {
               <td class="nowrap">
                 {{ row.code }} ·
                 <span class="batch" :class="{ 'batch--df': row.colorCode === 'DF' }">{{ colorLabel(row.colorCode) }}</span>
+                · <span :class="{ muted: !row.location }">{{ locationLabel(row.location) }}</span>
               </td>
               <td class="muted">{{ row.warehouseName }}</td>
               <td class="num" :class="row.qty > 0 ? 'is-in strong' : 'muted'">{{ row.qty > 0 ? signed(row.qty) : '—' }}</td>

@@ -681,6 +681,30 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       CHECK (TRIM(location) <> '')
     );
 
+    -- 按库位的流水（2026-10-24）：每笔库存流水在各库位动了多少，出入库流水页按「编号 × 色号 × 库位」分开显示、各算结存。
+    -- 一笔出库可能从几处扣，就记几行；各行之和 = 那笔流水的数量。location 空串 = 未指定库位。
+    -- movement_id = 0 是台账上手工挪库位（不经单据，不进 stock_movements，也不影响进销存报表），
+    -- 一次挪动记两行：来源减、目标加。
+    -- 各库位累计 = 当前库位分布（stock_location_balances 加上未指定的部分），写入逻辑见 db/stockLocation.ts
+    CREATE TABLE IF NOT EXISTS stock_location_movements (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      movement_id  INTEGER NOT NULL DEFAULT 0,
+      date         TEXT    NOT NULL,
+      goods_id     INTEGER NOT NULL,
+      code         TEXT    NOT NULL DEFAULT '',
+      color_code   TEXT    NOT NULL DEFAULT 'DF',
+      unit         TEXT    NOT NULL DEFAULT '',
+      warehouse_id INTEGER NOT NULL DEFAULT 1,
+      location     TEXT    NOT NULL DEFAULT '',
+      qty          REAL    NOT NULL,
+      operator_id  INTEGER NOT NULL DEFAULT 0,
+      remark       TEXT    NOT NULL DEFAULT '',
+      created_at   TEXT    NOT NULL,
+      CHECK (qty <> 0)
+    );
+    CREATE INDEX IF NOT EXISTS idx_stock_lm_movement ON stock_location_movements(movement_id);
+    CREATE INDEX IF NOT EXISTS idx_stock_lm_cell ON stock_location_movements(goods_id, color_code, warehouse_id, location);
+
     -- 禁用的批次：「这批不会再到货了」。有一行 = 禁用，删掉 = 启用。
     -- 按 (编号, 色号, 仓库) 一格：A 仓库禁用不影响 B 仓库的同一色号（2026-10-04 用户定）。
     -- 只拦入库（审核时不再列出、撞上了拒绝过账）；剩余库存的销售、退货、盘点照常。

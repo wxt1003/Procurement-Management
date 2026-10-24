@@ -61,6 +61,7 @@ import {
   updateSalesOrder,
   type AppDatabase,
 } from './db'
+import { auditLocationLedger, reconcileLocationLedger } from './db/stockLocation'
 
 const tempDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'procurement-stock-return-'))
 let db: AppDatabase | null = null
@@ -416,6 +417,9 @@ try {
     SELECT goods_id, color_code, warehouse_id, 'B-03', qty, '2026-09-27 10:00:00', '2026-09-27 10:00:00'
     FROM stock_balances WHERE goods_id = ? AND color_code = 'DF' AND warehouse_id = ?
   `).run(tileB.id, warehouseId)
+  // 上面直接改了库位分布表，按库位的流水跟着对齐（下同）
+  const syncLedger = () => reconcileLocationLedger(database, tileB.id, 'DF', warehouseId, '测试直接改库位分布')
+  syncLedger()
   const locDraft = createSalesOrder(database, {
     date: '2026-09-27', ledgerId: ledger.id, items: [{ goodsId: tileB.id, qty: 1, priceCents: 500 }],
   })
@@ -425,6 +429,7 @@ try {
   const locSale = postSalesOrder(database, locDraft.id, 7).order
   database.prepare("UPDATE stock_location_balances SET location = 'Z-99' WHERE goods_id = ? AND color_code = 'DF'")
     .run(tileB.id)
+  syncLedger()
   assert.equal(getSalesOrder(database, locSale.id).items![0].pickedLocation, 'B-03', '过账的单看配货位置快照，不跟批次走')
   assert.equal(getSalesOrder(database, locSale.id).items![0].location, '', '开单时选的库位不被快照改写')
   assert.equal(
@@ -441,7 +446,8 @@ try {
     INSERT INTO stock_location_balances (goods_id, color_code, warehouse_id, location, qty, since, updated_at)
     VALUES (?, 'DF', ?, 'C-05', 2, '2026-09-28 10:00:00', '2026-09-28 10:00:00')
   `).run(tileB.id, warehouseId)
-  const dfOptions = searchSalesGoods(database, '48006', customer.id).filter(o => o.goodsId === tileB.id && o.colorCode === 'DF')
+  syncLedger()
+  const dfOptions =searchSalesGoods(database, '48006', customer.id).filter(o => o.goodsId === tileB.id && o.colorCode === 'DF')
   assert.deepEqual(
     dfOptions.map(o => [o.location, o.availableQty]), [['Z-99', dfTotal - 2], ['C-05', 2]],
     '同色号两处各列一行，可用量是那一处的',
@@ -822,6 +828,7 @@ try {
     '退货与红冲之后，结存仍必须严格等于流水 SUM',
   )
 
+  assert.deepEqual(auditLocationLedger(database), [], '按库位的流水各库位累计对得上库位分布')
   console.log('M4 退货与红冲测试通过')
 } finally {
   db?.close()

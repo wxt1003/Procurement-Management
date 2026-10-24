@@ -6,8 +6,11 @@ import { apiGet, toQueryString } from './api'
 import type {
   LegacyBillDetail,
   LegacyBillPage,
+  LegacyGoodsDetail,
   LegacyGoodsOption,
+  LegacyGoodsPage,
   LegacyGoodsPrices,
+  LegacyGoodsQuery,
   LegacyMatch,
   LegacyStatus,
 } from '../../backend/db/lk361History'
@@ -17,7 +20,13 @@ export type {
   LegacyBillLine,
   LegacyBillPage,
   LegacyBillRow,
+  LegacyGoodsColor,
+  LegacyGoodsDetail,
+  LegacyGoodsLine,
   LegacyGoodsOption,
+  LegacyGoodsPage,
+  LegacyGoodsQuery,
+  LegacyGoodsRow,
   LegacyGoodsPrices,
   LegacyMatch,
   LegacyMatchHit,
@@ -74,4 +83,14 @@ export function legacyGoodsForNew(goodsIds: number[]) {
 
 export function getLegacyGoodsPrices(gid: number, match: LegacyMatch) {
   return apiGet<LegacyGoodsPrices>(`/api/legacy/goods/${gid}/prices${toQueryString(match)}`)
+}
+
+/** 老商品档案列表（「老系统单据 → 商品」页签） */
+export function listLegacyGoodsCatalog(query: LegacyGoodsQuery) {
+  return apiGet<LegacyGoodsPage>(`/api/legacy/goods-catalog${toQueryString(query)}`)
+}
+
+/** 一个老商品的档案、按色号汇总、最近明细 */
+export function getLegacyGoodsDetail(gid: number) {
+  return apiGet<LegacyGoodsDetail>(`/api/legacy/goods-catalog/${gid}`)
 }

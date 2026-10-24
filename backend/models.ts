@@ -72,6 +72,11 @@ export interface StockBalanceFilters {
    * 同一编号的色号不会被切到两页（台账按编号分组显示）
    */
   groupBy?: 'goods' | string
+  /**
+   * 按编号的结存合计排序：'qty_desc' 从多到少、'qty_asc' 从少到多（负库存排最前）；
+   * 不传 = 按编号。同一编号的格子总是挨在一起，分页、导出都按这个顺序
+   */
+  sort?: 'qty_desc' | 'qty_asc' | string
   page?: number
   pageSize?: number
 }
@@ -85,6 +90,8 @@ export interface StockMovementFilters {
   dateFrom?: string
   dateTo?: string
   sourceType?: string
+  /** 按库位的流水（getStockLocationMovements）才用：某一处；NO_LOCATION_FILTER = 未指定库位 */
+  location?: string
   /** 默认 'desc'（最新在前）；流水报表用 'asc'，逐行结存从上往下读 */
   order?: 'asc' | 'desc' | string
   /** 分页时附带期初 / 本期入 / 本期出汇总（流水报表的汇总条） */

@@ -1231,24 +1231,25 @@ onBeforeUnmount(() => {
             >
               <div class="entry-pop-head">
                 <span>匹配到 {{ goodsOptions.length }} 个编号，点选加入退货。</span>
-                <span class="entry-opt-side">库位 · 单价</span>
-                <span>品牌 · 供货商</span>
+                <span>色号</span>
+                <span>库位</span>
+                <span class="num">单价</span>
               </div>
               <button
                 v-for="(option, i) in goodsOptions" :key="`${option.goodsId}|${option.colorCode}|${option.location}`"
                 type="button" class="entry-opt" :class="{ 'is-hl': i === highlight }" @click="pickGoods(option)"
               >
                 <span class="entry-opt-main">
-                  <span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span>
                   <span class="strong tnum">{{ option.code }}</span>
                   <span class="muted">{{ option.spec }}</span>
+                  <span class="entry-opt-cell muted" :title="brandSupplier(option)">{{ brandSupplier(option) }}</span>
                 </span>
-                <span class="entry-opt-side">
+                <span><span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span></span>
+                <span>
                   <span v-if="option.location" class="sd-loc">{{ option.location }}</span>
                   <span v-else class="sd-loc-none">未记库位</span>
-                  <span class="tnum">{{ option.priceCents == null ? '无参考价' : `¥${formatMoney(option.priceCents / 100)}` }}</span>
                 </span>
-                <span class="entry-opt-cell" :title="brandSupplier(option)">{{ brandSupplier(option) }}</span>
+                <span class="num tnum">{{ option.priceCents == null ? '无参考价' : `¥${formatMoney(option.priceCents / 100)}` }}</span>
               </button>
               <div class="entry-pop-foot">
                 <button type="button" class="entry-adv" @click="openAdvanced">
@@ -1489,7 +1490,8 @@ onBeforeUnmount(() => {
   box-shadow: var(--fui-shadow-flyout);
   font-weight: 400;
 }
-/* 散客候选浮层：和出库单 SalesOrderItemsEditor 的 .entry-pop 一致（少一列可用量） */
+/* 散客候选浮层：和出库单 SalesOrderItemsEditor 的 .entry-pop 一致（少一列可用量：退货是进货，不看可用量）。
+   列：编号 规格 品牌 · 供货商 | 色号 | 库位 | 单价 */
 .entry-pop {
   position: fixed;
   z-index: 20;
@@ -1503,9 +1505,9 @@ onBeforeUnmount(() => {
 }
 .entry-pop-head, .entry-opt {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 190px 150px;
+  grid-template-columns: minmax(0, 1fr) 64px 64px 76px;
   align-items: center;
-  column-gap: 10px;
+  column-gap: 12px;
 }
 .entry-pop-head {
   position: sticky;
@@ -1531,7 +1533,7 @@ onBeforeUnmount(() => {
 }
 .entry-opt:hover, .entry-opt:focus-visible, .entry-opt.is-hl { background: var(--fui-neutral-hover); outline: none; }
 .entry-opt-main { min-width: 0; display: flex; align-items: center; gap: 10px; }
-.entry-opt-side { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.entry-pop-head .num, .entry-opt .num { text-align: right; white-space: nowrap; }
 .entry-opt-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry-pop-foot {
   position: sticky;

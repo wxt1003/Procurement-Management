@@ -64,7 +64,7 @@ import {
 } from './seed'
 import { backfillSalesItemCosts } from './salesCost'
 import { backfillVoidOrderNos } from './sales'
-import { migrateBatchLocationsToSplits } from './stockLocation'
+import { backfillLocationMovements, migrateBatchLocationsToSplits } from './stockLocation'
 
 /**
  * 账号和业务建在同一个文件里（单元测试、老的单店库）。服务端不再用它：
@@ -253,6 +253,7 @@ export function runApiMigrations(
   upgradeSalesOrderEventsTable(db)
   upgradeStockMovementTypes(db)
   migrateBatchLocationsToSplits(db)
+  backfillLocationMovements(db)
   relaxSalesItemUniqueness(db)
   releaseRejectedPurchaseRecords(db)
   migrateSpecProfileUnits(db)

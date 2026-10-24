@@ -531,3 +531,251 @@ export function getLegacyGoodsPrices(storeDb: AppDatabase, storeDbPath: string, 
     canViewCost: showCost,
   }
 }
+
+/* ── 商品查询（「老系统单据 → 商品」页签，2026-10-24） ──
+ * 照 lk361/lk361_viewer.py 的商品页，只留查询用的列（清洗用的候选供货商、新系统对照、待清理不要）。
+ * 档案和统计是 lk361_history_export.py 从 lk_goods 带过来的；旧版导出文件没有这些列，catalogReady = false，
+ * 页面提示重新导出。最近进价、进货日期、进货明细、色号的进货数只给能看成本的账号。
+ */
+export interface LegacyGoodsQuery {
+  search?: string
+  category?: string
+  /** nonzero / positive / negative / zero */
+  stock?: string
+  /** '1' 有单据 / '0' 没有单据 */
+  used?: string
+  /** recent（默认）/ bills / stock_desc / stock_asc */
+  sort?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface LegacyGoodsRow {
+  gid: number
+  name: string
+  /** 简名；和编号相同时为空 */
+  brief: string
+  gcode: string
+  spec: string
+  unit: string
+  /** 「1件=13片」；没有包装换算为空 */
+  packText: string
+  location: string
+  /** 品牌：origin 里的中文，没有时取单据上的品牌字段 */
+  brand: string
+  colors: string[]
+  category: string
+  stopped: boolean
+  stockQty: number | null
+  /** 没有成本权限时为 null */
+  lastInPrice: number | null
+  lastSalePrice: number | null
+  lastSaleDate: string
+  saleQty: number | null
+  billCount: number
+  lastBillDate: string
+}
+
+export interface LegacyGoodsPage {
+  /** 老单据库是旧版导出的、没带商品档案：页面提示重新导出 */
+  catalogReady: boolean
+  rows: LegacyGoodsRow[]
+  total: number
+  page: number
+  pageSize: number
+  /** 各分类的商品数（按除分类以外的同一组条件统计） */
+  categories: Array<{ name: string; count: number }>
+  canViewCost: boolean
+}
+
+const GOODS_SORTS: Record<string, string> = {
+  recent: "g.last_bill_date = '', g.last_bill_date DESC, g.bill_count DESC, g.gid DESC",
+  bills: 'g.bill_count DESC, g.gid DESC',
+  // 没有结存记录的（NULL）排最后；从低到高时负库存排最前
+  stock_desc: 'g.stock_qty IS NULL, g.stock_qty DESC, g.gid DESC',
+  stock_asc: 'g.stock_qty IS NULL, g.stock_qty ASC, g.gid DESC',
+}
+const GOODS_STOCK_FILTERS: Record<string, string> = {
+  nonzero: 'COALESCE(g.stock_qty, 0) <> 0',
+  positive: 'g.stock_qty > 0',
+  negative: 'g.stock_qty < 0',
+  zero: 'COALESCE(g.stock_qty, 0) = 0',
+}
+/** 分类为空的商品在筛选里叫这个 */
+export const LEGACY_NO_CATEGORY = '（未分类）'
+
+function hasGoodsCatalog(history: HistoryDb) {
+  return (history.prepare('PRAGMA table_info(goods)').all() as Array<{ name: string }>).some(column => column.name === 'stock_qty')
+}
+
+const packTextOf = (row: Record<string, any>) =>
+  row.pack_unit && Number(row.pack_qty) > 0 ? `1${row.pack_unit}=${Number(row.pack_qty)}${row.unit}` : ''
+
+function toGoodsRow(row: Record<string, any>, showCost: boolean): LegacyGoodsRow {
+  return {
+    gid: row.gid,
+    name: row.name,
+    brief: row.brief ?? '',
+    gcode: row.gcode,
+    spec: row.spec,
+    unit: row.unit,
+    packText: packTextOf(row),
+    location: row.location ?? '',
+    brand: row.maker || row.brand || '',
+    colors: String(row.colors ?? '').split(',').map(color => color.trim()).filter(Boolean),
+    category: row.category ?? '',
+    stopped: Boolean(row.stopped),
+    stockQty: row.stock_qty ?? null,
+    lastInPrice: showCost ? row.last_in_price ?? null : null,
+    lastSalePrice: row.last_sale_price ?? null,
+    lastSaleDate: row.last_sale_date ?? '',
+    saleQty: row.sale_qty ?? null,
+    billCount: row.bill_count ?? 0,
+    lastBillDate: row.last_bill_date ?? '',
+  }
+}
+
+export function listLegacyGoodsCatalog(storeDb: AppDatabase, storeDbPath: string, query: LegacyGoodsQuery): LegacyGoodsPage {
+  const history = requireHistory(storeDbPath)
+  const showCost = canViewCost(storeDb)
+  const pageSize = Math.min(200, Math.max(1, Math.floor(Number(query.pageSize) || 50)))
+  const page = Math.max(1, Math.floor(Number(query.page) || 1))
+  if (!hasGoodsCatalog(history)) {
+    return { catalogReady: false, rows: [], total: 0, page, pageSize, categories: [], canViewCost: showCost }
+  }
+
+  const where: string[] = []
+  const params: unknown[] = []
+  const search = String(query.search ?? '').trim()
+  if (search) {
+    const like = `%${escapeLike(search)}%`
+    const columns = ['g.name', 'g.gcode', 'g.brief', 'g.spec', 'g.brand', 'g.maker', 'g.location', 'g.colors']
+    where.push(`(${columns.map(column => `${column} LIKE ? ESCAPE '\\'`).join(' OR ')})`)
+    params.push(...columns.map(() => like))
+  }
+  const stock = GOODS_STOCK_FILTERS[String(query.stock ?? '')]
+  if (stock) where.push(stock)
+  if (query.used === '1') where.push('g.bill_count > 0')
+  else if (query.used === '0') where.push('g.bill_count = 0')
+
+  const categoryWhere = where.length ? `WHERE ${where.join(' AND ')}` : ''
+  const categories = history.prepare(`
+    SELECT CASE WHEN g.category = '' THEN ? ELSE g.category END AS name, COUNT(*) AS count
+    FROM goods g ${categoryWhere} GROUP BY 1 ORDER BY count DESC
+  `).all(LEGACY_NO_CATEGORY, ...params) as Array<{ name: string; count: number }>
+
+  const category = String(query.category ?? '').trim()
+  if (category === LEGACY_NO_CATEGORY) where.push("g.category = ''")
+  else if (category) { where.push('g.category = ?'); params.push(category) }
+
+  const fullWhere = where.length ? `WHERE ${where.join(' AND ')}` : ''
+  const total = (history.prepare(`SELECT COUNT(*) AS n FROM goods g ${fullWhere}`).get(...params) as { n: number }).n
+  const order = GOODS_SORTS[String(query.sort ?? '')] ?? GOODS_SORTS.recent
+  const rows = history.prepare(`SELECT g.* FROM goods g ${fullWhere} ORDER BY ${order} LIMIT ? OFFSET ?`)
+    .all(...params, pageSize, (page - 1) * pageSize) as Array<Record<string, any>>
+  return { catalogReady: true, rows: rows.map(row => toGoodsRow(row, showCost)), total, page, pageSize, categories, canViewCost: showCost }
+}
+
+export interface LegacyGoodsColor {
+  /** 空串 = 明细里没填色号 */
+  color: string
+  lines: number
+  /** 净进货（进货 − 进货退货）；没有成本权限时为 null */
+  inQty: number | null
+  /** 净销售（出库 − 退货） */
+  saleQty: number
+  lastDate: string
+}
+
+export interface LegacyGoodsLine {
+  billId: number
+  code: string
+  type: number
+  typeLabel: string
+  date: string
+  red: number
+  partner: string
+  contact: string
+  addr: string
+  pattern: string
+  qty: number
+  unit: string
+  price: number | null
+  money: number | null
+  remark: string
+}
+
+export interface LegacyGoodsDetail extends LegacyGoodsRow {
+  memo: string
+  createdAt: string
+  /** 没有成本权限时为空 */
+  firstInDate: string
+  lastInDate: string
+  /** 按色号汇总，只算正常单（红冲的一对不算） */
+  colorStats: LegacyGoodsColor[]
+  /** 最近的明细，红冲相关的也列（页面灰显），最多 LEGACY_GOODS_LINE_LIMIT 行 */
+  lines: LegacyGoodsLine[]
+  canViewCost: boolean
+}
+
+export const LEGACY_GOODS_LINE_LIMIT = 200
+
+export function getLegacyGoodsDetail(storeDb: AppDatabase, storeDbPath: string, gid: number): LegacyGoodsDetail {
+  const history = requireHistory(storeDbPath)
+  if (!hasGoodsCatalog(history)) throw notFound('老单据库没有商品档案，请重新导出', 'LEGACY_CATALOG_MISSING')
+  const showCost = canViewCost(storeDb)
+  const row = history.prepare('SELECT * FROM goods WHERE gid = ?').get(gid) as Record<string, any> | undefined
+  if (!row) throw notFound('老商品不存在', 'NOT_FOUND')
+  const visible = showCost ? '' : `AND b.type NOT IN (${COST_ONLY_TYPES.join(',')})`
+
+  const colorStats = (history.prepare(`
+    SELECT TRIM(l.pattern) AS color, COUNT(*) AS lines, MAX(b.date) AS last_date,
+           ROUND(SUM(CASE b.type WHEN 501 THEN l.qty WHEN 502 THEN -l.qty ELSE 0 END), 4) AS in_qty,
+           ROUND(SUM(CASE b.type WHEN 601 THEN l.qty WHEN 602 THEN -l.qty ELSE 0 END), 4) AS sale_qty
+    FROM line l JOIN bill b ON b.id = l.bill_id
+    WHERE l.gid = ? AND b.red = 0 ${visible}
+    GROUP BY TRIM(l.pattern) ORDER BY last_date DESC
+  `).all(gid) as Array<Record<string, any>>).map(color => ({
+    color: color.color ?? '',
+    lines: color.lines,
+    inQty: showCost ? color.in_qty : null,
+    saleQty: color.sale_qty,
+    lastDate: color.last_date,
+  }))
+
+  const lines = (history.prepare(`
+    SELECT b.id, b.code, b.type, b.date, b.red, b.partner, b.contact, b.addr,
+           l.pattern, l.qty, l.unit, l.price, l.money, l.remark
+    FROM line l JOIN bill b ON b.id = l.bill_id
+    WHERE l.gid = ? ${visible}
+    ORDER BY b.date DESC, b.post_time DESC, b.id DESC, l.body, l.line_no
+    LIMIT ${LEGACY_GOODS_LINE_LIMIT}
+  `).all(gid) as Array<Record<string, any>>).map(line => ({
+    billId: line.id,
+    code: line.code,
+    type: line.type,
+    typeLabel: LEGACY_TYPE_LABEL[line.type] ?? String(line.type),
+    date: line.date,
+    red: line.red,
+    partner: line.partner,
+    contact: line.contact,
+    addr: line.addr,
+    pattern: line.pattern,
+    qty: line.qty,
+    unit: line.unit,
+    price: line.price,
+    money: line.money,
+    remark: line.remark,
+  }))
+
+  return {
+    ...toGoodsRow(row, showCost),
+    memo: row.memo ?? '',
+    createdAt: row.created_at ?? '',
+    firstInDate: showCost ? row.first_in_date ?? '' : '',
+    lastInDate: showCost ? row.last_in_date ?? '' : '',
+    colorStats,
+    lines,
+    canViewCost: showCost,
+  }
+}

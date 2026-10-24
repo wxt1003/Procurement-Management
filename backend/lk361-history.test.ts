@@ -20,10 +20,12 @@ import {
   closeLk361HistoryConnections,
   countLegacyMatches,
   getLegacyBill,
+  getLegacyGoodsDetail,
   getLegacyGoodsPrices,
   getLegacyStatus,
   legacyGoodsForNew,
   listLegacyBills,
+  listLegacyGoodsCatalog,
   lk361HistoryPathFor,
   searchLegacyGoods,
 } from './db/lk361History'
@@ -151,6 +153,65 @@ try {
     assert.equal(getLegacyBill(db!, storePath, 1).lines[0].cost, null, '成本价脱敏')
     const staffPrices = getLegacyGoodsPrices(db!, storePath, 900, {})
     assert.ok(!staffPrices.rows.some(row => row.type === 501 || row.cost !== null), '价格史里没有进货和成本')
+  })
+
+  /* ── 7. 商品查询（「老系统单据 → 商品」页签） ── */
+  assert.equal(listLegacyGoodsCatalog(db, storePath, {}).catalogReady, false, '旧版导出没有商品档案：页面提示重新导出')
+  assert.throws(() => getLegacyGoodsDetail(db!, storePath, 900), (error: any) => error.code === 'LEGACY_CATALOG_MISSING')
+  closeLk361HistoryConnections()
+  const hc = new Database(lk361HistoryPathFor(storePath))
+  for (const column of [
+    "brief TEXT NOT NULL DEFAULT ''", "category TEXT NOT NULL DEFAULT ''", "pack_unit TEXT NOT NULL DEFAULT ''", 'pack_qty REAL',
+    "location TEXT NOT NULL DEFAULT ''", "maker TEXT NOT NULL DEFAULT ''", "memo TEXT NOT NULL DEFAULT ''",
+    'stopped INTEGER NOT NULL DEFAULT 0', 'stock_qty REAL', "created_at TEXT NOT NULL DEFAULT ''", "colors TEXT NOT NULL DEFAULT ''",
+    "first_in_date TEXT NOT NULL DEFAULT ''", "last_in_date TEXT NOT NULL DEFAULT ''", 'last_in_price REAL',
+    "last_sale_date TEXT NOT NULL DEFAULT ''", 'last_sale_price REAL', 'sale_qty REAL',
+    'bill_count INTEGER NOT NULL DEFAULT 0', "last_bill_date TEXT NOT NULL DEFAULT ''",
+  ]) hc.exec(`ALTER TABLE goods ADD COLUMN ${column}`)
+  hc.prepare(`UPDATE goods SET category = '辅料', pack_unit = '箱', pack_qty = 4, maker = '德高', stock_qty = 12, colors = 'A1,B2',
+    last_in_date = '2026-10-15', last_in_price = 95, bill_count = 222, last_bill_date = '2026-10-16' WHERE gid = 900`).run()
+  hc.prepare(`UPDATE goods SET stock_qty = -3, bill_count = 1, last_bill_date = '2026-05-10' WHERE gid = 901`).run()
+  // 档案里有、单据里没出现过的商品
+  hc.prepare(`INSERT INTO goods (gid, name, gcode, category, stock_qty, stopped) VALUES (902, 'ZZ01', 'ZZ.1', '瓷片类', 0, 1)`).run()
+  hc.close()
+
+  const gidsOf = (query: Parameters<typeof listLegacyGoodsCatalog>[2]) => listLegacyGoodsCatalog(db!, storePath, query).rows.map(row => row.gid)
+  const catalog = listLegacyGoodsCatalog(db, storePath, {})
+  assert.equal(catalog.catalogReady, true)
+  assert.deepEqual(catalog.rows.map(row => row.gid), [900, 901, 902], '默认最近有业务的在前，没有单据的排最后')
+  const tex = catalog.rows[0]
+  assert.equal(tex.brand, '德高', '品牌取 origin 里的中文')
+  assert.equal(tex.packText, '1箱=4桶')
+  assert.deepEqual(tex.colors, ['A1', 'B2'])
+  assert.equal(tex.lastInPrice, 95)
+  assert.deepEqual(catalog.categories.map(c => `${c.name}:${c.count}`).sort(), ['瓷片类:1', '辅料:1', '（未分类）:1'].sort(),
+    '分类带计数，分类为空的叫「（未分类）」')
+  assert.deepEqual(gidsOf({ category: '（未分类）' }), [901])
+  assert.deepEqual(gidsOf({ stock: 'nonzero' }), [900, 901])
+  assert.deepEqual(gidsOf({ stock: 'negative' }), [901])
+  assert.deepEqual(gidsOf({ used: '0' }), [902])
+  assert.deepEqual(gidsOf({ search: 'b2' }), [900], '按色号搜')
+  assert.deepEqual(gidsOf({ search: '德高' }), [900], '按品牌搜')
+  assert.deepEqual(gidsOf({ sort: 'stock_asc' }), [901, 902, 900], '结存从少到多：负库存最前')
+  assert.deepEqual(gidsOf({ sort: 'bills' }), [900, 901, 902])
+  assert.equal(listLegacyGoodsCatalog(db, storePath, { stock: 'nonzero' }).categories.reduce((n, c) => n + c.count, 0), 2,
+    '分类计数跟着别的筛选走')
+
+  const texDetail = getLegacyGoodsDetail(db, storePath, 900)
+  assert.deepEqual(texDetail.colorStats.map(c => [c.color, c.inQty, c.saleQty]), [['', 50, 230]], '色号汇总：净进货 / 净销售，只算正常单')
+  assert.equal(texDetail.lines.length, 200, '明细最多 200 行')
+  assert.equal(texDetail.lastInDate, '2026-10-15')
+  assert.equal(getLegacyGoodsDetail(db, storePath, 902).lines.length, 0)
+  assert.throws(() => getLegacyGoodsDetail(db!, storePath, 999), (error: any) => error.statusCode === 404)
+
+  requestContextStore.run({ currentUser: { id: staff.id, username: 'xiaocai', displayName: '蔡蔡' } }, () => {
+    const staffCatalog = listLegacyGoodsCatalog(db!, storePath, {})
+    assert.equal(staffCatalog.canViewCost, false)
+    assert.ok(staffCatalog.rows.every(row => row.lastInPrice === null), '没有成本权限看不到最近进价')
+    const staffDetail = getLegacyGoodsDetail(db!, storePath, 900)
+    assert.equal(staffDetail.colorStats[0].inQty, null, '色号汇总里没有进货数')
+    assert.ok(!staffDetail.lines.some(line => line.type === 501), '明细里没有进货单')
+    assert.equal(staffDetail.lastInDate, '')
   })
 
   console.log('lk361 history tests passed')

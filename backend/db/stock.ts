@@ -40,9 +40,12 @@ import { writeLog } from './log'
 import {
   applyLocationMovement,
   composeSplits,
+  diffLocationSplits,
   formatLocationSplits,
+  getLocationSplits,
   locationRowsSql,
   parseLocationRows,
+  recordLocationMovement,
   type StockLocationSplit,
 } from './stockLocation'
 import { batchAverageCostSql } from './salesCost'
@@ -241,6 +244,9 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
   }
 
   const whereSql = where.join(' AND ')
+  // 按结存排序时比的是整个编号（筛选范围内各格子）的合计，和台账汇总行显示的数一致
+  const qtyDirection = filters.sort === 'qty_desc' ? 'DESC' : filters.sort === 'qty_asc' ? 'ASC' : ''
+  const goodsOrderSql = qtyDirection ? `goods_qty ${qtyDirection}, ` : ''
   // 最近一笔入库的成本：相关子查询而不是 JOIN 聚合，因为它只在分页后的
   // 几十行上求值，比先把全表的入库流水聚合一遍便宜得多
   const selectSql = (extraWhere = '') => `
@@ -257,7 +263,8 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
           AND m.warehouse_id = b.warehouse_id AND m.qty > 0 AND m.cost_cents > 0
         ORDER BY m.date DESC, m.id DESC LIMIT 1
       ) AS last_cost_cents,
-      ${IDLE_SINCE_SQL} AS idle_since
+      ${IDLE_SINCE_SQL} AS idle_since,
+      SUM(b.qty) OVER (PARTITION BY b.goods_id) AS goods_qty
     FROM ${fromSql}
     JOIN goods g ON g.id = b.goods_id
     LEFT JOIN suppliers s ON s.id = g.supplier_id
@@ -265,7 +272,7 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
     LEFT JOIN stock_batch_disabled dis
       ON dis.goods_id = b.goods_id AND dis.color_code = b.color_code AND dis.warehouse_id = b.warehouse_id
     WHERE ${whereSql}${extraWhere}
-    ORDER BY g.code, b.goods_id, (b.qty = 0), b.warehouse_id, b.color_code`
+    ORDER BY ${goodsOrderSql}g.code, b.goods_id, (b.qty = 0), b.warehouse_id, b.color_code`
   const countSql = `
     SELECT COUNT(*) AS total, COUNT(DISTINCT b.goods_id) AS goods_total
     FROM ${fromSql}
@@ -286,7 +293,7 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
         LEFT JOIN suppliers s ON s.id = g.supplier_id
         WHERE ${whereSql}
         GROUP BY b.goods_id
-        ORDER BY MIN(g.code), b.goods_id
+        ORDER BY ${qtyDirection ? `SUM(b.qty) ${qtyDirection}, ` : ''}MIN(g.code), b.goods_id
         LIMIT ? OFFSET ?
       `).all(...params, pageSize, (page - 1) * pageSize) as { goods_id: number }[]).map(r => r.goods_id)
       const rows = ids.length === 0
@@ -535,6 +542,161 @@ export function getStockMovements(db: AppDatabase, filters: StockMovementFilters
 
 const MOVEMENT_COST_FIELDS = ['costCents'] as const
 
+/** 按库位的流水筛「未指定库位」时 location 传它（空串在地址栏、查询串里会被当成「不限」） */
+export const NO_LOCATION_FILTER = '__none__'
+
+/** 按库位的一行流水：一笔库存流水在某一处动了多少，或台账上手工挪库位的一头 */
+export interface StockLocationMovement extends StockMovement {
+  /** 对应的库存流水；0 = 手工挪库位（type 为 LOCATION_MOVE） */
+  movementId: number
+  /** 空串 = 未指定库位 */
+  location: string
+}
+
+/** 手工挪库位没有库存流水，类型按这个算 */
+const LOCATION_MOVE_TYPE = 'LOCATION_MOVE'
+const LEDGER_TYPE_SQL = `CASE WHEN l.movement_id > 0 THEN m.type ELSE '${LOCATION_MOVE_TYPE}' END`
+
+/**
+ * 按库位的流水查询（出入库流水页，2026-10-24）。口径同 getStockMovements，区别是：
+ * · 一行 = 一笔流水在某一处动的数量，一笔从两处扣的出库就是两行；手工挪库位也列出来（类型 LOCATION_MOVE）；
+ * · `balanceAfter` 是该格子（编号 × 色号 × 仓库 × 库位）过完这一行后的结存，同样不受日期 / 类型筛选影响；
+ * · location 筛某一处，NO_LOCATION_FILTER 筛未指定库位的。
+ * 汇总的入 / 出：筛了库位按行算（挪进挪出都算）；没筛库位时按整笔流水算，挪库位不算——货没进出这个批次。
+ */
+export function getStockLocationMovements(db: AppDatabase, filters: StockMovementFilters = {}) {
+  const scope: string[] = ['1=1']
+  const scopeParams: unknown[] = []
+  const rest: string[] = ['1=1']
+  const restParams: unknown[] = []
+
+  const goodsId = readPositiveNumber(filters.goodsId)
+  if (goodsId) {
+    scope.push('l.goods_id = ?')
+    scopeParams.push(goodsId)
+  }
+  if (filters.code) {
+    scope.push('l.code LIKE ?')
+    scopeParams.push(`%${String(filters.code).trim()}%`)
+  }
+  if (filters.colorCode) {
+    scope.push('l.color_code = ?')
+    scopeParams.push(String(filters.colorCode).trim())
+  }
+  const warehouseId = readPositiveNumber(filters.warehouseId)
+  if (warehouseId) {
+    scope.push('l.warehouse_id = ?')
+    scopeParams.push(warehouseId)
+  }
+  // 库位下拉的选项不受库位筛选影响，先把此时的范围留一份
+  const cellScopeSql = scope.join(' AND ')
+  const cellScopeParams = [...scopeParams]
+  const location = filters.location == null ? '' : String(filters.location).trim()
+  if (location) {
+    scope.push('l.location = ?')
+    scopeParams.push(location === NO_LOCATION_FILTER ? '' : location)
+  }
+  if (filters.type) {
+    rest.push(`${LEDGER_TYPE_SQL} = ?`)
+    restParams.push(String(filters.type).trim())
+  }
+  if (filters.sourceType) {
+    rest.push('m.source_type = ?')
+    restParams.push(String(filters.sourceType).trim())
+  }
+  const dateFrom = filters.dateFrom ? String(filters.dateFrom).trim() : ''
+  if (dateFrom) {
+    rest.push('l.date >= ?')
+    restParams.push(dateFrom)
+  }
+  if (filters.dateTo) {
+    rest.push('l.date <= ?')
+    restParams.push(String(filters.dateTo).trim())
+  }
+
+  const scopeSql = scope.join(' AND ')
+  const restSql = rest.join(' AND ')
+  const params = [...scopeParams, ...restParams]
+  const direction = String(filters.order ?? '').toLowerCase() === 'asc' ? 'ASC' : 'DESC'
+  const sql = `
+    WITH scoped AS (
+      SELECT l.*,
+        SUM(l.qty) OVER (
+          PARTITION BY l.goods_id, l.color_code, l.warehouse_id, l.location
+          ORDER BY l.date, l.id
+          ROWS UNBOUNDED PRECEDING
+        ) AS balance_after
+      FROM stock_location_movements l
+      WHERE ${scopeSql}
+    )
+    SELECT l.id, l.movement_id, l.date, ${LEDGER_TYPE_SQL} AS type, l.goods_id, l.code, COALESCE(m.spec, '') AS spec,
+      l.color_code, l.unit, l.warehouse_id, l.location, l.qty, COALESCE(m.cost_cents, 0) AS cost_cents,
+      COALESCE(m.source_type, '') AS source_type, COALESCE(m.source_line_id, 0) AS source_line_id,
+      l.operator_id, l.remark, l.created_at, l.balance_after,
+      w.name AS warehouse_name, u.display_name AS operator_name,
+      COALESCE(so.order_no, io.order_no, co.order_no, '') AS source_order_no,
+      COALESCE(so.id, io.id, co.id, 0) AS source_order_id,
+      CASE WHEN m.type = 'MERGE_IN' THEN gl.from_goods_id WHEN m.type = 'MERGE_OUT' THEN gm.target_goods_id ELSE 0 END AS merge_other_goods_id,
+      CASE WHEN m.type = 'MERGE_IN' THEN gl.from_code WHEN m.type = 'MERGE_OUT' THEN gm.target_code ELSE '' END AS merge_other_code,
+      CASE WHEN m.type = 'MERGE_IN' THEN gl.from_color WHEN m.type = 'MERGE_OUT' THEN gl.to_color ELSE '' END AS merge_other_color
+    FROM scoped l
+    LEFT JOIN stock_movements m ON l.movement_id > 0 AND m.id = l.movement_id
+    LEFT JOIN warehouses w ON w.id = l.warehouse_id
+    LEFT JOIN users u ON u.id = l.operator_id
+    LEFT JOIN sales_order_items si ON m.source_type = '${SALES_ITEM_SOURCE}' AND si.id = m.source_line_id
+    LEFT JOIN sales_orders so ON so.id = si.order_id
+    LEFT JOIN stock_inbound_items ii ON m.source_type = '${INBOUND_ITEM_SOURCE}' AND ii.id = m.source_line_id
+    LEFT JOIN stock_inbound_orders io ON io.id = ii.order_id
+    LEFT JOIN stock_count_items ci ON m.source_type = '${COUNT_ITEM_SOURCE}' AND ci.id = m.source_line_id
+    LEFT JOIN stock_count_orders co ON co.id = ci.order_id
+    LEFT JOIN goods_merge_lines gl ON m.source_type IN ('goods_merge_in', 'goods_merge_out') AND gl.id = m.source_line_id
+    LEFT JOIN goods_merges gm ON gm.id = gl.merge_id
+    WHERE ${restSql}
+    ORDER BY l.date ${direction}, l.id ${direction}`
+  const fromSql = `
+    FROM stock_location_movements l
+    LEFT JOIN stock_movements m ON l.movement_id > 0 AND m.id = l.movement_id
+    WHERE ${scopeSql} AND ${restSql}`
+  // 入 / 出的口径见函数注释：没筛库位时同一笔流水的几行先合起来，挪库位的行不算
+  const flowSql = location
+    ? `SELECT l.qty AS q ${fromSql}`
+    : `SELECT SUM(l.qty) AS q ${fromSql} AND l.movement_id > 0 GROUP BY l.movement_id`
+  const countSql = `
+    SELECT (SELECT COUNT(*) ${fromSql}) AS total,
+      COALESCE(SUM(CASE WHEN f.q > 0 THEN f.q ELSE 0 END), 0) AS in_qty,
+      COALESCE(SUM(CASE WHEN f.q < 0 THEN -f.q ELSE 0 END), 0) AS out_qty
+    FROM (${flowSql}) f`
+
+  const page = Math.max(1, Number(filters.page) || 1)
+  const pageSize = Math.max(1, Number(filters.pageSize) || 50)
+  const counts = db.prepare(countSql).get(...params, ...params) as { total: number; in_qty: number; out_qty: number }
+  const rows = (db.prepare(`${sql} LIMIT ? OFFSET ?`)
+    .all(...params, pageSize, (page - 1) * pageSize) as Record<string, unknown>[])
+    .map((row): StockLocationMovement => ({
+      ...rowToStockMovement(row),
+      movementId: Number(row.movement_id ?? 0),
+      location: String(row.location ?? ''),
+    }))
+  const result = { rows: maskCostFieldsAll(db, rows, MOVEMENT_COST_FIELDS), total: counts.total, page, pageSize }
+  if (!readBoolean(filters.withSummary)) return result
+
+  const opening = dateFrom
+    ? (db.prepare(`SELECT COALESCE(SUM(l.qty), 0) AS qty FROM stock_location_movements l WHERE ${scopeSql} AND l.date < ?`)
+      .get(...scopeParams, dateFrom) as { qty: number }).qty
+    : 0
+  const summary: StockMovementSummary = {
+    openingQty: roundQty(Number(opening ?? 0)),
+    inQty: roundQty(Number(counts.in_qty ?? 0)),
+    outQty: roundQty(Number(counts.out_qty ?? 0)),
+  }
+  // 这个范围里出现过的库位（含已出完的那几处，看它们的历史），空串 = 未指定。选定了编号才给，不然太多
+  const locations = goodsId
+    ? (db.prepare(`SELECT DISTINCT l.location FROM stock_location_movements l WHERE ${cellScopeSql} ORDER BY l.location = '', l.location`)
+      .all(...cellScopeParams) as Array<{ location: string }>).map(row => String(row.location))
+    : []
+  return { ...result, summary, locations }
+}
+
 function rowToStockMovement(row: Record<string, unknown>): StockMovement {
   return {
     id: Number(row.id),
@@ -780,6 +942,11 @@ export interface StockMovementInput {
   location?: unknown
   /** 调用方自己处理库位分布（编号合并把被合并批次的分布整个并过去、销售红冲按原单位置放回），这里不动 */
   skipLocation?: boolean
+  /**
+   * skipLocation 时这笔在各库位动了多少（带正负号），记进按库位的流水；
+   * 各处之和不足流水数量的部分记到「未指定」
+   */
+  ledgerSplits?: StockLocationSplit[]
 }
 
 export interface StockPostResult {
@@ -837,6 +1004,9 @@ export function postStockMovement(db: AppDatabase, input: StockMovementInput): S
       )
     }
 
+    // 过账前的库位分布：和过账后的相减就是这笔在各库位动了多少（先进先出跨几处扣、负库存都算在内）
+    const splitsBefore = data.skipLocation ? [] : getLocationSplits(db, goodsId, colorCode, warehouseId)
+
     let movementId: number
     try {
       const result = db.prepare(`
@@ -876,6 +1046,19 @@ export function postStockMovement(db: AppDatabase, input: StockMovementInput): S
     const locationSplits = data.skipLocation
       ? []
       : applyLocationMovement(db, goodsId, colorCode, warehouseId, qty, data.location, balanceQty)
+    const ledgerSplits = data.skipLocation
+      ? data.ledgerSplits ?? []
+      : diffLocationSplits(splitsBefore, getLocationSplits(db, goodsId, colorCode, warehouseId))
+    const snapshot = db.prepare('SELECT date, code, unit, operator_id, remark FROM stock_movements WHERE id = ?')
+      .get(movementId) as { date: string; code: string; unit: string; operator_id: number; remark: string }
+    recordLocationMovement(db, goodsId, colorCode, warehouseId, ledgerSplits, qty, {
+      movementId,
+      date: snapshot.date,
+      code: snapshot.code,
+      unit: snapshot.unit,
+      operatorId: Number(snapshot.operator_id),
+      remark: snapshot.remark,
+    })
     return { movementId, goodsId, colorCode, warehouseId, balanceQty, wentNegative, locationSplits }
   })
   return post(input)

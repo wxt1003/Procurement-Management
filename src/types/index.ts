@@ -765,6 +765,30 @@ export interface StockMovementPage extends PagedResult<StockMovement> {
   summary?: StockMovementSummary
 }
 
+/** 出入库流水页的类型：库存流水的类型，外加台账上手工挪库位（不是库存流水，不影响结存总数） */
+export type StockLedgerType = StockMovementType | 'LOCATION_MOVE'
+
+/**
+ * 按库位的一行流水（2026-10-24）：一笔库存流水在某一处动了多少，一笔从两处扣的出库是两行；
+ * 手工挪库位是两行（来源减、目标加）。balanceAfter 是该格子（编号 × 色号 × 仓库 × 库位）过完这一行后的结存
+ */
+export interface StockLocationMovement extends Omit<StockMovement, 'type'> {
+  type: StockLedgerType
+  /** 对应的库存流水；0 = 手工挪库位 */
+  movementId: number
+  /** 空串 = 未指定库位 */
+  location: string
+}
+
+export interface StockLocationMovementPage extends PagedResult<StockLocationMovement> {
+  summary?: StockMovementSummary
+  /** 选定编号时：这个范围里出现过的库位（不受库位筛选影响，含已出完的），空串 = 未指定 */
+  locations?: string[]
+}
+
+/** 按库位的流水筛「未指定库位」时传它（同后端 NO_LOCATION_FILTER） */
+export const NO_LOCATION_FILTER = '__none__'
+
 export interface StockStats {
   activeGoodsCount: number
   activeBalanceRows: number
@@ -943,6 +967,8 @@ export interface StockBalanceFilters {
   soldOut?: 'cells' | 'all'
   /** 'goods' = 按编号分页，同一编号的格子不会被切到两页 */
   groupBy?: 'goods'
+  /** 按编号的结存合计排序；不传 = 按编号 */
+  sort?: 'qty_desc' | 'qty_asc'
   page?: number
   pageSize?: number
 }
@@ -957,6 +983,8 @@ export interface StockMovementFilters {
   dateFrom?: string
   dateTo?: string
   order?: 'asc' | 'desc'
+  /** 按库位的流水才用：某一处，NO_LOCATION_FILTER = 未指定库位 */
+  location?: string
   /** 附带期初 / 本期入 / 本期出汇总 */
   withSummary?: boolean
   page?: number

@@ -18,6 +18,8 @@ import type {
   StockMovement,
   StockMovementFilters,
   StockMovementPage,
+  StockLedgerType,
+  StockLocationMovementPage,
   StockNegativePolicy,
   StockStats,
   StockAlertRules,
@@ -120,6 +122,14 @@ export async function getStockMovementsPaged(
   filters: StockMovementFilters & { page: number; pageSize: number },
 ): Promise<StockMovementPage> {
   try { return await apiGet<StockMovementPage>(`/api/stock/movements${toQueryString(filters)}`) }
+  catch { return { rows: [], total: 0, page: filters.page, pageSize: filters.pageSize } }
+}
+
+/** 按库位的流水（出入库流水页）：一笔流水按库位拆行，结存按 编号 × 色号 × 库位 累计 */
+export async function getStockLocationMovementsPaged(
+  filters: Omit<StockMovementFilters, 'type'> & { type?: StockLedgerType; page: number; pageSize: number },
+): Promise<StockLocationMovementPage> {
+  try { return await apiGet<StockLocationMovementPage>(`/api/stock/location-movements${toQueryString(filters)}`) }
   catch { return { rows: [], total: 0, page: filters.page, pageSize: filters.pageSize } }
 }
 

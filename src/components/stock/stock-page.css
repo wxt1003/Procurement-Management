@@ -139,6 +139,16 @@
   font-size: var(--fui-fs-xs); font-weight: 600; text-align: left; white-space: nowrap;
 }
 .sk-table thead th .hint { font-weight: 400; color: var(--fui-text-disabled); margin-left: 4px; }
+/* 可排序的表头（放在 th 里的按钮）：平时箭头隐藏，悬停淡显提示能点，排了序才用品牌色 */
+.sk-sort {
+  display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; width: 100%;
+  padding: 0; border: none; background: transparent; cursor: pointer;
+  font: inherit; letter-spacing: inherit; color: inherit;
+}
+.sk-sort-icon { display: inline-block; min-width: 10px; opacity: 0; }
+.sk-sort:hover, .sk-sort.is-sorted { color: var(--fui-brand); }
+.sk-sort:hover .sk-sort-icon { opacity: .5; }
+.sk-sort.is-sorted .sk-sort-icon { opacity: 1; }
 .sk-table tbody td {
   padding: 8px 12px;
   border-bottom: 1px solid var(--fui-stroke-subtle);

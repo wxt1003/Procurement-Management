@@ -27,10 +27,16 @@ await build({
   logLevel: 'warning',
 })
 
+// 输出不直接交给控制台：Electron 往控制台写的是 UTF-8 字节，PowerShell / cmd 默认按 GBK（代码页 936）显示，
+// 中文全成乱码。改成接到这里按 UTF-8 解码后由本进程（普通 node，写控制台不受代码页影响）打印
 const child = spawn(runtime, [outfile, ...args], {
   cwd: process.cwd(),
   env: process.env.TEST_RUNTIME === 'node' ? { ...process.env } : { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-  stdio: 'inherit',
+  stdio: ['inherit', 'pipe', 'pipe'],
   windowsHide: true,
 })
-child.once('exit', code => { process.exitCode = code ?? 1 })
+child.stdout.setEncoding('utf8')
+child.stderr.setEncoding('utf8')
+child.stdout.on('data', text => process.stdout.write(text))
+child.stderr.on('data', text => process.stderr.write(text))
+child.once('close', code => { process.exitCode = code ?? 1 })

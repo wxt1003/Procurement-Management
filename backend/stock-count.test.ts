@@ -415,6 +415,23 @@ try {
     rows: Array<{ goodsId: number }>; total: number
   }
   assert.equal(new Set(firstPage.rows.map(r => r.goodsId)).size, 2, '一页两个编号')
+
+  // 按结存排序：比的是整个编号的合计；同一编号的格子挨在一起，分页、不分页（导出）顺序一致
+  const goodsTotals = (rows: Array<{ goodsId: number; qty: number }>) => {
+    const sums = new Map<number, number>()
+    for (const r of rows) sums.set(r.goodsId, (sums.get(r.goodsId) ?? 0) + r.qty)
+    return [...sums.values()]
+  }
+  type QtyRow = { goodsId: number; qty: number }
+  const byQtyDesc = (getStockBalances(database, { groupBy: 'goods', sort: 'qty_desc', page: 1, pageSize: 100 }) as { rows: QtyRow[] }).rows
+  const descTotals = goodsTotals(byQtyDesc)
+  assert.ok(descTotals.length > 2, '要有几个编号才测得出顺序')
+  assert.deepEqual(descTotals, [...descTotals].sort((a, b) => b - a), '从多到少按编号合计排')
+  assert.equal(new Set(byQtyDesc.map(r => r.goodsId)).size,
+    byQtyDesc.filter((r, i) => i === 0 || byQtyDesc[i - 1].goodsId !== r.goodsId).length, '同一编号的格子挨在一起')
+  assert.deepEqual(goodsTotals(getStockBalances(database, { sort: 'qty_desc' }) as QtyRow[]), descTotals, '导出和台账同一个顺序')
+  const smallest = (getStockBalances(database, { groupBy: 'goods', sort: 'qty_asc', page: 1, pageSize: 1 }) as { rows: QtyRow[] }).rows
+  assert.equal(goodsTotals(smallest)[0], Math.min(...descTotals), '从少到多：第一页第一个是合计最少的编号')
   const byColor = getStockBalances(database, { search: 'X2' }) as Array<{ colorCode: string }>
   assert.deepEqual(byColor.map(r => r.colorCode), ['X2'], '综合搜索应能按色号命中')
 

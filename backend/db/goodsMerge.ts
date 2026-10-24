@@ -312,13 +312,13 @@ export function mergeGoods(db: AppDatabase, input: GoodsMergeInput, operatorId =
           date, type: 'MERGE_OUT', goodsId: g.id, colorCode: cell.colorCode, warehouseId: cell.warehouseId,
           qty: -cell.qty, costCents: cost, sourceType: GOODS_MERGE_OUT_SOURCE, sourceLineId: lineId,
           operatorId, remark: `合并到 ${finalCode}${to === cell.colorCode ? '' : ` 色号 ${displayColorCode(db, to)}`}`,
-          skipLocation: true,
+          skipLocation: true, ledgerSplits: splits.map(split => ({ location: split.location, qty: -split.qty })),
         })
         postStockMovement(db, {
           date, type: 'MERGE_IN', goodsId: target.id, colorCode: to, warehouseId: cell.warehouseId,
           qty: cell.qty, costCents: cost, sourceType: GOODS_MERGE_IN_SOURCE, sourceLineId: lineId,
           operatorId, remark: `由 ${g.code} 色号 ${fromLabel} 合并转入`,
-          skipLocation: true,
+          skipLocation: true, ledgerSplits: splits,
         })
         absorbLocationSplits(db, splits, target.id, to, cell.warehouseId)
         // 禁用状态：整批转过去成了新批次时跟着带过去；并进已有批次的以保留编号为准

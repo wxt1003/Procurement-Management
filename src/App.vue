@@ -134,7 +134,8 @@ onBeforeUnmount(() => {
     </div>
   </template>
 
-  <Toast position="bottom-right" :auto-z-index="true" :base-z-index="10000">
+  <!-- 鼠标停在提示上时暂停自动消失：PrimeVue 只有绑了 mouse-enter / mouse-leave 才暂停 / 续上倒计时 -->
+  <Toast position="bottom-right" :auto-z-index="true" :base-z-index="10000" @mouse-enter="() => {}" @mouse-leave="() => {}">
     <template #container="{ message, closeCallback }">
       <div
         class="fb-toast"
@@ -209,24 +210,24 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-1);
+  background: var(--fui-toast-bg);
+  color: var(--fui-toast-fg);
   border-radius: var(--fui-radius-md);
   font-size: var(--fui-fs-sm);
-  box-shadow: var(--fui-shadow-flyout);
-  border: 1px solid var(--fui-stroke-2);
+  box-shadow: var(--fui-toast-shadow);
+  border: 1px solid var(--fui-toast-stroke);
   min-width: 200px;
   max-width: 420px;
   animation: fbToastFadeIn 150ms ease;
   user-select: none;
 }
 
-.fb-toast-success .fb-toast-icon { color: var(--fui-success-fg); }
-.fb-toast-warn { background: var(--fui-warning-bg); border: 1px solid var(--fui-warning-stroke); }
-.fb-toast-warn .fb-toast-icon { color: var(--fui-warning-fg); }
-.fb-toast-error { background: var(--fui-danger-bg); border: 1px solid var(--fui-danger-stroke); }
-.fb-toast-error .fb-toast-icon { color: var(--fui-danger-fg); }
-.fb-toast-info .fb-toast-icon { color: var(--fui-info-fg); }
+.fb-toast-success .fb-toast-icon { color: var(--fui-toast-success); }
+.fb-toast-warn { background: var(--fui-toast-warn-bg); color: var(--fui-toast-warn-fg); border-color: var(--fui-toast-warn-stroke); }
+.fb-toast-warn .fb-toast-icon { color: var(--fui-toast-warn-icon); }
+.fb-toast-error { background: var(--fui-toast-error-bg); color: var(--fui-toast-error-fg); border-color: var(--fui-toast-error-stroke); }
+.fb-toast-error .fb-toast-icon { color: var(--fui-toast-error-stroke); }
+.fb-toast-info .fb-toast-icon { color: var(--fui-toast-info); }
 
 /* 长提示自动换行，图标和关闭按钮贴在第一行 */
 .fb-toast-icon {
@@ -252,14 +253,14 @@ onBeforeUnmount(() => {
 
 .fb-toast-detail {
   font-size: var(--fui-fs-sm);
-  color: var(--fui-text-2);
+  color: var(--fui-toast-fg-2);
 }
 
 .fb-toast-close {
   padding: 2px;
   border: 0;
   background: transparent;
-  color: var(--fui-text-3);
+  color: var(--fui-toast-fg-3);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -271,7 +272,7 @@ onBeforeUnmount(() => {
 }
 
 .fb-toast-close:hover {
-  color: var(--fui-text-1);
+  color: var(--fui-toast-fg);
 }
 
 @keyframes fbToastFadeIn {

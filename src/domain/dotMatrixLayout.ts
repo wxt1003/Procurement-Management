@@ -163,7 +163,8 @@ export function defaultDotMatrixLayout(kind: DotMatrixKind): DotMatrixLayout {
     columns: [
       { key: 'idx', label: '序', width: 7, visible: true },
       { key: 'code', label: '编号', width: 24, visible: true },
-      { key: 'spec', label: '品牌 / 规格', width: 42, visible: true },
+      // 内容是「规格 品牌」（backend salesItemSpec），标题跟着先规格后品牌
+      { key: 'spec', label: '规格 / 品牌', width: 42, visible: true },
       { key: 'color', label: '色号', width: 14, visible: true },
       { key: 'location', label: '库位', width: 12, visible: false },
       { key: 'unit', label: '单位', width: 10, visible: true },
@@ -176,6 +177,8 @@ export function defaultDotMatrixLayout(kind: DotMatrixKind): DotMatrixLayout {
 }
 
 /* ── 读取兜底：存的是 JSON，老数据缺字段、被手改坏了都不该让打印失败 ── */
+
+const LEGACY_SPEC_LABELS = new Set(['品牌 / 规格', '品牌/规格'])
 
 const num = (value: unknown, fallback: number, [min, max]: readonly [number, number]) => {
   const n = Number(value)
@@ -220,9 +223,11 @@ export function normalizeDotMatrixLayout(kind: DotMatrixKind, input: unknown): D
     columns: base.columns.map(def => {
       const saved = savedCols.get(def.key)
       if (!saved) return def
+      const label = typeof saved.label === 'string' ? saved.label.trim() : ''
       return {
         ...def,
-        label: typeof saved.label === 'string' && saved.label.trim() ? saved.label.trim().slice(0, 10) : def.label,
+        // 以前默认标题写反了（「品牌 / 规格」），存过排版的照旧默认改正；用户自己改的名字不动
+        label: label && !(def.key === 'spec' && LEGACY_SPEC_LABELS.has(label)) ? label.slice(0, 10) : def.label,
         width: num(saved.width, def.width, [1, page.w]),
         visible: typeof saved.visible === 'boolean' ? saved.visible : def.visible,
       }

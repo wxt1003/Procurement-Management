@@ -36,6 +36,13 @@ assert.equal(defaultDotMatrixLayout('sales').elements.find(e => e.id === 'reason
 assert.equal(defaultDotMatrixLayout('return').elements.find(e => e.id === 'reason')!.visible, true)
 assert.equal(defaultDotMatrixLayout('return').columns.find(c => c.key === 'qty')!.label, '退货数')
 
+/* ── 规格列：内容是「规格 品牌」，标题先规格后品牌；存过的旧标题读出来改正，自己改的名字不动 ── */
+const specLabel = (layout: ReturnType<typeof defaultDotMatrixLayout>) => layout.columns.find(c => c.key === 'spec')!.label
+assert.equal(specLabel(defaultDotMatrixLayout('sales')), '规格 / 品牌')
+assert.equal(specLabel(normalizeDotMatrixLayout('sales', { columns: [{ key: 'spec', label: '品牌 / 规格' }] })), '规格 / 品牌')
+assert.equal(specLabel(normalizeDotMatrixLayout('return', { columns: [{ key: 'spec', label: '品牌/规格' }] })), '规格 / 品牌')
+assert.equal(specLabel(normalizeDotMatrixLayout('sales', { columns: [{ key: 'spec', label: '型号' }] })), '型号')
+
 assert.equal(dotMatrixFieldName('remark', 'sales'), '单据备注', '排版页里和明细的「备注」列区分开')
 assert.equal(dotMatrixFieldLabel('remark', 'sales'), '备注', '纸上仍印「备注：」')
 assert.equal(dotMatrixFieldLabel('total', 'return'), '退款合计')

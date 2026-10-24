@@ -257,6 +257,149 @@ export function absorbLocationSplits(
   writeSplits(db, goodsId, colorCode, warehouseId, rows)
 }
 
+/* ── 按库位的流水（2026-10-24）──────────────────────────────── */
+
+export interface LocationLedgerMeta {
+  /** 对应的库存流水；0 = 台账上手工挪库位 */
+  movementId: number
+  date: string
+  code: string
+  unit: string
+  operatorId: number
+  remark: string
+}
+
+/** 两份分布相减（after − before），按库位给出各处的变化量，没变的不列 */
+export function diffLocationSplits(
+  before: Array<{ location: string; qty: number }>,
+  after: Array<{ location: string; qty: number }>,
+): StockLocationSplit[] {
+  const delta = new Map<string, number>()
+  for (const row of before) delta.set(row.location, roundQty((delta.get(row.location) ?? 0) - row.qty))
+  for (const row of after) delta.set(row.location, roundQty((delta.get(row.location) ?? 0) + row.qty))
+  return [...delta].filter(([, qty]) => qty !== 0).map(([location, qty]) => ({ location, qty }))
+}
+
+/**
+ * 记按库位的流水。total 给了（库存流水的数量）时，各库位之和对不上的差额记到「未指定」：
+ * 按库位的流水各处之和必须等于那笔流水，不然编号 × 色号的结存就和台账对不上了。
+ */
+export function recordLocationMovement(
+  db: AppDatabase,
+  goodsId: number,
+  colorCode: string,
+  warehouseId: number,
+  splits: StockLocationSplit[],
+  total: number | null,
+  meta: LocationLedgerMeta,
+) {
+  const rows = mergeTaken(splits.map(split => ({ location: split.location, qty: roundQty(split.qty) })))
+  if (total != null) {
+    const residual = roundQty(total - rows.reduce((sum, row) => sum + row.qty, 0))
+    if (residual !== 0) {
+      const unassigned = rows.find(row => !row.location)
+      if (unassigned) unassigned.qty = roundQty(unassigned.qty + residual)
+      else rows.push({ location: '', qty: residual })
+    }
+  }
+  const insert = db.prepare(`
+    INSERT INTO stock_location_movements
+      (movement_id, date, goods_id, code, color_code, unit, warehouse_id, location, qty, operator_id, remark, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `)
+  const now = nowLocal()
+  for (const row of rows) {
+    if (row.qty === 0) continue
+    insert.run(
+      meta.movementId, meta.date, goodsId, meta.code, colorCode, meta.unit, warehouseId,
+      row.location, row.qty, meta.operatorId, meta.remark, now,
+    )
+  }
+}
+
+/**
+ * 升级回填：还没有按库位记过的流水补记上（2026-10-24 用户定「按当前库位回填」）。
+ * · 批次现在只在一处（或出完了、记着一处）：它的老流水都算那一处；
+ * · 分在几处的：老流水算「未指定」，再补几行库位调整，把各库位对到现在的分布。
+ * 幂等：只处理没有按库位记录的流水。
+ */
+export function backfillLocationMovements(db: AppDatabase) {
+  if (!tableExists(db, 'stock_location_movements') || !tableExists(db, 'stock_movements')) return
+  const cells = db.prepare(`
+    SELECT DISTINCT m.goods_id, m.color_code, m.warehouse_id FROM stock_movements m
+    WHERE NOT EXISTS (SELECT 1 FROM stock_location_movements l WHERE l.movement_id = m.id)
+  `).all() as Array<{ goods_id: number; color_code: string; warehouse_id: number }>
+  if (cells.length === 0) return
+
+  const fill = db.prepare(`
+    INSERT INTO stock_location_movements
+      (movement_id, date, goods_id, code, color_code, unit, warehouse_id, location, qty, operator_id, remark, created_at)
+    SELECT m.id, m.date, m.goods_id, m.code, m.color_code, m.unit, m.warehouse_id, ?, m.qty, m.operator_id, m.remark, m.created_at
+    FROM stock_movements m
+    WHERE m.goods_id = ? AND m.color_code = ? AND m.warehouse_id = ?
+      AND NOT EXISTS (SELECT 1 FROM stock_location_movements l WHERE l.movement_id = m.id)
+    ORDER BY m.date, m.id
+  `)
+  db.transaction(() => {
+    for (const cell of cells) {
+      const goodsId = Number(cell.goods_id)
+      const colorCode = String(cell.color_code)
+      const warehouseId = Number(cell.warehouse_id)
+      const current = getLocationSplits(db, goodsId, colorCode, warehouseId)
+      fill.run(current.length === 1 ? current[0].location : '', goodsId, colorCode, warehouseId)
+      reconcileLocationLedger(db, goodsId, colorCode, warehouseId, '启用按库位记流水，按当时的库位分布补记')
+    }
+  })()
+}
+
+/**
+ * 把某批次按库位的流水对齐到当前库位分布：差额记成库位调整（movement_id = 0，日期今天）。
+ * 调整行不改结存总数：分布之和 = 结存 = 流水之和，差额只在库位之间
+ */
+export function reconcileLocationLedger(db: AppDatabase, goodsId: number, colorCode: string, warehouseId: number, remark: string) {
+  const ledger = (db.prepare(`
+    SELECT location, SUM(qty) AS qty FROM stock_location_movements
+    WHERE goods_id = ? AND color_code = ? AND warehouse_id = ? GROUP BY location
+  `).all(goodsId, colorCode, warehouseId) as Array<{ location: string; qty: number }>)
+    .map(row => ({ location: String(row.location), qty: roundQty(Number(row.qty)) }))
+  const delta = diffLocationSplits(ledger, getLocationSplits(db, goodsId, colorCode, warehouseId))
+  if (delta.length === 0) return
+  const snapshot = db.prepare(`
+    SELECT code, unit FROM stock_movements WHERE goods_id = ? AND color_code = ? AND warehouse_id = ?
+    ORDER BY date DESC, id DESC LIMIT 1
+  `).get(goodsId, colorCode, warehouseId) as { code: string; unit: string } | undefined
+  recordLocationMovement(db, goodsId, colorCode, warehouseId, delta, 0, {
+    movementId: 0, date: nowLocal().slice(0, 10), code: String(snapshot?.code ?? ''), unit: String(snapshot?.unit ?? ''),
+    operatorId: 0, remark,
+  })
+}
+
+/**
+ * 对账：按库位的流水各库位累计应等于当前库位分布。返回对不上的批次（空数组 = 全对上）。
+ * 被合并删档的编号不算（分布已经删了，流水留着看历史，累计为 0）
+ */
+export function auditLocationLedger(db: AppDatabase): Array<{ goodsId: number; colorCode: string; warehouseId: number; ledger: StockLocationSplit[]; splits: StockLocationSplit[] }> {
+  const cells = db.prepare(`
+    SELECT DISTINCT l.goods_id, l.color_code, l.warehouse_id FROM stock_location_movements l
+    JOIN goods g ON g.id = l.goods_id
+  `).all() as Array<{ goods_id: number; color_code: string; warehouse_id: number }>
+  const ledgerOf = db.prepare(`
+    SELECT location, SUM(qty) AS qty FROM stock_location_movements
+    WHERE goods_id = ? AND color_code = ? AND warehouse_id = ? GROUP BY location ORDER BY location
+  `)
+  const issues: ReturnType<typeof auditLocationLedger> = []
+  for (const cell of cells) {
+    const goodsId = Number(cell.goods_id)
+    const colorCode = String(cell.color_code)
+    const warehouseId = Number(cell.warehouse_id)
+    const ledger = (ledgerOf.all(goodsId, colorCode, warehouseId) as Array<{ location: string; qty: number }>)
+      .map(row => ({ location: String(row.location), qty: roundQty(Number(row.qty)) }))
+    const splits = getLocationSplits(db, goodsId, colorCode, warehouseId)
+    if (diffLocationSplits(ledger, splits).length > 0) issues.push({ goodsId, colorCode, warehouseId, ledger, splits })
+  }
+  return issues
+}
+
 export interface MoveLocationInput {
   goodsId: unknown
   colorCode: unknown
@@ -269,10 +412,13 @@ export interface MoveLocationInput {
   qty?: unknown
   /** 目标库位已经有货时，确认把数量合并进去 */
   merge?: unknown
+  /** 谁挪的，记进按库位的流水 */
+  operatorId?: unknown
 }
 
 /**
- * 台账上手工挪库位：货挪了地方，不经过任何单据，不写流水，只记操作日志。
+ * 台账上手工挪库位：货挪了地方，不经过任何单据，不写库存流水，只记操作日志，
+ * 另记两行按库位的流水（来源减、目标加），出入库流水页按库位看的结存才对得上。
  * 目标库位已经有这批货、又没带 merge 时报 LOCATION_MERGE_REQUIRED，前端问过用户再带 merge 重发。
  */
 export function moveBatchLocation(db: AppDatabase, input: MoveLocationInput): StockLocationSplit[] {
@@ -284,70 +430,93 @@ export function moveBatchLocation(db: AppDatabase, input: MoveLocationInput): St
   const to = String(input.to ?? '').trim()
 
   return db.transaction(() => {
-    const goods = db.prepare('SELECT code FROM goods WHERE id = ?').get(goodsId) as { code: string } | undefined
+    const goods = db.prepare('SELECT code, unit FROM goods WHERE id = ?').get(goodsId) as { code: string; unit: string } | undefined
     if (!goods) throw createValidationError('这个批次没有库存记录')
-    if (to && !getStorageLocations(db).includes(to)) {
-      throw createValidationError(`库位「${to}」不在库位字典里，先到 设置 → 系统字段管理 添加`)
-    }
-    if (from === to) return getLocationSplits(db, goodsId, colorCode, warehouseId)
-
-    const balance = balanceOf(db, goodsId, colorCode, warehouseId)
-    const rows = readSplits(db, goodsId, colorCode, warehouseId)
-    const current = composeSplits(rows, balance)
-    const source = current.find(split => split.location === from)
-
-    // 已出完的批次：没有数量可挪，只是改「记住的那一处」。从没进过货的不能凭空建
-    if (balance <= 0) {
-      const hadCell = db.prepare(`
-        SELECT 1 FROM stock_movements WHERE goods_id = ? AND color_code = ? AND warehouse_id = ? LIMIT 1
-      `).get(goodsId, colorCode, warehouseId)
-      if (!hadCell) throw createValidationError('这个批次没有库存记录')
-      if (!from && !to) return current
-      const remembered = rows.find(row => row.location === from)
-      if (!remembered && from) throw createValidationError(`这批货不在「${from}」`)
-      const next = rows.filter(row => row.location !== from && row.location !== to)
-      if (to) next.push({ location: to, qty: 0, since: remembered?.since ?? nowLocal() })
-      writeSplits(db, goodsId, colorCode, warehouseId, next)
-      logMove(db, goods.code, colorCode, from, to, 0, false)
-      return getLocationSplits(db, goodsId, colorCode, warehouseId)
-    }
-
-    if (!source || source.qty <= 0) throw createValidationError(`这批货不在「${from || '未指定库位'}」`)
-    const requested = input.qty == null || input.qty === '' ? source.qty : roundQty(Number(input.qty))
-    if (!Number.isFinite(requested) || requested <= 0) throw createValidationError('挪动数量要大于 0')
-    if (requested > source.qty) {
-      throw createValidationError(`「${from || '未指定库位'}」只有 ${source.qty}，不能挪 ${requested}`)
-    }
-
-    const target = to ? current.find(split => split.location === to && split.qty > 0) : undefined
-    if (target && !input.merge) {
-      throw createConflictError(
-        `「${to}」已有这批货 ${target.qty}，挪过去后合并成 ${roundQty(target.qty + requested)}`,
-        'LOCATION_MERGE_REQUIRED',
-        { location: to, existingQty: target.qty, movingQty: requested, mergedQty: roundQty(target.qty + requested) },
-      )
-    }
-
-    // 「未指定」不是一行数据：从它挪走 = 给目标加数量；挪进它 = 从来源减数量
-    const now = nowLocal()
-    if (from) {
-      const row = rows.find(item => item.location === from)!
-      row.qty = roundQty(row.qty - requested)
-    }
-    if (to) {
-      const row = rows.find(item => item.location === to)
-      if (row) {
-        if (row.qty <= 0) row.since = rows.find(item => item.location === from)?.since ?? now
-        row.qty = roundQty(Math.max(row.qty, 0) + requested)
-      } else {
-        // 新库位接着原来那处的进货时间排：货还是那批货，只是挪了地方
-        rows.push({ location: to, qty: requested, since: rows.find(item => item.location === from)?.since ?? now })
-      }
-    }
-    writeSplits(db, goodsId, colorCode, warehouseId, rows)
-    logMove(db, goods.code, colorCode, from, to, requested, Boolean(target))
-    return getLocationSplits(db, goodsId, colorCode, warehouseId)
+    const before = getLocationSplits(db, goodsId, colorCode, warehouseId)
+    const after = applyBatchMove(db, input, goods.code, goodsId, colorCode, warehouseId, from, to)
+    recordLocationMovement(db, goodsId, colorCode, warehouseId, diffLocationSplits(before, after), 0, {
+      movementId: 0,
+      date: nowLocal().slice(0, 10),
+      code: goods.code,
+      unit: String(goods.unit ?? ''),
+      operatorId: readPositiveNumber(input.operatorId) ?? 0,
+      remark: `${from || '未指定'} → ${to || '未指定'}`,
+    })
+    return after
   })()
+}
+
+function applyBatchMove(
+  db: AppDatabase,
+  input: MoveLocationInput,
+  code: string,
+  goodsId: number,
+  colorCode: string,
+  warehouseId: number,
+  from: string,
+  to: string,
+): StockLocationSplit[] {
+  if (to && !getStorageLocations(db).includes(to)) {
+    throw createValidationError(`库位「${to}」不在库位字典里，先到 设置 → 系统字段管理 添加`)
+  }
+  if (from === to) return getLocationSplits(db, goodsId, colorCode, warehouseId)
+
+  const balance = balanceOf(db, goodsId, colorCode, warehouseId)
+  const rows = readSplits(db, goodsId, colorCode, warehouseId)
+  const current = composeSplits(rows, balance)
+  const source = current.find(split => split.location === from)
+
+  // 已出完的批次：没有数量可挪，只是改「记住的那一处」。从没进过货的不能凭空建
+  if (balance <= 0) {
+    const hadCell = db.prepare(`
+      SELECT 1 FROM stock_movements WHERE goods_id = ? AND color_code = ? AND warehouse_id = ? LIMIT 1
+    `).get(goodsId, colorCode, warehouseId)
+    if (!hadCell) throw createValidationError('这个批次没有库存记录')
+    if (!from && !to) return current
+    const remembered = rows.find(row => row.location === from)
+    if (!remembered && from) throw createValidationError(`这批货不在「${from}」`)
+    const next = rows.filter(row => row.location !== from && row.location !== to)
+    if (to) next.push({ location: to, qty: 0, since: remembered?.since ?? nowLocal() })
+    writeSplits(db, goodsId, colorCode, warehouseId, next)
+    logMove(db, code, colorCode, from, to, 0, false)
+    return getLocationSplits(db, goodsId, colorCode, warehouseId)
+  }
+
+  if (!source || source.qty <= 0) throw createValidationError(`这批货不在「${from || '未指定库位'}」`)
+  const requested = input.qty == null || input.qty === '' ? source.qty : roundQty(Number(input.qty))
+  if (!Number.isFinite(requested) || requested <= 0) throw createValidationError('挪动数量要大于 0')
+  if (requested > source.qty) {
+    throw createValidationError(`「${from || '未指定库位'}」只有 ${source.qty}，不能挪 ${requested}`)
+  }
+
+  const target = to ? current.find(split => split.location === to && split.qty > 0) : undefined
+  if (target && !input.merge) {
+    throw createConflictError(
+      `「${to}」已有这批货 ${target.qty}，挪过去后合并成 ${roundQty(target.qty + requested)}`,
+      'LOCATION_MERGE_REQUIRED',
+      { location: to, existingQty: target.qty, movingQty: requested, mergedQty: roundQty(target.qty + requested) },
+    )
+  }
+
+  // 「未指定」不是一行数据：从它挪走 = 给目标加数量；挪进它 = 从来源减数量
+  const now = nowLocal()
+  if (from) {
+    const row = rows.find(item => item.location === from)!
+    row.qty = roundQty(row.qty - requested)
+  }
+  if (to) {
+    const row = rows.find(item => item.location === to)
+    if (row) {
+      if (row.qty <= 0) row.since = rows.find(item => item.location === from)?.since ?? now
+      row.qty = roundQty(Math.max(row.qty, 0) + requested)
+    } else {
+      // 新库位接着原来那处的进货时间排：货还是那批货，只是挪了地方
+      rows.push({ location: to, qty: requested, since: rows.find(item => item.location === from)?.since ?? now })
+    }
+  }
+  writeSplits(db, goodsId, colorCode, warehouseId, rows)
+  logMove(db, code, colorCode, from, to, requested, Boolean(target))
+  return getLocationSplits(db, goodsId, colorCode, warehouseId)
 }
 
 function logMove(db: AppDatabase, code: string, colorCode: string, from: string, to: string, qty: number, merged: boolean) {

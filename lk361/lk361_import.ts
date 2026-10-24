@@ -5,6 +5,8 @@
  *   node lk361/run-import.mjs                 试导：复制一份 procurement.db 到 lk361/.work/import-trial.db 再导，正式库不动
  *   node lk361/run-import.mjs --apply         正式导入 procurement.db（先自动备份到 backups/）
  *   node lk361/run-import.mjs --locations     期初单过账后：给导入的批次设库位（加 --apply 对正式库）
+ *   --db 路径：要导入的数据库，默认项目根目录的 procurement.db；正式库装在
+ *            %APPDATA%\procurement-management\procurement.db。试导 / 正式导入 / 设库位都对它
  *   其他参数：--date 2026-10-20（期初日期，默认今天） --warehouse 渝北仓库 --yes（预检里要新建的一律同意）
  *            --supplier-type 本地批发商（新建供货商的类型） --replace（删掉上次导入还没过账的草稿再导）
  *            --archive 路径（备份库，默认 lk361/lk361_archive.db）
@@ -31,16 +33,16 @@ import {
   createSupplier,
   deleteStockCountOrder,
   getStockCountOrder,
+  getLocationSplits,
   getStorageLocations,
+  moveBatchLocation,
   normalizeColorCode,
   openAppDatabase,
-  updateBatchLocation,
   updateSupplier,
   type AppDatabase,
 } from '../backend/db'
 
 const ROOT = process.cwd()
-const LIVE_DB = path.join(ROOT, 'procurement.db')
 const TRIAL_DB = path.join(ROOT, 'lk361', '.work', 'import-trial.db')
 /** 期初单备注的前缀：认出「上次导入的草稿」靠它 */
 const REMARK_TAG = '[lk361]'
@@ -52,6 +54,13 @@ const option = (name: string) => {
   const index = argv.indexOf(`--${name}`)
   return index >= 0 ? argv[index + 1] : undefined
 }
+/** 路径里的 %APPDATA% / $env:APPDATA 自己展开：PowerShell 不展开 %…%，原样传进来会被当成相对路径 */
+const expandEnv = (text: string) => text
+  .replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (whole, name: string) => process.env[name] ?? whole)
+  .replace(/\$env:([A-Za-z_][A-Za-z0-9_]*)/gi, (whole, name: string) => process.env[name] ?? whole)
+const DB_OPTION = option('db')
+/** 目标库：--db 指定，默认项目根目录的 procurement.db */
+const LIVE_DB = path.resolve(DB_OPTION ? expandEnv(DB_OPTION) : path.join(ROOT, 'procurement.db'))
 const APPLY = flag('apply')
 const YES = flag('yes')
 const MODE = flag('locations') ? 'locations' : 'import'
@@ -144,14 +153,15 @@ async function openTarget(): Promise<{ db: AppDatabase; file: string }> {
   if (!fs.existsSync(LIVE_DB)) throw new Error(`找不到 ${LIVE_DB}`)
   if (APPLY) {
     if (MODE === 'import') {
-      const backupDir = path.join(ROOT, 'backups')
+      // 备份放在目标库旁边的 backups/，和程序自己的迁移备份、自动备份在一处
+      const backupDir = path.join(path.dirname(LIVE_DB), 'backups')
       fs.mkdirSync(backupDir, { recursive: true })
       const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
       const backup = path.join(backupDir, `procurement-before-lk361-${stamp}.db`)
       const source = new Database(LIVE_DB, { readonly: true })
       await source.backup(backup)
       source.close()
-      console.log(`已备份正式库 → ${path.relative(ROOT, backup)}`)
+      console.log(`已备份正式库 → ${backup}`)
     }
     return { db: openAppDatabase(LIVE_DB), file: LIVE_DB }
   }
@@ -170,7 +180,8 @@ async function openTarget(): Promise<{ db: AppDatabase; file: string }> {
 }
 
 /* ── 导入 ── */
-interface Batch { colorCode: string; qty: number; cost: number; gids: number[]; lkCodes: string[]; location: string; locationQty: number; locations: Set<string> }
+/** 一个批次 = 一个色号；members 记着各 lk361 货号自己的结存和库位，过账后按它们把数量分到各库位 */
+interface Batch { colorCode: string; qty: number; cost: number; gids: number[]; lkCodes: string[]; members: Array<{ gid: number; qty: number; location: string }>; locations: Set<string> }
 interface Group {
   key: number; leader: PrepRow; members: PrepRow[]
   code: string; supplierName: string; spec: string; specUnit: string; unit: string; packUnit: string; packQty: number
@@ -223,17 +234,15 @@ async function runImport() {
     group.members.push(row)
     const colorCode = normalizeColorCode(norm(row.color), db)
     const qty = Number(row.stock_qty)
-    const batch = group.batches.get(colorCode) ?? { colorCode, qty: 0, cost: 0, gids: [], lkCodes: [], location: '', locationQty: -1, locations: new Set<string>() }
+    const batch = group.batches.get(colorCode) ?? { colorCode, qty: 0, cost: 0, gids: [], lkCodes: [], members: [], locations: new Set<string>() }
     // 成本先累计 Σ数量 × 进价，最后除以总数量
     batch.cost += qty * Number(row.price)
     batch.qty = round4(batch.qty + qty)
     batch.gids.push(row.gid)
     batch.lkCodes.push(row.lk_code)
     const location = norm(row.location)
-    if (location) {
-      batch.locations.add(location)
-      if (qty > batch.locationQty) { batch.location = location; batch.locationQty = qty }
-    }
+    batch.members.push({ gid: row.gid, qty, location })
+    if (location) batch.locations.add(location)
     group.batches.set(colorCode, batch)
   }
   for (const group of groups.values()) for (const batch of group.batches.values()) batch.cost = round4(batch.cost / batch.qty)
@@ -242,7 +251,7 @@ async function runImport() {
   for (const g of samePack) { g.packUnit = ''; g.packQty = 0 }
 
   /* ── 预检 ── */
-  console.log(`\n── 预检（目标：${path.relative(ROOT, file)} · 仓库 ${WAREHOUSE_NAME}）──`)
+  console.log(`\n── 预检（目标：${file} · 仓库 ${WAREHOUSE_NAME}）──`)
   const supplierRows = db.prepare('SELECT id, name, brands FROM suppliers').all() as Array<{ id: number; name: string; brands: string }>
   const supplierByName = new Map(supplierRows.map(s => [s.name.trim().toLowerCase(), s]))
   const units = new Set((db.prepare('SELECT name FROM goods_units').all() as Array<{ name: string }>).map(r => r.name))
@@ -261,9 +270,9 @@ async function runImport() {
   const missingSpecs = [...new Set(fresh.map(g => g.spec).filter(s => !specs.has(s)))]
   const missingProfiles = [...new Map(fresh.filter(g => g.packUnit && g.packQty > 0 && !findProfile(g))
     .map(g => [`${g.spec}|${g.unit}|${g.packUnit}|${g.packQty}`, g])).values()]
-  const newLocations = [...new Set([...groups.values()].flatMap(g => [...g.batches.values()].map(b => b.location)).filter(l => l && !existingLocations.has(l)))]
+  const newLocations = [...new Set([...groups.values()].flatMap(g => [...g.batches.values()].flatMap(b => [...b.locations])).filter(l => !existingLocations.has(l)))]
   const locationConflicts = [...groups.values()].flatMap(g => [...g.batches.values()].filter(b => b.locations.size > 1)
-    .map(b => `${g.code}/${b.colorCode}（${[...b.locations].join('、')}，取数量最多的 ${b.location}）`))
+    .map(b => `${g.code}/${b.colorCode}（${b.members.map(m => `${m.location || '未指定'} ${m.qty}`).join('、')}）`))
 
   const stockLeft = db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(qty), 0) AS qty FROM stock_balances WHERE warehouse_id = ? AND qty <> 0')
     .get(warehouseId) as { n: number; qty: number }
@@ -278,7 +287,7 @@ async function runImport() {
   if (missingProfiles.length) console.log(`· 新系统没有的包装换算 ${missingProfiles.length}：${list(missingProfiles.map(g => `${g.spec} 1${g.packUnit}=${g.packQty}${g.unit}`))}`)
   if (samePack.length) console.log(`· 包装单位和单位相同，忽略包装换算 ${samePack.length}：${list(samePack.map(g => `${g.code}（1${g.unit}=1${g.unit}）`))}`)
   if (newLocations.length) console.log(`· 将直接新建的库位 ${newLocations.length}：${list(newLocations)}`)
-  if (locationConflicts.length) console.log(`· 合并后同一批次写了不同库位 ${locationConflicts.length}：${list(locationConflicts, 8)}`)
+  if (locationConflicts.length) console.log(`· 合并后同一批次分在几处库位（过账后按各货号的数量分开记）${locationConflicts.length}：${list(locationConflicts, 8)}`)
 
   if (previous.some(o => o.status === 'POSTED')) {
     throw new Error(`已经导入并过账过：${previous.filter(o => o.status === 'POSTED').map(o => o.order_no).join('、')}。不能重复导入`)
@@ -297,7 +306,7 @@ async function runImport() {
   if (missingUnits.length && !await ask(`新建这 ${missingUnits.length} 个单位？`)) throw new Error('已取消')
   if (missingSpecs.length && !await ask(`新建这 ${missingSpecs.length} 个规格？`)) throw new Error('已取消')
   if (missingProfiles.length && !await ask(`新建这 ${missingProfiles.length} 条包装换算（规格档案）？`)) throw new Error('已取消')
-  if (APPLY && !await ask(`确认写入正式库 ${path.relative(ROOT, file)}？`)) throw new Error('已取消')
+  if (APPLY && !await ask(`确认写入正式库 ${file}？`)) throw new Error('已取消')
 
   /* ── 写入（一个事务） ── */
   const result = db.transaction(() => {
@@ -400,15 +409,21 @@ async function runImport() {
         location TEXT, order_no TEXT NOT NULL, action TEXT, imported_at TEXT NOT NULL,
         PRIMARY KEY (target, gid)
       )`)
+    // 每个货号导入的数量（2026-10-24）：同色号分在几处库位时，过账后按它把数量挪到各处
+    const columns = (archive.prepare('PRAGMA table_info(lk_import_map)').all() as Array<{ name: string }>).map(c => c.name)
+    if (!columns.includes('qty')) archive.exec('ALTER TABLE lk_import_map ADD COLUMN qty REAL')
     const now = new Date().toISOString()
     const write = archive.transaction(() => {
       archive.prepare('DELETE FROM lk_import_map WHERE target = ?').run(TARGET_KIND)
-      const insert = archive.prepare('INSERT INTO lk_import_map VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      for (const g of groups.values()) for (const b of g.batches.values()) for (const gid of b.gids) {
-        insert.run(TARGET_KIND, gid, g.goodsId, b.colorCode, b.location || null, result.order.orderNo, g.action, now)
+      const insert = archive.prepare(`INSERT INTO lk_import_map (target, gid, goods_id, color_code, location, order_no, action, imported_at, qty)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      for (const g of groups.values()) for (const b of g.batches.values()) for (const m of b.members) {
+        insert.run(TARGET_KIND, m.gid, g.goodsId, b.colorCode, m.location || null, result.order.orderNo, g.action, now, m.qty)
       }
-      // 正式导入才更新对照表（lk361 商品 → 新系统商品）
+      // 正式导入才更新对照表（lk361 商品 → 新系统商品）。整张按本次重写：
+      // 对着开发库预演过的 --apply 会留下别的库的商品 id，只覆盖本次的货号就会把它们留成脏记录（2026-10-24）
       if (TARGET_KIND === 'live') {
+        archive.prepare(`DELETE FROM lk_goods_map WHERE status = 'imported'`).run()
         const map = archive.prepare(`INSERT INTO lk_goods_map(gid, goods_id, status, note, updated_at) VALUES (?, ?, 'imported', ?, ?)
           ON CONFLICT(gid) DO UPDATE SET goods_id = excluded.goods_id, status = excluded.status, note = excluded.note, updated_at = excluded.updated_at`)
         for (const g of groups.values()) for (const b of g.batches.values()) for (const gid of b.gids) {
@@ -430,35 +445,51 @@ async function runImport() {
   console.log(`新建供货商 ${missingSuppliers.length}、单位 ${missingUnits.length}、规格 ${missingSpecs.length}、包装换算 ${missingProfiles.length}、库位 ${newLocations.length}；供货商名下新增品牌 ${result.brandsAdded}`)
   console.log(`期初建账草稿 ${order.orderNo}（${COUNT_DATE}）：${order.items!.length} 行，合计成本 ¥${totalCost.toFixed(2)}`)
   console.log(APPLY
-    ? '下一步：在进销存「库存管理 → 盘点单」打开这张草稿，核对后过账；过账后运行 node lk361/run-import.mjs --locations --apply 设库位'
+    ? `下一步：在进销存「库存管理 → 盘点单」打开这张草稿，核对后过账；过账后运行 node lk361/run-import.mjs --locations --apply${option('db') ? ` --db "${LIVE_DB}"` : ''} 设库位`
     : '这是试导。要在界面里看结果，可以临时把 lk361/.work/import-trial.db 当数据库打开；确认无误后加 --apply 正式导入')
   db.close()
 }
 
 /* ── 过账后设库位 ── */
+/**
+ * 盘点单不选库位，过账后期初数量都在「未指定库位」。这里按每个 lk361 货号导入的数量，
+ * 从「未指定」挪到它写的库位；同色号的几个货号写了不同库位，就分在几处各记各的（2026-10-24）。
+ */
 async function runLocations() {
   const { db, file } = await openTarget()
   const archive = new Database(ARCHIVE, { readonly: true })
   const rows = archive.prepare(`
-    SELECT goods_id, color_code, MAX(location) AS location, order_no FROM lk_import_map
-    WHERE target = ? AND location IS NOT NULL GROUP BY goods_id, color_code
-  `).all(TARGET_KIND) as Array<{ goods_id: number; color_code: string; location: string; order_no: string }>
+    SELECT goods_id, color_code, location, ROUND(SUM(qty), 4) AS qty, MAX(order_no) AS order_no FROM lk_import_map
+    WHERE target = ? AND location IS NOT NULL AND qty > 0 GROUP BY goods_id, color_code, location
+  `).all(TARGET_KIND) as Array<{ goods_id: number; color_code: string; location: string; qty: number; order_no: string }>
   archive.close()
-  if (rows.length === 0) throw new Error('没有要设库位的批次（还没导入，或者都没写库位）')
+  if (rows.length === 0) throw new Error('没有要设库位的批次（还没导入、导入时还没记数量，或者都没写库位）')
   const order = db.prepare('SELECT status, warehouse_id FROM stock_count_orders WHERE order_no = ?').get(rows[0].order_no) as { status: string; warehouse_id: number } | undefined
-  if (!order) throw new Error(`期初单 ${rows[0].order_no} 不在 ${path.relative(ROOT, file)} 里`)
+  if (!order) throw new Error(`期初单 ${rows[0].order_no} 不在 ${file} 里`)
   if (order.status !== 'POSTED') throw new Error(`期初单 ${rows[0].order_no} 还没过账（${order.status}），过账后再设库位`)
+  // 只挪还差的部分：那一处已经有这么多了就跳过，重复运行（或跑到一半中断后再跑）不会再挪一遍（2026-10-24）
   let changed = 0
+  let done = 0
   const failed: string[] = []
   for (const row of rows) {
+    const there = getLocationSplits(db, row.goods_id, row.color_code, order.warehouse_id)
+      .find(split => split.location === row.location)?.qty ?? 0
+    const missing = round4(row.qty - there)
+    if (missing <= 0) {
+      done += 1
+      continue
+    }
     try {
-      updateBatchLocation(db, row.goods_id, row.color_code, order.warehouse_id, row.location)
+      moveBatchLocation(db, {
+        goodsId: row.goods_id, colorCode: row.color_code, warehouseId: order.warehouse_id,
+        from: '', to: row.location, qty: missing, merge: true,
+      })
       changed += 1
     } catch (err) {
-      failed.push(`#${row.goods_id}/${row.color_code}：${(err as Error).message}`)
+      failed.push(`#${row.goods_id}/${row.color_code} → ${row.location} ${missing}：${(err as Error).message}`)
     }
   }
-  console.log(`已设库位 ${changed} 个批次${failed.length ? `，失败 ${failed.length}：\n  ${failed.join('\n  ')}` : ''}`)
+  console.log(`已设库位 ${changed} 处${done ? `，已经在库位上 ${done} 处（跳过）` : ''}${failed.length ? `，失败 ${failed.length}：\n  ${failed.join('\n  ')}` : ''}`)
   db.close()
 }
 

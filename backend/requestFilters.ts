@@ -31,6 +31,7 @@ export function readStockBalanceFilters(url: URL): StockBalanceFilters {
     onlyStale: url.searchParams.get('onlyStale') ?? undefined,
     soldOut: url.searchParams.get('soldOut') || undefined,
     groupBy: url.searchParams.get('groupBy') || undefined,
+    sort: url.searchParams.get('sort') || undefined,
     page: readOptionalNumber(url.searchParams.get('page')),
     pageSize: readOptionalNumber(url.searchParams.get('pageSize')),
   }
@@ -91,6 +92,7 @@ export function readStockMovementFilters(url: URL): StockMovementFilters {
     warehouseId: readOptionalNumber(url.searchParams.get('warehouseId')),
     type: url.searchParams.get('type') || undefined,
     sourceType: url.searchParams.get('sourceType') || undefined,
+    location: url.searchParams.get('location') || undefined,
     dateFrom: url.searchParams.get('dateFrom') || undefined,
     dateTo: url.searchParams.get('dateTo') || undefined,
     order: url.searchParams.get('order') || undefined,
