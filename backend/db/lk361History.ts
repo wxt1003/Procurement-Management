@@ -302,6 +302,59 @@ export function countLegacyMatches(storeDb: AppDatabase, storeDbPath: string, ma
   return (history.prepare(`SELECT COUNT(*) AS n FROM bill b WHERE ${where.join(' AND ')}`).get(...params) as { n: number }).n
 }
 
+/* ── 按单号取销售单明细（地址账本对账单用） ── */
+export interface LegacySalesBillLines {
+  type: number
+  remark: string
+  lines: Array<{
+    /** 换货单的换入行（body = 1）：货是退回来的 */
+    returned: boolean
+    name: string
+    spec: string
+    unit: string
+    qty: number
+    price: number | null
+    money: number | null
+    remark: string
+  }>
+}
+
+/**
+ * 欠款流水记的老单号 → 出库 / 退货 / 换货单的明细；没有老系统数据的门店、查不到的单号不在结果里。
+ * 同号的单只有红冲成对的两张：取正常单，没有就取被红冲的原单，红冲单（负数那张）不要。
+ * 只看销售类单据，用不着成本权限。bill.code 没有索引（老库只读），一次 IN 查完只扫一遍表
+ */
+export function getLegacySalesBillLinesByCodes(storeDbPath: string, codes: string[]): Record<string, LegacySalesBillLines> {
+  const history = openHistory(storeDbPath)
+  const unique = [...new Set(codes.filter(Boolean))]
+  if (!history || !unique.length) return {}
+  const result: Record<string, LegacySalesBillLines> = {}
+  const bills = history.prepare(`
+    SELECT id, code, type, remark FROM bill
+    WHERE code IN (${unique.map(() => '?').join(',')}) AND type IN (${SALES_TYPES.join(',')}) AND red <> 2
+    ORDER BY red, id DESC
+  `).all(...unique) as Array<{ id: number; code: string; type: number; remark: string }>
+  const linesOf = history.prepare('SELECT * FROM line WHERE bill_id = ? ORDER BY body, line_no')
+  for (const bill of bills) {
+    if (result[bill.code]) continue
+    result[bill.code] = {
+      type: bill.type,
+      remark: bill.remark ?? '',
+      lines: (linesOf.all(bill.id) as Array<Record<string, any>>).map(line => ({
+        returned: line.body === 1,
+        name: line.name,
+        spec: line.spec,
+        unit: line.unit,
+        qty: line.qty,
+        price: line.price,
+        money: line.money,
+        remark: line.remark,
+      })),
+    }
+  }
+  return result
+}
+
 /* ── 单据详情 ── */
 export interface LegacyBillLine {
   body: number

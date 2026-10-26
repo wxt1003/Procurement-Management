@@ -99,6 +99,7 @@ CREATE TABLE goods (
 CREATE INDEX idx_bill_date ON bill(date DESC, post_time DESC);
 CREATE INDEX idx_bill_type ON bill(type, date DESC);
 CREATE INDEX idx_bill_partner ON bill(partner);
+CREATE INDEX idx_bill_code ON bill(code);            -- 地址账本对账单按欠款流水的单号查明细
 CREATE INDEX idx_line_gid ON line(gid);
 CREATE INDEX idx_goods_name ON goods(name COLLATE NOCASE);
 """

@@ -17,11 +17,14 @@ import { printWithPageRule } from '../../utils/printPage'
 import {
   downloadBlob,
   renderSalarySummaryImage,
+  renderSalarySummaryMobileImage,
   roundMoney,
   type AttendanceCounts,
   type SalaryExportRow,
 } from '../../components/attendance/attendanceExport'
 import type { AttendanceEmployee } from '../../types'
+
+export type SalaryImageLayout = 'desktop' | 'mobile'
 
 export type SalaryDraft = {
   monthlySalary: number | null
@@ -49,7 +52,8 @@ export function useAttendanceSalary({ employees, month, summary }: {
   /** 最近一次从后端读到 / 保存成功的值，用于判断哪些卡片有未保存修改 */
   const salaryBaseline = reactive<Record<number, SalaryDraft>>({})
   const salaryExportDialogVisible = ref(false)
-  const salaryExportingImage = ref(false)
+  /** 正在导出哪种图片，空串表示没在导出 */
+  const salaryExportingImage = ref<'' | SalaryImageLayout>('')
   const salaryExportGeneratedAt = ref('')
 
   const salaryRows = computed(() => employees.value.map(employee => {
@@ -324,24 +328,31 @@ export function useAttendanceSalary({ employees, month, summary }: {
     window.setTimeout(cleanup, 1200)
   }
 
-  async function exportSalarySummaryImage() {
+  /** desktop：电脑横版宽图；mobile：手机竖版长图 */
+  async function exportSalarySummaryImage(layout: SalaryImageLayout = 'desktop') {
     if (!salaryUnlocked.value || !salaryExportRows.value.length || salaryExportingImage.value) return
-    salaryExportingImage.value = true
+    salaryExportingImage.value = layout
     salaryExportGeneratedAt.value = formatSalaryExportGeneratedAt()
     try {
       await document.fonts?.ready
-      const blob = await renderSalarySummaryImage({
+      const render = layout === 'mobile' ? renderSalarySummaryMobileImage : renderSalarySummaryImage
+      const blob = await render({
         month: month.value,
         rows: salaryExportRows.value,
         totals: salaryTotals.value,
         generatedAt: salaryExportGeneratedAt.value,
       })
-      downloadBlob(blob, `工资汇总-${month.value}.png`)
-      toast.add({ severity: 'success', summary: '工资汇总图片已生成', detail: `${salaryExportRows.value.length} 名员工`, life: 2200 })
+      downloadBlob(blob, `工资汇总-${month.value}${layout === 'mobile' ? '-手机版' : ''}.png`)
+      toast.add({
+        severity: 'success',
+        summary: layout === 'mobile' ? '工资汇总手机长图已生成' : '工资汇总图片已生成',
+        detail: `${salaryExportRows.value.length} 名员工`,
+        life: 2200,
+      })
     } catch (error) {
       toast.add({ severity: 'error', summary: '工资汇总图片生成失败', detail: errMsg(error), life: 3500 })
     } finally {
-      salaryExportingImage.value = false
+      salaryExportingImage.value = ''
     }
   }
 

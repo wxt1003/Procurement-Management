@@ -86,6 +86,8 @@ function createLedgerWorkspaceController() {
   const {
     printGeneratedAt,
     printMode,
+    statementDocs,
+    statementLoading,
     debtSummaryRows,
     debtSummaryTotal,
     debtSummaryTxCount,
@@ -741,6 +743,8 @@ function createLedgerWorkspaceController() {
     // Print
     printGeneratedAt,
     printMode,
+    statementDocs,
+    statementLoading,
     debtSummaryRows,
     debtSummaryTotal,
     debtSummaryTxCount,

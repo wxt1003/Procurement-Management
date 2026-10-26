@@ -17,6 +17,7 @@ import {
   getAccountPaymentReminders,
   getDebtCustomers,
   getDebtDashboardStats,
+  getDebtLedgerStatementDocs,
   getDebtLedgerTransactions,
   getDebtLedgers,
   getDebtLedgersByCustomer,
@@ -372,6 +373,11 @@ export const financeRoutes: RouteDef[] = [
   {
     method: 'GET', path: '/api/debt/ledgers/:id/transactions', auth: 'user',
     handler: ({ db, id }) => getDebtLedgerTransactions(db, id()),
+  },
+  {
+    // 打印对账单：欠款流水单号对应的出货明细（新系统出货单 + 老系统单据）
+    method: 'GET', path: '/api/debt/ledgers/:id/statement-docs', auth: 'user',
+    handler: ({ db, context, id }) => getDebtLedgerStatementDocs(db, context.dbPath, id()),
   },
   {
     method: 'GET', path: '/api/debt/order-no-exists', auth: 'user',

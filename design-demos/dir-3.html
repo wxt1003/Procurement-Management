@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>客户往来管理 · 方案三（dir-3）：原位下钻宽幅对账纸张 + 左速查轨</title>
+<link rel="stylesheet" href="../src/styles/fluent-tokens.css">
+<style>
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../src/assets/fonts/HarmonyOSSansSC-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../src/assets/fonts/HarmonyOSSansSC-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../src/assets/fonts/HarmonyOSSansSC-Semibold.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../src/assets/fonts/HarmonyOSSansSC-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+
+:root {
+  --fui-brand: #0F6CBD;
+  --fui-brand-hover: #115EA3;
+  --fui-brand-subtle: #EBF3FC;
+  --fui-brand-border: #B4D6FA;
+  --fui-on-brand: #FFFFFF;
+  --fui-neutral-bg-1: #ffffff;
+  --fui-neutral-bg-2: #f8fafc;
+  --fui-neutral-bg-3: #f1f5f9;
+  --fui-neutral-bg-4: #e2e8f0;
+  --fui-neutral-hover: rgba(15, 23, 42, .035);
+  --fui-text-1: #1e293b;
+  --fui-text-2: #334155;
+  --fui-text-3: #475569;
+  --fui-stroke-1: #cbd5e1;
+  --fui-stroke-2: #e2e8f0;
+  --fui-stroke-subtle: #f1f5f9;
+  --fui-danger-fg: #b91c1c;
+  --fui-danger-bg: #fef2f2;
+  --fui-danger-stroke: #fecaca;
+  --fui-success-fg: #15803d;
+  --fui-success-bg: #f0fdf4;
+  --fui-success-stroke: #bbf7d0;
+  --fui-warning-fg: #92400e;
+  --fui-warning-bg: #fefce8;
+  --fui-warning-stroke: #fde68a;
+  --fui-radius-sm: 2px;
+  --fui-radius-md: 4px;
+  --fui-radius-lg: 8px;
+  --fui-radius-full: 9999px;
+  --fui-font-base: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, sans-serif;
+  --fui-font-number: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  font-family: var(--fui-font-base);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--fui-text-1);
+  background: var(--fui-neutral-bg-2);
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-feature-settings: 'tnum'; }
+
+/* 顶部方案切换条 */
+.demo-switcher {
+  height: 36px;
+  padding: 0 20px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--fui-text-2);
+}
+.demo-links { display: flex; align-items: center; gap: 6px; }
+.demo-links a {
+  padding: 3px 10px;
+  border-radius: var(--fui-radius-md);
+  text-decoration: none;
+  color: var(--fui-text-2);
+  font-weight: 500;
+}
+.demo-links a:hover { background: var(--fui-neutral-bg-3); }
+.demo-links a.active { background: var(--fui-brand); color: #ffffff; font-weight: 600; }
+
+/* 页面主骨架 */
+.page-shell {
+  height: calc(100vh - 36px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 顶栏：面包屑视图切换 + 账龄微胶囊 + 动作 */
+.crumb-bar {
+  height: 50px;
+  padding: 0 20px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+}
+.mode-tabs {
+  display: inline-flex;
+  padding: 3px;
+  background: var(--fui-neutral-bg-3);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  gap: 4px;
+}
+.mode-tabs button {
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fui-text-2);
+  cursor: pointer;
+}
+.mode-tabs button.active {
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-brand);
+  font-weight: 600;
+}
+.bucket-mini-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.b-chip {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.b-chip:hover { border-color: var(--fui-stroke-1); }
+.b-chip.active {
+  background: var(--fui-brand-subtle);
+  border-color: var(--fui-brand);
+  color: var(--fui-brand);
+  font-weight: 600;
+}
+.b-dot { width: 7px; height: 7px; border-radius: 2px; background: var(--c); }
+
+/* ═══ 视图 A：原位下钻「左 250px 客户速查轨 + 右宽幅往来对账单纸张」（参照 SalesDocView 标杆页） ═══ */
+.drill-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 16px;
+  padding: 14px 20px;
+  overflow: hidden;
+}
+
+/* 左 260px 客户速查轨 */
+.customer-rail {
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.rail-head {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.back-table-btn {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--fui-brand-border);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.rail-search {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  font-size: 12px;
+  background: var(--fui-neutral-bg-1);
+  outline: none;
+}
+.rail-list { flex: 1; min-height: 0; overflow-y: auto; }
+.rail-item {
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rail-item:hover { background: var(--fui-neutral-hover); }
+.rail-item.active {
+  background: var(--fui-brand-subtle);
+  border-left: 3px solid var(--fui-brand);
+  padding-left: 9px;
+}
+.ri-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ri-name { font-size: 13px; font-weight: 600; color: var(--fui-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ri-amt { font-size: 13px; font-weight: 600; color: var(--fui-danger-fg); flex-shrink: 0; }
+.ri-bot { font-size: 12px; color: var(--fui-text-3); display: flex; justify-content: space-between; }
+
+/* 右侧宽幅往来总账单纸张（Statement Sheet） */
+.statement-sheet {
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+}
+.sheet-top {
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+}
+.st-title-col { display: flex; flex-direction: column; gap: 4px; }
+.st-title-row { display: flex; align-items: center; gap: 10px; }
+.st-title-row h1 { font-size: 18px; font-weight: 600; color: var(--fui-text-1); }
+.st-meta-row { font-size: 13px; color: var(--fui-text-3); display: flex; align-items: center; gap: 16px; }
+.st-actions { display: flex; align-items: center; gap: 8px; }
+.btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
+.btn.primary { background: var(--fui-brand); border-color: var(--fui-brand); color: #ffffff; font-weight: 600; }
+
+/* 4格高密度账务指标栏（借鉴日式杂志粗线数据格） */
+.metric-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+  flex-shrink: 0;
+}
+.m-cell {
+  padding: 10px 20px;
+  border-right: 1px solid var(--fui-stroke-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m-cell:last-child { border-right: none; }
+.m-lbl { font-size: 12px; color: var(--fui-text-3); font-weight: 500; }
+.m-val { font-size: 18px; font-weight: 600; color: var(--fui-text-1); }
+.m-val.danger { color: var(--fui-danger-fg); }
+
+.sheet-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.sec-head h2 { font-size: 14px; font-weight: 600; color: var(--fui-text-1); }
+.sec-head span { font-size: 12px; color: var(--fui-text-3); }
+
+/* 宽幅双列/三列送货工地矩阵（彻底解决窄抽屉装不下多工地的问题） */
+.site-matrix {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.matrix-card {
+  padding: 10px 12px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.matrix-card:hover { border-color: var(--fui-brand-border); background: var(--fui-neutral-bg-2); }
+.matrix-card.active {
+  background: var(--fui-brand-subtle);
+  border-color: var(--fui-brand);
+}
+.mc-row1 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mc-addr { font-size: 14px; font-weight: 600; color: var(--fui-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-amt { font-size: 14px; font-weight: 600; color: var(--fui-danger-fg); flex-shrink: 0; }
+.mc-row2 { font-size: 12px; color: var(--fui-text-3); display: flex; justify-content: space-between; }
+
+/* 宽幅 7 列往来交易台账表 */
+.wide-tx-table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid var(--fui-stroke-2);
+  font-size: 13px;
+}
+.wide-tx-table th {
+  background: var(--fui-neutral-bg-2);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fui-text-3);
+  text-align: left;
+}
+.wide-tx-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  font-size: 13px;
+}
+
+/* ═══ 视图 B：全宽客户总览大表（直接外露「主力欠款工地」列） ═══ */
+.overview-layout {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 20px;
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+.overview-card {
+  flex: 1;
+  min-height: 0;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.ov-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ov-table th {
+  position: sticky;
+  top: 0;
+  background: var(--fui-neutral-bg-2);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fui-text-3);
+  text-align: left;
+}
+.ov-table tr { cursor: pointer; }
+.ov-table tbody tr:hover { background: var(--fui-neutral-hover); }
+.ov-table td { padding: 9px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); }
+
+.pill {
+  padding: 2px 7px;
+  border-radius: var(--fui-radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pill-debt { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.pill-pay { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.pill-company { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+</style>
+</head>
+<body>
+  <nav class="demo-switcher meta" aria-label="原型方案切换">
+    <div><strong>客户往来管理 · 去抽屉化交互重构原型</strong>（原位下钻宽幅对账纸张 + 左 260px 客户速查轨，点击顶栏可随时切回全宽总表）</div>
+    <div class="demo-links">
+      <a href="thumbs.html">六候选总览</a>
+      <a href="dir-1.html">方案一：全宽单表 + 行内手风琴展开</a>
+      <a href="dir-2.html">方案二：左表右档常驻分屏</a>
+      <a href="dir-3.html" class="active">方案三：原位下钻宽幅对账单</a>
+    </div>
+  </nav>
+
+  <div class="page-shell" role="main">
+    <!-- 顶栏：视图切换 + 四档账龄速筛 -->
+    <header class="crumb-bar">
+      <div class="mode-tabs">
+        <button type="button" id="tabOverview">客户总览大表（外露主力工地）</button>
+        <button type="button" id="tabDossier" class="active">客户往来总账纸张（原位下钻态）</button>
+      </div>
+
+      <div class="bucket-mini-bar" id="bucketBar"></div>
+
+      <div>
+        <button type="button" class="btn primary">＋ 新建客户档案</button>
+      </div>
+    </header>
+
+    <!-- 视图 A：原位下钻态（左 260px 客户速查轨 + 右宽幅往来对账单纸张） -->
+    <div class="drill-layout" id="drillView">
+      <aside class="customer-rail" aria-label="客户速查轨">
+        <div class="rail-head">
+          <button type="button" class="back-table-btn" id="backToTableBtn">
+            <span>← 返回全宽客户总表</span>
+            <span class="tnum">Esc</span>
+          </button>
+          <input type="search" class="rail-search" id="railSearch" placeholder="速查客户或工地地址…" />
+        </div>
+        <div class="rail-list" id="railList"></div>
+      </aside>
+
+      <section class="statement-sheet" id="statementSheet" aria-label="客户往来对账单纸张"></section>
+    </div>
+
+    <!-- 视图 B：全宽客户总览大表（外露主力欠款工地列，点击任一行即原位下钻到视图 A） -->
+    <div class="overview-layout" id="overviewView">
+      <div class="overview-card">
+        <div style="flex:1;overflow:auto;">
+          <table class="ov-table">
+            <thead>
+              <tr>
+                <th style="width:52px">序号</th>
+                <th style="width:22%">客户名称 / 电话</th>
+                <th style="width:12%">客户类型</th>
+                <th style="width:28%">主力欠款工地 / 单点最高余额</th>
+                <th style="width:14%">账龄状态</th>
+                <th style="width:14%;text-align:right">汇总待收欠款</th>
+                <th style="width:100px;text-align:right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="overviewBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const AGING_BUCKETS = [
+    { key: 'b1', label: '0–30 天正常', color: '#475569', min: 0, max: 30 },
+    { key: 'b2', label: '31–60 天关注', color: '#ca8a04', min: 31, max: 60 },
+    { key: 'b3', label: '61–90 天逾期', color: '#ea580c', min: 61, max: 90 },
+    { key: 'b4', label: '90 天以上严重', color: '#dc2626', min: 91, max: Infinity },
+  ];
+
+  const SPECS = [
+    ['宏远建筑劳务有限公司', '公司', '13306518899', 377, '2026-06-28', [
+      ['未来科技城安置房 2 期 9#', '赵项目', '13606712345', '2026-06-28', 46800, 10],
+      ['未来科技城安置房 2 期 11#', '赵项目', '13606712345', '2026-05-29', 21500, 7],
+      ['五常湿地 民宿 3 号楼', '吴老板', '13588004567', '2026-10-05', 15980, 6],
+      ['良渚文化村 玉鸟苑 6-302', '钱工', '13968001234', '2026-07-30', 7600, 5],
+      ['仓前街道办 食堂改造', '孙主任', '13819002345', '2026-08-26', 4200, 4],
+      ['西溪诚园 4-1-902', '郑女士', '13738005678', '2026-09-26', 2880, 3],
+    ]],
+    ['杭州木森家居有限公司', '公司', '0571-88213456', 187, '2026-09-17', [
+      ['九堡家居城 A 馆 2F-18', '林店长', '15067120987', '2026-08-12', 32400, 8],
+      ['下沙物流园 7 号库', '仓管小周', '18758100221', '2026-09-17', 12780, 6],
+    ]],
+    ['华信装饰工程有限公司', '公司', '13905716688', 103, '2026-10-17', [
+      ['滨江花园 12 栋 1802', '刘工', '13757112233', '2026-10-17', 18620, 9],
+      ['金地天悦 3-2-601', '陈经理', '13867403321', '2026-10-12', 9340, 7],
+    ]],
+    ['浙江正泰建材贸易有限公司', '公司', '0571-86907788', 25, '2026-10-21', [
+      ['滨江 物联网街 451 号', '黄女士', '13516719900', '2026-10-21', 27350, 6],
+    ]],
+    ['杭州优居全屋定制有限公司', '公司', '0571-85123987', 33, '2026-10-24', [
+      ['东新路 优居展厅', '潘工', '13757109988', '2026-10-24', 14980, 6],
+      ['半山 国家森林公园 样板间', '潘工', '13757109988', '2026-10-11', 6720, 3],
+      ['拱墅 运河天地 2-1205', '潘工', '13757109988', '2026-10-19', 3380, 3],
+    ]],
+    ['萧山速达装修队', '公司', '13958106677', 38, '2026-10-22', [
+      ['萧山万达广场 C 座 1203', '何队长', '13958106677', '2026-10-22', 11360, 5],
+      ['湘湖壹号 别墅 17 号', '何队长', '13958106677', '2026-10-18', 8420, 4],
+    ]],
+    ['临平佳美装饰', '公司', '13600581234', 115, '2026-09-30', [
+      ['临平 东湖街道 星光街 88 号', '佳美 小马', '13600581234', '2026-09-09', 9860, 6],
+      ['乔司 方桥工业区 12 号', '佳美 小马', '13600581234', '2026-09-30', 3120, 4],
+    ]],
+    ['朱国平', '个人', '13958031234', 136, '2026-08-17', [
+      ['余杭 闲林 万景山庄 21 号', '朱国平', '13958031234', '2026-08-17', 12400, 5],
+    ]],
+    ['富阳鑫达装饰工程部', '公司', '13305881234', 78, '2026-09-28', [
+      ['富阳 银湖街道 鑫达仓库', '老胡', '13305881234', '2026-09-28', 8870, 5],
+    ]],
+    ['王建国', '个人', '13588012345', 45, '2026-10-20', [
+      ['阳光里小区 5 幢 302', '王建国', '13588012345', '2026-10-20', 6850, 5],
+    ]],
+  ];
+
+  const customers = SPECS.map(([name, type, phone, days, lastDate, sites], idx) => {
+    const id = idx + 1;
+    const ledgers = sites.map(([address, recipient, recipientPhone, lastTx, total, txCount], sIdx) => ({
+      id: id * 100 + sIdx + 1,
+      address, recipient, recipientPhone, lastTx, total, txCount
+    }));
+    const totalDebt = ledgers.reduce((s, l) => s + l.total, 0);
+    const txs = [];
+    ledgers.forEach((l, sIdx) => {
+      txs.push(
+        { id: l.id * 10 + 1, ledgerId: l.id, date: l.lastTx, orderNo: 'XS' + l.lastTx.replace(/-/g, '') + '-0' + (sIdx + 1), type: 'DEBT', site: l.address, remark: '瓷砖卫浴辅料送货出库', amount: l.total + 1500, balance: l.total },
+        { id: l.id * 10 + 2, ledgerId: l.id, date: '2026-09-20', orderNo: 'SK20260920-0' + (sIdx + 1), type: 'PAYMENT', site: l.address, remark: '银行转账分批核销', amount: 1500, balance: Math.max(0, l.total - 1500) }
+      );
+    });
+    return { id, name, type, phone, days, lastDate, totalDebt, ledgers, txs };
+  });
+
+  const state = {
+    mode: 'dossier',
+    bucket: '',
+    search: '',
+    selectedId: 1,
+    activeLedgerId: null,
+  };
+
+  function bucketOf(c) {
+    return AGING_BUCKETS.find(b => c.days >= b.min && c.days <= b.max) || AGING_BUCKETS[0];
+  }
+  function fmtMoney(v) {
+    return '¥' + Math.abs(Number(v || 0)).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function setMode(m) {
+    state.mode = m;
+    document.getElementById('tabDossier').classList.toggle('active', m === 'dossier');
+    document.getElementById('tabOverview').classList.toggle('active', m === 'overview');
+    document.getElementById('drillView').style.display = m === 'dossier' ? 'grid' : 'none';
+    document.getElementById('overviewView').style.display = m === 'overview' ? 'flex' : 'none';
+    render();
+  }
+
+  function render() {
+    document.getElementById('bucketBar').innerHTML = AGING_BUCKETS.map(b => {
+      const hit = customers.filter(c => bucketOf(c).key === b.key);
+      const amt = hit.reduce((s, c) => s + c.totalDebt, 0);
+      return '<button type="button" class="b-chip' + (state.bucket === b.key ? ' active' : '') + '" data-bk="' + b.key + '">' +
+        '<span class="b-dot" style="--c:' + b.color + '"></span>' +
+        '<span>' + b.label + '</span>' +
+        '<strong class="tnum">' + fmtMoney(amt) + '</strong>' +
+      '</button>';
+    }).join('');
+
+    const q = state.search.trim().toLowerCase();
+    const filtered = customers.filter(c => {
+      if (state.bucket && bucketOf(c).key !== state.bucket) return false;
+      if (!q) return true;
+      return c.name.toLowerCase().includes(q) || c.ledgers.some(l => l.address.toLowerCase().includes(q));
+    });
+
+    if (!filtered.some(c => c.id === state.selectedId) && filtered.length) {
+      state.selectedId = filtered[0].id;
+      state.activeLedgerId = null;
+    }
+
+    document.getElementById('railList').innerHTML = filtered.map((c, i) =>
+      '<button type="button" class="rail-item' + (c.id === state.selectedId ? ' active' : '') + '" data-cust="' + c.id + '">' +
+        '<div class="ri-top"><span class="ri-name">' + (i + 1) + '. ' + c.name + '</span><span class="ri-amt tnum">' + fmtMoney(c.totalDebt) + '</span></div>' +
+        '<div class="ri-bot tnum"><span>' + c.ledgers.length + ' 个工地</span><span>起欠 ' + c.days + ' 天</span></div>' +
+      '</button>'
+    ).join('');
+
+    const cur = filtered.find(c => c.id === state.selectedId) || filtered[0];
+    if (cur) {
+      const shownTxs = state.activeLedgerId ? cur.txs.filter(t => t.ledgerId === state.activeLedgerId) : cur.txs;
+      document.getElementById('statementSheet').innerHTML =
+        '<div class="sheet-top">' +
+          '<div class="st-title-col">' +
+            '<div class="st-title-row"><h1>' + cur.name + '</h1><span class="pill pill-company">' + cur.type + '客户</span></div>' +
+            '<div class="st-meta-row tnum"><span>联系电话：' + cur.phone + '</span><span>最近赊销：' + cur.lastDate + '</span><span>对账单号：DZ-202610-' + cur.id + '</span></div>' +
+          '</div>' +
+          '<div class="st-actions">' +
+            '<button type="button" class="btn">导出对账单 Excel</button>' +
+            '<button type="button" class="btn">打印纸质对账单</button>' +
+            '<button type="button" class="btn primary">＋ 新增送货工地账本</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="metric-grid-4">' +
+          '<div class="m-cell"><span class="m-lbl">汇总待收欠款</span><strong class="m-val danger tnum">' + fmtMoney(cur.totalDebt) + '</strong></div>' +
+          '<div class="m-cell"><span class="m-lbl">最长起欠账龄</span><strong class="m-val tnum">' + cur.days + ' 天（' + bucketOf(cur).label + '）</strong></div>' +
+          '<div class="m-cell"><span class="m-lbl">关联送货工地账本</span><strong class="m-val tnum">' + cur.ledgers.length + ' 个在记账工地</strong></div>' +
+          '<div class="m-cell"><span class="m-lbl">累计往来流水</span><strong class="m-val tnum">' + cur.txs.length + ' 笔明细记录</strong></div>' +
+        '</div>' +
+        '<div class="sheet-scroll">' +
+          '<section>' +
+            '<div class="sec-head"><h2>送货工地账本矩阵（点击任一工地过滤下方台账）</h2><span>当前选中：' + (state.activeLedgerId ? (cur.ledgers.find(l => l.id === state.activeLedgerId)?.address || '') : '全部送货工地') + '</span></div>' +
+            '<div class="site-matrix">' +
+              cur.ledgers.map(l =>
+                '<button type="button" class="matrix-card' + (state.activeLedgerId === l.id ? ' active' : '') + '" data-site="' + l.id + '">' +
+                  '<div class="mc-row1"><span class="mc-addr">' + l.address + '</span><span class="mc-amt tnum">' + fmtMoney(l.total) + '</span></div>' +
+                  '<div class="mc-row2 tnum"><span>收货人：' + l.recipient + ' ' + l.recipientPhone + '</span><span>' + l.txCount + ' 笔</span></div>' +
+                '</button>'
+              ).join('') +
+            '</div>' +
+          '</section>' +
+          '<section>' +
+            '<div class="sec-head"><h2>往来交易流水明细台账（共 ' + shownTxs.length + ' 笔）</h2>' +
+              (state.activeLedgerId ? '<button type="button" class="btn" id="resetSiteBtn">查看全部工地流水</button>' : '<span>双击任意流水可直达该送货点台账</span>') +
+            '</div>' +
+            '<table class="wide-tx-table">' +
+              '<thead><tr><th style="width:105px">交易日期</th><th style="width:88px">业务性质</th><th style="width:150px">关联单据号</th><th>所属送货工地</th><th>摘要说明</th><th style="width:120px;text-align:right">发生金额</th><th style="width:120px;text-align:right">变动后结余</th></tr></thead>' +
+              '<tbody>' +
+                shownTxs.map(tx =>
+                  '<tr>' +
+                    '<td class="tnum">' + tx.date + '</td>' +
+                    '<td><span class="pill ' + (tx.type === 'DEBT' ? 'pill-debt' : 'pill-pay') + '">' + (tx.type === 'DEBT' ? '赊销欠款' : '收款核销') + '</span></td>' +
+                    '<td class="tnum">' + tx.orderNo + '</td>' +
+                    '<td>' + tx.site + '</td>' +
+                    '<td>' + tx.remark + '</td>' +
+                    '<td class="tnum" style="text-align:right;font-weight:600;color:' + (tx.type === 'DEBT' ? 'var(--fui-danger-fg)' : 'var(--fui-success-fg)') + '">' + (tx.type === 'DEBT' ? '+' : '-') + fmtMoney(tx.amount) + '</td>' +
+                    '<td class="tnum" style="text-align:right;font-weight:600">' + fmtMoney(tx.balance) + '</td>' +
+                  '</tr>'
+                ).join('') +
+              '</tbody>' +
+            '</table>' +
+          '</section>' +
+        '</div>';
+
+      const resetBtn = document.getElementById('resetSiteBtn');
+      if (resetBtn) resetBtn.onclick = () => { state.activeLedgerId = null; render(); };
+    }
+
+    document.getElementById('overviewBody').innerHTML = filtered.map((c, idx) => {
+      const topSite = c.ledgers[0];
+      return '<tr data-drill="' + c.id + '">' +
+        '<td class="tnum" style="color:var(--fui-text-3);font-weight:600">' + (idx + 1) + '</td>' +
+        '<td><strong>' + c.name + '</strong><div style="font-size:12px;color:var(--fui-text-3)" class="tnum">' + c.phone + '</div></td>' +
+        '<td><span class="pill pill-company">' + c.type + '</span> <span style="font-size:12px;color:var(--fui-text-3)" class="tnum">(' + c.ledgers.length + '工地)</span></td>' +
+        '<td><div>' + topSite.address + '</div><div style="font-size:12px;color:var(--fui-text-3)" class="tnum">单点余额 ' + fmtMoney(topSite.total) + ' / 收货人 ' + topSite.recipient + '</div></td>' +
+        '<td><span class="pill pill-debt tnum">起欠 ' + c.days + ' 天</span></td>' +
+        '<td class="tnum" style="text-align:right;font-weight:600;color:var(--fui-danger-fg)">' + fmtMoney(c.totalDebt) + '</td>' +
+        '<td style="text-align:right"><button type="button" class="btn" data-drill="' + c.id + '">翻阅对账单</button></td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  document.getElementById('tabOverview').onclick = () => setMode('overview');
+  document.getElementById('tabDossier').onclick = () => setMode('dossier');
+  document.getElementById('backToTableBtn').onclick = () => setMode('overview');
+
+  document.getElementById('bucketBar').addEventListener('click', e => {
+    const btn = e.target.closest('[data-bk]');
+    if (!btn) return;
+    state.bucket = state.bucket === btn.dataset.bk ? '' : btn.dataset.bk;
+    render();
+  });
+
+  document.getElementById('railSearch').addEventListener('input', e => {
+    state.search = e.target.value;
+    render();
+  });
+
+  document.getElementById('railList').addEventListener('click', e => {
+    const btn = e.target.closest('[data-cust]');
+    if (!btn) return;
+    state.selectedId = Number(btn.dataset.cust);
+    state.activeLedgerId = null;
+    render();
+  });
+
+  document.getElementById('statementSheet').addEventListener('click', e => {
+    const card = e.target.closest('[data-site]');
+    if (!card) return;
+    const id = Number(card.dataset.site);
+    state.activeLedgerId = state.activeLedgerId === id ? null : id;
+    render();
+  });
+
+  document.getElementById('overviewBody').addEventListener('click', e => {
+    const row = e.target.closest('[data-drill]');
+    if (!row) return;
+    state.selectedId = Number(row.dataset.drill);
+    state.activeLedgerId = null;
+    setMode('dossier');
+  });
+
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && state.mode === 'dossier') setMode('overview');
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

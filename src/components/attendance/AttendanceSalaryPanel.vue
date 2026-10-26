@@ -347,11 +347,22 @@ onMounted(() => { void loadSalaryAccessStatus() })
       <Button size="small"
         severity="secondary"
         outlined
-        :loading="salaryExportingImage"
-        @click="exportSalarySummaryImage"
+        title="横版宽图，适合在电脑上查看"
+        :disabled="!!salaryExportingImage"
+        @click="exportSalarySummaryImage('desktop')"
       >
-        <FluentIcon :name="salaryExportingImage ? 'sync' : 'image'" :size="14" :class="{ spin: salaryExportingImage }" />
-        <span>导出图片</span>
+        <FluentIcon :name="salaryExportingImage === 'desktop' ? 'sync' : 'image'" :size="14" :class="{ spin: salaryExportingImage === 'desktop' }" />
+        <span>导出图片（电脑）</span>
+      </Button>
+      <Button size="small"
+        severity="secondary"
+        outlined
+        title="竖版长图，每人一张卡片，适合发到微信在手机上查看"
+        :disabled="!!salaryExportingImage"
+        @click="exportSalarySummaryImage('mobile')"
+      >
+        <FluentIcon :name="salaryExportingImage === 'mobile' ? 'sync' : 'phone'" :size="14" :class="{ spin: salaryExportingImage === 'mobile' }" />
+        <span>导出长图（手机）</span>
       </Button>
       <Button size="small" @click="printSalarySummaryPdf">
         <FluentIcon name="document-pdf" :size="14" />

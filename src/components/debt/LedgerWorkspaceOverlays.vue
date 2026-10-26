@@ -19,6 +19,7 @@ const {
   inlineAccDebt,
   inlineAccPaid,
   printGeneratedAt,
+  statementDocs,
   quickLedgerVisible,
   onQuickLedgerCreated,
   txModalVisible,
@@ -64,6 +65,7 @@ const {
     :active-ledger-count="activeLedgerCount"
     :inline-acc-debt="inlineAccDebt"
     :inline-acc-paid="inlineAccPaid"
+    :statement-docs="statementDocs"
     :generated-at="printGeneratedAt"
   />
   <QuickCustomerDialog

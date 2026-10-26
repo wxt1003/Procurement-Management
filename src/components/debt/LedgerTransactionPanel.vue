@@ -11,6 +11,7 @@ const {
   openEditTx,
   onDeleteTx,
   exportCurrentLedgerStatement,
+  statementLoading,
   canReviewDebt,
   openReviewDialog,
 } = useLedgerWorkspace()
@@ -49,9 +50,11 @@ function reviewedHint(tx: DebtTransaction) {
           severity="secondary"
           outlined
           class="pdf-export-btn"
+          :disabled="statementLoading"
           @click="exportCurrentLedgerStatement()"
         >
-          <FluentIcon name="document-pdf" :size="14" />
+          <!-- 打印前要先取出货明细（老系统单据要查老库），转圈表示在取 -->
+          <FluentIcon :name="statementLoading ? 'sync' : 'document-pdf'" :size="14" :class="{ spin: statementLoading }" />
           <span>打印对账单</span>
         </Button>
       </div>

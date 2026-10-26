@@ -2,6 +2,7 @@ import { ref, computed, nextTick } from 'vue'
 import type { Ledger } from '../types'
 import { moneyToCents, sumMoney } from '../utils/money'
 import { printWithPageRule } from '../utils/printPage'
+import { getLedgerStatementDocs, type DebtStatementDoc } from '../services/debtService'
 
 type PrintMode = 'ledger' | 'summary'
 
@@ -21,6 +22,9 @@ export function useLedgerPrint(
 ) {
   const printGeneratedAt = ref(formatPrintGeneratedAt())
   const printMode = ref<PrintMode>('ledger')
+  /** 对账单上欠款流水的出货明细：每次打印前现取，单据可能刚改过 */
+  const statementDocs = ref<Record<string, DebtStatementDoc>>({})
+  const statementLoading = ref(false)
 
   const debtSummaryRows = computed(() => {
     return ledgers.value
@@ -37,9 +41,23 @@ export function useLedgerPrint(
       showToast({ severity: 'warn', summary: '请先选择账本', life: 2000 })
       return
     }
+    if (statementLoading.value) return
+    const ledger = inlineLedger.value
+    statementLoading.value = true
+    try {
+      statementDocs.value = await getLedgerStatementDocs(ledger.id)
+    } catch {
+      // 明细没取到不拦打印：照旧只印单号
+      statementDocs.value = {}
+      showToast({ severity: 'warn', summary: '出货明细没取到', detail: '对账单只打印单号，可稍后重试', life: 3500 })
+    } finally {
+      statementLoading.value = false
+    }
+    // 等明细的工夫里切到了别的账本：不打
+    if (inlineLedger.value?.id !== ledger.id) return
     const previousTitle = document.title
     printMode.value = 'ledger'
-    document.title = `账本对账单-${inlineLedger.value.customer}-${inlineLedger.value.address}`
+    document.title = `账本对账单-${ledger.customer}-${ledger.address}`
     await nextTick()
     printWithPageRule('size: A4; margin: 12mm;')
     setTimeout(() => { document.title = previousTitle }, 600)
@@ -64,6 +82,8 @@ export function useLedgerPrint(
   return {
     printGeneratedAt,
     printMode,
+    statementDocs,
+    statementLoading,
     debtSummaryRows,
     debtSummaryTotal,
     debtSummaryTxCount,

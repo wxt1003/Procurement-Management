@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>客户对账单 · 带出货明细</title>
+<style>
+  /*
+   * 地址账本「打印对账单」改版原型：欠款流水的单号换成这张单的出货明细。
+   * 新系统单号查 sales_order_items，老系统单号查 lk361 的 bill / line，[运费] 这类费用没有明细。
+   * 示例数据照真实账本的结构编写，不含真实客户信息。
+   */
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #e5e7eb;
+    color: #111827;
+    font-family: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* ── 屏幕上的工具条（打印时隐藏） ── */
+  .toolbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
+    padding: 10px 20px;
+    background: #fff; border-bottom: 1px solid #d1d5db;
+    font-size: 13px;
+  }
+  .toolbar strong { font-size: 14px; }
+  .toolbar .seg { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 4px; overflow: hidden; }
+  .toolbar .seg button { padding: 4px 12px; border: 0; background: #fff; color: #334155; font: inherit; cursor: pointer; }
+  .toolbar .seg button + button { border-left: 1px solid #cbd5e1; }
+  .toolbar .seg button.on { background: #0f6cbd; color: #fff; }
+  .toolbar label { display: inline-flex; align-items: center; gap: 4px; color: #334155; cursor: pointer; }
+  .toolbar .print-btn { margin-left: auto; padding: 5px 14px; border: 0; border-radius: 4px; background: #0f6cbd; color: #fff; font: inherit; cursor: pointer; }
+  .toolbar .hint { flex-basis: 100%; color: #64748b; font-size: 12px; }
+
+  /* ── A4 纸面：屏幕上按 210mm 宽预览 ── */
+  .paper {
+    width: 210mm;
+    margin: 20px auto 40px;
+    padding: 12mm;
+    background: #fff;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, .12);
+  }
+
+  /* 细线：Chromium 把不足 1px 的边框凑成 1px，正式代码里用伪元素缩半画（见 LedgerPrintSheets.vue），原型直接写 1px 浅色线 */
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12mm; padding-bottom: 5mm; border-bottom: 1px solid #111827; }
+  .kicker { margin: 0 0 2mm; color: #475569; font-size: 9pt; font-weight: 600; letter-spacing: .08em; }
+  .head h1 { margin: 0; font-size: 18pt; line-height: 1.2; }
+  .addr { margin: 2mm 0 0; color: #334155; font-size: 10.5pt; }
+  .balance-box { min-width: 40mm; padding: 3mm 5mm; border: 1px solid #fecaca; border-radius: 2mm; background: #fff7f7; text-align: right; }
+  .balance-box span { display: block; color: #64748b; font-size: 8.5pt; font-weight: 600; }
+  .balance-box strong { display: block; margin-top: 1.5mm; color: #b91c1c; font-size: 17pt; line-height: 1; font-variant-numeric: tabular-nums; }
+
+  .meta { display: grid; grid-template-columns: auto auto 1fr auto; white-space: nowrap; gap: 2mm 6mm; margin-top: 4mm; font-size: 9pt; }
+  .meta span { color: #64748b; margin-right: 2mm; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin-top: 4mm; }
+  .stat { padding: 2.5mm 3mm; border: 1px solid #e2e8f0; border-radius: 2mm; background: #f8fafc; }
+  .stat span { display: block; color: #64748b; font-size: 8pt; font-weight: 600; }
+  .stat strong { display: block; margin-top: 1mm; font-size: 12pt; font-variant-numeric: tabular-nums; }
+  .stat.debt strong { color: #b91c1c; }
+  .stat.paid strong { color: #047857; }
+  .stat.off strong { color: #a16207; }
+
+  /* ── 流水表 ── */
+  .flow { width: 100%; margin-top: 5mm; border-collapse: collapse; table-layout: fixed; font-size: 9pt; }
+  .flow > thead > tr > th { padding: 2mm; background: #e2e8f0; border: 1px solid #cbd5e1; font-size: 8.5pt; font-weight: 600; text-align: left; }
+  .flow > thead { display: table-header-group; }
+  .flow > tbody > tr > td { padding: 2mm; border: 1px solid #cbd5e1; vertical-align: top; }
+  .num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .c-date { width: 20mm; }
+  .flow > tbody > tr > td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .c-type { width: 12mm; }
+  .c-amt { width: 23mm; }
+  .c-bal { width: 22mm; }
+  .plus { color: #b91c1c; }
+  .minus { color: #047857; }
+  .tag { display: inline-block; padding: .3mm 1.5mm; border-radius: 1mm; font-size: 7.5pt; font-weight: 600; white-space: nowrap; }
+  .tag.debt { background: #fee2e2; color: #991b1b; }
+  .tag.ret { background: #fef3c7; color: #92400e; }
+  .tag.paid { background: #dcfce7; color: #166534; }
+  .tag.off { background: #fef9c3; color: #854d0e; }
+  .tag.fee { background: #e0e7ff; color: #3730a3; }
+
+  /* 单据抬头：单号 + 来源 + 单据备注，单号缩小当参考 */
+  .doc-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1mm 3mm; }
+  .doc-title { font-weight: 600; }
+  .doc-no { color: #64748b; font-size: 8pt; font-family: Consolas, "JetBrains Mono", monospace; }
+  .doc-remark { color: #475569; font-size: 8pt; }
+  .doc-missing { margin-top: 1mm; color: #94a3b8; font-size: 8pt; font-style: italic; }
+
+  /* 出货明细子表 */
+  .items { width: 100%; margin-top: 1.5mm; border-collapse: collapse; table-layout: fixed; font-size: 8pt; }
+  .items th { padding: .8mm 1.2mm; border-bottom: 1px solid #cbd5e1; color: #64748b; font-weight: 600; text-align: left; white-space: nowrap; }
+  .items td { padding: .8mm 1.2mm; border-bottom: 1px dotted #e2e8f0; vertical-align: top; word-break: break-all; }
+  .items tr:last-child td { border-bottom: 0; }
+  .items .sum td { border-top: 1px solid #cbd5e1; color: #475569; font-weight: 600; }
+  .items .pos { color: #475569; }
+  .items .nw { white-space: nowrap; word-break: normal; }
+  .items .zero { color: #94a3b8; }
+
+  
+  .flow tr { break-inside: avoid; page-break-inside: avoid; }
+  /* 大单（十几行明细）允许跨页，不然整块被推到下一页留大片空白 */
+  .flow tr.big { break-inside: auto; page-break-inside: auto; }
+  .total-row td { background: #f1f5f9; font-weight: 600; }
+
+  .foot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14mm; margin-top: 12mm; font-size: 10pt; break-inside: avoid; }
+  .foot div { padding-top: 8mm; border-top: 1px solid #334155; }
+  .note { margin-top: 4mm; color: #94a3b8; font-size: 8pt; }
+
+  .hide-no .doc-no { display: none; }
+  .hide-pos .col-pos { display: none; }
+  .hide-price .col-price { display: none; }
+
+  @media print {
+    body { background: #fff; }
+    .toolbar { display: none; }
+    .paper { width: auto; margin: 0; padding: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <strong>对账单 · 带出货明细</strong>
+  <label><input type="checkbox" id="optNo" checked>显示单号</label>
+  <label><input type="checkbox" id="optPrice" checked>显示单价</label>
+  <label><input type="checkbox" id="optPos" checked>显示备注（贴砖位置）</label>
+  <button class="print-btn" onclick="window.print()">打印预览</button>
+  <div class="hint">示例数据照真实账本的结构编写（客户、地址、单号是假的）。覆盖：老系统出货单（含 14 行大单、0 元杂砖、加工费）、定金抵扣、抹零、老系统退货单、老系统查不到明细（09-10）、搬运费、新系统出货单（10-23）。</div>
+</div>
+
+<div class="paper" id="paper"></div>
+
+<script>
+/*
+ * 示例数据：照真实账本的结构编的（客户、地址、电话、单号都是假的）。
+ * bills = 老系统 bill/line 原样字段（金额是元）；extra 里不带 legacy 的是新系统 sales_order_items（金额是分）。
+ */
+const L = (name, spec, brand, pattern, unit, qty, price, remark = '') => ({ name, spec, brand, pattern, unit, qty, price, money: Math.round(qty * price * 100) / 100, remark })
+const DATA = {
+  ledger: { customer: '王女士', address: '滨江花园 12 栋 3-1', recipient: '王女士', phone: '138****6620' },
+  bills: {
+    'XSCKD-20260712-0005': { remark: '', lines: [
+      L('TF715F065DB', '750*1500', '', '', '片', 38, 95, '2、3楼公区'),
+      L('715F062DB', '750*1500', '', '', '片', 14, 100, '顶楼公区'),
+      L('TF715F065DB', '750*1500', '', '', '片', 158, 95, '-1、1楼公区'),
+      L('715F062DB', '750*1500', '', '', '片', 24, 100, '-2楼入户'),
+      L('TF918F011DBS', '900*1800', '特地', '', '片', 71, 165, '-2楼大厅'),
+    ] },
+    'XSCKD-20260714-0007': { remark: '订单1896 定金2000', lines: [
+      L('AT312U5', '300*1200*YG', '', '', '片', 540, 26, '1、2、3卧室'),
+    ] },
+    'XSCKD-20260806-0002': { remark: '订单2222 定金2000 下货到1楼', lines: [
+      L('215064', '600*1200', '/君悦', 'E13', '片', 9, 38, '负2楼'),
+      L('215065', '600*1200', '/君悦', 'E30', '片', 48, 38),
+      L('12700H', '600*1200', '', '', '片', 30, 45, '负1楼'),
+      L('12700', '600*1200', '', '', '片', 10, 45),
+      L('7564YP', '750*1500', '/君悦', 'DD5', '片', 6, 75, '1楼公区'),
+      L('215063', '600*1200', 'B1/君悦', 'E41', '片', 39, 38, '湿区 2片加工750*1200'),
+      L('TF715F061DB', '750*1500', '', '', '片', 4, 100, '2楼女儿卫'),
+      L('21568', '600*1200', 'A9/君悦', 'E102', '片', 36, 38),
+      L('TF715F067DB', '750*1500', '', '', '片', 4, 100, '儿子卫'),
+      L('126LM501', '600*1200', '', '', '片', 38, 42, '2楼老人卫'),
+      L('215063', '600*1200', 'B1/君悦', 'E41', '片', 40, 38, '3楼主卫'),
+      L('9FK9018-1115', '', '', '', '片', 6, 180),
+      L('215063', '600*1200', 'B1/君悦', 'E41', '片', 39, 38, '洗衣房'),
+      L('加工费', '', '', '', '元', 17, 12, '715直切'),
+    ] },
+    'XSCKD-20260821-0005': { remark: '', lines: [
+      L('215063', '600*1200', '/君悦', 'E41', '片', 9, 38, '1楼'),
+      L('126LM501', '600*1200', '', '', '片', 4, 42, '2楼'),
+      L('21568', '600*1200', 'A10/君悦', 'E102', '片', 18, 38, '负1楼天井'),
+      L('杂砖', '', '', '', '片', 26.5, 0, '715'),
+    ] },
+    'XSTHD-20260902-0001': { remark: '多出的退回', lines: [
+      L('4504', '400*800', 'C12/君悦', '14', '片', 7, 12),
+      L('6000', '600*600', 'B4/天地源', '', '片', 12, 6),
+      L('48012', '400*400', 'F1/新粤', '5', '片', 16, 6.8),
+    ] },
+  },
+  extra: {
+    'XSCKD-20261023-0002': { remark: '', lines: [
+      { code: '45505', spec: '400*800', color_code: '3Y', unit: '片', qty: 34, price_cents: 1400, amount_cents: 47600, remark: '厨房墙' },
+      { code: '45505', spec: '400*800', color_code: '2', unit: '片', qty: 14, price_cents: 1400, amount_cents: 19600, remark: '' },
+    ] },
+  },
+  txs: [],
+}
+const billCents = no => {
+  const b = DATA.bills[no]
+  if (b) return Math.round(b.lines.reduce((s, l) => s + l.money, 0) * 100)
+  return DATA.extra[no].lines.reduce((s, l) => s + l.amount_cents, 0)
+}
+DATA.txs = [
+  { type: 'DEBT', date: '2026-07-13', order_no: 'XSCKD-20260712-0005' },
+  { type: 'DEBT', date: '2026-07-15', order_no: 'XSCKD-20260714-0007' },
+  { type: 'PAYMENT', date: '2026-07-16', amount_cents: 200000, method: '农业银行', remark: '定金ID：65\n定金抵扣：1896' },
+  { type: 'PAYMENT', date: '2026-07-20', amount_cents: 4605500, method: '农业银行' },
+  { type: 'WRITE_OFF', date: '2026-07-20', amount_cents: 12000, write_off_reason: '抹零' },
+  { type: 'DEBT', date: '2026-08-07', order_no: 'XSCKD-20260806-0002' },
+  { type: 'PAYMENT', date: '2026-08-07', amount_cents: 200000, method: '农业银行', remark: '定金ID：86\n定金抵扣：2222' },
+  { type: 'DEBT', date: '2026-08-22', order_no: 'XSCKD-20260821-0005' },
+  { type: 'DEBT', date: '2026-09-03', order_no: 'XSTHD-20260902-0001' },
+  { type: 'DEBT', date: '2026-09-10', order_no: 'XSCKD-20260909-0011', amount_cents: 105100 },
+  { type: 'DEBT', date: '2026-09-19', order_no: '[搬运费]', amount_cents: 27000, remark: '9.19日搬运费' },
+  { type: 'PAYMENT', date: '2026-10-20', amount_cents: 500000, method: '微信' },
+  { type: 'DEBT', date: '2026-10-23', order_no: 'XSCKD-20261023-0002' },
+].map(tx => ({
+  method: '', remark: '', write_off_reason: '', ...tx,
+  amount_cents: tx.amount_cents ?? (tx.order_no.startsWith('XSTHD') ? -billCents(tx.order_no) : billCents(tx.order_no)),
+}))
+
+/** 整元不带小数，有角分就固定两位：¥9,870.20 */
+const fmt = cents => { const d = Math.abs(cents) % 100 ? 2 : 0; return '¥' + (Math.abs(cents) / 100).toLocaleString('zh-CN', { minimumFractionDigits: d, maximumFractionDigits: d }) }
+const fmtQty = q => Number.isInteger(q) ? String(q) : String(+q.toFixed(2))
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+/** 把新 / 老系统的明细统一成同一种行：金额都转成分 */
+function docOf(tx) {
+  const no = tx.order_no || ''
+  if (!no) return null
+  if (no.startsWith('[')) return { kind: 'fee', title: no.slice(1, -1) }
+  const isReturn = no.startsWith('XSTHD')
+  const sign = isReturn ? -1 : 1
+  const fresh = DATA.extra[no] && !DATA.extra[no].legacy ? DATA.extra[no] : null
+  if (fresh) {
+    return {
+      kind: isReturn ? 'return' : 'out', source: '新系统', no, remark: fresh.remark,
+      lines: fresh.lines.map(l => ({ name: l.code, spec: l.spec, color: l.color_code, unit: l.unit, qty: sign * l.qty, price: l.price_cents, money: sign * l.amount_cents, pos: l.remark })),
+    }
+  }
+  const bill = DATA.bills[no] || (DATA.extra[no] && DATA.extra[no].legacy ? DATA.extra[no] : null)
+  if (!bill) return { kind: isReturn ? 'return' : 'out', source: '老系统', no, missing: true }
+  return {
+    kind: isReturn ? 'return' : 'out', source: '老系统', no, remark: bill.remark,
+    lines: bill.lines.map(l => ({
+      name: l.name, spec: l.spec, color: [l.brand, l.pattern].filter(Boolean).join(' '), unit: l.unit,
+      qty: sign * l.qty, price: Math.round((l.price ?? 0) * 100), money: sign * Math.round((l.money ?? 0) * 100), pos: l.remark,
+    })),
+  }
+}
+
+function itemsTable(doc) {
+  const qtyByUnit = {}
+  for (const l of doc.lines) qtyByUnit[l.unit] = (qtyByUnit[l.unit] || 0) + l.qty
+  const qtyText = Object.entries(qtyByUnit).map(([u, q]) => `${fmtQty(q)} ${u}`).join(' + ')
+  const total = doc.lines.reduce((s, l) => s + l.money, 0)
+  return `<table class="items">
+    <colgroup><col style="width:24%"><col style="width:16%"><col style="width:13%"><col class="col-price" style="width:10%"><col style="width:14%"><col class="col-pos" style="width:23%"></colgroup>
+    <thead><tr><th>型号</th><th>规格</th><th class="num">数量</th><th class="num col-price">单价</th><th class="num">金额</th><th class="col-pos">备注</th></tr></thead>
+    <tbody>
+      ${doc.lines.map(l => `<tr>
+        <td>${esc(l.name)}</td><td class="nw">${esc(l.spec)}</td>
+        <td class="num">${fmtQty(l.qty)} ${esc(l.unit)}</td>
+        <td class="num col-price">${fmt(l.price)}</td>
+        <td class="num ${l.money === 0 ? 'zero' : ''}">${l.money < 0 ? '−' : ''}${fmt(l.money)}</td>
+        <td class="pos col-pos">${esc(l.pos)}</td></tr>`).join('')}
+      <tr class="sum"><td colspan="2">共 ${doc.lines.length} 项</td><td class="num">${qtyText}</td><td class="col-price"></td><td class="num">${total < 0 ? '−' : ''}${fmt(total)}</td><td class="col-pos"></td></tr>
+    </tbody></table>`
+}
+
+function render() {
+  const layout = 'a'
+  const paper = document.getElementById('paper')
+  paper.className = 'paper layout-' + layout
+    + (document.getElementById('optNo').checked ? '' : ' hide-no')
+    + (document.getElementById('optPrice').checked ? '' : ' hide-price')
+    + (document.getElementById('optPos').checked ? '' : ' hide-pos')
+
+  const txs = DATA.txs
+  let balance = 0, accDebt = 0, accPaid = 0, accOff = 0
+  const rows = txs.map(tx => {
+    if (tx.type === 'DEBT') { balance += tx.amount_cents; if (tx.amount_cents > 0) accDebt += tx.amount_cents; else accPaid -= tx.amount_cents }
+    else if (tx.type === 'PAYMENT') { balance -= tx.amount_cents; accPaid += tx.amount_cents }
+    else { balance -= tx.amount_cents; accOff += tx.amount_cents }
+    return { tx, balance, doc: tx.type === 'DEBT' ? docOf(tx) : null }
+  })
+
+  const L = DATA.ledger
+  const head = `
+    <header class="head">
+      <div>
+        <p class="kicker">客户账本对账单</p>
+        <h1>${esc(L.customer)}</h1>
+        <p class="addr">${esc(L.address)}</p>
+      </div>
+      <div class="balance-box"><span>当前欠款</span><strong>${fmt(balance)}</strong></div>
+    </header>
+    <div class="meta">
+      <div><span>联系人</span>${esc(L.recipient)}</div>
+      <div><span>联系电话</span>${esc(L.phone)}</div>
+      <div><span>对账期间</span>${txs[0].date} 至 ${txs[txs.length - 1].date}</div>
+      <div><span>打印时间</span>2026-10-26 21:30</div>
+    </div>
+    <div class="stats">
+      <div class="stat debt"><span>累计欠款</span><strong>${fmt(accDebt)}</strong></div>
+      <div class="stat paid"><span>累计收款</span><strong>${fmt(accPaid)}</strong></div>
+      <div class="stat off"><span>累计减免</span><strong>${fmt(accOff)}</strong></div>
+      <div class="stat debt"><span>当前欠款</span><strong>${fmt(balance)}</strong></div>
+    </div>`
+
+  const typeTag = r => {
+    const { tx, doc } = r
+    if (tx.type === 'PAYMENT') return '<span class="tag paid">收款</span>'
+    if (tx.type === 'WRITE_OFF') return '<span class="tag off">减免</span>'
+    if (doc?.kind === 'fee') return '<span class="tag fee">费用</span>'
+    if (doc?.kind === 'return') return '<span class="tag ret">退货</span>'
+    return '<span class="tag debt">出货</span>'
+  }
+  const summaryHead = r => {
+    const { tx, doc } = r
+    if (tx.type === 'PAYMENT') {
+      const deposit = (tx.remark || '').includes('定金抵扣')
+      return `<div class="doc-line"><span class="doc-title">${deposit ? '定金抵扣' : esc(tx.method || '收款')}</span>${tx.remark ? `<span class="doc-remark">${esc(tx.remark).replace(/\n/g, ' · ')}</span>` : ''}</div>`
+    }
+    if (tx.type === 'WRITE_OFF') return `<div class="doc-line"><span class="doc-title">减免 · ${esc(tx.write_off_reason || '其他')}</span>${tx.remark ? `<span class="doc-remark">${esc(tx.remark)}</span>` : ''}</div>`
+    if (!doc) return `<div class="doc-line"><span class="doc-title">欠款</span>${tx.remark ? `<span class="doc-remark">${esc(tx.remark)}</span>` : ''}</div>`
+    if (doc.kind === 'fee') return `<div class="doc-line"><span class="doc-title">${esc(doc.title)}</span>${tx.remark ? `<span class="doc-remark">${esc(tx.remark)}</span>` : ''}</div>`
+    const title = doc.kind === 'return' ? '退货' : '出货'
+    const count = doc.missing ? '' : ` · ${doc.lines.length} 项`
+    return `<div class="doc-line"><span class="doc-title">${title}${count}</span><span class="doc-no">${esc(doc.no)}</span>${doc.remark ? `<span class="doc-remark">${esc(doc.remark)}</span>` : ''}</div>`
+  }
+  const detail = doc => {
+    if (!doc || doc.kind === 'fee') return ''
+    if (doc.missing) return `<div class="doc-missing">老系统里没有找到这张单据的商品明细</div>`
+    return itemsTable(doc)
+  }
+  const amountCell = r => {
+    const out = r.tx.type === 'DEBT' && r.tx.amount_cents >= 0
+    return `<td class="num ${out ? 'plus' : 'minus'}">${out ? '+' : '−'}${fmt(r.tx.amount_cents)}</td>`
+  }
+  const balanceCell = r => `<td class="num">${r.balance < 0 ? '结余 ' : ''}${fmt(r.balance)}</td>`
+  const big = r => r.doc?.lines?.length > 8 ? 'big' : ''
+
+  let body
+  if (layout === 'a') {
+    body = rows.map(r => `<tr class="${big(r)}">
+      <td>${r.tx.date}</td><td>${typeTag(r)}</td>
+      <td>${summaryHead(r)}${detail(r.doc)}</td>
+      ${amountCell(r)}${balanceCell(r)}</tr>`).join('')
+  } else {
+    body = rows.map(r => {
+      const d = detail(r.doc)
+      return `<tr class="${d ? 'has-detail' : ''}">
+        <td>${r.tx.date}</td><td>${typeTag(r)}</td><td>${summaryHead(r)}</td>${amountCell(r)}${balanceCell(r)}</tr>`
+        + (d ? `<tr class="detail-row ${big(r)}"><td colspan="5">${d}</td></tr>` : '')
+    }).join('')
+  }
+
+  paper.innerHTML = head + `
+    <table class="flow">
+      <colgroup><col class="c-date"><col class="c-type"><col><col class="c-amt"><col class="c-bal"></colgroup>
+      <thead><tr><th>日期</th><th>类型</th><th>摘要 / 出货明细</th><th class="num">发生额</th><th class="num">结存余额</th></tr></thead>
+      <tbody>${body}
+        <tr class="total-row"><td colspan="3" class="num">当前欠款</td><td></td><td class="num plus">${fmt(balance)}</td></tr>
+      </tbody>
+    </table>
+    <p class="note">出货明细按单据原样列出：老系统单据取自老系统数据库，金额以单据为准；退货单数量、金额记为负数。</p>
+    <footer class="foot"><div>核对人：</div><div>客户确认：</div><div>日期：</div></footer>`
+}
+
+;['optNo', 'optPrice', 'optPos'].forEach(id => document.getElementById(id).addEventListener('change', render))
+render()
+</script>
+</body>
+</html>

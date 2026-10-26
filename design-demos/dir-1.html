@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>客户往来管理 · 方案一（dir-1）：全宽单表 + 行内手风琴双联展开</title>
+<link rel="stylesheet" href="../src/styles/fluent-tokens.css">
+<style>
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../src/assets/fonts/HarmonyOSSansSC-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../src/assets/fonts/HarmonyOSSansSC-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../src/assets/fonts/HarmonyOSSansSC-Semibold.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../src/assets/fonts/HarmonyOSSansSC-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+
+:root {
+  --fui-brand: #0F6CBD;
+  --fui-brand-hover: #115EA3;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #EBF3FC;
+  --fui-brand-subtle-hover: #CFE4FA;
+  --fui-brand-border: #B4D6FA;
+  --fui-on-brand: #FFFFFF;
+  --fui-neutral-bg-1: #ffffff;
+  --fui-neutral-bg-2: #f8fafc;
+  --fui-neutral-bg-3: #f1f5f9;
+  --fui-neutral-bg-4: #e2e8f0;
+  --fui-neutral-hover: rgba(15, 23, 42, .035);
+  --fui-segmented-bg: #f1f5f9;
+  --fui-text-1: #1e293b;
+  --fui-text-2: #334155;
+  --fui-text-3: #475569;
+  --fui-text-disabled: #64748b;
+  --fui-stroke-1: #cbd5e1;
+  --fui-stroke-2: #e2e8f0;
+  --fui-stroke-subtle: #f1f5f9;
+  --fui-stroke-focus-1: #0F6CBD;
+  --fui-danger-fg: #b91c1c;
+  --fui-danger-bg: #fef2f2;
+  --fui-danger-stroke: #fecaca;
+  --fui-success-fg: #15803d;
+  --fui-success-bg: #f0fdf4;
+  --fui-success-stroke: #bbf7d0;
+  --fui-warning-fg: #92400e;
+  --fui-warning-bg: #fefce8;
+  --fui-warning-stroke: #fde68a;
+  --fui-radius-sm: 2px;
+  --fui-radius-md: 4px;
+  --fui-radius-lg: 8px;
+  --fui-radius-full: 9999px;
+  --fui-font-base: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, sans-serif;
+  --fui-font-number: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --fui-page-bg: #FFFFFF;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  font-family: var(--fui-font-base);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--fui-text-1);
+  background: var(--fui-page-bg);
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-feature-settings: 'tnum'; }
+.fui-icon { display: inline-block; vertical-align: middle; flex-shrink: 0; fill: currentColor; }
+
+/* ── 顶部原型方案导航条 ── */
+.demo-switcher {
+  height: 36px;
+  padding: 0 20px;
+  background: var(--fui-neutral-bg-3);
+  border-bottom: 1px solid var(--fui-stroke-1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--fui-text-2);
+}
+.demo-links { display: flex; align-items: center; gap: 6px; }
+.demo-links a {
+  padding: 3px 10px;
+  border-radius: var(--fui-radius-md);
+  text-decoration: none;
+  color: var(--fui-text-2);
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+.demo-links a:hover { background: var(--fui-neutral-bg-1); }
+.demo-links a.active {
+  background: var(--fui-brand);
+  color: var(--fui-on-brand);
+  font-weight: 600;
+}
+
+/* ── 主工作区 ── */
+.workspace {
+  height: calc(100vh - 36px);
+  display: flex;
+  flex-direction: column;
+  padding: 0 20px 14px;
+  overflow: hidden;
+  background: var(--fui-page-bg);
+}
+
+/* ── 1. 紧凑页头 + 一体式账龄比例横梁（省去原本双层 135px 占高，解决字号倒挂） ── */
+.top-bar {
+  margin: 0 -20px;
+  padding: 10px 20px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+}
+.title-group { display: flex; align-items: baseline; gap: 12px; }
+.title-group h1 { font-size: 16px; font-weight: 600; color: var(--fui-text-1); }
+.title-sub { font-size: 12px; color: var(--fui-text-3); }
+
+.kpi-group {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-left: 16px;
+  border-left: 1px solid var(--fui-stroke-2);
+  flex: 1;
+}
+.hero-kpi {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-right: 16px;
+  border-right: 1px solid var(--fui-stroke-2);
+}
+.hero-kpi-label { font-size: 12px; font-weight: 500; color: var(--fui-text-3); }
+.hero-kpi-val { font-size: 20px; font-weight: 600; color: var(--fui-danger-fg); }
+
+.sub-kpis { display: flex; align-items: center; gap: 8px; }
+.kpi-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--fui-radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 12px;
+  color: var(--fui-text-2);
+}
+.kpi-pill.clickable { cursor: pointer; border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-2); }
+.kpi-pill.clickable:hover { border-color: var(--fui-brand-border); }
+.kpi-pill.active { background: var(--fui-brand-subtle); border-color: var(--fui-brand-border); color: var(--fui-brand); font-weight: 600; }
+.kpi-pill strong { font-size: 14px; font-weight: 600; color: inherit; }
+
+.primary-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--fui-radius-md);
+  border: 1px solid var(--fui-brand);
+  background: var(--fui-brand);
+  color: var(--fui-on-brand);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.primary-btn:hover { background: var(--fui-brand-hover); }
+
+/* ── 2. 一体式四档账龄比例条与筛选卡 ── */
+.aging-ribbon {
+  margin: 10px 0 6px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  flex-shrink: 0;
+}
+.bucket-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 14px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.bucket-btn:hover { background: var(--fui-neutral-bg-2); border-color: var(--fui-stroke-1); }
+.bucket-btn.active {
+  background: var(--fui-brand-subtle);
+  border-color: var(--fui-brand);
+}
+.bucket-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+.bucket-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+.bucket-dot { width: 8px; height: 8px; border-radius: 2px; background: var(--bk-color); }
+.bucket-pct { font-size: 12px; font-weight: 600; color: var(--fui-text-3); }
+.bucket-mid {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.bucket-amt { font-size: 16px; font-weight: 600; color: var(--fui-text-1); }
+.bucket-btn.bk-b4 .bucket-amt { color: var(--fui-danger-fg); }
+.bucket-cnt { font-size: 12px; color: var(--fui-text-3); }
+.bucket-bar {
+  height: 3px;
+  background: var(--fui-neutral-bg-3);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.bucket-bar > i { display: block; height: 100%; background: var(--bk-color); }
+
+.bk-b1 { --bk-color: #475569; }
+.bk-b2 { --bk-color: #ca8a04; }
+.bk-b3 { --bk-color: #ea580c; }
+.bk-b4 { --bk-color: #dc2626; }
+
+/* ── 3. 过滤工具栏 ── */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0 10px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.seg-group {
+  display: inline-flex;
+  padding: 2px;
+  background: var(--fui-segmented-bg);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+}
+.seg-group button {
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fui-text-2);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.seg-group button.active {
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-brand);
+  font-weight: 600;
+}
+.toggle-pill {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  font-size: 12px;
+  color: var(--fui-text-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.toggle-pill.active {
+  background: var(--fui-brand-subtle);
+  border-color: var(--fui-brand-border);
+  color: var(--fui-brand);
+  font-weight: 600;
+}
+.clear-btn {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--fui-brand-border);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.filter-summary { font-size: 12px; color: var(--fui-text-3); margin-left: 4px; }
+.search-wrap {
+  margin-left: auto;
+  position: relative;
+  width: 300px;
+}
+.search-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px 0 30px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  font-size: 13px;
+  background: var(--fui-neutral-bg-1);
+  outline: none;
+}
+.search-input:focus { border-color: var(--fui-brand); }
+.search-ic { position: absolute; left: 9px; top: 8px; color: var(--fui-text-3); pointer-events: none; }
+
+/* ── 4. 主表格卡片（行内手风琴展开核心） ── */
+.table-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  overflow: hidden;
+}
+.table-scroll { flex: 1; min-height: 0; overflow: auto; }
+.main-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 14px;
+}
+.main-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--fui-neutral-bg-2);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fui-text-3);
+  text-align: left;
+  white-space: nowrap;
+}
+.col-caret { width: 64px; }
+.col-cust { width: 28%; }
+.col-type { width: 16%; }
+.col-age { width: 16%; }
+.col-debt { width: 18%; text-align: right !important; }
+.col-last { width: 12%; }
+.col-act { width: 100px; text-align: right !important; }
+
+.th-sort {
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.th-sort.active { color: var(--fui-brand); font-weight: 600; }
+
+.cust-row {
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+.cust-row:hover { background: var(--fui-neutral-hover); }
+.cust-row.is-expanded {
+  background: var(--fui-brand-subtle);
+}
+.cust-row td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  vertical-align: middle;
+}
+.cust-row.is-expanded td {
+  border-bottom-color: var(--fui-brand-border);
+}
+
+.caret-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fui-text-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+.caret-box {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--fui-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.cust-row.is-expanded .caret-box {
+  transform: rotate(90deg);
+  background: var(--fui-brand);
+  color: var(--fui-on-brand);
+}
+
+/* 客户名与电话同行排布，消除原本松散的双行割裂感 */
+.cust-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.cust-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cust-phone {
+  font-size: 12px;
+  color: var(--fui-text-3);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 1px 4px;
+  border-radius: var(--fui-radius-sm);
+  flex-shrink: 0;
+}
+.cust-phone:hover { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.match-badge {
+  margin-top: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: var(--fui-radius-sm);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.type-cell { display: flex; align-items: center; gap: 8px; }
+.type-pill {
+  padding: 1px 7px;
+  border-radius: var(--fui-radius-full);
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.type-company { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
+.type-individual { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.type-retail { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.site-count { font-size: 12px; color: var(--fui-text-3); }
+
+/* 去掉原本花哨的双重进度条，只留干净语义胶囊 + 右对齐等宽金额 */
+.age-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--fui-radius-md);
+  font-size: 12px;
+  font-weight: 600;
+}
+.age-badge.bk-b1 { background: var(--fui-neutral-bg-3); color: var(--fui-text-2); }
+.age-badge.bk-b2 { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border: 1px solid var(--fui-warning-stroke); }
+.age-badge.bk-b3 { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border: 1px solid var(--fui-danger-stroke); }
+.age-badge.bk-b4 { background: var(--fui-danger-fg); color: #ffffff; }
+.age-badge.bk-none { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+
+.debt-val { font-size: 15px; font-weight: 600; }
+.amt-debt { color: var(--fui-danger-fg); }
+.amt-settled { color: var(--fui-text-3); }
+.amt-credit { color: var(--fui-brand); }
+
+.row-btn {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.row-btn:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
+
+/* ── 行内展开的双联客户往来子工作区（替代原抽屉） ── */
+.expand-row td {
+  padding: 0;
+  background: var(--fui-neutral-bg-2);
+  border-bottom: 2px solid var(--fui-brand-border);
+}
+.inline-dossier {
+  border-left: 3px solid var(--fui-brand);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dossier-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+.dossier-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--fui-text-2);
+}
+.dossier-meta strong { color: var(--fui-text-1); font-size: 14px; }
+.dossier-actions { display: flex; align-items: center; gap: 8px; }
+.act-btn {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.act-btn:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
+.act-btn.brand { background: var(--fui-brand); border-color: var(--fui-brand); color: #ffffff; }
+
+.dossier-grid {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: 16px;
+  align-items: start;
+}
+.sub-panel {
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  overflow: hidden;
+}
+.sub-head {
+  padding: 8px 12px;
+  background: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.sub-head h3 { font-size: 13px; font-weight: 600; color: var(--fui-text-1); }
+.sub-hint { color: var(--fui-text-3); font-size: 12px; }
+
+.site-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.site-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.site-item:last-child { border-bottom: none; }
+.site-item:hover { background: var(--fui-neutral-hover); }
+.site-item.active {
+  background: var(--fui-brand-subtle);
+  border-left: 3px solid var(--fui-brand);
+  padding-left: 9px;
+}
+.site-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.site-addr { font-size: 14px; font-weight: 600; color: var(--fui-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.site-sub { font-size: 12px; color: var(--fui-text-3); }
+.site-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+.tx-pills { display: inline-flex; gap: 4px; }
+.tx-pills button {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-sm);
+  background: var(--fui-neutral-bg-1);
+  font-size: 12px;
+  color: var(--fui-text-2);
+  cursor: pointer;
+}
+.tx-pills button.active {
+  background: var(--fui-brand);
+  border-color: var(--fui-brand);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.tx-subtable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tx-subtable th {
+  padding: 6px 10px;
+  background: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fui-text-3);
+  text-align: left;
+}
+.tx-subtable td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  font-size: 13px;
+}
+.kind-pill {
+  padding: 1px 6px;
+  border-radius: var(--fui-radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+}
+.kind-debt { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.kind-pay { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+
+.table-foot {
+  padding: 8px 14px;
+  background: var(--fui-neutral-bg-2);
+  border-top: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--fui-text-3);
+  flex-shrink: 0;
+}
+
+/* 对账单弹窗 */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, .35);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+.modal-mask.open { display: flex; }
+.modal-card {
+  width: 640px;
+  max-width: 94vw;
+  background: #ffffff;
+  border-radius: 8px;
+  border: 1px solid var(--fui-stroke-1);
+  overflow: hidden;
+}
+.modal-head {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.modal-body { padding: 16px 18px; font-size: 14px; }
+</style>
+</head>
+<body>
+  <nav class="demo-switcher meta" aria-label="原型方案切换">
+    <div><strong>客户往来管理 · 去抽屉化交互重构原型</strong>（点击任意客户行直接在行内展开/收起工地与流水，支持 ↑/↓ 键切换客户）</div>
+    <div class="demo-links">
+      <a href="thumbs.html">六候选总览</a>
+      <a href="dir-1.html" class="active">方案一：全宽单表 + 行内手风琴展开</a>
+      <a href="dir-2.html">方案二：左表右档常驻分屏</a>
+      <a href="dir-3.html">方案三：原位下钻宽幅对账单</a>
+    </div>
+  </nav>
+
+  <div class="workspace" role="main">
+    <!-- 1. 紧凑顶栏：解决原版子项比总项字号还大的倒挂问题 -->
+    <header class="top-bar">
+      <div class="title-group">
+        <h1>客户往来管理</h1>
+        <span class="title-sub">点击客户行原位展开送货工地账本与往来流水</span>
+      </div>
+
+      <div class="kpi-group" id="kpiGroup"></div>
+
+      <button type="button" class="primary-btn" id="newCustBtn">
+        <span>＋ 新建客户档案</span>
+      </button>
+    </header>
+
+    <!-- 2. 四档账龄看板筛选器 -->
+    <section class="aging-ribbon" id="agingRibbon" aria-label="账龄分档筛选"></section>
+
+    <!-- 3. 过滤工具栏 -->
+    <div class="filter-bar">
+      <div class="seg-group" id="typeSeg"></div>
+      <button type="button" class="toggle-pill" id="onlyDebtBtn">仅看欠款客户</button>
+      <button type="button" class="toggle-pill" id="inactiveBtn">显示不活跃</button>
+      <button type="button" class="clear-btn" id="clearBtn" style="display:none">清除筛选</button>
+      <span class="filter-summary tnum" id="filterSummary"></span>
+
+      <div class="search-wrap">
+        <svg viewBox="0 0 20 20" class="fui-icon search-ic" style="width:14px;height:14px"><path d="M13.73 14.436a6.5 6.5 0 1 1 .707-.707l3.416 3.418a.5.5 0 0 1-.637.764l-.07-.057zm-.71-.71a5.5 5.5 0 1 0-.707.707z"/></svg>
+        <input type="search" class="search-input" id="searchInput" placeholder="搜索客户姓名、电话、工地地址或收货人…" />
+      </div>
+    </div>
+
+    <!-- 4. 客户主表（内嵌手风琴展开） -->
+    <section class="table-card">
+      <div class="table-scroll">
+        <table class="main-table">
+          <thead>
+            <tr>
+              <th class="col-caret">序号</th>
+              <th class="col-cust">客户名称 / 联系电话</th>
+              <th class="col-type">类型 / 关联工地</th>
+              <th class="col-age">
+                <button type="button" class="th-sort" id="sortAge">账龄状态 <span id="sortAgeArrow"></span></button>
+              </th>
+              <th class="col-debt">
+                <button type="button" class="th-sort active" id="sortDebt">待收欠款 <span id="sortDebtArrow">↓</span></button>
+              </th>
+              <th class="col-last">最近赊销</th>
+              <th class="col-act">操作</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <footer class="table-foot">
+        <span id="footInfo" class="tnum"></span>
+        <span>提示：点击任意行展开工地账本与往来流水，按键盘 ↑ / ↓ 可直接切换展开的客户</span>
+      </footer>
+    </section>
+  </div>
+
+  <!-- 对账单打印预览弹窗 -->
+  <div class="modal-mask" id="printMask">
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong>客户往来对账单预览</strong>
+        <button type="button" class="row-btn" id="closePrintBtn">关闭</button>
+      </div>
+      <div class="modal-body" id="printBody"></div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const AGING_BUCKETS = [
+    { key: 'b1', label: '0–30 天', name: '正常', min: 0, max: 30 },
+    { key: 'b2', label: '31–60 天', name: '关注', min: 31, max: 60 },
+    { key: 'b3', label: '61–90 天', name: '逾期', min: 61, max: 90 },
+    { key: 'b4', label: '90 天以上', name: '严重', min: 91, max: Infinity },
+  ];
+
+  const SPECS = [
+    ['宏远建筑劳务有限公司', 'COMPANY', '13306518899', 'ACTIVE', 377, '2026-06-28', [
+      ['未来科技城安置房 2 期 9#', '赵项目', '13606712345', '2026-06-28', 46800, 10],
+      ['未来科技城安置房 2 期 11#', '赵项目', '13606712345', '2026-05-29', 21500, 7],
+      ['五常湿地 民宿 3 号楼', '吴老板', '13588004567', '2026-10-05', 15980, 6],
+      ['良渚文化村 玉鸟苑 6-302', '钱工', '13968001234', '2026-07-30', 7600, 5],
+      ['仓前街道办 食堂改造', '孙主任', '13819002345', '2026-08-26', 4200, 4],
+      ['西溪诚园 4-1-902', '郑女士', '13738005678', '2026-09-26', 2880, 3],
+      ['闲林中学 教学楼卫生间', '周老师', '13777003456', '2026-09-04', 0, 4],
+    ]],
+    ['杭州木森家居有限公司', 'COMPANY', '0571-88213456', 'ACTIVE', 187, '2026-09-17', [
+      ['九堡家居城 A 馆 2F-18', '林店长', '15067120987', '2026-08-12', 32400, 8],
+      ['下沙物流园 7 号库', '仓管小周', '18758100221', '2026-09-17', 12780, 6],
+    ]],
+    ['华信装饰工程有限公司', 'COMPANY', '13905716688', 'ACTIVE', 103, '2026-10-17', [
+      ['滨江花园 12 栋 1802', '刘工', '13757112233', '2026-10-17', 18620, 9],
+      ['金地天悦 3-2-601', '陈经理', '13867403321', '2026-10-12', 9340, 7],
+      ['城西工业园 B 区仓库', '库管', '13905716688', '2026-09-16', 0, 6],
+    ]],
+    ['浙江正泰建材贸易有限公司', 'COMPANY', '0571-86907788', 'ACTIVE', 25, '2026-10-21', [
+      ['滨江 物联网街 451 号', '采购部 黄女士', '13516719900', '2026-10-21', 27350, 6],
+    ]],
+    ['杭州优居全屋定制有限公司', 'COMPANY', '0571-85123987', 'ACTIVE', 33, '2026-10-24', [
+      ['东新路 优居展厅', '设计部 潘工', '13757109988', '2026-10-24', 14980, 6],
+      ['半山 国家森林公园 样板间', '潘工', '13757109988', '2026-10-11', 6720, 3],
+      ['拱墅 运河天地 2-1205', '潘工', '13757109988', '2026-10-19', 3380, 3],
+    ]],
+    ['萧山速达装修队', 'COMPANY', '13958106677', 'ACTIVE', 38, '2026-10-22', [
+      ['萧山万达广场 C 座 1203', '何队长', '13958106677', '2026-10-22', 11360, 5],
+      ['湘湖壹号 别墅 17 号', '何队长', '13958106677', '2026-10-18', 8420, 4],
+    ]],
+    ['临平佳美装饰', 'COMPANY', '13600581234', 'ACTIVE', 115, '2026-09-30', [
+      ['临平 东湖街道 星光街 88 号', '佳美 小马', '13600581234', '2026-09-09', 9860, 6],
+      ['乔司 方桥工业区 12 号', '佳美 小马', '13600581234', '2026-09-30', 3120, 4],
+    ]],
+    ['朱国平', 'INDIVIDUAL', '13958031234', 'ACTIVE', 136, '2026-08-17', [
+      ['余杭 闲林 万景山庄 21 号', '朱国平', '13958031234', '2026-08-17', 12400, 5],
+    ]],
+    ['富阳鑫达装饰工程部', 'COMPANY', '13305881234', 'ACTIVE', 78, '2026-09-28', [
+      ['富阳 银湖街道 鑫达仓库', '鑫达 老胡', '13305881234', '2026-09-28', 8870, 5],
+    ]],
+    ['王建国', 'INDIVIDUAL', '13588012345', 'ACTIVE', 45, '2026-10-20', [
+      ['阳光里小区 5 幢 302', '王建国', '13588012345', '2026-10-20', 6850, 5],
+    ]],
+    ['钱塘新区工地直供', 'RETAIL', '13757189000', 'ACTIVE', 55, '2026-10-08', [
+      ['义蓬 工地临时库', '直供班组', '13757189000', '2026-10-08', 6230, 5],
+    ]],
+    ['张伟', 'INDIVIDUAL', '18667101234', 'ACTIVE', 72, '2026-10-15', [
+      ['紫金港公寓 7-702', '张伟', '18667101234', '2026-10-15', 5420, 4],
+    ]],
+    ['陈志强', 'INDIVIDUAL', '13867409876', 'ACTIVE', 58, '2026-10-07', [
+      ['丁桥 惠和苑 3-2-501', '陈志强', '13867409876', '2026-10-07', 4680, 4],
+    ]],
+    ['萧山义桥装饰材料店', 'RETAIL', '13757150011', 'ACTIVE', 61, '2026-10-13', [
+      ['义桥 老街 56 号', '店主', '13757150011', '2026-10-13', 4430, 4],
+    ]],
+    ['吴海波', 'INDIVIDUAL', '13616543210', 'ACTIVE', 66, '2026-08-21', [
+      ['三墩 金色黎明 11-602', '吴海波', '13616543210', '2026-08-21', 3900, 2],
+    ]],
+    ['李秀英', 'INDIVIDUAL', '13757198765', 'ACTIVE', 19, '2026-10-24', [
+      ['绿城桂花园 18-1-1101', '李秀英', '13757198765', '2026-10-24', 3260, 3],
+    ]],
+    ['郑丽华', 'INDIVIDUAL', '13757034567', 'ACTIVE', 0, '2026-10-14', [
+      ['新天地 丽晶国际 2-1801', '郑丽华', '13757034567', '2026-10-14', -800, 3],
+    ]],
+    ['刘芳', 'INDIVIDUAL', '15925687412', 'ACTIVE', 0, '2026-09-26', [
+      ['大关苑 东三区 22-401', '刘芳', '15925687412', '2026-09-26', 0, 4],
+    ]],
+    ['宋先生（历史归档）', 'INDIVIDUAL', '13906540011', 'INACTIVE', 520, '2025-10-11', [
+      ['湖墅南路 和睦新村 2-401', '宋先生', '13906540011', '2025-10-11', 1260, 4],
+    ]],
+  ];
+
+  const customers = SPECS.map(([name, type, phone, status, days, lastDebtDate, siteSpecs], idx) => {
+    const id = idx + 1;
+    const ledgers = siteSpecs.map(([address, recipient, recipientPhone, lastTx, total, txCount], sIdx) => ({
+      id: id * 100 + sIdx + 1,
+      customerId: id,
+      address,
+      recipient,
+      recipientPhone,
+      lastTx,
+      total,
+      txCount,
+    }));
+    const totalDebt = ledgers.reduce((s, l) => s + l.total, 0);
+    const txs = [];
+    ledgers.forEach((l, sIdx) => {
+      txs.push(
+        { id: l.id * 10 + 1, ledgerId: l.id, date: l.lastTx, type: 'DEBT', desc: '销售单 XS' + l.lastTx.replace(/-/g, '') + '-0' + (sIdx + 1) + ' 瓷砖及辅料出库', amount: Math.max(1800, Math.abs(l.total) + 1200), balance: l.total },
+        { id: l.id * 10 + 2, ledgerId: l.id, date: '2026-09-28', type: 'PAYMENT', desc: '银行转账收款核销', amount: 1200, balance: Math.max(0, l.total - 1200) },
+      );
+    });
+    return { id, name, type, phone, status, days: totalDebt > 0 ? days : null, lastDebtDate, totalDebt, activeLedgers: ledgers.length, ledgers, txs };
+  });
+
+  const state = {
+    bucket: '',
+    type: '',
+    onlyDebt: false,
+    showInactive: false,
+    search: '',
+    sortKey: 'debt',
+    sortDir: 'desc',
+    expandedId: 1,
+    activeLedgerId: null,
+    txKind: '',
+  };
+
+  function bucketOf(c) {
+    if (c.totalDebt <= 0 || c.days === null) return null;
+    return AGING_BUCKETS.find(b => c.days >= b.min && c.days <= b.max) || null;
+  }
+  function chipOf(c) {
+    const b = bucketOf(c);
+    if (!b) return c.totalDebt < 0 ? { text: '预存结余', cls: 'bk-none' } : { text: '已结清', cls: 'bk-none' };
+    return { text: b.name + ' ' + c.days + '天', cls: 'bk-' + b.key };
+  }
+  function fmtMoney(v) {
+    const n = Number(v || 0);
+    const s = Math.abs(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return n < 0 ? '(¥' + s + ')' : '¥' + s;
+  }
+  function typeLabel(t) { return t === 'COMPANY' ? '公司' : t === 'RETAIL' ? '零售' : '个人'; }
+  function typeCls(t) { return t === 'COMPANY' ? 'type-company' : t === 'RETAIL' ? 'type-retail' : 'type-individual'; }
+
+  function render() {
+    const activePool = customers.filter(c => state.showInactive || c.status !== 'INACTIVE');
+    const debtors = activePool.filter(c => c.status !== 'INACTIVE' && c.totalDebt > 0);
+    const totalDebt = debtors.reduce((s, c) => s + c.totalDebt, 0);
+
+    document.getElementById('kpiGroup').innerHTML =
+      '<div class="hero-kpi"><span class="hero-kpi-label">待收欠款总额</span><strong class="hero-kpi-val tnum">' + fmtMoney(totalDebt) + '</strong></div>' +
+      '<div class="sub-kpis">' +
+        '<button type="button" class="kpi-pill clickable' + (state.onlyDebt ? ' active' : '') + '" id="kpiDebtBtn"><span>待收客户</span><strong class="tnum">' + debtors.length + '</strong><span>位</span></button>' +
+        '<span class="kpi-pill"><span>档案总数</span><strong class="tnum">' + activePool.length + '</strong><span>位</span></span>' +
+        '<span class="kpi-pill"><span>送货工地账本</span><strong class="tnum">' + activePool.reduce((s, c) => s + c.activeLedgers, 0) + '</strong><span>个</span></span>' +
+      '</div>';
+
+    document.getElementById('kpiDebtBtn').onclick = () => { state.onlyDebt = !state.onlyDebt; render(); };
+
+    document.getElementById('agingRibbon').innerHTML = AGING_BUCKETS.map(b => {
+      const hit = debtors.filter(c => bucketOf(c)?.key === b.key);
+      const amt = hit.reduce((s, c) => s + c.totalDebt, 0);
+      const pct = totalDebt > 0 ? ((amt / totalDebt) * 100).toFixed(1) + '%' : '0%';
+      return '<button type="button" class="bucket-btn bk-' + b.key + (state.bucket === b.key ? ' active' : '') + '" data-bk="' + b.key + '">' +
+        '<div class="bucket-top"><span class="bucket-tag"><span class="bucket-dot"></span><span>' + b.label + '（' + b.name + '）</span></span><span class="bucket-pct tnum">' + pct + '</span></div>' +
+        '<div class="bucket-mid"><strong class="bucket-amt tnum">' + fmtMoney(amt) + '</strong><span class="bucket-cnt tnum">' + hit.length + ' 位客户</span></div>' +
+        '<div class="bucket-bar"><i style="width:' + pct + '"></i></div>' +
+      '</button>';
+    }).join('');
+
+    const types = [['全部', '', activePool.length], ['公司', 'COMPANY', activePool.filter(c => c.type === 'COMPANY').length], ['个人', 'INDIVIDUAL', activePool.filter(c => c.type === 'INDIVIDUAL').length], ['零售', 'RETAIL', activePool.filter(c => c.type === 'RETAIL').length]];
+    document.getElementById('typeSeg').innerHTML = types.map(([lbl, val, cnt]) =>
+      '<button type="button" class="' + (state.type === val ? 'active' : '') + '" data-type="' + val + '"><span>' + lbl + '</span><span class="tnum">(' + cnt + ')</span></button>'
+    ).join('');
+
+    document.getElementById('onlyDebtBtn').classList.toggle('active', state.onlyDebt);
+    document.getElementById('inactiveBtn').classList.toggle('active', state.showInactive);
+
+    const q = state.search.trim().toLowerCase();
+    const filtered = activePool.filter(c => {
+      if (state.type && c.type !== state.type) return false;
+      if (state.onlyDebt && c.totalDebt <= 0) return false;
+      if (state.bucket && bucketOf(c)?.key !== state.bucket) return false;
+      if (!q) return true;
+      if (c.name.toLowerCase().includes(q) || (c.phone || '').includes(q)) return true;
+      return c.ledgers.some(l => l.address.toLowerCase().includes(q) || (l.recipient || '').toLowerCase().includes(q));
+    });
+
+    const dir = state.sortDir === 'desc' ? 1 : -1;
+    filtered.sort((a, b) => {
+      if (state.sortKey === 'age') return dir * ((b.days ?? -1) - (a.days ?? -1));
+      return dir * (b.totalDebt - a.totalDebt);
+    });
+
+    const hasFilter = !!(state.bucket || state.type || state.onlyDebt || q);
+    const clearBtn = document.getElementById('clearBtn');
+    clearBtn.style.display = hasFilter ? 'inline-flex' : 'none';
+
+    const sumFiltered = filtered.reduce((s, c) => s + c.totalDebt, 0);
+    document.getElementById('filterSummary').textContent = '当前筛选 ' + filtered.length + ' 位客户，合计 ' + fmtMoney(sumFiltered);
+
+    const tbody = document.getElementById('tableBody');
+    const html = [];
+    filtered.forEach((c, idx) => {
+      const isExp = state.expandedId === c.id;
+      const ch = chipOf(c);
+      const matchedSite = q && !(c.name.toLowerCase().includes(q) || (c.phone || '').includes(q))
+        ? c.ledgers.find(l => l.address.toLowerCase().includes(q) || (l.recipient || '').toLowerCase().includes(q))
+        : null;
+
+      html.push(
+        '<tr class="cust-row' + (isExp ? ' is-expanded' : '') + '" data-cust="' + c.id + '">' +
+          '<td class="col-caret tnum"><span class="caret-cell"><span class="caret-box">▸</span><span>' + (idx + 1) + '</span></span></td>' +
+          '<td class="col-cust">' +
+            '<div class="cust-line"><span class="cust-name">' + c.name + '</span>' +
+              (c.phone ? '<button type="button" class="cust-phone tnum" data-copy="' + c.phone + '" title="点击复制电话">' + c.phone + '</button>' : '') +
+            '</div>' +
+            (matchedSite ? '<div class="match-badge">匹配工地：' + matchedSite.address + '</div>' : '') +
+          '</td>' +
+          '<td class="col-type"><div class="type-cell"><span class="type-pill ' + typeCls(c.type) + '">' + typeLabel(c.type) + '</span><span class="site-count tnum">' + c.activeLedgers + ' 个工地</span></div></td>' +
+          '<td class="col-age"><span class="age-badge tnum ' + ch.cls + '">' + ch.text + '</span></td>' +
+          '<td class="col-debt"><span class="debt-val tnum ' + (c.totalDebt > 0 ? 'amt-debt' : c.totalDebt < 0 ? 'amt-credit' : 'amt-settled') + '">' + fmtMoney(c.totalDebt) + '</span></td>' +
+          '<td class="col-last tnum">' + c.lastDebtDate + '</td>' +
+          '<td class="col-act"><button type="button" class="row-btn" data-cust="' + c.id + '">' + (isExp ? '收起账本' : '展开账本') + '</button></td>' +
+        '</tr>'
+      );
+
+      if (isExp) {
+        const shownTxs = c.txs.filter(tx => {
+          if (state.activeLedgerId && tx.ledgerId !== state.activeLedgerId) return false;
+          if (state.txKind && tx.type !== state.txKind) return false;
+          return true;
+        });
+        const siteOf = lid => (c.ledgers.find(l => l.id === lid) || {}).address || '';
+
+        html.push(
+          '<tr class="expand-row"><td colspan="7">' +
+            '<div class="inline-dossier">' +
+              '<div class="dossier-bar">' +
+                '<div class="dossier-meta">' +
+                  '<strong>' + c.name + ' 的往来账册</strong>' +
+                  '<span class="tnum">联系电话：' + (c.phone || '未登记') + '</span>' +
+                  '<span class="tnum">共 ' + c.ledgers.length + ' 个送货工地</span>' +
+                  '<span class="tnum">汇总待收：<strong class="amt-debt">' + fmtMoney(c.totalDebt) + '</strong></span>' +
+                '</div>' +
+                '<div class="dossier-actions">' +
+                  '<button type="button" class="act-btn" data-print="' + c.id + '">打印往来对账单</button>' +
+                  '<button type="button" class="act-btn" data-profile="' + c.id + '">编辑客户资料</button>' +
+                  '<button type="button" class="act-btn brand" data-add-site="' + c.id + '">＋ 新建送货账本</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="dossier-grid">' +
+                '<div class="sub-panel">' +
+                  '<div class="sub-head"><h3>送货工地账本 (' + c.ledgers.length + ')</h3><span class="sub-hint">点击工地过滤右侧流水</span></div>' +
+                  '<div class="site-list">' +
+                    (c.ledgers.length > 1 ? '<button type="button" class="site-item' + (state.activeLedgerId === null ? ' active' : '') + '" data-site=""><div class="site-main"><span class="site-addr">全部送货工地汇总</span><span class="site-sub tnum">合并展示全部 ' + c.txs.length + ' 笔往来流水</span></div><div class="site-right"><strong class="tnum amt-debt">' + fmtMoney(c.totalDebt) + '</strong></div></button>' : '') +
+                    c.ledgers.map(l =>
+                      '<button type="button" class="site-item' + (state.activeLedgerId === l.id ? ' active' : '') + '" data-site="' + l.id + '">' +
+                        '<div class="site-main">' +
+                          '<span class="site-addr">' + l.address + '</span>' +
+                          '<span class="site-sub meta tnum">' + (l.recipient ? '收货人：' + l.recipient + ' ' + l.recipientPhone + ' / ' : '') + '最近往来 ' + l.lastTx + '（' + l.txCount + '笔）</span>' +
+                        '</div>' +
+                        '<div class="site-right"><strong class="tnum ' + (l.total > 0 ? 'amt-debt' : 'amt-settled') + '">' + fmtMoney(l.total) + '</strong></div>' +
+                      '</button>'
+                    ).join('') +
+                  '</div>' +
+                '</div>' +
+                '<div class="sub-panel">' +
+                  '<div class="sub-head">' +
+                    '<h3>往来交易流水明细 (' + shownTxs.length + ' 笔)</h3>' +
+                    '<div class="tx-pills">' +
+                      '<button type="button" class="' + (state.txKind === '' ? 'active' : '') + '" data-txkind="">全部</button>' +
+                      '<button type="button" class="' + (state.txKind === 'DEBT' ? 'active' : '') + '" data-txkind="DEBT">赊销欠款</button>' +
+                      '<button type="button" class="' + (state.txKind === 'PAYMENT' ? 'active' : '') + '" data-txkind="PAYMENT">收款核销</button>' +
+                    '</div>' +
+                  '</div>' +
+                  '<table class="tx-subtable"><thead><tr><th style="width:96px">日期</th><th style="width:86px">性质</th><th>单号 / 摘要 / 所属工地</th><th style="width:110px;text-align:right">发生额</th><th style="width:110px;text-align:right">变动后余额</th></tr></thead><tbody>' +
+                    shownTxs.map(tx =>
+                      '<tr>' +
+                        '<td class="tnum">' + tx.date + '</td>' +
+                        '<td><span class="kind-pill ' + (tx.type === 'DEBT' ? 'kind-debt' : 'kind-pay') + '">' + (tx.type === 'DEBT' ? '形成欠款' : '收款核销') + '</span></td>' +
+                        '<td><div>' + tx.desc + '</div><div class="site-sub">工地：' + siteOf(tx.ledgerId) + '</div></td>' +
+                        '<td class="tnum" style="text-align:right;font-weight:600;color:' + (tx.type === 'DEBT' ? 'var(--fui-danger-fg)' : 'var(--fui-success-fg)') + '">' + (tx.type === 'DEBT' ? '+' : '-') + fmtMoney(tx.amount) + '</td>' +
+                        '<td class="tnum" style="text-align:right;font-weight:600">' + fmtMoney(tx.balance) + '</td>' +
+                      '</tr>'
+                    ).join('') +
+                  '</tbody></table>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</td></tr>'
+        );
+      }
+    });
+
+    tbody.innerHTML = html.join('');
+    document.getElementById('footInfo').textContent = '共展示 ' + filtered.length + ' 位客户';
+  }
+
+  document.getElementById('agingRibbon').addEventListener('click', e => {
+    const btn = e.target.closest('[data-bk]');
+    if (!btn) return;
+    state.bucket = state.bucket === btn.dataset.bk ? '' : btn.dataset.bk;
+    render();
+  });
+
+  document.getElementById('typeSeg').addEventListener('click', e => {
+    const btn = e.target.closest('[data-type]');
+    if (!btn) return;
+    state.type = btn.dataset.type;
+    render();
+  });
+
+  document.getElementById('onlyDebtBtn').onclick = () => { state.onlyDebt = !state.onlyDebt; render(); };
+  document.getElementById('inactiveBtn').onclick = () => { state.showInactive = !state.showInactive; render(); };
+  document.getElementById('clearBtn').onclick = () => {
+    state.bucket = ''; state.type = ''; state.onlyDebt = false; state.search = '';
+    document.getElementById('searchInput').value = '';
+    render();
+  };
+  document.getElementById('searchInput').addEventListener('input', e => {
+    state.search = e.target.value;
+    render();
+  });
+
+  document.getElementById('sortAge').onclick = () => {
+    if (state.sortKey === 'age') state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+    else { state.sortKey = 'age'; state.sortDir = 'desc'; }
+    document.getElementById('sortAge').classList.add('active');
+    document.getElementById('sortDebt').classList.remove('active');
+    document.getElementById('sortAgeArrow').textContent = state.sortDir === 'desc' ? '↓' : '↑';
+    document.getElementById('sortDebtArrow').textContent = '';
+    render();
+  };
+
+  document.getElementById('sortDebt').onclick = () => {
+    if (state.sortKey === 'debt') state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+    else { state.sortKey = 'debt'; state.sortDir = 'desc'; }
+    document.getElementById('sortDebt').classList.add('active');
+    document.getElementById('sortAge').classList.remove('active');
+    document.getElementById('sortDebtArrow').textContent = state.sortDir === 'desc' ? '↓' : '↑';
+    document.getElementById('sortAgeArrow').textContent = '';
+    render();
+  };
+
+  document.getElementById('tableBody').addEventListener('click', e => {
+    const copyBtn = e.target.closest('[data-copy]');
+    if (copyBtn) {
+      e.stopPropagation();
+      navigator.clipboard?.writeText(copyBtn.dataset.copy);
+      copyBtn.textContent = '已复制 ' + copyBtn.dataset.copy;
+      setTimeout(() => render(), 1200);
+      return;
+    }
+    const siteBtn = e.target.closest('[data-site]');
+    if (siteBtn) {
+      e.stopPropagation();
+      const val = siteBtn.dataset.site ? Number(siteBtn.dataset.site) : null;
+      state.activeLedgerId = state.activeLedgerId === val ? null : val;
+      render();
+      return;
+    }
+    const txKindBtn = e.target.closest('[data-txkind]');
+    if (txKindBtn) {
+      e.stopPropagation();
+      state.txKind = txKindBtn.dataset.txkind;
+      render();
+      return;
+    }
+    const printBtn = e.target.closest('[data-print]');
+    if (printBtn) {
+      e.stopPropagation();
+      const c = customers.find(x => x.id === Number(printBtn.dataset.print));
+      document.getElementById('printBody').innerHTML =
+        '<p style="margin-bottom:10px"><strong>客户名称：</strong>' + c.name + '（联系电话：' + (c.phone || '未填') + '）</p>' +
+        '<p style="margin-bottom:12px"><strong>当前汇总待收欠款：</strong><span class="amt-debt tnum">' + fmtMoney(c.totalDebt) + '</span>（共 ' + c.ledgers.length + ' 个送货工地）</p>';
+      document.getElementById('printMask').classList.add('open');
+      return;
+    }
+    const custRow = e.target.closest('[data-cust]');
+    if (custRow) {
+      const id = Number(custRow.dataset.cust);
+      state.expandedId = state.expandedId === id ? null : id;
+      state.activeLedgerId = null;
+      state.txKind = '';
+      render();
+    }
+  });
+
+  document.getElementById('closePrintBtn').onclick = () => document.getElementById('printMask').classList.remove('open');
+  render();
+})();
+</script>
+</body>
+</html>

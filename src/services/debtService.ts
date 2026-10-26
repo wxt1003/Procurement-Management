@@ -4,6 +4,9 @@ import type {
   CreateCustomerDto, CreateLedgerDto, CustomerProfileDto, CustomerProfileResult, CreateDebtTxDto, CreatedDebtTx, DebtSalesOrder, AccountPaymentReminder,
   AccountPaymentReminderIgnoreResult, DebtDashboardStats, MissingAccountEntries, PendingDebtReview,
 } from '../types'
+import type { DebtStatementDoc } from '../../backend/db/money/debtStatement'
+
+export type { DebtStatementDoc, DebtStatementLine } from '../../backend/db/money/debtStatement'
 
 export async function getDebtStats(month?: string): Promise<DebtDashboardStats> {
   try {
@@ -41,6 +44,11 @@ export async function getLedgersByCustomer(customerId: number): Promise<Ledger[]
 export async function getLedgerTransactions(ledgerId: number): Promise<DebtTransaction[]> {
   try { return await apiGet<DebtTransaction[]>(`/api/debt/ledgers/${ledgerId}/transactions`) }
   catch (e) { console.error('[debt:getLedgerTransactions] failed:', e); return [] }
+}
+
+/** 打印对账单用：欠款流水单号 → 出货明细（新系统出货单 + 老系统单据）；取不到的单号不在结果里。失败照常抛出，由调用方降级 */
+export function getLedgerStatementDocs(ledgerId: number): Promise<Record<string, DebtStatementDoc>> {
+  return apiGet<Record<string, DebtStatementDoc>>(`/api/debt/ledgers/${ledgerId}/statement-docs`)
 }
 
 export async function getAccountPaymentReminders(): Promise<AccountPaymentReminder[]> {
