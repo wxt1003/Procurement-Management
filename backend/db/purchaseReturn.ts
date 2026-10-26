@@ -34,6 +34,8 @@ import {
   postStockMovement,
 } from './stock'
 import { displayColorCode } from './stockAlertRules'
+import { unlinkFreightAllocation } from './freightAllocation'
+import { SUBMIT_STATUS, syncInboundStatus } from './inboundStatus'
 import {
   STOCK_INBOUND_SOURCE_TYPE,
   getInboundOrder,
@@ -356,6 +358,8 @@ export function reverseInboundOrder(
 
     db.prepare('UPDATE stock_inbound_orders SET reversed_by_id = ? WHERE id = ?')
       .run(reversalId, id)
+    restoreInboundRecords(db, items)
+    unlinkFreightAllocation(db, id)
 
     writeLog(
       db,
@@ -375,6 +379,34 @@ export function reverseInboundOrder(
 }
 
 /* ── 内部 ─────────────────────────────────────────────────── */
+
+/**
+ * 红冲入库单后，把进货记录恢复到这张单审核之前（2026-10-25 用户定）：
+ * 以前红冲只冲库存，记录还停在「已入库」、被锁着改不了，货也回不到待审核队列。
+ *
+ * · 只减**这张单**的量：备货型一条记录会分几次提货、几次入库，不能整条清零。
+ *   实收减回去；这次审核当场结清的短收（应收 − 实收，见 approveInbound）也减回去。
+ * · stock_status 回到 0（未入库），入库状态按数量重新判定——还有可入库量就回到待审核，
+ *   卡片重新出现在队列里，记录解锁可以改（但不能删，见 inboundReferencedCodes）。
+ * · 直发型 syncInboundStatus 对「已入库」直接返回，所以先把状态放回 0 再判定。
+ */
+function restoreInboundRecords(db: AppDatabase, items: StockInboundItem[]) {
+  const select = db.prepare('SELECT received_qty, short_qty, submit_status FROM purchase_records WHERE id = ?')
+  const update = db.prepare(`
+    UPDATE purchase_records SET received_qty = ?, short_qty = ?, submit_status = ?, stock_status = 0 WHERE id = ?
+  `)
+  for (const item of items) {
+    if (!(item.recordId > 0)) continue
+    const record = select.get(item.recordId) as { received_qty?: number; short_qty?: number; submit_status?: number } | undefined
+    // 记录不在了，或是上线前的历史冻结记录（不进审核流）：只冲库存，不动记录
+    if (!record || Number(record.submit_status ?? 0) === SUBMIT_STATUS.LEGACY) continue
+    const received = Math.max(0, roundQty(Number(record.received_qty ?? 0) - item.receivedQty))
+    const settledShort = Math.max(0, roundQty(item.orderedQty - item.receivedQty))
+    const short = Math.max(0, roundQty(Number(record.short_qty ?? 0) - settledShort))
+    update.run(received, short, SUBMIT_STATUS.DRAFT, item.recordId)
+    syncInboundStatus(db, item.recordId)
+  }
+}
 
 function assertReturnableInbound(order: StockInboundOrder) {
   if (order.docType !== 'IN') {

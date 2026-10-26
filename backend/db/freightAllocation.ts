@@ -237,6 +237,17 @@ export function linkFreightAllocation(db: AppDatabase, recordId: number, inbound
   `).run(inboundOrderId, cents(costPrice), recordId)
 }
 
+/**
+ * 入库单被红冲：挂在它上面的分摊记录解绑，回到「未入库」（2026-10-25）。
+ * 待审核卡片的入库成本只从没入库的分摊记录里预填，不解绑的话卡片回到队列后运费就丢了
+ */
+export function unlinkFreightAllocation(db: AppDatabase, inboundOrderId: number) {
+  db.prepare(`
+    UPDATE freight_allocation_lines SET inbound_order_id = 0, inbound_cost_cents = NULL
+    WHERE inbound_order_id = ?
+  `).run(inboundOrderId)
+}
+
 const SUMMARY_SQL = `
   SELECT a.*, COALESCE(u.display_name, '') AS created_by_name,
          COUNT(l.id) AS line_count,

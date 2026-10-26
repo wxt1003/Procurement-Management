@@ -65,6 +65,7 @@ import {
   getStockBalanceQty,
   normalizeColorCode,
   postStockMovement,
+  UNUSED_REGISTERED_SQL,
 } from './stock'
 import { displayColorCode } from './stockAlertRules'
 import { resolveStorageLocation } from './storageLocation'
@@ -155,7 +156,7 @@ export interface SalesOrderItem {
   batchQty?: number
   /**
    * 开单时选的库位（同一批货分放几处时按处选，2026-10-23）：出库先从这一处扣，退货放回这一处。
-   * 空串 = 不指定，出库按先进先出扣。过账后不改（它是唯一约束的一部分）；
+   * 空串 = 不指定，出库按先进先出扣。过账后不改；
    * 2026-10-23 之前过账的老单据，这里是当时的配货位置快照
    */
   location: string
@@ -1192,7 +1193,11 @@ export function searchSalesGoods(
            b.color_code, b.qty, ${locationRowsSql('b')} AS location_rows
     FROM goods g
     LEFT JOIN suppliers s ON s.id = g.supplier_id
-    LEFT JOIN stock_balances b ON b.goods_id = g.id AND b.warehouse_id = ?
+    -- 结存表 + 登记了还没进过货的新色号（2026-10-25）：货没到也能先开单，库位是登记时定的那一处
+    LEFT JOIN (
+      SELECT goods_id, color_code, warehouse_id, qty FROM stock_balances
+      UNION ALL ${UNUSED_REGISTERED_SQL}
+    ) b ON b.goods_id = g.id AND b.warehouse_id = ?
     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
     ORDER BY (COALESCE(b.qty, 0) <= 0), g.code, (b.qty IS NULL), b.qty DESC
     LIMIT ${advanced ? 200 : 60}
@@ -1322,7 +1327,6 @@ function replaceItems(db: AppDatabase, orderId: number, items: unknown) {
   `)
   const findGoods = db.prepare('SELECT id, code, spec, unit, brand FROM goods WHERE id = ?')
 
-  const seen = new Set<string>()
   for (const raw of items as Array<Record<string, unknown>>) {
     const goodsId = readPositiveNumber(raw?.goodsId)
     if (!goodsId) throw createValidationError('销售明细必须关联商品')
@@ -1331,15 +1335,8 @@ function replaceItems(db: AppDatabase, orderId: number, items: unknown) {
 
     const colorCode = normalizeColorCode(raw?.colorCode, db)
     // 开单时选的库位，过账从这一处扣（不够才按先进先出从别处补）；空串 = 不指定。
-    // 同色号可以按库位分几行开：A 库位不够、要出 B 库位的货，就各开一行（2026-10-23）
+    // 同一商品可以开几行（同色号同库位也行，2026-10-25）：各行各自扣，超量拦截按色号合计
     const location = resolveStorageLocation(db, raw?.location, String(goods.code ?? ''))
-    const key = `${goodsId}|${colorCode}|${location}`
-    if (seen.has(key)) {
-      throw createValidationError(
-        `同一张销售单里「${goods.code} / 色号 ${displayColorCode(db, colorCode)}${location ? ` / ${location}` : ''}」重复出现`,
-      )
-    }
-    seen.add(key)
 
     const qty = roundQty(readNumber(raw?.qty))
     if (!(qty > 0)) throw createValidationError(`${goods.code} 的数量必须大于 0`)

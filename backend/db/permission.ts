@@ -98,8 +98,9 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   },
   {
     key: PERMISSION_KEYS.STOCK_OUTBOUND_CREATE,
-    label: '开销售出库单',
-    description: '可开单并扣减库存',
+    // 销售退货单也归这个权限（2026-10-25 用户定）：以前挂在「审核采购入库」下
+    label: '开销售出库单 / 退货单',
+    description: '可开销售出库单、销售退货单并过账（出库扣减库存、退货回补库存），登记收款 / 退款',
     group: '销售操作',
   },
   {

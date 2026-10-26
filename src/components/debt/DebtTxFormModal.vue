@@ -435,7 +435,7 @@ const settleIcon = computed(() => {
   if (waiving.value) return 'tag'
   if (settleClass.value === 'is-done') return 'checkmark-circle'
   if (settleClass.value === 'is-credit' || settleState.value === 'edit') return 'info'
-  return 'circle'
+  return 'clock'
 })
 const settleNote = computed(() => {
   if (settleState.value === 'edit') return '编辑一次只改这一条收款；要补减免，回账本新记一笔'

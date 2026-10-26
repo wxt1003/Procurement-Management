@@ -54,11 +54,32 @@ export const identityRoutes: RouteDef[] = [
       if (!passwordValidation.valid) throw validationError(passwordValidation.message)
 
       const userWithHash = getUserByUsername(db, user.username)
+      // 422 不是 401：人是登录着的，只是原密码填错了。401 会让前端当成登录失效、直接踢回登录页
       if (!userWithHash || !verifyPassword(oldPassword, userWithHash.passwordHash)) {
-        throw httpError(401, 'INVALID_CREDENTIALS', '原密码错误')
+        throw httpError(422, 'INVALID_CREDENTIALS', '原密码错误')
       }
+      // 改完密码，这个账号所有已登录的地方都失效（包括当前这台），要用新密码重新登录
       setUserPassword(db, user.id, hashPassword(newPassword))
       return { success: true }
+    },
+  },
+
+  /*
+   * 改自己的显示名称、头像（左下角账户菜单「个人信息」，2026-10-25）。任何登录用户都能改自己的，
+   * 只认这两个字段：门店、管理员身份走管理员的 PUT /api/users/:id，这里传了也不理。
+   * 头像只收前端缩成 160px 的 data:image 图片（或空串 = 不要头像），限 200KB，免得把整张照片塞进库
+   */
+  {
+    method: 'PUT', path: '/api/auth/profile', auth: 'user', versionCheck: false,
+    handler: async ({ body, db, user }) => {
+      const data = await body()
+      const displayName = String(data?.displayName ?? '').trim()
+      if (!displayName) throw validationError('显示名称不能为空')
+      if (displayName.length > 30) throw validationError('显示名称最多 30 个字')
+      const avatar = data?.avatar === undefined ? user.avatar || '' : String(data.avatar ?? '')
+      if (avatar && !avatar.startsWith('data:image/')) throw validationError('头像格式无效')
+      if (avatar.length > 200_000) throw validationError('头像图片太大，请换一张小一点的')
+      return updateUser(db, user.id, { displayName, avatar })
     },
   },
 

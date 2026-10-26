@@ -45,7 +45,7 @@ export type DotMatrixFieldId =
   | 'company' | 'title' | 'no' | 'contact' | 'date'
   | 'customer' | 'recipient' | 'phone' | 'address' | 'reason' | 'sources'
   | 'table'
-  | 'totalQty' | 'upper' | 'total' | 'pay' | 'remark' | 'notes'
+  | 'totalQty' | 'upper' | 'goodsTotal' | 'total' | 'pay' | 'remark' | 'notes'
   | 'maker' | 'driver' | 'sign'
   | 'page' | 'copies' | 'slogan'
 
@@ -105,7 +105,7 @@ export const DOT_MATRIX_CONT_TOP = 9
 export const DOT_MATRIX_CONT_HEADER = { x: 14, y: 3, w: 207, h: 5, fontSize: 9 } as const
 
 /** 只在最后一页打的字段 */
-export const DOT_MATRIX_LAST_ONLY: readonly DotMatrixFieldId[] = ['totalQty', 'upper', 'total', 'pay', 'remark', 'notes', 'maker', 'driver', 'sign']
+export const DOT_MATRIX_LAST_ONLY: readonly DotMatrixFieldId[] = ['totalQty', 'upper', 'goodsTotal', 'total', 'pay', 'remark', 'notes', 'maker', 'driver', 'sign']
 /** 「简化」续页上仍然打的字段（末页字段另看是不是最后一页） */
 const SIMPLE_CONT_KEEP: readonly DotMatrixFieldId[] = ['table', 'page', 'copies', 'slogan']
 
@@ -124,6 +124,8 @@ export function dotMatrixFieldName(id: DotMatrixFieldId, kind: DotMatrixKind): s
     customer: '客户', recipient: '收货人', phone: '电话', address: '送货地址', reason: '退货原因', sources: '来源原单',
     table: '明细表',
     totalQty: ret ? '退货数量' : '合计数量', upper: '金额大写', total: ret ? '退款合计' : '金额合计',
+    // 明细金额之和，不算任何单据费用（运费、优惠、定金抵扣等）；「金额合计」是加减费用以后的
+    goodsTotal: ret ? '退货货款' : '货款合计',
     // 整张单的备注（客户信息区那个），和明细表里的「备注」列区分开
     pay: ret ? '退款状态' : '收款状态', remark: '单据备注', notes: '注意事项',
     maker: '制单人', driver: ret ? '经手人' : '送货人', sign: '客户签字',
@@ -171,6 +173,8 @@ export function defaultDotMatrixLayout(kind: DotMatrixKind): DotMatrixLayout {
       el('totalQty', 14, 64, 40, 5, 9, { label: true, bold: true }),
       el('upper', 56, 64, 100, 5, 9, { label: true }),
       el('total', 156, 64, 65, 5, 10, { label: true, bold: true, align: 'right' }),
+      // 默认不打：老排版没这个字段，读出来按默认补上也是关着的，不会突然多出一行；要打的自己勾上、拖到空位
+      el('goodsTotal', 110, 64, 46, 5, 9, { label: true, align: 'right', visible: false }),
       el('pay', 14, 69, 60, 4, 8, { label: true }),
       el('remark', 76, 69, 145, 4, 8, { label: true }),
       el('notes', 14, 73, 207, 7, 7, { text: ret ? DEFAULT_RETURN_NOTES : DEFAULT_SALES_NOTES }),

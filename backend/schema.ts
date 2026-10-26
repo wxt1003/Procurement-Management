@@ -709,6 +709,27 @@ export const CREATE_BUSINESS_TABLES_SQL = `
     -- 按 (编号, 色号, 仓库) 一格：A 仓库禁用不影响 B 仓库的同一色号（2026-10-04 用户定）。
     -- 只拦入库（审核时不再列出、撞上了拒绝过账）；剩余库存的销售、退货、盘点照常。
     -- 和库位一样单独成表：结存归零时 stock_balances 那一行会被删，禁用状态不能跟着丢。
+    -- 登记的新色号（2026-10-25）：给现有编号先建一个库存为 0 的色号（批次），货没到也能在入库、开单、
+    -- 退货、盘点里选到。结存表不留零行、流水数量不能为 0，所以「还没有任何进出的批次」只能记在这里；
+    -- 有了进出以后照常按流水算，这行留着当参考进价（销售成本兜底，见 salesCost.ts）。
+    -- 库位不在这里：登记时往 stock_location_balances 写一行数量 0 的「记住的库位」，入库不选库位时就放进那儿。
+    -- 只有「库存调整」权限能登记；没有任何进出时可改库位、参考进价，可删除（见 stockBatchRegistry.ts）
+    CREATE TABLE IF NOT EXISTS stock_batch_registry (
+      goods_id       INTEGER NOT NULL,
+      color_code     TEXT    NOT NULL,
+      warehouse_id   INTEGER NOT NULL,
+      -- 参考进价（整数分），默认取这个编号其他批次最近一笔入库成本；NULL = 没有可参考的
+      ref_cost_cents INTEGER,
+      created_by     INTEGER NOT NULL DEFAULT 0,
+      created_at     TEXT    NOT NULL,
+      updated_at     TEXT    NOT NULL,
+      PRIMARY KEY (goods_id, color_code, warehouse_id),
+      FOREIGN KEY (goods_id) REFERENCES goods(id) ON DELETE CASCADE,
+      FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+      CHECK (TRIM(color_code) <> ''),
+      CHECK (ref_cost_cents IS NULL OR (typeof(ref_cost_cents) = 'integer' AND ref_cost_cents >= 0))
+    );
+
     CREATE TABLE IF NOT EXISTS stock_batch_disabled (
       goods_id     INTEGER NOT NULL,
       color_code   TEXT    NOT NULL,
@@ -818,7 +839,7 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       remark       TEXT    NOT NULL DEFAULT '',
       -- 退货行引用的原单明细行。已退量按它汇总，所以退货必须逐行对得上原单
       source_item_id INTEGER NOT NULL DEFAULT 0,
-      -- 库位：开单时选的那一处（出库先从这儿扣 / 退货放回这儿），空串 = 不指定。过账后也不改——它是唯一约束的一部分
+      -- 库位：开单时选的那一处（出库先从这儿扣 / 退货放回这儿），空串 = 不指定。过账后也不改
       location     TEXT    NOT NULL DEFAULT '',
       -- 过账时库存实际在哪几处动了多少（JSON [{location, qty}]，location 空串 = 未指定库位的货）：
       -- 出库是各处扣了多少（配货照它拿），退货是放回了哪一处。红冲按它把货原样放回 / 扣回。草稿为空串
@@ -832,10 +853,9 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       CHECK (qty > 0),
       CHECK (typeof(price_cents) = 'integer' AND price_cents >= 0),
       CHECK (typeof(amount_cents) = 'integer'),
-      CHECK (price_source IN ('TIER', 'LAST_CUSTOMER', 'LAST_GLOBAL', 'MANUAL')),
-      -- 同一张单里一个 (编号, 色号, 库位) 只能出现一次。同色号可以按库位分几行开
-      -- （A 库位不够、要出 B 库位的货时，各开一行各扣各的，2026-10-23；之前是 (编号, 色号) 唯一）
-      UNIQUE (order_id, goods_id, color_code, location)
+      CHECK (price_source IN ('TIER', 'LAST_CUSTOMER', 'LAST_GLOBAL', 'MANUAL'))
+      -- 没有唯一约束：同一张单里同一商品（同色号同库位也行）可以开几行（2026-10-25）。
+      -- 之前是 (编号, 色号) 唯一，2026-10-23 放宽到 (编号, 色号, 库位)，见 migrations.ts relaxSalesItemUniqueness
     );
 
     -- 单据费用行（出库单 / 退货单；红冲单照抄原单）。金额可正可负，按单据自己的方向

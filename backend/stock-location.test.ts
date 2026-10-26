@@ -128,14 +128,43 @@ try {
     assert.equal((legacy.prepare('SELECT COUNT(*) AS n FROM sales_return_sources').get() as { n: number }).n, 1, '退货来源没被级联删掉')
     assert.equal(Number(legacy.pragma('foreign_keys', { simple: true })), 1, '外键开回来了')
     legacy.prepare("INSERT INTO sales_order_items (order_id, goods_id, color_code, qty, location) VALUES (1, 7, 'K1', 2, 'A区')").run()
-    assert.throws(
-      () => legacy.prepare("INSERT INTO sales_order_items (order_id, goods_id, color_code, qty, location) VALUES (1, 7, 'K1', 2, 'A区')").run(),
-      /UNIQUE/, '同一单同色号同库位仍然唯一',
-    )
+    legacy.prepare("INSERT INTO sales_order_items (order_id, goods_id, color_code, qty, location) VALUES (1, 7, 'K1', 2, 'A区')").run()
     relaxSalesItemUniqueness(legacy as unknown as AppDatabase)
-    assert.equal((legacy.prepare('SELECT COUNT(*) AS n FROM sales_order_items').get() as { n: number }).n, 3, '再跑一次不动')
+    assert.equal((legacy.prepare('SELECT COUNT(*) AS n FROM sales_order_items').get() as { n: number }).n, 4, '同一单同色号同库位可以开几行；再跑一次不动')
   } finally {
     legacy.close()
+  }
+
+  /* ── 2026-10-23 之后建的库：约束是含库位的四列版，前面隔着注释，同样去掉 ── */
+  const relaxed = new Database(path.join(tempDir, 'relaxed-items.db'))
+  try {
+    relaxed.pragma('foreign_keys = ON')
+    relaxed.exec(`
+      CREATE TABLE sales_orders (id INTEGER PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS sales_order_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id INTEGER NOT NULL,
+        goods_id INTEGER NOT NULL,
+        color_code TEXT NOT NULL DEFAULT 'DF',
+        qty REAL NOT NULL DEFAULT 0,
+        location TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE,
+        CHECK (qty > 0),
+        -- 同一张单里一个 (编号, 色号, 库位) 只能出现一次
+        UNIQUE (order_id, goods_id, color_code, location)
+      );
+      INSERT INTO sales_orders (id) VALUES (1);
+      INSERT INTO sales_order_items (order_id, goods_id, color_code, qty, location) VALUES (1, 7, 'K1', 3, 'A区');
+    `)
+    relaxSalesItemUniqueness(relaxed as unknown as AppDatabase)
+    relaxed.prepare("INSERT INTO sales_order_items (order_id, goods_id, color_code, qty, location) VALUES (1, 7, 'K1', 2, 'A区')").run()
+    assert.equal((relaxed.prepare('SELECT COUNT(*) AS n FROM sales_order_items').get() as { n: number }).n, 2, '四列版约束也去掉了，数据保留')
+    assert.throws(
+      () => relaxed.prepare("INSERT INTO sales_order_items (order_id, goods_id, color_code, qty, location) VALUES (1, 7, 'K1', 0, '')").run(),
+      /CHECK/, '别的约束原样保留',
+    )
+  } finally {
+    relaxed.close()
   }
 
   console.log('批次库位分布测试通过')

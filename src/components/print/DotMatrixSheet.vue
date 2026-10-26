@@ -101,6 +101,7 @@ function fieldValue(element: DotMatrixElement, pageIndex: number): string {
     case 'sources': return (order.returnSourceNos ?? []).join('、')
     case 'totalQty': return totalQty.value
     case 'total': return `¥${money(order.totalCents)}`
+    case 'goodsTotal': return `¥${money(order.totalCents - (order.feeCents ?? 0))}`
     case 'upper': return rmbUpper(order.totalCents)
     case 'pay': return payText.value
     case 'remark': return remarkText.value

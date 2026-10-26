@@ -241,12 +241,15 @@ const sample = computed(() => {
     const q = ret ? Math.max(1, Math.round(qty / 25)) : qty
     return { id: index + 1, code, spec, colorCode, unit: '片', qty: q, priceCents, amountCents: q * priceCents, location, remark: ret ? '' : remark }
   })
-  const totalCents = items.reduce((sum, item) => sum + item.amountCents, 0)
+  // 带一笔费用，「货款合计」和「金额合计」才看得出差别
+  const fees = [ret ? { name: '搬运费', amountCents: -3000 } : { name: '优惠', amountCents: -5000 }]
+  const feeCents = fees.reduce((sum, fee) => sum + fee.amountCents, 0)
+  const totalCents = items.reduce((sum, item) => sum + item.amountCents, 0) + feeCents
   return {
     id: 0, docType: ret ? 'RETURN' : 'OUT', orderNo: ret ? 'XSTHD-20261010-0001' : 'XSCKD-20261010-0001', date: '2026-10-10',
     customerName: '段老师', isWalkIn: false, recipient: '段老师', recipientPhone: '15750388059', address: '华侨城天澜美墅北区39栋-1',
     reason: ret ? '完工退货' : '', returnSourceNos: ret ? ['XSCKD-20260929-0001'] : [], items, itemCount: items.length,
-    totalCents, feeCents: 0, fees: [], paymentMethod: '农业银行', paymentMethods: ['农业银行'], remark: ret ? '整件退回，包装完好' : '下午 3 点后送货，到了先打电话', createdByName: '系统管理员',
+    totalCents, feeCents, fees, paymentMethod: '农业银行', paymentMethods: ['农业银行'], remark: ret ? '整件退回，包装完好' : '下午 3 点后送货，到了先打电话', createdByName: '系统管理员',
   } as unknown as SalesOrder
 })
 
@@ -444,7 +447,7 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies' || i
           <span class="dme-k">补空行</span>
           <span class="dme-inline">末页不足 <InputNumber v-model="layout.padRows" size="small" :min="0" :max="20" class="dme-num" /> 行补满</span>
         </div>
-        <p class="dme-hint">不想露价格：关掉「单价」「金额」列，再到「字段」里把「金额合计」「金额大写」的勾去掉。</p>
+        <p class="dme-hint">不想露价格：关掉「单价」「金额」列，再到「字段」里把「金额合计」「货款合计」「金额大写」的勾去掉。</p>
       </template>
       <p class="dme-hint">改完点左边「保存」。</p>
     </div>

@@ -247,8 +247,11 @@ export function mergeGoods(db: AppDatabase, input: GoodsMergeInput, operatorId =
       }
     }
     // 新色号不能撞上保留编号已有的任何色号（含已出完的——那等于并进它的老批次，请选数量合并）
-    const targetColors = new Set((db.prepare('SELECT DISTINCT color_code FROM stock_movements WHERE goods_id = ?')
-      .all(target.id) as Array<{ color_code: string }>).map(row => colorKey(row.color_code)))
+    // 登记了还没进过货的新色号（stock_batch_registry）也算已有
+    const targetColors = new Set((db.prepare(`
+      SELECT color_code FROM stock_movements WHERE goods_id = ?
+      UNION SELECT color_code FROM stock_batch_registry WHERE goods_id = ?
+    `).all(target.id, target.id) as Array<{ color_code: string }>).map(row => colorKey(row.color_code)))
     const choices = Array.isArray(input?.choices) ? input.choices : []
     const usedNew = new Map<string, string>()
     const destination = new Map<string, string>()  // `${goodsId}|${colorKey}` → 转入的色号
@@ -336,6 +339,8 @@ export function mergeGoods(db: AppDatabase, input: GoodsMergeInput, operatorId =
     db.prepare('UPDATE quote_items SET goods_id = ? WHERE goods_id IN (SELECT value FROM json_each(?))').run(target.id, otherJson)
     db.prepare('DELETE FROM stock_location_balances WHERE goods_id IN (SELECT value FROM json_each(?))').run(otherJson)
     db.prepare('DELETE FROM stock_batch_disabled WHERE goods_id IN (SELECT value FROM json_each(?))').run(otherJson)
+    // 登记的新色号同已出完的色号一样不转移，跟着档案删（有结存的格子上面已经转过去了）
+    db.prepare('DELETE FROM stock_batch_registry WHERE goods_id IN (SELECT value FROM json_each(?))').run(otherJson)
     db.prepare('DELETE FROM goods WHERE id IN (SELECT value FROM json_each(?))').run(otherJson)
 
     writeLog(

@@ -16,7 +16,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { searchSalesGoods } from '../../services/salesService'
 import { useAppToast } from '../../composables/useAppToast'
 import { formatMoney } from '../../utils/money'
-import { batchShortages, conversionRowOf, lineCents, type SalesColorChoice, type SalesDraftItem } from './salesDraft'
+import { batchShortages, conversionRowOf, lineCents, locationShortLines, type SalesColorChoice, type SalesDraftItem } from './salesDraft'
 import type { SalesGoodsOption } from '../../types'
 import SalesGoodsAdvancedSearch from './SalesGoodsAdvancedSearch.vue'
 import SalesColorSelect from './SalesColorSelect.vue'
@@ -215,51 +215,51 @@ function brandSupplier(option: SalesGoodsOption) {
 }
 
 /**
- * 候选和明细都按 编号 × 色号 × 库位 分（2026-10-23）：同一批货分放几处时，A 库位不够、要出 B 库位的货，
+ * 候选按 编号 × 色号 × 库位 分（2026-10-23）：同一批货分放几处时，A 库位不够、要出 B 库位的货，
  * 就再选一次 B 库位那一项，各开一行、过账各从各的库位扣。
+ * 明细不去重（2026-10-25）：同一商品（同色号同库位也行）再选一次就是再开一行，不跳回已有的那行。
  */
 const optionKey = (option: SalesGoodsOption) => `${option.goodsId}|${option.colorCode}|${option.location}`
-const rowKey = (goodsId: number, colorCode: string, location: string) => `${goodsId}|${colorCode}|${location}`
 const sameLine = (item: SalesDraftItem, option: SalesGoodsOption) =>
   item.goodsId === option.goodsId && item.colorCode === option.colorCode && item.location === option.location
+/** 行的标识：同一商品可以有几行，不能拿 编号 × 色号 × 库位 当 key，按对象给每行发一个号 */
+const rowIds = new WeakMap<SalesDraftItem, number>()
+let nextRowId = 0
+function rowIdOf(item: SalesDraftItem) {
+  let id = rowIds.get(item)
+  if (id === undefined) rowIds.set(item, id = ++nextRowId)
+  return id
+}
 
 /** 把光标放到某一行的数量 / 单价框上（并选中里面的内容，直接打字就是覆盖） */
-async function focusRow(goodsId: number, colorCode: string, location: string, field: 'qty' | 'price') {
+async function focusRow(item: SalesDraftItem, field: 'qty' | 'price') {
   await nextTick()
-  const row = [...(tableRef.value?.querySelectorAll<HTMLElement>('tr[data-row]') ?? [])]
-    .find(el => el.dataset.row === rowKey(goodsId, colorCode, location))
+  const row = tableRef.value?.querySelector<HTMLElement>(`tr[data-row="${rowIdOf(item)}"]`)
   const input = row?.querySelector<HTMLInputElement>(`.${field}-input`)
   input?.focus()
   input?.select()
 }
 
 /**
- * 选中一个商品：在空白行里选 = 加一行（数量默认 1，由用户在行里改）；
+ * 选中一个商品：在空白行里选 = 加一行（数量默认 1，由用户在行里改），已经有同一商品的行也照样加；
  * 在已有的行里选 = 把这一行换成新商品，数量和备注留着，单价按新商品重新取；
  * 只是换色号（同一编号）且单价是手填的，手填的单价也留着。target 默认是正在输入编号的那一行。
  */
 function pick(option: SalesGoodsOption, target = activeIndex.value ?? -1) {
   stopEdit()
-  const existing = items.value.findIndex(item => sameLine(item, option))
-  if (existing >= 0 && existing === target) return
-  if (existing >= 0) {
-    // 同一 (编号, 色号, 库位) 只留一行：后端有唯一约束
-    appToast.info(
-      '这个商品已经在明细里',
-      `${option.code} / 色号 ${colorLabel(option.colorCode)}${option.location ? ` / ${option.location}` : ''}，直接改数量`,
-      2000,
-    )
-    void focusRow(option.goodsId, option.colorCode, option.location, 'qty')
+  const current = target >= 0 ? items.value[target] : undefined
+  // 在这一行里选了它本来的商品：什么都不变
+  if (current && sameLine(current, option)) {
+    void focusRow(current, 'qty')
     return
   }
   // 在这一行里换了同色号的另一处库位：只换库位和可用量，数量、单价都留着
-  const current = target >= 0 ? items.value[target] : undefined
   if (current && current.goodsId === option.goodsId && current.colorCode === option.colorCode) {
     current.location = option.location
     current.locationSummary = ''
     current.availableQty = option.availableQty
     current.batchQty = option.batchQty
-    void focusRow(option.goodsId, option.colorCode, option.location, 'qty')
+    void focusRow(current, 'qty')
     return
   }
   // 取不到价就先放 0、来源转手填，并提示去行里填——0 是合法价格（赠品），所以要明确提醒
@@ -291,7 +291,7 @@ function pick(option: SalesGoodsOption, target = activeIndex.value ?? -1) {
     blankRow.value = false
   }
   if (noPrice) appToast.warn('没有这个编号对该客户的价', `${option.code}：请在明细行里填写单价`, 3500)
-  void focusRow(option.goodsId, option.colorCode, option.location, 'qty')
+  void focusRow(next, 'qty')
 }
 
 /** 色号下拉的候选：同一编号在当前仓库的各色号，带库位和可用量（可用量为 0 的也列出来，标红） */
@@ -312,11 +312,14 @@ async function loadColors(item: SalesDraftItem): Promise<SalesColorChoice<SalesG
 /** 整批都不够的「编号 × 色号」（同色号各库位行合计和结存比）：数量框标红 */
 const shortBatches = computed(() => new Set(batchShortages(items.value).map(group => `${group.goodsId}|${group.colorCode}`)))
 const isBatchShort = (item: SalesDraftItem) => shortBatches.value.has(`${item.goodsId}|${item.colorCode}`)
-/** 选了库位、那一处不够（整批够）：数量框标黄，过账时不足的部分从别处补 */
-const isLocationShort = (item: SalesDraftItem) => Boolean(item.location) && item.qty > item.availableQty && !isBatchShort(item)
+/** 选了库位、那一处不够（整批够，同一处的几行合计了比）：数量框标黄，过账时不足的部分从别处补 */
+const locationKey = (item: SalesDraftItem) => `${item.goodsId}|${item.colorCode}|${item.location}`
+const shortLocations = computed(() => new Map(locationShortLines(items.value).map(group => [locationKey(group), group])))
+const isLocationShort = (item: SalesDraftItem) => shortLocations.value.has(locationKey(item))
 function qtyTitle(item: SalesDraftItem) {
   if (isBatchShort(item)) return `超出可用库存（整批结存 ${item.batchQty}）`
-  if (isLocationShort(item)) return `${item.location} 只有 ${item.availableQty}，过账时不足的 ${Math.round((item.qty - item.availableQty) * 10000) / 10000} 从别处补`
+  const group = shortLocations.value.get(locationKey(item))
+  if (group) return `${item.location} 只有 ${item.availableQty}，本单这一处共 ${group.qty}，过账时不足的 ${Math.round((group.qty - item.availableQty) * 10000) / 10000} 从别处补`
   return undefined
 }
 
@@ -455,7 +458,7 @@ defineExpose({ focusCode })
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(item, index) in items" :key="rowKey(item.goodsId, item.colorCode, item.location)" :data-row="rowKey(item.goodsId, item.colorCode, item.location)">
+        <tr v-for="(item, index) in items" :key="rowIdOf(item)" :data-row="rowIdOf(item)">
           <td class="num muted">{{ index + 1 }}</td>
           <td>
             <span class="sd-code-select" :class="{ 'is-open': activeIndex === index }">

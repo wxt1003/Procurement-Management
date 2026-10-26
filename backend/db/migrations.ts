@@ -1099,24 +1099,24 @@ export function upgradeDebtWriteOffType(db: AppDatabase) {
 }
 
 /**
- * 销售明细的唯一约束从 (单, 编号, 色号) 放宽到 (单, 编号, 色号, 库位)（2026-10-23）：
- * 同一批货分放几处时，一张单里同色号可以按库位分几行开，各从各的库位扣。
+ * 去掉销售明细的唯一约束（2026-10-25）：同一张单里同一商品可以开几行，录单时不再并成一行。
+ * 之前先是 (单, 编号, 色号) 唯一，2026-10-23 放宽到 (单, 编号, 色号, 库位)；两种老约束都在这里去掉。
  *
  * 约束写在建表语句里，SQLite 改不了，只能建新表 → 照抄数据 → 换名。和 upgradeStockMovementTypes 不同，
  * 这张表被退货分摊（sales_return_allocations）、退货来源（sales_return_sources）外键引用，而且是
  * ON DELETE CASCADE——外键开着时 DROP 旧表会把这两张表的行一起删掉。所以：
  * · 先关外键（PRAGMA 只能在事务外切），整个换表在一个事务里；
- * · 新表的建表语句取库里旧表的原文，只改表名和那条 UNIQUE——旧表上后来 ALTER 加的列（成本快照、库位……）
- *   都在原文里，一列不丢；
+ * · 新表的建表语句取库里旧表的原文，只改表名、去掉那条 UNIQUE（连同它前面的逗号，中间的注释留着）——
+ *   旧表上后来 ALTER 加的列（成本快照、库位……）都在原文里，一列不丢；
  * · 换完对销售明细和引用它的两张表跑 foreign_key_check，有悬空引用就回滚，再开回外键。
- * 索引随旧表一起删了，runApiMigrations 末尾的建索引语句会重建。幂等：已经是新约束就什么都不做。
+ * 索引随旧表一起删了，runApiMigrations 末尾的建索引语句会重建。幂等：已经没有约束就什么都不做。
  */
 export function relaxSalesItemUniqueness(db: AppDatabase) {
   if (!tableExists(db, 'sales_order_items')) return
   const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sales_order_items'")
     .get() as { sql?: string } | undefined
   const sql = row?.sql ?? ''
-  const oldUnique = /UNIQUE\s*\(\s*order_id\s*,\s*goods_id\s*,\s*color_code\s*\)/i
+  const oldUnique = /,((?:\s|--[^\n]*)*)UNIQUE\s*\(\s*order_id\s*,\s*goods_id\s*,\s*color_code\s*(?:,\s*location\s*)?\)/i
   if (!oldUnique.test(sql)) return
   if (!tableColumns(db, 'sales_order_items').has('location')) {
     db.exec("ALTER TABLE sales_order_items ADD COLUMN location TEXT NOT NULL DEFAULT ''")
@@ -1125,7 +1125,7 @@ export function relaxSalesItemUniqueness(db: AppDatabase) {
     .get() as { sql: string }).sql
   const createV2 = fresh
     .replace(/CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?["`]?sales_order_items["`]?/i, 'CREATE TABLE sales_order_items_v2')
-    .replace(oldUnique, 'UNIQUE (order_id, goods_id, color_code, location)')
+    .replace(oldUnique, '$1')
 
   const foreignKeysOn = Number(db.pragma('foreign_keys', { simple: true })) === 1
   if (foreignKeysOn) db.pragma('foreign_keys = OFF')

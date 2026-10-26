@@ -23,6 +23,7 @@ import {
 } from './goods'
 import {
   hasReceivedStock,
+  inboundReferencedCodes,
   syncInboundStatus,
 } from './inboundStatus'
 import {
@@ -429,6 +430,12 @@ export function deletePurchase(db: AppDatabase, id: number) {
     if (hasReceivedStock(row)) {
       throw createValidationError(
         `编号 ${row.code} 已入库，不能删除——库存已经按它记过账了。如需更正请走采购退货或红冲。`,
+      )
+    }
+    // 入过库又被红冲的：记录已解锁、可以改，但不能删——红冲单和原入库单还指着它
+    if (inboundReferencedCodes(db, { recordId: purchaseId }).length > 0) {
+      throw createValidationError(
+        `编号 ${row.code} 入过库（入库单已红冲），不能删除——入库单和红冲单还要靠它追溯来源。录错了请直接修改后重新审核入库。`,
       )
     }
     db.prepare('DELETE FROM purchase_records WHERE id = ?').run(purchaseId)

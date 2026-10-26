@@ -6,6 +6,7 @@ import Password from 'primevue/password'
 import Select from 'primevue/select'
 import Checkbox from 'primevue/checkbox'
 import OrganizationModal from './OrganizationModal.vue'
+import AvatarPicker from './AvatarPicker.vue'
 import { getOrganizations } from '../../services/authService'
 import type { User, Organization } from '../../../backend/models'
 
@@ -35,7 +36,6 @@ const form = reactive({
 const usernameErr = ref(false)
 const displayNameErr = ref(false)
 const passwordErr = ref('')
-const fileInputRef = ref<HTMLInputElement | null>(null)
 
 const organizations = ref<Organization[]>([])
 const loadingOrgs = ref(false)
@@ -48,15 +48,6 @@ const showOrgModal = ref(false)
 const orgWarehouseHint = computed(() => (form.isSystemAdmin
   ? '系统管理员可以在顶栏切换到任何门店'
   : '只能看到和操作这个门店的数据（商品、客户、账本、库存……各门店互相独立）'))
-
-const PRESET_AVATARS = [
-  { name: '蓝色商务', svg: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" rx="50" fill="%232563eb"/><circle cx="50" cy="38" r="18" fill="%23ffffff"/><path d="M22 82c0-15.5 12.5-28 28-28s28 12.5 28 28" fill="%23ffffff"/></svg>' },
-  { name: '翡翠绿', svg: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" rx="50" fill="%23059669"/><circle cx="50" cy="38" r="18" fill="%23ffffff"/><path d="M22 82c0-15.5 12.5-28 28-28s28 12.5 28 28" fill="%23ffffff"/></svg>' },
-  { name: '琥珀金', svg: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" rx="50" fill="%23d97706"/><circle cx="50" cy="38" r="18" fill="%23ffffff"/><path d="M22 82c0-15.5 12.5-28 28-28s28 12.5 28 28" fill="%23ffffff"/></svg>' },
-  { name: '紫罗兰', svg: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" rx="50" fill="%237c3aed"/><circle cx="50" cy="38" r="18" fill="%23ffffff"/><path d="M22 82c0-15.5 12.5-28 28-28s28 12.5 28 28" fill="%23ffffff"/></svg>' },
-  { name: '珊瑚红', svg: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" rx="50" fill="%23dc2626"/><circle cx="50" cy="38" r="18" fill="%23ffffff"/><path d="M22 82c0-15.5 12.5-28 28-28s28 12.5 28 28" fill="%23ffffff"/></svg>' },
-  { name: '深邃灰', svg: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" rx="50" fill="%23475569"/><circle cx="50" cy="38" r="18" fill="%23ffffff"/><path d="M22 82c0-15.5 12.5-28 28-28s28 12.5 28 28" fill="%23ffffff"/></svg>' },
-]
 
 async function fetchOrganizations() {
   loadingOrgs.value = true
@@ -100,46 +91,6 @@ watch(() => props.visible, async (v) => {
   displayNameErr.value = false
   passwordErr.value = ''
 })
-
-function triggerFileInput() {
-  fileInputRef.value?.click()
-}
-
-function handleFileUpload(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    const img = new Image()
-    img.onload = () => {
-      const canvas = document.createElement('canvas')
-      const ctx = canvas.getContext('2d')
-      const maxDim = 160
-      let w = img.width
-      let h = img.height
-      if (w > h) {
-        if (w > maxDim) {
-          h = Math.round((h * maxDim) / w)
-          w = maxDim
-        }
-      } else {
-        if (h > maxDim) {
-          w = Math.round((w * maxDim) / h)
-          h = maxDim
-        }
-      }
-      canvas.width = w
-      canvas.height = h
-      ctx?.drawImage(img, 0, 0, w, h)
-      form.avatar = canvas.toDataURL('image/jpeg', 0.85)
-    }
-    img.src = String(e.target?.result || '')
-  }
-  reader.readAsDataURL(file)
-  input.value = ''
-}
 
 function doSave() {
   if (!isEditing.value && !form.username.trim()) { usernameErr.value = true; return }
@@ -281,44 +232,7 @@ function onUpdateVisible(v: boolean) {
       <div class="f-section">
         <div class="f-field">
           <label class="f-label">用户头像</label>
-          <div class="f-avatar-wrap">
-            <div class="f-avatar-preview">
-              <img v-if="form.avatar" :src="form.avatar" class="f-avatar-img" alt="头像预览" />
-              <FluentIcon v-else name="person" :size="24" class="f-avatar-empty-icon" />
-            </div>
-
-            <div class="f-avatar-actions-area">
-              <div class="f-avatar-btn-row">
-                <button type="button" class="f-avatar-btn" @click="triggerFileInput">
-                  <FluentIcon name="arrow-upload" :size="13" />
-                  <span>上传图片</span>
-                </button>
-                <button v-if="form.avatar" type="button" class="f-avatar-btn remove" @click="form.avatar = ''">
-                  <FluentIcon name="dismiss" :size="13" />
-                  <span>移除</span>
-                </button>
-                <input ref="fileInputRef" type="file" accept="image/*" style="display:none" @change="handleFileUpload" />
-              </div>
-
-              <!-- 预设头像色彩 -->
-              <div class="f-presets-row">
-                <span class="f-presets-label">预设风格：</span>
-                <div class="f-presets-grid">
-                  <button
-                    v-for="(preset, pIdx) in PRESET_AVATARS"
-                    :key="pIdx"
-                    type="button"
-                    class="f-preset-btn"
-                    :class="{ active: form.avatar === preset.svg }"
-                    :title="preset.name"
-                    @click="form.avatar = preset.svg"
-                  >
-                    <img :src="preset.svg" :alt="preset.name" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <AvatarPicker v-model="form.avatar" />
         </div>
       </div>
 
@@ -515,126 +429,6 @@ function onUpdateVisible(v: boolean) {
   display: block;
   color: var(--fui-danger-fg, #BC1010);
   font-size: var(--fui-fs-sm);
-}
-
-/* ── 4. Avatar Section ── */
-.f-avatar-wrap {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-neutral-bg-2, #FAFAFA);
-}
-
-.f-avatar-preview {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  border: 1.5px solid var(--fui-stroke-1, #D1D1D1);
-  overflow: hidden;
-  background: var(--fui-neutral-bg-1, #FFFFFF);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.f-avatar-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.f-avatar-empty-icon {
-  color: var(--fui-text-3, #616161);
-}
-
-.f-avatar-actions-area {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1;
-  min-width: 0;
-}
-
-.f-avatar-btn-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.f-avatar-btn {
-  height: 26px;
-  padding: 0 8px;
-  border-radius: var(--fui-radius-sm, 3px);
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid var(--fui-stroke-1, #D1D1D1);
-  background: var(--fui-neutral-bg-1, #FFFFFF);
-  color: var(--fui-text-1, #242424);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  transition: all 80ms ease;
-}
-.f-avatar-btn:hover {
-  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
-  border-color: var(--fui-text-3, #616161);
-}
-.f-avatar-btn.remove {
-  color: var(--fui-danger-fg, #BC1010);
-  border-color: var(--fui-danger-stroke);
-}
-.f-avatar-btn.remove:hover {
-  background: var(--fui-danger-bg);
-  border-color: var(--fui-danger-fg, #BC1010);
-}
-
-.f-presets-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.f-presets-label {
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3, #616161);
-}
-
-.f-presets-grid {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.f-preset-btn {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 2px solid transparent;
-  padding: 0;
-  background: none;
-  cursor: pointer;
-  transition: transform 80ms ease, border-color 80ms ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.f-preset-btn img {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  display: block;
-}
-.f-preset-btn:hover {
-  transform: scale(1.15);
-}
-.f-preset-btn.active {
-  border-color: var(--fui-brand, #0F6CBD);
-  box-shadow: 0 0 0 2px var(--fui-brand-subtle, #EBF3FC);
 }
 
 /* ── 5. Admin Permissions Toggle ── */

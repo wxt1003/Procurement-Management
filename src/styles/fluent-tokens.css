@@ -55,8 +55,11 @@
   --fui-stroke-1: var(--p-surface-300, #cbd5e1);
   --fui-stroke-2: var(--p-content-border-color, #e2e8f0);
   --fui-stroke-subtle: var(--p-surface-100, #f1f5f9);
-  /* 焦点环颜色跟随 Aura，保证原生元素与 PrimeVue 控件同色 */
-  --fui-stroke-focus-1: var(--p-focus-ring-color, #0F6CBD);
+  /* 焦点描边取主色（primevue.ts 里四套预设的主色都覆盖成了 Fluent 蓝）。
+     不能取 --p-focus-ring-color：Lara 预设把它定成 transparent、Material 定成 unset，
+     切到 Lara 后输入框一获得焦点边框就变透明——dev 和打包后的程序各存各的预设（localStorage 分源），
+     所以只在一边出现（2026-10-25） */
+  --fui-stroke-focus-1: var(--p-primary-color, #0F6CBD);
   --fui-stroke-focus-2: #FFFFFF;
 
   /* ── 状态色：映射 Aura message 组件实际使用的调色板

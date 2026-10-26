@@ -31,10 +31,18 @@
  *
  * 禁用批次（2026-10-04 用户定）：「这批不会再到货了」。按 编号 × 色号 × 仓库 一格，只有结存为 0 才能禁用；
  * 台账照常显示、标「已禁用」，采购入库时不再列出，撞上了拦下。和改库位一样归「审核采购入库」权限。
+ *
+ * 新增色号（2026-10-25 用户定）：页头「新增色号」给现有编号登记一个库存为 0 的色号（StockNewBatchDialog），
+ * 入库、开单、退货、盘点都能选到。和已出完的一样默认不显示，「含已出完」里标「新色号」；
+ * 还没有任何进出时可以修改（库位、参考进价）或删掉。归「库存调整」权限。
+ *
+ * 行尾「操作」列（2026-10-25 用户定）：每行一个「⋯」按钮，行内操作全收在弹出菜单里，以后新加的操作也放进来。
+ * 商品行（汇总行，或只有一格的行）有「新增色号」；色号格子有「修改新色号」「禁用 / 启用批次」；只有一格的行两类都有。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
+import Menu from 'primevue/menu'
 import FilterBar from '../components/common/FilterBar.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
@@ -46,6 +54,8 @@ import StockAlertPanel from '../components/stock/StockAlertPanel.vue'
 import StockLocationCell from '../components/stock/StockLocationCell.vue'
 import GoodsMergeDialog from '../components/stock/GoodsMergeDialog.vue'
 import GoodsMergeHistoryPanel from '../components/stock/GoodsMergeHistoryPanel.vue'
+import StockNewBatchDialog, { type NewBatchGoods } from '../components/stock/StockNewBatchDialog.vue'
+import type { IconMenuItem, IconName } from '../components/common/icons'
 import { isSystemAdmin } from '../services/authSession'
 import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import { getStockAlerts, getStockBalances, getStockBalancesPaged, getStockStats, setBatchDisabled } from '../services/stockService'
@@ -65,12 +75,14 @@ import { useColorLabel } from '../composables/useColorLabel'
 
 const { colorLabel, toColorCode, dfLabel } = useColorLabel()
 /** 本页所有页签只看顶栏选定的「当前仓库」，不再有仓库筛选 */
-const { currentWarehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
+const { currentWarehouseId, currentWarehouseName, ensureCurrentWarehouse } = useCurrentWarehouse()
 
 const appToast = useAppToast()
 const { confirmDanger } = useConfirmDialog()
 const router = useRouter()
-const { canViewCost, canApproveInbound } = usePermissions()
+const { canViewCost, canApproveInbound, canAdjustStock } = usePermissions()
+/** 行尾「操作」列：菜单里的操作分别要「库存调整」「审核采购入库」，两个都没有就不出这一列 */
+const showActions = computed(() => canApproveInbound.value || canAdjustStock.value)
 const { describeRow } = useSpecProfiles()
 
 /*
@@ -406,6 +418,66 @@ function toggleDisabled(row: StockBalance) {
     acceptLabel: '禁用',
     onAccept: () => saveDisabled(row, true),
   })
+}
+
+/* ── 新增色号（库存 0） ── */
+const newBatchVisible = ref(false)
+const newBatchGoods = ref<NewBatchGoods | null>(null)
+const editingBatch = ref<StockBalance | null>(null)
+function openNewBatch(row: StockBalance) {
+  editingBatch.value = null
+  newBatchGoods.value = { goodsId: row.goodsId, code: row.code, spec: row.spec, brand: row.brand, supplierName: row.supplierName }
+  newBatchVisible.value = true
+}
+function editNewBatch(row: StockBalance) {
+  editingBatch.value = row
+  newBatchVisible.value = true
+}
+/** 新增完：新色号库存 0，默认「在库」看不到，切到「含已出完」并搜这个编号、展开，让人看到刚加的那一行 */
+function onNewBatchSaved(batch: { goodsId: number; code: string }) {
+  const adding = !editingBatch.value
+  newBatchVisible.value = false
+  if (!adding) {
+    void reload({ silent: true })
+    return
+  }
+  filters.value.search = batch.code
+  expanded.value = new Set([...expanded.value, batch.goodsId])
+  setStockScope('all')
+}
+function onNewBatchDeleted() {
+  newBatchVisible.value = false
+  void reload({ silent: true })
+}
+
+/* ── 行尾「操作」菜单：所有行内操作都收在这里，以后新加的也放进来 ── */
+/** goods = 商品行（给这个编号的操作），cell = 色号格子（给这一格的操作）；只有一格的行两个都传 */
+interface RowMenuTarget { goods?: StockBalance; cell?: StockBalance }
+const rowMenu = ref<InstanceType<typeof Menu> | null>(null)
+const menuTarget = ref<RowMenuTarget>({})
+function rowMenuItems(target: RowMenuTarget): IconMenuItem[] {
+  const { goods, cell } = target
+  const goodsItems: IconMenuItem[] = []
+  const cellItems: IconMenuItem[] = []
+  if (goods && canAdjustStock.value) {
+    goodsItems.push({ label: '新增色号', icon: 'add', command: () => openNewBatch(goods) })
+  }
+  if (cell?.isNew && canAdjustStock.value) {
+    cellItems.push({ label: '修改新色号', icon: 'edit', command: () => editNewBatch(cell) })
+  }
+  // 只有结存为 0 的批次能禁用；已禁用的随时能启用
+  if (cell && canApproveInbound.value && (cell.disabled || cell.qty === 0)) {
+    cellItems.push({
+      label: cell.disabled ? '启用批次' : '禁用批次', icon: cell.disabled ? 'lock-open' : 'lock',
+      disabled: togglingKey.value === cellKey(cell), command: () => toggleDisabled(cell),
+    })
+  }
+  return goodsItems.length && cellItems.length ? [...goodsItems, { separator: true }, ...cellItems] : [...goodsItems, ...cellItems]
+}
+const menuItems = computed(() => rowMenuItems(menuTarget.value))
+function openRowMenu(event: MouseEvent, target: RowMenuTarget) {
+  menuTarget.value = target
+  rowMenu.value?.toggle(event)
 }
 
 /* ── 下钻到出入库流水 ── */
@@ -785,7 +857,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   最近进价<span class="hint">参考</span>
                 </th>
                 <th style="width: 150px">最后变动</th>
-                <th v-if="canApproveInbound" style="width: 64px" title="结存为 0 的批次可以禁用（不会再到货）"></th>
+                <th v-if="showActions" style="width: 56px" class="ctr">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -809,6 +881,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   <td>{{ group.first.spec }}</td>
                   <td class="ctr">
                     <span class="batch" :class="{ 'batch--df': group.first.colorCode === 'DF' }">{{ colorLabel(group.first.colorCode) }}</span>
+                    <span v-if="group.first.isNew" class="sk-new-tag" title="登记的新色号，还没有任何进出">新色号</span>
                     <span v-if="group.first.disabled" class="sk-off-tag" title="这批不会再到货，采购入库时不再列出">已禁用</span>
                   </td>
                   <td class="muted">{{ group.first.warehouseName }}</td>
@@ -831,12 +904,13 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(group.first.idleDays) }}</td>
                   <td v-if="canViewCost" class="num" :class="{ muted: group.first.lastCostCents == null }">{{ costText(group.first) }}</td>
                   <td class="muted tnum">{{ group.first.updatedAt }}</td>
-                  <td v-if="canApproveInbound" class="ctr">
+                  <td v-if="showActions" class="ctr">
                     <button
-                      v-if="group.first.disabled || group.first.qty === 0"
-                      type="button" class="sk-link sk-row-act" :disabled="togglingKey === cellKey(group.first)"
-                      @click.stop="toggleDisabled(group.first)" @dblclick.stop
-                    >{{ group.first.disabled ? '启用' : '禁用' }}</button>
+                      v-if="rowMenuItems({ goods: group.first, cell: group.first }).length" type="button" class="sk-row-menu" title="操作" aria-label="操作"
+                      @click.stop="openRowMenu($event, { goods: group.first, cell: group.first })" @dblclick.stop
+                    >
+                      <FluentIcon name="more-vertical" :size="14" />
+                    </button>
                   </td>
                 </tr>
 
@@ -899,7 +973,14 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                     <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(group.idleDays) }}</td>
                     <td v-if="canViewCost"></td>
                     <td class="muted tnum">{{ group.updatedAt }}</td>
-                    <td v-if="canApproveInbound"></td>
+                    <td v-if="showActions" class="ctr">
+                      <button
+                        v-if="rowMenuItems({ goods: group.first }).length" type="button" class="sk-row-menu" title="操作" aria-label="操作"
+                        @click.stop="openRowMenu($event, { goods: group.first })" @dblclick.stop
+                      >
+                        <FluentIcon name="more-vertical" :size="14" />
+                      </button>
+                    </td>
                   </tr>
                   <template v-if="expanded.has(group.goodsId)">
                     <tr
@@ -917,6 +998,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       <td></td>
                       <td class="ctr">
                         <span class="batch" :class="{ 'batch--df': cell.colorCode === 'DF' }">{{ colorLabel(cell.colorCode) }}</span>
+                        <span v-if="cell.isNew" class="sk-new-tag" title="登记的新色号，还没有任何进出">新色号</span>
                         <span v-if="cell.disabled" class="sk-off-tag" title="这批不会再到货，采购入库时不再列出">已禁用</span>
                       </td>
                       <td class="muted">{{ cell.warehouseName }}</td>
@@ -939,12 +1021,13 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(cell.idleDays) }}</td>
                       <td v-if="canViewCost" class="num" :class="{ muted: cell.lastCostCents == null }">{{ costText(cell) }}</td>
                       <td class="muted tnum">{{ cell.updatedAt }}</td>
-                      <td v-if="canApproveInbound" class="ctr">
+                      <td v-if="showActions" class="ctr">
                         <button
-                          v-if="cell.disabled || cell.qty === 0"
-                          type="button" class="sk-link sk-row-act" :disabled="togglingKey === cellKey(cell)"
-                          @click.stop="toggleDisabled(cell)" @dblclick.stop
-                        >{{ cell.disabled ? '启用' : '禁用' }}</button>
+                          v-if="rowMenuItems({ cell }).length" type="button" class="sk-row-menu" title="操作" aria-label="操作"
+                          @click.stop="openRowMenu($event, { cell })" @dblclick.stop
+                        >
+                          <FluentIcon name="more-vertical" :size="14" />
+                        </button>
                       </td>
                     </tr>
                   </template>
@@ -984,6 +1067,23 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 
     <GoodsMergeDialog :visible="mergeVisible" @close="mergeVisible = false" @merged="onGoodsMerged" />
 
+    <StockNewBatchDialog
+      :visible="newBatchVisible" :goods="newBatchGoods" :editing="editingBatch"
+      :warehouse-id="currentWarehouseId" :warehouse-name="currentWarehouseName"
+      :locations="locations" :can-view-cost="canViewCost"
+      @close="newBatchVisible = false" @saved="onNewBatchSaved" @deleted="onNewBatchDeleted"
+    />
+
+    <!-- 行尾「操作」菜单：全表共用一个，点哪一行的「⋯」就换成那一行的操作 -->
+    <Menu ref="rowMenu" :model="menuItems" popup class="sk-row-menu-pop">
+      <template #item="{ item, props }">
+        <a v-bind="props.action" class="p-menu-item-link">
+          <FluentIcon v-if="item.icon" :name="(item.icon as IconName)" :size="14" class="p-menu-item-icon" />
+          <span class="p-menu-item-label">{{ item.label }}</span>
+        </a>
+      </template>
+    </Menu>
+
     <!-- ── 库存预警 ── -->
     <StockAlertPanel
       v-if="tab === 'alerts'"
@@ -1017,8 +1117,19 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
   border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3); color: var(--fui-text-3);
   font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap; vertical-align: middle;
 }
-/* 行尾的禁用 / 启用：平时淡，悬停行时才显眼 */
-.sk-row-act { font-size: var(--fui-fs-sm); opacity: .7; }
-.sk-table tbody tr:hover .sk-row-act { opacity: 1; }
-.sk-row-act:disabled { opacity: .4; cursor: default; }
+/* 登记的新色号（还没有任何进出）：品牌色浅底小标签，跟在色号徽标后面 */
+.sk-new-tag {
+  display: inline-flex; align-items: center; height: 18px; margin-left: 4px; padding: 0 6px;
+  border-radius: var(--fui-radius-sm); background: var(--fui-brand-subtle); color: var(--fui-brand);
+  font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap; vertical-align: middle;
+}
+/* 行尾「操作」按钮：平时淡，悬停行时才显眼 */
+.sk-row-menu {
+  width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-3);
+  cursor: pointer; opacity: .7; vertical-align: middle;
+}
+.sk-table tbody tr:hover .sk-row-menu { opacity: 1; }
+.sk-row-menu:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.sk-row-menu-pop { min-width: 140px; }
 </style>

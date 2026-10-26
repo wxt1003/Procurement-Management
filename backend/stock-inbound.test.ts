@@ -456,6 +456,69 @@ try {
   assert.equal(costRow(revItem.id).cost_cents, 500, '红冲按原单入库成本冲回，不按进价')
   assert.deepEqual(auditStockBalanceConsistency(database), [], '红冲后结存仍应等于流水合计')
 
+  /* ── 12a'. 红冲后进货记录回到待审核（2026-10-25）：能改、不能删，可以重新审核入库 ── */
+  const reversedRecord = recordById(database, toReverse.id)
+  assert.equal(reversedRecord.receivedQty, 0, '这张单的实收减回去')
+  assert.equal(reversedRecord.submitStatus, SUBMIT_STATUS.PENDING, '调货记录回到待审核')
+  assert.equal(reversedRecord.stockStatus, 0, '入库状态回到未入库')
+  assert.ok(inQueue(database, toReverse.id), '待审核卡片恢复')
+  assert.equal(getPendingInbound(database).flatMap(g => g.lines).find(l => l.recordId === toReverse.id)?.remainingQty, 20)
+  updatePurchase(database, toReverse.id, { qty: 18 })
+  assert.equal(recordById(database, toReverse.id).qty, 18, '记录解锁，开错的数量可以改')
+  expectError(() => deletePurchase(database, toReverse.id), '入过库', '入库单和红冲单还指着它，不能删')
+  // 重新审核，这次少收 3 片：短收记下来；再红冲一次，短收也要减回去
+  const reapproved = approveInbound(database, {
+    warehouseId, lines: [{ recordId: toReverse.id, receivedQty: 15, colorCode: 'R1', diffReason: '破损' }],
+  }, bob.id)
+  assert.equal(recordById(database, toReverse.id).submitStatus, SUBMIT_STATUS.RECEIVED, '重新审核后已入库')
+  const shortOf = (id: number) => Number((database.prepare('SELECT short_qty FROM purchase_records WHERE id = ?').get(id) as { short_qty: number }).short_qty)
+  assert.equal(shortOf(toReverse.id), 3)
+  reverseInboundOrder(database, reapproved.id, { reason: '测试红冲' }, bob.id)
+  assert.equal(shortOf(toReverse.id), 0, '这次审核结清的短收一并减回去')
+  assert.equal(getPendingInbound(database).flatMap(g => g.lines).find(l => l.recordId === toReverse.id)?.remainingQty, 18,
+    '应收回到开单量，不是只剩没收的那 3 片')
+  approveInbound(database, { warehouseId, lines: [{ recordId: toReverse.id, receivedQty: 18, colorCode: 'R1' }] }, bob.id)
+  assert.equal(recordById(database, toReverse.id).submitStatus, SUBMIT_STATUS.RECEIVED)
+  assert.equal(getStockBalanceQty(database, tile.id, 'R1', warehouseId), 18, '两次红冲、三次入库后库存 = 最后一次的 18')
+  assert.deepEqual(auditStockBalanceConsistency(database), [], '反复红冲、重审后结存仍等于流水合计')
+
+  /* ── 12a''. 备货型分批入库，只红冲其中一批：只减那一批的量 ── */
+  const partOrder = createPurchaseOrder(database, {
+    date: '2026-09-26', supplierId: 8, supplierName: '分批红冲',
+    items: [{ goodsId: tileB.id, code: tileB.code, spec: tileB.spec, unit: '片', qty: 100, price: 4.6 }],
+  })
+  const partItem = getPurchaseOrder(database, partOrder.id).items[0].id
+  createPurchasePickup(database, { recordId: partItem, date: '2026-09-26', qty: 60 })
+  approveInbound(database, { warehouseId, lines: [{ recordId: partItem, receivedQty: 60, colorCode: 'P1' }] }, bob.id)
+  createPurchasePickup(database, { recordId: partItem, date: '2026-09-27', qty: 40 })
+  const partSecond = approveInbound(database, {
+    warehouseId, lines: [{ recordId: partItem, receivedQty: 35, colorCode: 'P1', diffReason: '少发' }],
+  }, bob.id)
+  assert.equal(recordById(database, partItem).submitStatus, SUBMIT_STATUS.RECEIVED, '入 95 + 短收 5 = 开单 100')
+  reverseInboundOrder(database, partSecond.id, { reason: '测试红冲' }, bob.id)
+  const partAfter = recordById(database, partItem)
+  assert.equal(partAfter.receivedQty, 60, '第一批的 60 留着')
+  assert.equal(shortOf(partItem), 0, '第二批结清的短收 5 减回去')
+  assert.equal(partAfter.submitStatus, SUBMIT_STATUS.PENDING, '第二批提的 40 回到待审核')
+  assert.equal(getPendingInbound(database).flatMap(g => g.lines).find(l => l.recordId === partItem)?.remainingQty, 40)
+  assert.equal(getStockBalanceQty(database, tileB.id, 'P1', warehouseId), 60)
+  expectError(() => voidPurchaseOrder(database, partOrder.id), '不能作废', '还有第一批入着库，不能作废')
+  approveInbound(database, { warehouseId, lines: [{ recordId: partItem, receivedQty: 40, colorCode: 'P1' }] }, bob.id)
+  assert.equal(recordById(database, partItem).submitStatus, SUBMIT_STATUS.RECEIVED)
+
+  // 全部入库都红冲掉了（已入库量回到 0）：作废采购单会把记录整批删掉，照样拦
+  const allBackOrder = createPurchaseOrder(database, {
+    date: '2026-09-26', supplierId: 8, supplierName: '分批红冲',
+    items: [{ goodsId: tileB.id, code: tileB.code, spec: tileB.spec, unit: '片', qty: 10, price: 4.6 }],
+  })
+  const allBackItem = getPurchaseOrder(database, allBackOrder.id).items[0].id
+  createPurchasePickup(database, { recordId: allBackItem, date: '2026-09-26', qty: 10 })
+  const allBackIn = approveInbound(database, { warehouseId, lines: [{ recordId: allBackItem, receivedQty: 10, colorCode: 'P1' }] }, bob.id)
+  reverseInboundOrder(database, allBackIn.id, { reason: '测试红冲' }, bob.id)
+  assert.equal(recordById(database, allBackItem).receivedQty, 0)
+  expectError(() => voidPurchaseOrder(database, allBackOrder.id), '入过库', '红冲过的采购单不能作废，红冲单还指着这些记录')
+  approveInbound(database, { warehouseId, lines: [{ recordId: allBackItem, receivedQty: 10, colorCode: 'P1' }] }, bob.id)
+
   /* ── 12b. 短收当场结清，不挂在「已提 − 已入」里 ───────────────
      用户实测发现：提 140 收 138（破损）后，这一行永远停在「等下批提货」，
      可提货量早就是 0，没有下一批了。差额必须在审核时结清。 */

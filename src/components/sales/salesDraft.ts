@@ -104,13 +104,21 @@ export function batchShortages(items: SalesDraftItem[]): SalesBatchShortage[] {
 }
 
 /**
- * 选了库位、但那一处不够的行：只提醒，不拦——过账时不足的部分先进先出从别处补。
+ * 选了库位、但那一处不够的：只提醒，不拦——过账时不足的部分先进先出从别处补。
+ * 同一商品可以开几行（2026-10-25），同色号同库位的几行合计了再比，每处一条，qty 是合计。
  * 整批都不够的不算在这里（batchShortages 已经报了）
  */
 export function locationShortLines(items: SalesDraftItem[]): SalesDraftItem[] {
   const short = new Set(batchShortages(items).map(group => `${group.goodsId}|${group.colorCode}`))
-  return items.filter(item => item.location && Number(item.qty || 0) > item.availableQty
-    && !short.has(`${item.goodsId}|${item.colorCode}`))
+  const groups = new Map<string, SalesDraftItem>()
+  for (const item of items) {
+    if (!item.location || short.has(`${item.goodsId}|${item.colorCode}`)) continue
+    const key = `${item.goodsId}|${item.colorCode}|${item.location}`
+    const group = groups.get(key)
+    if (group) group.qty = roundQty(group.qty + Number(item.qty || 0))
+    else groups.set(key, { ...item, qty: roundQty(Number(item.qty || 0)) })
+  }
+  return [...groups.values()].filter(group => group.qty > group.availableQty)
 }
 
 /**

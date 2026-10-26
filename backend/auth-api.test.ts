@@ -143,6 +143,46 @@ async function main() {
     })
     assert.equal(staffGoodsRes.status, 200)
 
+    // 7b. 普通用户改自己的个人信息（左下角「个人信息」）：只认显示名称、头像
+    const staffJson = { 'Content-Type': 'application/json', Authorization: `Bearer ${staffToken}` }
+    const putProfile = (body: Record<string, unknown>) => fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PUT', headers: staffJson, body: JSON.stringify(body),
+    })
+    const avatar = 'data:image/jpeg;base64,AAAA'
+    const profileRes = await putProfile({ displayName: '  小王  ', avatar, isSystemAdmin: true, organizationId: 999 })
+    assert.equal(profileRes.status, 200)
+    const profile = (await readResponse(profileRes)).data
+    assert.equal(profile.displayName, '小王', '显示名称去掉首尾空格')
+    assert.equal(profile.avatar, avatar)
+    assert.equal(profile.isSystemAdmin, false, '自己改资料不能顺手把自己设成管理员')
+    assert.equal(profile.organizationId, staffUser.organizationId, '也不能换门店')
+    assert.equal((await putProfile({ displayName: '   ' })).status, 422, '显示名称不能为空')
+    assert.equal((await putProfile({ displayName: '小王', avatar: 'javascript:alert(1)' })).status, 422, '头像只收图片')
+    assert.equal((await putProfile({ displayName: '小王', avatar: `data:image/png;base64,${'A'.repeat(200_001)}` })).status, 422, '头像太大')
+    assert.equal(((await readResponse(await putProfile({ displayName: '小王', avatar: '' }))).data).avatar, '', '空串 = 移除头像')
+
+    // 改密码：原密码错了拒绝；对了就改，新密码能登录，旧密码不能
+    const putPassword = (body: Record<string, unknown>) => fetch(`${baseUrl}/api/auth/password`, {
+      method: 'PUT', headers: staffJson, body: JSON.stringify(body),
+    })
+    const wrongOld = await putPassword({ oldPassword: 'Wrong', newPassword: 'NewStaffPass456' })
+    assert.equal(wrongOld.status, 422, '原密码填错是参数错误，不是登录失效（401 会被前端踢回登录页）')
+    assert.equal((await readResponse(wrongOld)).error?.code, 'INVALID_CREDENTIALS')
+    assert.equal((await fetch(`${baseUrl}/api/goods`, { headers: { Authorization: `Bearer ${staffToken}` } })).status, 200,
+      '填错原密码不影响当前登录')
+    assert.equal((await putPassword({ oldPassword: 'StaffPassword123', newPassword: 'short' })).status, 422)
+    assert.equal((await putPassword({ oldPassword: 'StaffPassword123', newPassword: 'NewStaffPass456' })).status, 200)
+    const login = (password: string) => fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'staff1', password }),
+    })
+    assert.equal((await login('StaffPassword123')).status, 401, '旧密码不能再登录')
+    assert.equal((await login('NewStaffPass456')).status, 200, '新密码能登录')
+    assert.equal((await fetch(`${baseUrl}/api/goods`, { headers: { Authorization: `Bearer ${staffToken}` } })).status, 401,
+      '改完密码，这个账号原来的登录全部失效（前端随后跳回登录页）')
+    const relogin = await readResponse(await login('NewStaffPass456'))
+    const staffToken2 = relogin.data?.token
+    assert.equal((await fetch(`${baseUrl}/api/goods`, { headers: { Authorization: `Bearer ${staffToken2}` } })).status, 200)
+
     // 8. 管理员禁用普通用户
     const disableUserRes = await fetch(`${baseUrl}/api/users/${staffUser.id}/status`, {
       method: 'PUT',
@@ -154,9 +194,9 @@ async function main() {
     })
     assert.equal(disableUserRes.status, 200)
 
-    // 禁用后普通用户原有 Token 访问业务接口应失败
+    // 禁用后普通用户原有 Token 访问业务接口应失败（用改密码后重新登录拿到的令牌，旧的那个已经失效了）
     const disabledAccessRes = await fetch(`${baseUrl}/api/goods`, {
-      headers: { Authorization: `Bearer ${staffToken}` },
+      headers: { Authorization: `Bearer ${staffToken2}` },
     })
     assert.equal(disabledAccessRes.status, 401) // Token session has been revoked
 

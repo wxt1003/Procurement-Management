@@ -14,7 +14,8 @@
  * 合并后这个批次的均价就是两边的加权平均。
  * 不分仓库：成本是批次的属性，和放在哪个仓库无关。
  * 落到明细行上的是**整行成本**（整数分），不是单位成本，毛利按行相减不再有舍入。
- * 找不到任何带成本的入库（期初建账没填成本、商品档案也没进价，又从没走过入库审核）时记 NULL，
+ * 登记的新色号（2026-10-25）还没有带成本的入库时，用登记时填的参考进价兜底。
+ * 找不到任何带成本的入库（期初建账没填成本、商品档案也没进价，又从没走过入库审核）、也没有参考进价时记 NULL，
  * 毛利统计时单独数出来，不当成 0——当成 0 会让毛利虚高。
  *
  * 退货行同样快照（退回来的货按当时的加权平均成本冲减）；红冲单照抄原单的快照。
@@ -23,22 +24,27 @@ import { type AppDatabase } from './core'
 
 /**
  * 批次加权平均入库单位成本的 SQL 片段（分，可带小数；没有带成本的入库时为 NULL）。
- * 两个参数是 SQL 表达式：传 '?' 就是参数化查询，传 'b.goods_id' 就是相关子查询——
+ * 两个参数是 SQL 表达式，各会用到两次：参数化查询要传命名参数（'@goodsId'、'@colorCode'，按对象绑定），传 'b.goods_id' 就是相关子查询——
  * 报表、呆滞库存的占用资金都按行套用它，口径只写这一处。
  */
 export function batchAverageCostSql(goodsIdExpr: string, colorCodeExpr: string): string {
-  return `(
+  // 没有带成本的入库时，退回登记新色号时填的参考进价（2026-10-25 用户定：货没到先卖，毛利按它算）。
+  // 参考进价按仓库登记，成本不分仓库，取最高的那个（同一色号在几个仓库都登记的情况很少）
+  return `COALESCE((
     SELECT SUM(avg_m.qty * avg_m.cost_cents) * 1.0 / SUM(avg_m.qty)
     FROM stock_movements avg_m
     WHERE avg_m.goods_id = ${goodsIdExpr} AND avg_m.color_code = ${colorCodeExpr}
       AND avg_m.type IN ('PURCHASE_IN', 'OPENING', 'MERGE_IN') AND avg_m.qty > 0 AND avg_m.cost_cents > 0
-  )`
+  ), (
+    SELECT MAX(avg_r.ref_cost_cents) FROM stock_batch_registry avg_r
+    WHERE avg_r.goods_id = ${goodsIdExpr} AND avg_r.color_code = ${colorCodeExpr} AND avg_r.ref_cost_cents > 0
+  ))`
 }
 
 /** 批次当前的加权平均入库单位成本（分，可带小数）；没有带成本的入库时为 null */
 export function getBatchAverageCostCents(db: AppDatabase, goodsId: number, colorCode: string): number | null {
-  const row = db.prepare(`SELECT ${batchAverageCostSql('?', '?')} AS unit`)
-    .get(goodsId, colorCode) as { unit: number | null } | undefined
+  const row = db.prepare(`SELECT ${batchAverageCostSql('@goodsId', '@colorCode')} AS unit`)
+    .get({ goodsId, colorCode }) as { unit: number | null } | undefined
   return row?.unit == null ? null : Number(row.unit)
 }
 

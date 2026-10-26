@@ -64,6 +64,13 @@ export async function changeMyPassword(input: PasswordChangeInput): Promise<void
   await apiPut<{ success: boolean }>('/api/auth/password', input)
 }
 
+/** 改自己的显示名称、头像；改完同步到本地会话，侧栏、锁屏跟着刷新（auth:user-updated） */
+export async function updateMyProfile(input: { displayName: string; avatar: string }): Promise<User> {
+  const user = await apiPut<User>('/api/auth/profile', input)
+  setAuthUser(user)
+  return user
+}
+
 // User Management (Admin Only)
 export async function getUsers(): Promise<User[]> {
   return apiGet<User[]>('/api/users')

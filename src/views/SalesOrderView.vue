@@ -11,8 +11,8 @@
  *   两个页签的张数都列出来、点了直接筛；没有关闭按钮，处理完（登记付款或记入账本）张数归零才消失。
  * · 顶部统计同后端 getSalesStats：单量按类型分开数（悬停看明细）；销售、退款金额不计红冲单和被红冲的原单；
  *   毛利只给有「看成本」权限的人（后端就脱敏成 null），按过账时的成本快照算，单据费用不计。
- * · 单据日期用 DateRangeFilter（快捷范围 + 自定义起止），按单据日期筛。两个页签默认都是「近 7 天」（2026-10-10 用户定），
- *   点日期标签的 × 看全部日期；「清除筛选」回到默认的近 7 天。页头「未记账」「欠款需人工处理」统计的是全部日期，
+ * · 单据日期用 DateRangeFilter（快捷范围 + 自定义起止），按单据日期筛。两个页签默认都是「今天」（2026-10-25 用户定，
+ *   之前是近 7 天），点日期标签的 × 看全部日期；「清除筛选」回到默认的今天。页头「未记账」「欠款需人工处理」统计的是全部日期，
  *   点它们筛选时同时去掉日期范围，否则筛出来的张数对不上。
  * · 版式与库存管理同一套（2026-10-01 用户要求统一）：通栏页头（标题 + 副标题、指标、动作，下面是下划线页签）→ 分割线 →
  *   画布上的过滤栏 → 表格卡片（卡片头、表格、分页脚）。样式复用 components/stock/stock-page.css。
@@ -53,7 +53,7 @@ import type {
 } from '../types'
 
 const router = useRouter()
-const { canApproveInbound, canViewCost } = usePermissions()
+const { canCreateOutbound, canViewCost } = usePermissions()
 
 type TabKey = 'out' | 'return'
 interface TabFilters {
@@ -104,13 +104,12 @@ const DEBT_OPTIONS: Record<TabKey, Array<{ label: string; value: SalesDebtFilter
     { label: '异常', value: 'attention' },
   ],
 }
-/** 默认单据日期：近 7 天（含今天），和 DateRangeFilter 的「近 7 天」快捷项同一算法，标签会显示成「近 7 天」 */
-function recentWeek() {
-  const from = new Date()
-  from.setDate(from.getDate() - 6)
-  return { dateFrom: dateToIso(from), dateTo: dateToIso(new Date()) }
+/** 默认单据日期：今天，和 DateRangeFilter 的「今天」快捷项同一算法，标签会显示成「今天」 */
+function todayRange() {
+  const today = dateToIso(new Date())
+  return { dateFrom: today, dateTo: today }
 }
-const blankFilters = (): TabFilters => ({ search: '', status: undefined, debt: undefined, untracked: undefined, ...recentWeek() })
+const blankFilters = (): TabFilters => ({ search: '', status: undefined, debt: undefined, untracked: undefined, ...todayRange() })
 const UNTRACKED_OPTIONS = [{ label: '含无出货记录', value: '1' }]
 
 const stats = ref<SalesStats>({
@@ -169,10 +168,10 @@ const docTabs = computed<PageTab<TabKey>[]>(() => [
 /* ── 筛选 ── */
 const statusLabel = computed(() => STATUS_OPTIONS[tab.value].find(o => o.value === filters.value.status)?.label)
 const debtLabel = computed(() => DEBT_OPTIONS[tab.value].find(o => o.value === filters.value.debt)?.label)
-/** 日期还是默认的近 7 天：不算「用户加了筛选」，不出「清除筛选」 */
+/** 日期还是默认的今天：不算「用户加了筛选」，不出「清除筛选」 */
 const isDefaultDate = computed(() => {
-  const week = recentWeek()
-  return filters.value.dateFrom === week.dateFrom && filters.value.dateTo === week.dateTo
+  const today = todayRange()
+  return filters.value.dateFrom === today.dateFrom && filters.value.dateTo === today.dateTo
 })
 const hasFilters = computed(() => Boolean(
   filters.value.search || filters.value.status || filters.value.debt || filters.value.untracked
@@ -262,12 +261,12 @@ async function refreshAll(silent = false) {
 
 /**
  * 右上角「新建销售单」带下拉：退货单也从这里开，不用先切到退货页签（2026-10-10 用户定）。
- * 主按钮固定开销售单；没有「审核采购入库」权限时退货项置灰（退货会让库存回补）
+ * 主按钮固定开销售单；没有「开销售出库单 / 退货单」权限时退货项置灰
  */
 const createMenuItems = computed(() => [
   {
-    label: canApproveInbound.value ? '新建销售退货单' : '新建销售退货单（需「审核采购入库」权限）',
-    disabled: !canApproveInbound.value,
+    label: canCreateOutbound.value ? '新建销售退货单' : '新建销售退货单（需「开销售出库单 / 退货单」权限）',
+    disabled: !canCreateOutbound.value,
     command: () => { void router.push('/sales-orders/returns/new') },
   },
 ])
@@ -300,6 +299,24 @@ const profitTitle = computed(() => [
   stats.value.monthCostMissingLines ? `有 ${stats.value.monthCostMissingLines} 行找不到入库成本，没算进毛利。` : '',
 ].filter(Boolean).join('\n'))
 const yuan = (cents: number) => `${cents < 0 ? '−' : ''}¥${formatMoney(Math.abs(cents) / 100)}`
+
+/**
+ * 表格底部「本页合计」（2026-10-25）：只算本页已过账、没被红冲的单，口径同页头统计——
+ * 草稿没出库、作废的不算数；红冲单和被它冲掉的原单互相抵消，算进去就成了正负各一次。
+ * 不计入的张数单独写出来，免得和「共 N 张」对不上时以为算错了
+ */
+const pageTotals = computed(() => {
+  let count = 0
+  let qty = 0
+  let cents = 0
+  for (const order of orders.value) {
+    if (order.status !== 'POSTED' || order.docType === 'REVERSAL' || order.reversedById > 0) continue
+    count += 1
+    qty += order.totalQty
+    cents += order.totalCents
+  }
+  return { count, skipped: orders.value.length - count, qty: Math.round(qty * 10000) / 10000, cents }
+})
 
 onMounted(() => { void refreshAll() })
 // keepAlive：从单据页回来（可能刚过账、作废、红冲过）静默刷新一次
@@ -420,9 +437,9 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
             <strong>没有符合条件的单据</strong>
             <button type="button" class="sk-clear" @click="clearFilters">清除筛选</button>
           </template>
-          <!-- 只有默认的近 7 天：这几天没开过单，不代表一张都没有 -->
+          <!-- 只有默认的今天：今天没开过单，不代表一张都没有 -->
           <template v-else-if="filters.dateFrom || filters.dateTo">
-            <strong>近 7 天没有{{ tab === 'out' ? '销售单' : '退货单' }}</strong>
+            <strong>今天没有{{ tab === 'out' ? '销售单' : '退货单' }}</strong>
             <button type="button" class="sk-clear" @click="showAllDates">查看全部日期</button>
           </template>
           <template v-else-if="tab === 'out'">
@@ -571,6 +588,19 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         </table>
       </div>
 
+      <!-- 本页合计：单独一条，固定在卡片底部（分页栏上面），行少时也不会悬在表格中间 -->
+      <div v-if="!loading && orders.length" class="sd-sum" role="status" aria-label="本页合计">
+        <span class="sd-sum-title">本页合计</span>
+        <span>{{ pageTotals.count }} 张</span>
+        <span class="sd-sum-sep" />
+        <span>{{ tab === 'out' ? '出库量' : '退货数' }}</span>
+        <strong class="tnum" :class="{ 'is-back': tab === 'return' }">{{ tab === 'return' ? '+' : '' }}{{ pageTotals.qty.toLocaleString() }}</strong>
+        <span class="sd-sum-sep" />
+        <span>{{ tab === 'out' ? '金额' : '退款金额' }}</span>
+        <strong class="tnum">{{ tab === 'return' ? '−' : '' }}¥{{ formatMoney(pageTotals.cents / 100) }}</strong>
+        <span v-if="pageTotals.skipped" class="foot-note">另有 {{ pageTotals.skipped }} 张草稿、作废、红冲的不计入</span>
+      </div>
+
       <footer class="sk-foot">
         <span>列表只看不改：过账、作废、退货、红冲都进单据页做</span>
         <Pagination
@@ -599,6 +629,17 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 .sd-table tbody td { height: 40px; overflow: hidden; white-space: nowrap; }
 .sd-table tbody tr.is-muted td { color: var(--fui-text-3); }
 .sd-table tbody tr.is-muted .strong { color: var(--fui-text-2); font-weight: 500; }
+/* 本页合计条：在滚动区和分页栏之间，flex-shrink: 0 让它始终贴在卡片底部 */
+.sd-sum {
+  flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 8px 16px;
+  border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-2); white-space: nowrap;
+}
+.sd-sum-title { font-weight: 600; color: var(--fui-text-1); }
+.sd-sum strong { font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.sd-sum strong.is-back { color: var(--fui-success-fg); }
+.sd-sum-sep { width: 1px; height: 12px; background: var(--fui-stroke-2); }
+.foot-note { margin-left: 4px; color: var(--fui-text-3); }
 /* 未付款 / 未记账横幅 */
 .sd-pending {
   flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px;

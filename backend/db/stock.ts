@@ -145,6 +145,8 @@ export interface StockBalance {
   idleDays: number | null
   /** 已禁用：这批不会再到货，入库时不再列出（见 schema.ts 的 stock_batch_disabled） */
   disabled: boolean
+  /** 登记的新色号、还没有任何进出（stock_batch_registry）：可以改库位、参考进价，可以删 */
+  isNew: boolean
 }
 
 /*
@@ -165,8 +167,10 @@ export const IDLE_SINCE_SQL = `COALESCE(
  * 带上已出完格子时的格子来源：结存表原样 + 「有流水、结存表里没有行」的格子（结存归零时
  * refreshStockBalance 会删行，见那里的注释）。补上的格子 qty = 0，最后变动取最后一笔流水的时间。
  * 只从流水补，不从商品档案补——从没进过货的档案不该冒出来。
+ * 另加「登记的新色号」（2026-10-25，stock_batch_registry）：还没有任何进出的，qty = 0、最后变动取登记时间；
+ * 有了进出的已经在前两段里了。入库批次选择、盘点、台账「含已出完」、色号写法对齐都从这里取，跟着一起认它。
  */
-const CELLS_WITH_SOLD_OUT_SQL = `
+export const CELLS_WITH_SOLD_OUT_SQL = `
   SELECT goods_id, color_code, warehouse_id, qty, updated_at FROM stock_balances
   UNION ALL
   SELECT m.goods_id, m.color_code, m.warehouse_id, 0, MAX(m.created_at)
@@ -175,7 +179,20 @@ const CELLS_WITH_SOLD_OUT_SQL = `
     SELECT 1 FROM stock_balances x
     WHERE x.goods_id = m.goods_id AND x.color_code = m.color_code AND x.warehouse_id = m.warehouse_id
   )
-  GROUP BY m.goods_id, m.color_code, m.warehouse_id`
+  GROUP BY m.goods_id, m.color_code, m.warehouse_id
+  UNION ALL
+  SELECT r.goods_id, r.color_code, r.warehouse_id, 0, r.created_at
+  FROM stock_batch_registry r
+  WHERE NOT EXISTS (
+    SELECT 1 FROM stock_movements rm WHERE rm.goods_id = r.goods_id AND rm.color_code = r.color_code AND rm.warehouse_id = r.warehouse_id
+  )`
+
+/** 登记了、还没有任何进出的新色号（别名 r）。销售开单的商品搜索只看结存表，要单独并进这些 */
+export const UNUSED_REGISTERED_SQL = `
+  SELECT r.goods_id, r.color_code, r.warehouse_id, 0 AS qty FROM stock_batch_registry r
+  WHERE NOT EXISTS (
+    SELECT 1 FROM stock_movements rm WHERE rm.goods_id = r.goods_id AND rm.color_code = r.color_code AND rm.warehouse_id = r.warehouse_id
+  )`
 
 export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters = {}) {
   const where: string[] = ['1=1']
@@ -257,12 +274,18 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
       COALESCE(s.name, '') AS supplier_name,
       ${locationRowsSql('b')} AS location_rows,
       (dis.goods_id IS NOT NULL) AS disabled,
-      (
+      -- 登记的新色号还没有入库成本时，最近进价显示登记时的参考进价
+      COALESCE((
         SELECT m.cost_cents FROM stock_movements m
         WHERE m.goods_id = b.goods_id AND m.color_code = b.color_code
           AND m.warehouse_id = b.warehouse_id AND m.qty > 0 AND m.cost_cents > 0
         ORDER BY m.date DESC, m.id DESC LIMIT 1
-      ) AS last_cost_cents,
+      ), reg.ref_cost_cents) AS last_cost_cents,
+      -- 登记了、还没有任何进出：台账标「新色号」，可以改库位、参考进价或删掉
+      (reg.goods_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM stock_movements nm
+        WHERE nm.goods_id = b.goods_id AND nm.color_code = b.color_code AND nm.warehouse_id = b.warehouse_id
+      )) AS is_new,
       ${IDLE_SINCE_SQL} AS idle_since,
       SUM(b.qty) OVER (PARTITION BY b.goods_id) AS goods_qty
     FROM ${fromSql}
@@ -271,6 +294,8 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
     LEFT JOIN warehouses w ON w.id = b.warehouse_id
     LEFT JOIN stock_batch_disabled dis
       ON dis.goods_id = b.goods_id AND dis.color_code = b.color_code AND dis.warehouse_id = b.warehouse_id
+    LEFT JOIN stock_batch_registry reg
+      ON reg.goods_id = b.goods_id AND reg.color_code = b.color_code AND reg.warehouse_id = b.warehouse_id
     WHERE ${whereSql}${extraWhere}
     ORDER BY ${goodsOrderSql}g.code, b.goods_id, (b.qty = 0), b.warehouse_id, b.color_code`
   const countSql = `
@@ -350,6 +375,7 @@ function rowToStockBalance(row: Record<string, unknown>): StockBalance {
     lastCostCents: row.last_cost_cents == null ? null : Number(row.last_cost_cents),
     idleDays: idleDaysSince(row.idle_since, Number(row.qty ?? 0)),
     disabled: Number(row.disabled ?? 0) === 1,
+    isNew: Number(row.is_new ?? 0) === 1,
   }
 }
 
@@ -1187,6 +1213,8 @@ export interface StockBatch {
    * 「这批已禁用」，而不是悄悄当成新批次——同一个色号新建不了，会并进禁用的那一格
    */
   disabled: boolean
+  /** 登记的新色号、还没有任何进出（stock_batch_registry）：批次选择单独一组，不算「已出完」 */
+  isNew: boolean
 }
 
 /**
@@ -1201,6 +1229,13 @@ export function getBatchesByGoods(db: AppDatabase, goodsIds: number[], warehouse
     SELECT
       b.goods_id, b.color_code, b.qty, ${locationRowsSql('b')} AS location_rows,
       (dis.goods_id IS NOT NULL) AS disabled,
+      (EXISTS (
+        SELECT 1 FROM stock_batch_registry reg
+        WHERE reg.goods_id = b.goods_id AND reg.color_code = b.color_code AND reg.warehouse_id = b.warehouse_id
+      ) AND NOT EXISTS (
+        SELECT 1 FROM stock_movements nm
+        WHERE nm.goods_id = b.goods_id AND nm.color_code = b.color_code AND nm.warehouse_id = b.warehouse_id
+      )) AS is_new,
       (
         SELECT MAX(m.date) FROM stock_movements m
         WHERE m.goods_id = b.goods_id AND m.color_code = b.color_code AND m.warehouse_id = b.warehouse_id
@@ -1212,7 +1247,7 @@ export function getBatchesByGoods(db: AppDatabase, goodsIds: number[], warehouse
     WHERE b.warehouse_id = ? AND b.goods_id IN (SELECT value FROM json_each(?))
     ORDER BY b.goods_id, (b.qty = 0), last_in_date DESC, b.color_code
   `).all(warehouseId, JSON.stringify(ids)) as Array<{
-    goods_id: number; color_code: string; qty: number; location_rows: string | null; disabled: number; last_in_date: string | null
+    goods_id: number; color_code: string; qty: number; location_rows: string | null; disabled: number; is_new: number; last_in_date: string | null
   }>
   for (const row of rows) {
     const list = result.get(row.goods_id) ?? []
@@ -1225,6 +1260,7 @@ export function getBatchesByGoods(db: AppDatabase, goodsIds: number[], warehouse
       locations: composeSplits(locationRows, roundQty(Number(row.qty))),
       lastInDate: String(row.last_in_date ?? ''),
       disabled: Number(row.disabled) === 1,
+      isNew: Number(row.is_new) === 1,
     })
     result.set(row.goods_id, list)
   }

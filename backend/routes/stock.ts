@@ -35,6 +35,10 @@ import {
   previewStockCountImport,
   reverseInboundOrder,
   setBatchDisabled,
+  deleteRegisteredBatch,
+  getNewBatchDefaults,
+  registerBatch,
+  updateRegisteredBatch,
   setGoodsPrices,
   setStockAlertRules,
   setStockNegativePolicy,
@@ -53,6 +57,8 @@ import {
 import type { RouteDef } from '../router'
 
 const INBOUND_APPROVE = { permission: PERMISSION_KEYS.STOCK_INBOUND_APPROVE }
+/** 给现有编号登记新色号（库存 0）：和手工增减库存同一个「库存调整」权限（2026-10-25 用户定） */
+const STOCK_ADJUST = { permission: PERMISSION_KEYS.STOCK_ADJUST }
 const COUNT_APPROVE = { permission: PERMISSION_KEYS.STOCK_COUNT_APPROVE }
 const OUTBOUND_CREATE = { permission: PERMISSION_KEYS.STOCK_OUTBOUND_CREATE }
 const REVERSE = { permission: PERMISSION_KEYS.STOCK_REVERSE }
@@ -97,6 +103,24 @@ export const stockRoutes: RouteDef[] = [
       const data = await body()
       return setBatchDisabled(db, data?.goodsId, data?.colorCode, data?.warehouseId, data?.disabled, user.id)
     },
+  },
+  /* 登记新色号（2026-10-25）：给现有编号先建一个库存为 0 的色号，入库、开单、退货、盘点都能选到。
+     没有任何进出时能改库位、参考进价，能删；参考进价按「看成本」权限在 db 层脱敏 */
+  {
+    method: 'GET', path: '/api/stock/new-batch-defaults', auth: STOCK_ADJUST, versionCheck: false,
+    handler: ({ db, query }) => getNewBatchDefaults(db, { goodsId: query('goodsId'), warehouseId: query('warehouseId') }),
+  },
+  {
+    method: 'POST', path: '/api/stock/registered-batches', auth: STOCK_ADJUST, versionCheck: false,
+    handler: async ({ body, db, user }) => registerBatch(db, (await body()) ?? {}, user.id),
+  },
+  {
+    method: 'PUT', path: '/api/stock/registered-batches', auth: STOCK_ADJUST, versionCheck: false,
+    handler: async ({ body, db }) => updateRegisteredBatch(db, (await body()) ?? {}),
+  },
+  {
+    method: 'POST', path: '/api/stock/registered-batches/delete', auth: STOCK_ADJUST, versionCheck: false,
+    handler: async ({ body, db }) => deleteRegisteredBatch(db, (await body()) ?? {}),
   },
   // 进销存汇总表（M6）。毛利、盘盈亏金额按「看成本」权限在 db 层脱敏
   {

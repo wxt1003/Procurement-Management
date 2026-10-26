@@ -1,7 +1,6 @@
 /** 进销存 · 销售出库单、销售退货、红冲 */
 import {
   PERMISSION_KEYS,
-  assertPermission,
   createSalesOrder,
   createSalesReturn,
   deleteSalesOrder,
@@ -25,13 +24,11 @@ import {
 import { setMutationMetadata } from '../apiContext'
 import { readOptionalNumber } from '../http'
 import { readSalesOrderFilters } from '../requestFilters'
-import type { RouteAuth, RouteDef } from '../router'
+import type { RouteDef } from '../router'
 
-const INBOUND_APPROVE = { permission: PERMISSION_KEYS.STOCK_INBOUND_APPROVE }
+/** 开销售出库单、销售退货单同一个权限（2026-10-25 用户定，退货以前挂在「审核采购入库」下） */
 const OUTBOUND_CREATE = { permission: PERMISSION_KEYS.STOCK_OUTBOUND_CREATE }
 const REVERSE = { permission: PERMISSION_KEYS.STOCK_REVERSE }
-/** 补登收款：出库单或退货单的开单权限之一，具体哪一个在处理函数里按单据类型再核一次 */
-const PAYMENT: RouteAuth = { permission: [PERMISSION_KEYS.STOCK_OUTBOUND_CREATE, PERMISSION_KEYS.STOCK_INBOUND_APPROVE] }
 
 /**
  * versionCheck: false —— 改造前排在客户端版本校验之前，保留原行为。
@@ -99,14 +96,14 @@ export const salesRoutes: RouteDef[] = [
       readOptionalNumber(query('warehouseId')),
     ),
   },
-  // 退货让库存回补，和入库审核同一类权力
+  // 开退货单和开出库单同一个权限
   {
-    method: 'POST', path: '/api/sales-returns', auth: INBOUND_APPROVE, versionCheck: false,
+    method: 'POST', path: '/api/sales-returns', auth: OUTBOUND_CREATE, versionCheck: false,
     handler: async ({ body, db, user }) => createSalesReturn(db, { ...(await body()), operatorId: user.id }),
   },
   // 改退货草稿（数量、单价、原因、备注）。和建单同一个权限
   {
-    method: 'PUT', path: '/api/sales-returns/:id', auth: INBOUND_APPROVE, versionCheck: false,
+    method: 'PUT', path: '/api/sales-returns/:id', auth: OUTBOUND_CREATE, versionCheck: false,
     handler: async ({ body, db, id }) => {
       const orderId = id()
       return updateSalesReturn(db, orderId, (await body()) ?? {})
@@ -144,19 +141,12 @@ export const salesRoutes: RouteDef[] = [
   },
   /*
    * 已过账的未付款单补登「已付款」：只改收款登记，不动库存、不写欠款。
-   * 收款登记直接进财务口径，和过账同一级别：出库单要「开销售出库单」，
-   * 退货单要「审核采购入库」（退货单本来就是这个权限开的）。
+   * 收款登记直接进财务口径，和过账同一级别：出库单、退货单都要「开销售出库单」。
    */
   {
-    method: 'POST', path: '/api/sales-orders/:id/payment', auth: PAYMENT, versionCheck: false,
+    method: 'POST', path: '/api/sales-orders/:id/payment', auth: OUTBOUND_CREATE, versionCheck: false,
     handler: async ({ body, db, id, req, user }) => {
       const orderId = id()
-      const order = getSalesOrder(db, orderId)
-      assertPermission(
-        db,
-        user.id,
-        order.docType === 'RETURN' ? PERMISSION_KEYS.STOCK_INBOUND_APPROVE : PERMISSION_KEYS.STOCK_OUTBOUND_CREATE,
-      )
       const saved = markSalesOrderPaid(db, orderId, await body(), user.id)
       // 收款流水记在登记当天（paid_at），不是付款日期
       if (saved.paidAt) setMutationMetadata(req, { affectedDates: [saved.paidAt.slice(0, 10)] })

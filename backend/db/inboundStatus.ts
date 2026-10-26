@@ -137,6 +137,21 @@ export function hasReceivedStock(row: { received_qty?: unknown; submit_status?: 
   return Number(row.received_qty ?? 0) > 0 || Number(row.submit_status ?? 0) === SUBMIT_STATUS.RECEIVED
 }
 
+/**
+ * 进货记录有没有被入库单（含已红冲的、红冲单本身）引用过。**引用过就不能删**（2026-10-25 用户定）：
+ * 红冲入库单后记录会解锁、回到待审核，可以改数量、编号再审，但删掉的话那几张入库单 / 红冲单的明细
+ * 就指向一条不存在的记录（record_id 没有外键），来源再也追不到。
+ * 传 orderId 时查这张采购单下的所有记录（作废采购单会整批删）。返回引用过的编号，没有为空。
+ */
+export function inboundReferencedCodes(db: AppDatabase, target: { recordId: number } | { orderId: number }): string[] {
+  const rows = db.prepare(`
+    SELECT DISTINCT r.code FROM purchase_records r
+    WHERE ${'recordId' in target ? 'r.id = ?' : 'r.order_id = ?'}
+      AND EXISTS (SELECT 1 FROM stock_inbound_items i WHERE i.record_id = r.id)
+  `).all('recordId' in target ? target.recordId : target.orderId) as Array<{ code?: string }>
+  return rows.map(row => String(row.code ?? ''))
+}
+
 function roundQty(value: number): number {
   return Math.round(value * 10000) / 10000
 }

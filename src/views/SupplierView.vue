@@ -251,13 +251,36 @@ const CUSTOM_PALETTES: SupplierTypeTheme[] = [
   },
 ]
 
-function getSupplierTheme(type: string): SupplierTypeTheme {
-  const norm = (type || '').trim().toLowerCase()
+function presetTheme(norm: string): SupplierTypeTheme | undefined {
   if (['生产厂家', 'manufacturer'].includes(norm)) return PRESET_THEMES.manufacturer
   if (['代理商', 'agent'].includes(norm)) return PRESET_THEMES.agent
   if (['经销商', 'distributor'].includes(norm)) return PRESET_THEMES.distributor
   if (!norm) return PRESET_THEMES.manufacturer
+  return undefined
+}
 
+/**
+ * 自定义类型按类型列表的顺序依次分配配色，前 6 个各不相同（超过 6 个才循环）。
+ * 以前按名字哈希挑，「四川厂家」「本地批发商」撞到了同一套（2026-10-25）
+ */
+const customThemeIndex = computed(() => {
+  const index = new Map<string, number>()
+  for (const type of supplierTypes.value) {
+    const norm = type.trim().toLowerCase()
+    if (presetTheme(norm) || index.has(norm)) continue
+    index.set(norm, index.size)
+  }
+  return index
+})
+
+function getSupplierTheme(type: string): SupplierTypeTheme {
+  const norm = (type || '').trim().toLowerCase()
+  const preset = presetTheme(norm)
+  if (preset) return preset
+  const ordered = customThemeIndex.value.get(norm)
+  if (ordered !== undefined) return CUSTOM_PALETTES[ordered % CUSTOM_PALETTES.length]
+
+  // 类型列表里还没有（刚加的、列表没刷新）：按名字哈希兜底
   let hash = 0
   for (let i = 0; i < norm.length; i++) {
     hash = (hash * 31 + norm.charCodeAt(i)) >>> 0

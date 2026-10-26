@@ -7,10 +7,12 @@
  * 读接口一律 try/catch 兜底成空值：库存面板是信息展示，接口抖一下不该让整页白屏。
  * 但**写接口不兜底**，失败必须抛给调用方——静默吞掉一次过账失败，账就开始漂了。
  */
-import { apiGet, apiPut, toQueryString } from './api'
+import { apiGet, apiPost, apiPut, toQueryString } from './api'
 import type {
   PermissionDefinition,
   PermissionKey,
+  NewBatchDefaults,
+  RegisteredBatch,
   StockBalance,
   StockBalanceFilters,
   StockBalancePage,
@@ -99,6 +101,36 @@ export async function moveBatchLocation(input: {
   merge?: boolean
 }): Promise<StockLocationSplit[]> {
   return apiPut<StockLocationSplit[]>('/api/stock/batch-location', input)
+}
+
+/* ── 登记新色号（库存 0，2026-10-25）：要「库存调整」权限 ── */
+
+/** 登记弹窗选了编号后：这个编号在当前仓库已有的色号、默认参考进价 */
+export async function getNewBatchDefaults(goodsId: number, warehouseId: number): Promise<NewBatchDefaults> {
+  return apiGet<NewBatchDefaults>(`/api/stock/new-batch-defaults${toQueryString({ goodsId, warehouseId })}`)
+}
+
+interface RegisteredBatchInput {
+  goodsId: number
+  colorCode: string
+  warehouseId: number
+  location: string
+  /** 分；不传 = 默认值（看不到成本的人传了也不认） */
+  refCostCents?: number
+}
+
+export async function registerBatch(input: RegisteredBatchInput): Promise<RegisteredBatch> {
+  return apiPost<RegisteredBatch>('/api/stock/registered-batches', input)
+}
+
+/** 改登记的新色号的库位、参考进价。只在还没有任何进出时能改 */
+export async function updateRegisteredBatch(input: RegisteredBatchInput): Promise<RegisteredBatch> {
+  return apiPut<RegisteredBatch>('/api/stock/registered-batches', input)
+}
+
+/** 删掉登记错的新色号。只在还没有任何进出时能删 */
+export async function deleteRegisteredBatch(input: { goodsId: number; colorCode: string; warehouseId: number }): Promise<void> {
+  await apiPost('/api/stock/registered-batches/delete', input)
 }
 
 /** 禁用 / 启用批次（编号 × 色号 × 仓库）。只有结存为 0 才能禁用。返回落库后的状态 */

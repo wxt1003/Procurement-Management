@@ -12,6 +12,7 @@ import { getAuthUser, isSystemAdmin as checkIsAdmin } from '../../services/authS
 import { logout } from '../../services/authService'
 import { getTodoTasks } from '../../services/todoService'
 import LockScreenOverlay from './LockScreenOverlay.vue'
+import ProfileDialog from '../user/ProfileDialog.vue'
 import { SETTINGS_NAV, visibleNavSections, type NavSection } from '../../config/navigation'
 import { getLegacyStatus } from '../../services/legacyService'
 import { usePermissions } from '../../composables/usePermissions'
@@ -40,6 +41,8 @@ function handleUserUpdate() {
 
 const showUserMenu = ref(false)
 const isLocked = ref(false)
+/** 「个人信息」弹窗：改自己的显示名称、头像、密码 */
+const showProfile = ref(false)
 
 // 分组与页面定义在 config/navigation.ts，标题栏路径也用同一份
 // 「历史数据 → 老系统单据」只在本门店有 lk361 历史库时显示（渝北店）
@@ -218,6 +221,11 @@ function toggleUserMenu() {
   showUserMenu.value = !showUserMenu.value
 }
 
+function handleProfile() {
+  showUserMenu.value = false
+  showProfile.value = true
+}
+
 function handleLockScreen() {
   showUserMenu.value = false
   isLocked.value = true
@@ -392,6 +400,10 @@ onBeforeUnmount(() => {
         <!-- User Popover -->
         <transition name="sb-pop">
           <div v-if="showUserMenu" class="sb-popover" @click.stop>
+            <button type="button" class="sb-popover-item" @click="handleProfile">
+              <FluentIcon name="person-settings" :size="15" />
+              <span>个人信息</span>
+            </button>
             <button type="button" class="sb-popover-item" @click="handleLockScreen">
               <FluentIcon name="lock" :size="15" />
               <span>锁定屏幕</span>
@@ -422,6 +434,8 @@ onBeforeUnmount(() => {
 
     <!-- Lock Screen Overlay -->
     <LockScreenOverlay v-if="isLocked" @unlock="isLocked = false" />
+
+    <ProfileDialog :visible="showProfile" @close="showProfile = false" />
   </aside>
 </template>
 

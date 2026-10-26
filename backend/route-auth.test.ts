@@ -72,6 +72,8 @@ const USER_WRITE_ROUTES = [
   'PUT /api/attendance/records',
   'PUT /api/attendance/salary',
   'PUT /api/auth/password',
+  // 只改自己的显示名称、头像（门店、管理员身份不认）
+  'PUT /api/auth/profile',
   'PUT /api/debt/customers/:id',
   'PUT /api/debt/customers/:id/active',
   'PUT /api/debt/ledgers/:id',

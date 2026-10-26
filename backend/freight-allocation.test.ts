@@ -22,6 +22,8 @@ import {
   getFreightAllocations,
   getPendingInbound,
   openAppDatabase,
+  reverseInboundOrder,
+  setUserPermissions,
   updateFreightAllocationNote,
   type AppDatabase,
 } from './db'
@@ -145,6 +147,22 @@ try {
 
   /* ── 6. 已经入库的货不能再分摊 ── */
   expectError(() => createFreightAllocation(database, input, bob.id), '不在待入库队列')
+
+  /* ── 7. 入库单红冲：挂在它上面的分摊解绑，卡片回到队列时运费照样预填（2026-10-25） ── */
+  setUserPermissions(database, bob.id, ['stock.inbound.approve', 'stock.reverse'])
+  reverseInboundOrder(database, order.id, { reason: '审错了' }, bob.id)
+  const afterReversal = getFreightAllocation(database, second.id)
+  assert.equal(afterReversal.status, 'partial', '宏达那一车解绑，美景那行还挂着 = 部分入库')
+  const unlinkedA = afterReversal.lines.find(line => line.recordId === rA.id)!
+  assert.equal(unlinkedA.inboundOrderNo, '', '解绑后不再挂入库单号')
+  assert.equal(unlinkedA.inboundCostPrice, null, '实际入库单价也清掉')
+  assert.equal(pendingLine(rA.id).allocatedUnitFee, 0.57, '卡片回到队列，每单位分摊照样带出来')
+  assert.equal(pendingLine(rA.id).freightAllocationId, second.id)
+  // 前端按 进价 + 每单位分摊 预填单价，这里照样传进去
+  const reapproved = approveInbound(database, { warehouseId, lines: [{ recordId: rA.id, receivedQty: 700, costPrice: unlinkedA.calcCostPrice }] }, bob.id)
+  const relinkedA = getFreightAllocation(database, second.id).lines.find(line => line.recordId === rA.id)!
+  assert.equal(relinkedA.inboundOrderNo, reapproved.orderNo, '重新审核入库又挂回这条分摊')
+  assert.equal(relinkedA.inboundCostPrice, 5.17)
 
   console.log('费用分摊记录测试通过')
 } finally {

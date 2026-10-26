@@ -171,10 +171,13 @@ try {
   expectError(() => createSalesOrder(database, {
     ledgerId: tangLedger.id, items: [{ goodsId: tileA.id, qty: 0 }],
   }), '数量必须大于 0')
-  expectError(() => createSalesOrder(database, {
+  // 同一商品可以开几行，不并成一行（2026-10-25）
+  const twice = createSalesOrder(database, {
     ledgerId: tangLedger.id,
     items: [{ goodsId: tileA.id, colorCode: '2605', qty: 1 }, { goodsId: tileA.id, colorCode: '2605', qty: 2 }],
-  }), '重复出现', '同编号同色号在一张单里重复应拒绝')
+  })
+  assert.deepEqual(twice.items!.map(i => [i.colorCode, i.qty]), [['2605', 1], ['2605', 2]], '同编号同色号的两行各存各的')
+  deleteSalesOrder(database, twice.id)
 
   /* ── 4b. 收银台付款方式：只收系统设置里有的；不传 = 不改，空串 = 改回未付款 ── */
   assert.equal(draft.paymentMethod, '', '没选付款方式 = 未付款')

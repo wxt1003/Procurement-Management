@@ -330,17 +330,23 @@ async function main() {
     assert.equal(salesReturn.data.returnSourceNos.length, 2, '来源原单快照列出这个地址卖出过该批次的两张单')
     assert.equal(salesReturn.data.totalCents, 10 * 480)
 
-    // 改退货草稿：和建单同一个权限（stock.inbound.approve），路由不能被 /api/sales-orders/:id 吃掉
+    // 改退货草稿：和建单同一个权限，路由不能被 /api/sales-orders/:id 吃掉。
+    // 退货单归「开销售出库单 / 退货单」（stock.outbound.create，2026-10-25）：只有审核入库权限的不能改
+    const setStaffPermissions = async (permissions: string[]) => readOk(await fetch(`${base}/api/users/${staff.data.id}/permissions`, {
+      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ permissions }),
+    }), '调整普通用户权限')
+    await setStaffPermissions(['stock.inbound.approve'])
     const editReturnDenied = await readResponse(await fetch(`${base}/api/sales-returns/${salesReturn.data.id}`, {
       method: 'PUT', headers: staffHeaders,
       body: JSON.stringify({ lines: [{ goodsId, colorCode: '2605', qty: 10, priceCents: 400 }] }),
     }))
-    assert.equal(editReturnDenied.ok, false, '没有 stock.inbound.approve 不该能改退货单')
+    assert.equal(editReturnDenied.ok, false, '只有 stock.inbound.approve、没有 stock.outbound.create 不该能改退货单')
     assert.equal(editReturnDenied.error?.code, 'FORBIDDEN')
+    await setStaffPermissions(['stock.outbound.create'])
     const editedReturn = await readOk(await fetch(`${base}/api/sales-returns/${salesReturn.data.id}`, {
-      method: 'PUT', headers: adminHeaders,
+      method: 'PUT', headers: staffHeaders,
       body: JSON.stringify({ lines: [{ goodsId, colorCode: '2605', qty: 10, priceCents: 480 }] }),
-    }), '改退货草稿')
+    }), '有开销售出库单 / 退货单权限的人能改退货草稿')
     assert.equal(editedReturn.data.docType, 'RETURN')
     assert.equal(editedReturn.data.totalCents, 10 * 480)
 

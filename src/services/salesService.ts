@@ -183,7 +183,7 @@ export async function prepareLedgerReturn(ledgerId: number, code?: string, wareh
   return apiGet<LedgerReturnable>(`/api/sales-returns/returnable${toQueryString({ ledgerId, code: code?.trim() || undefined, warehouseId })}`)
 }
 
-/** 建退货草稿。需要 stock.inbound.approve（货回到库里，和入库审核同一类权力） */
+/** 建退货草稿。需要 stock.outbound.create（和开出库单同一个权限） */
 export async function createSalesReturn(data: SalesReturnDto): Promise<SalesOrder> {
   return apiPost<SalesOrder>('/api/sales-returns', data)
 }

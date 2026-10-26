@@ -712,6 +712,26 @@ export interface StockBalance {
   idleDays: number | null
   /** 已禁用：这批不会再到货，采购入库时不再列出。只有结存为 0 才能禁用 */
   disabled: boolean
+  /** 登记的新色号、还没有任何进出（2026-10-25）：可以改库位、参考进价，可以删 */
+  isNew: boolean
+}
+
+/** 登记新色号（库存 0）。参考进价单位是分；没有「看成本」权限时后端给 null */
+export interface RegisteredBatch {
+  goodsId: number
+  code: string
+  colorCode: string
+  warehouseId: number
+  location: string
+  refCostCents: number | null
+}
+
+export interface NewBatchDefaults {
+  goodsId: number
+  code: string
+  /** 这个编号在当前仓库已有的色号（含已出完、已登记的） */
+  colors: string[]
+  refCostCents: number | null
 }
 
 export interface StockMovement {
@@ -1185,6 +1205,8 @@ export interface StockBatch {
   lastInDate: string
   /** 已禁用（这批不会再到货）：批次选择里不列出；录入的色号撞上它时拦下，提示先启用 */
   disabled: boolean
+  /** 登记的新色号、还没进过货（2026-10-25）：批次选择里单独一组，不算「已出完」 */
+  isNew?: boolean
 }
 
 export interface PendingInboundGroup {
@@ -1795,6 +1817,8 @@ export interface LedgerReturnableLine {
   soldQty: number
   returnedQty: number
   returnableQty: number
+  /** 该批次在当前仓库的结存（不分库位），候选浮层显示用；从商品库加的行没有 */
+  stockQty?: number
   /** 默认退货单价：这个地址最近一次出货的单价 */
   lastPriceCents: number
   lastOrderNo: string

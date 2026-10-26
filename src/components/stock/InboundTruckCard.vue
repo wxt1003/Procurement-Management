@@ -322,8 +322,11 @@ const popModel = computed(() => {
     }
     const rest = visible.filter(batch => !similar.includes(batch))
     const active = rest.filter(batch => batch.qty !== 0).sort(byRecent)
-    const zero = rest.filter(batch => batch.qty === 0).sort(byRecent)
+    // 库存台账里登记的新色号（还没进过货）：单独一组，它不是「已出完」
+    const fresh = rest.filter(batch => batch.qty === 0 && batch.isNew)
+    const zero = rest.filter(batch => batch.qty === 0 && !batch.isNew).sort(byRecent)
     if (active.length) groups.push({ title: '在库', count: active.length, items: active.map(batch => toItem(batch)) })
+    if (fresh.length) groups.push({ title: '新色号（还没进过货）', count: fresh.length, items: fresh.map(batch => toItem(batch)) })
     if (zero.length) {
       const fold = zero.length > ZERO_FOLD_AT && !pop.showZero && !zero.some(batch => batch.colorCode === current)
       groups.push({

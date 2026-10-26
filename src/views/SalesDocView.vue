@@ -105,7 +105,7 @@ const route = useRoute()
 const router = useRouter()
 const appToast = useAppToast()
 const { ask, askDiscard } = useSalesConfirm()
-const { canCreateOutbound, canApproveInbound, has } = usePermissions()
+const { canCreateOutbound, has } = usePermissions()
 const canReverse = computed(() => has('stock.reverse'))
 /**
  * 只能红冲当天过账的单（后端同样拦）：红冲会删掉它的收款流水，删往日的流水会让那天的余额对不上真实结余。
@@ -134,7 +134,7 @@ const customers = ref<Customer[]>([])
 /** 选中的送货地址。地址账本有几百上千个，不整表加载：下拉里边搜边取，这里只留选中的这一个 */
 const selectedLedger = ref<SalesLedgerOption | null>(null)
 const ledgerSelectRef = ref<InstanceType<typeof SalesLedgerSelect> | null>(null)
-const walkInAddressRef = ref<HTMLInputElement | null>(null)
+const walkInPhoneRef = ref<HTMLInputElement | null>(null)
 /** 客户、负库存策略、付款方式这些只在进页面时取一次 */
 let bootstrapped = false
 /** 系统内置的「散客」地址账本。取不到（接口失败）就不显示散客开关 */
@@ -628,10 +628,10 @@ async function save(silent = false, leaving = false): Promise<boolean> {
     appToast.warn('请选择送货地址', '单据挂的是地址账本，欠款按地址记', 3000)
     return false
   }
-  // 散客也要填送货地址：送货、以后查出货记录都靠它（散客不建档，地址只记在这张单上）
-  if (isWalkIn.value && !form.address.trim()) {
-    appToast.warn('请填写送货地址', '散客单也要填送货地址，送货和以后查出货记录都要用', 3000)
-    void nextTick(() => walkInAddressRef.value?.focus())
+  // 散客地址选填，但必须填电话：以后查出货记录、联系顾客都靠它（散客不建档，只记在这张单上）
+  if (isWalkIn.value && !form.recipientPhone.trim()) {
+    appToast.warn('请填写收货电话', '散客单必须填联系电话，以后查出货记录、联系顾客都要用', 3000)
+    void nextTick(() => walkInPhoneRef.value?.focus())
     return false
   }
   const feeProblems = feeErrors(fees.value)
@@ -1184,7 +1184,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </div>
           <SalesDebtCard
             class="is-side" :order="order" :ledger-balance="ledgerBalance" :methods="paymentMethods"
-            :can-pay="canApproveInbound" @act="askOffsetDebt(order)" @paid="markPaid(order, $event)"
+            :can-pay="canCreateOutbound" @act="askOffsetDebt(order)" @paid="markPaid(order, $event)"
           />
         </template>
         <!-- 出库单的关联信息：两张折叠卡片，放在单据履历上面 -->
@@ -1265,8 +1265,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <template v-else-if="order?.status === 'DRAFT' && order.docType === 'RETURN'">
               <Button size="small" severity="danger" outlined @click="confirmVoid">作废草稿</Button>
               <Button
-                size="small" severity="secondary" outlined :disabled="!canApproveInbound || warehouseMismatch"
-                :title="canApproveInbound ? '改数量、单价、原因' : '需要「审核采购入库」权限——退货会让库存回补'"
+                size="small" severity="secondary" outlined :disabled="!canCreateOutbound || warehouseMismatch"
+                :title="canCreateOutbound ? '改数量、单价、原因' : '需要「开销售出库单 / 退货单」权限'"
                 @click="editReturn"
               >
                 <FluentIcon name="edit" :size="13" />
@@ -1306,10 +1306,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <!-- 已过账、未红冲的出库单 -->
             <template v-if="order && posted && order.docType === 'OUT' && !order.reversedById">
               <Button
-                size="small" severity="secondary" outlined :disabled="!canApproveInbound"
-                :title="canApproveInbound
+                size="small" severity="secondary" outlined :disabled="!canCreateOutbound"
+                :title="canCreateOutbound
                   ? '货真的出去过又回来了 → 退货。按地址开，可部分退、可多次退，计入销售统计'
-                  : '需要「审核采购入库」权限——退货会让库存回补'"
+                  : '需要「开销售出库单 / 退货单」权限'"
                 @click="openReturn"
               >
                 <FluentIcon name="arrow-undo" :size="13" />
@@ -1347,7 +1347,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </div>
         <div v-if="locationShort.length" class="sd-callout is-warn">
           <div>
-            <strong>{{ locationShort.length }} 行选的库位不够。</strong>
+            <strong>{{ locationShort.length }} 处选的库位不够。</strong>
             可以过账：不足的部分按先进先出从这批货的其他库位补，配货单上会写明各从哪儿拿。
             <ul>
               <li v-for="item in locationShort" :key="`${item.goodsId}|${item.colorCode}|${item.location}`" class="tnum">
@@ -1425,8 +1425,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 </div>
                 <!-- 散客的地址现场填（不建档，地址只记在这张单上） -->
                 <div v-if="isWalkIn" class="sd-field">
-                  <label>送货地址 <span class="sd-req">*</span></label>
-                  <input ref="walkInAddressRef" v-model="form.address" class="sd-input" maxlength="100" placeholder="送货地址">
+                  <label>送货地址</label>
+                  <input v-model="form.address" class="sd-input" maxlength="100" placeholder="送货地址">
                 </div>
                 <div v-else class="sd-field">
                   <label>送货地址 <span class="sd-req">*</span></label>
@@ -1458,8 +1458,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   <input v-model="form.recipient" class="sd-input" :placeholder="isWalkIn ? '' : ''">
                 </div>
                 <div class="sd-field">
-                  <label>收货电话</label>
-                  <input v-model="form.recipientPhone" class="sd-input tnum" :placeholder="isWalkIn ? '' : ''">
+                  <label>收货电话 <span v-if="isWalkIn" class="sd-req">*</span></label>
+                  <input ref="walkInPhoneRef" v-model="form.recipientPhone" class="sd-input tnum" :placeholder="isWalkIn ? '' : ''">
                   <span class="sd-legacy"><LegacyMatchButton ref="legacyButtonRef" v-bind="legacyEditMatch" /></span>
                 </div>
                 <div class="sd-field">

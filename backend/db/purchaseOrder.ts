@@ -33,6 +33,7 @@ import {
 } from './goods'
 import {
   inboundCapOf,
+  inboundReferencedCodes,
   syncInboundStatus,
 } from './inboundStatus'
 import {
@@ -634,6 +635,14 @@ export function voidPurchaseOrder(db: AppDatabase, id: number) {
     if (Number(received.c ?? 0) > 0) {
       throw createValidationError(
         `采购单 ${orderNo} 已有 ${received.c} 个编号入库，不能作废——库存已经按它记过账了。如需更正请走采购退货或红冲。`,
+      )
+    }
+    // 入过库又被红冲的：作废会把进货记录整批删掉，红冲单和原入库单就追不到来源了
+    const referenced = inboundReferencedCodes(db, { orderId })
+    if (referenced.length > 0) {
+      throw createValidationError(
+        `采购单 ${orderNo} 的编号 ${referenced.join('、')} 入过库（入库单已红冲），不能作废——`
+        + '入库单和红冲单还要靠这些进货记录追溯来源。',
       )
     }
     const paid = roundMoney(Number(row.pay_amount ?? 0))

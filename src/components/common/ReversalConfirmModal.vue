@@ -136,6 +136,10 @@ function onUpdateVisible(v: boolean) {
             原退货单<strong>不再计入销售统计</strong>，也不再算进这个地址的「已退」——那部分可以重新退。
             如果货退回来后又重新发给了客户，该开的是<strong>出库单</strong>而不是红冲。
           </li>
+          <li v-else-if="kind === 'inbound'">
+            对应的进货记录<strong>回到待审核</strong>，待审核卡片重新出现：录错了可以到进货管理改数量、编号后重新审核入库，
+            但<strong>不能删除</strong>。如果货真的进过库、要退给供应商，该用的是<strong>采购退货</strong>而不是红冲。
+          </li>
           <li v-else>
             <strong>不计入销售统计</strong>——原单与冲销单在报表里互相抵消。
             如果货真的出去过又回来了，该用的是<strong>退货</strong>而不是红冲。
@@ -174,8 +178,8 @@ function onUpdateVisible(v: boolean) {
           </thead>
           <tbody>
             <tr
-              v-for="line in stockLines"
-              :key="`${line.code}-${line.colorCode}`"
+              v-for="(line, index) in stockLines"
+              :key="index"
               :class="{ 'is-negative': line.willGoNegative }"
             >
               <td class="strong tnum">{{ line.code }}</td>

@@ -36,6 +36,10 @@ assert.equal('locationSummary' in toItemDto({ ...base, locationSummary: 'A区(3)
   assert.deepEqual(short.map(group => [group.qty, group.batchQty]), [[23, 20]], '两行合计 23 超过结存 20')
   assert.deepEqual(locationShortLines([a, b]), [], '整批都不够的已经报了缺货，不再重复提醒库位')
   assert.deepEqual(locationShortLines([{ ...base, qty: 15, availableQty: 10, batchQty: 10 }]), [], '没选库位的行不提醒库位')
+  // 同一处开了两行（2026-10-25）：每行都够，合计不够也要提醒，一处一条
+  const c1 = { ...base, location: 'A区', qty: 3, availableQty: 5, batchQty: 20 }
+  const c2 = { ...c1, qty: 4 }
+  assert.deepEqual(locationShortLines([c1, c2]).map(group => [group.location, group.qty]), [['A区', 7]], '两行合计 7 超过 A区 的 5')
 }
 
 

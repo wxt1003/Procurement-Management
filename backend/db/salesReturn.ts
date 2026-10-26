@@ -108,6 +108,8 @@ export interface LedgerReturnableLine {
   soldQty: number
   returnedQty: number
   returnableQty: number
+  /** 该批次在 warehouseId 仓库里的当前结存（不分库位），候选浮层显示用 */
+  stockQty: number
   /** 默认退货单价：这个地址最近一次出货的单价 */
   lastPriceCents: number
   lastOrderNo: string
@@ -181,6 +183,7 @@ export function prepareLedgerReturn(
         soldQty: qty.sold,
         returnedQty: qty.returned,
         returnableQty: roundQty(qty.sold - qty.returned),
+        stockQty: 0,
         lastPriceCents: Number(row.price_cents ?? 0),
         lastOrderNo: String(row.order_no ?? ''),
         sources: [],
@@ -212,6 +215,7 @@ export function prepareLedgerReturn(
     line.specId = Number(goods?.spec_id ?? 0)
     // 退回的货放进这批货最近进货的那一处（过账时库存同样这么记，见 db/stockLocation.ts）
     line.location = primaryLocationOf(db, line.goodsId, line.colorCode, wh)
+    line.stockQty = roundQty(getStockBalanceQty(db, line.goodsId, line.colorCode, wh))
   }
   return {
     ledgerId: id,
@@ -371,8 +375,7 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
   const findGoods = db.prepare('SELECT id, code, spec, unit FROM goods WHERE id = ?')
   const requested = Array.isArray(lines) ? lines as Array<Record<string, unknown>> : []
 
-  const seen = new Set<string>()
-  /** 同一「编号 × 色号」各库位行已经用掉的有记录可退量（按行的先后分配） */
+  /** 同一「编号 × 色号」各行已经用掉的有记录可退量（按行的先后分配） */
   const trackedByColor = new Map<string, number>()
   const rows: ResolvedReturnLine[] = []
   for (const raw of requested) {
@@ -390,20 +393,13 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
       if (!goods) throw createValidationError(`商品不存在（ID:${goodsId}）`)
       line = {
         goodsId, code: String(goods.code ?? ''), spec: String(goods.spec ?? ''), brand: '', location: '', specId: 0, goodsSpec: '', unit: String(goods.unit ?? ''), colorCode,
-        soldQty: 0, returnedQty: 0, returnableQty: 0, lastPriceCents: 0, lastOrderNo: '', sources: [],
+        soldQty: 0, returnedQty: 0, returnableQty: 0, stockQty: 0, lastPriceCents: 0, lastOrderNo: '', sources: [],
       }
     }
-    // 退回的货放到哪一处：同色号可以分几处放，各占一行，只有同色号同库位不能重复
+    // 退回的货放到哪一处。同一商品可以开几行（同色号同库位也行，2026-10-25）
     const location = resolveStorageLocation(db, raw?.location, line.code)
-    const lineKey = `${key}|${location}`
-    if (seen.has(lineKey)) {
-      throw createValidationError(
-        `${line.code}（色号 ${displayColorCode(db, colorCode)}${location ? ` / ${location}` : ''}）重复出现`,
-      )
-    }
-    seen.add(lineKey)
 
-    // 有记录可退量按行的先后分给同色号各库位行，分不到的就是无出货记录
+    // 有记录可退量按行的先后分给同色号各行，分不到的就是无出货记录
     const usedTracked = trackedByColor.get(key) ?? 0
     const tracked = roundQty(Math.max(0, Math.min(qty, Math.max(0, line.returnableQty) - usedTracked)))
     trackedByColor.set(key, roundQty(usedTracked + tracked))
@@ -498,10 +494,16 @@ export function previewSalesReversal(db: AppDatabase, orderId: number): SalesRev
   }))
 
   const deducts = order.docType === 'RETURN'
+  // 同一「编号 × 色号」可以有几行（按库位分，或同一处开了几行）：按行的先后累计扣，
+  // 每行看的是扣完前面几行之后剩的结存——单看每行都够、合起来不够的也要标出来
+  const deducted = new Map<string, number>()
   const stockLines = (order.items ?? []).map(item => {
     const qty = roundQty(item.qty)
     if (!deducts) return { code: item.code, colorCode: item.colorCode, qty }
-    const balanceQty = getStockBalanceQty(db, item.goodsId, item.colorCode, order.warehouseId)
+    const key = `${item.goodsId}|${item.colorCode}`
+    const used = deducted.get(key) ?? 0
+    deducted.set(key, roundQty(used + qty))
+    const balanceQty = roundQty(getStockBalanceQty(db, item.goodsId, item.colorCode, order.warehouseId) - used)
     return { code: item.code, colorCode: item.colorCode, qty, balanceQty, willGoNegative: roundQty(balanceQty - qty) < 0 }
   })
 

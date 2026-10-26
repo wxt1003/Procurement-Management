@@ -1,9 +1,9 @@
 {
   "type": "procurement.dotmatrix-layout",
   "version": 1,
-  "kind": "sales",
-  "name": "LQ-630K-sale",
-  "exportedAt": "2026-10-24T06:09:38.890Z",
+  "kind": "return",
+  "name": "new",
+  "exportedAt": "2026-10-26T07:56:43.316Z",
   "layout": {
     "pageWidth": 241,
     "pageHeight": 93,
@@ -12,7 +12,8 @@
     "rowHeight": 5,
     "padRows": 7,
     "rowsPerPage": 7,
-    "continuation": "full",
+    "continuation": "simple",
+    "fontFamily": "yahei",
     "elements": [
       {
         "id": "company",
@@ -42,7 +43,7 @@
       },
       {
         "id": "no",
-        "x": 171,
+        "x": 170,
         "y": 10,
         "w": 50,
         "h": 6,
@@ -68,14 +69,14 @@
       },
       {
         "id": "date",
-        "x": 186,
+        "x": 190,
         "y": 16,
-        "w": 35,
+        "w": 30,
         "h": 5,
-        "fontSize": 9,
+        "fontSize": 8,
         "bold": false,
         "align": "right",
-        "label": true,
+        "label": false,
         "visible": true,
         "text": ""
       },
@@ -94,7 +95,7 @@
       },
       {
         "id": "recipient",
-        "x": 71,
+        "x": 70,
         "y": 16,
         "w": 50,
         "h": 5,
@@ -133,8 +134,8 @@
       },
       {
         "id": "reason",
-        "x": 14,
-        "y": 24,
+        "x": 103,
+        "y": 21,
         "w": 55,
         "h": 5,
         "fontSize": 9,
@@ -146,8 +147,8 @@
       },
       {
         "id": "sources",
-        "x": 70,
-        "y": 24,
+        "x": 88,
+        "y": 23,
         "w": 151,
         "h": 5,
         "fontSize": 9,
@@ -172,12 +173,12 @@
       },
       {
         "id": "totalQty",
-        "x": 17,
-        "y": 64,
+        "x": 179,
+        "y": 20,
         "w": 40,
         "h": 5,
         "fontSize": 9,
-        "bold": false,
+        "bold": true,
         "align": "left",
         "label": true,
         "visible": false,
@@ -185,25 +186,38 @@
       },
       {
         "id": "upper",
-        "x": 56,
-        "y": 64,
+        "x": 103,
+        "y": 63,
         "w": 100,
         "h": 5,
         "fontSize": 9,
         "bold": false,
         "align": "left",
-        "label": true,
+        "label": false,
         "visible": false,
         "text": ""
       },
       {
         "id": "total",
-        "x": 172,
+        "x": 166,
         "y": 70,
-        "w": 50,
+        "w": 55,
         "h": 5,
         "fontSize": 10,
         "bold": true,
+        "align": "right",
+        "label": true,
+        "visible": false,
+        "text": ""
+      },
+      {
+        "id": "goodsTotal",
+        "x": 175,
+        "y": 69,
+        "w": 46,
+        "h": 5,
+        "fontSize": 9,
+        "bold": false,
         "align": "right",
         "label": true,
         "visible": true,
@@ -211,7 +225,7 @@
       },
       {
         "id": "pay",
-        "x": 187,
+        "x": 186,
         "y": 76,
         "w": 35,
         "h": 4,
@@ -226,7 +240,7 @@
         "id": "remark",
         "x": 128,
         "y": 21,
-        "w": 93,
+        "w": 91,
         "h": 5,
         "fontSize": 9,
         "bold": false,
@@ -239,14 +253,14 @@
         "id": "notes",
         "x": 14,
         "y": 70,
-        "w": 160,
+        "w": 100,
         "h": 5,
         "fontSize": 9,
         "bold": false,
         "align": "left",
         "label": false,
         "visible": true,
-        "text": "请当场核对编号、色号与数量，签收后视为验收合格。同一编号不同色号存在色差属正常现象，以收货为准。"
+        "text": "退货以实际验收数量为准，破损、已切割或已铺贴的不予退货。"
       },
       {
         "id": "maker",
@@ -289,8 +303,8 @@
       },
       {
         "id": "page",
-        "x": 190,
-        "y": 83,
+        "x": 191,
+        "y": 81,
         "w": 30,
         "h": 4,
         "fontSize": 8,
@@ -305,7 +319,7 @@
         "x": 222,
         "y": 4,
         "w": 5,
-        "h": 78,
+        "h": 84,
         "fontSize": 7,
         "bold": false,
         "align": "left",
@@ -316,7 +330,7 @@
       {
         "id": "slogan",
         "x": 14,
-        "y": 11,
+        "y": 12,
         "w": 70,
         "h": 4,
         "fontSize": 8,
@@ -342,7 +356,7 @@
       },
       {
         "key": "spec",
-        "label": "品牌 / 规格",
+        "label": "规格 / 品牌",
         "width": 40,
         "visible": true
       },
@@ -366,7 +380,7 @@
       },
       {
         "key": "qty",
-        "label": "数量",
+        "label": "退货数",
         "width": 14,
         "visible": true
       },
@@ -378,7 +392,7 @@
       },
       {
         "key": "amount",
-        "label": "金额",
+        "label": "退款",
         "width": 16,
         "visible": true
       },

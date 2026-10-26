@@ -479,12 +479,17 @@ try {
 
   // 同色号按库位分几行开：A 库位不够、要出 B 库位的货，各开一行各扣各的，不会先进先出扣到别处
   moveBatchLocation(database, { goodsId: tileB.id, colorCode: 'DF', warehouseId, from: 'Z-99', to: 'C-05', qty: 2 })
-  expectError(() => createSalesOrder(database, {
+  // 同色号同库位也可以开两行（2026-10-25）：过账各扣各的，同一处够就都从那儿扣
+  const sameLoc = createSalesOrder(database, {
     date: '2026-09-28', ledgerId: ledger.id, items: [
       { goodsId: tileB.id, qty: 1, priceCents: 500, location: 'C-05' },
-      { goodsId: tileB.id, qty: 1, priceCents: 500, location: 'C-05' },
+      { goodsId: tileB.id, qty: 1, priceCents: 600, location: 'C-05' },
     ],
-  }), '重复出现')
+  })
+  const sameLocPosted = postSalesOrder(database, sameLoc.id, 7).order
+  assert.deepEqual(sameLocPosted.items!.map(i => [i.location, i.pickedLocation, i.priceCents]), [['C-05', 'C-05', 500], ['C-05', 'C-05', 600]])
+  reverseSalesOrder(database, sameLoc.id, { reason: '开错客户' }, 9)
+  assert.equal(getLocationSplits(database, tileB.id, 'DF', warehouseId).find(item => item.location === 'C-05')?.qty, 2, '红冲两行都放回 C-05')
   const split = createSalesOrder(database, {
     date: '2026-09-28', ledgerId: ledger.id, items: [
       { goodsId: tileB.id, qty: 2, priceCents: 500, location: 'C-05' },
@@ -531,12 +536,24 @@ try {
   postSalesOrder(database, sold.id, 7)
   const returnable = prepareLedgerReturn(database, ledger.id).lines
     .find(line => line.goodsId === tileB.id && line.colorCode === 'DF')!.returnableQty
-  expectError(() => createSalesReturn(database, {
+  // 同色号同库位也可以退两行（2026-10-25）：可退量照样按行的先后分
+  const sameLocReturn = createSalesReturn(database, {
     ledgerId: ledger.id, lines: [
-      { goodsId: tileB.id, colorCode: 'DF', qty: 1, location: 'C-05' },
+      { goodsId: tileB.id, colorCode: 'DF', qty: returnable, location: 'C-05' },
       { goodsId: tileB.id, colorCode: 'DF', qty: 1, location: 'C-05' },
     ],
-  }), '重复出现')
+  })
+  assert.deepEqual(sameLocReturn.items!.map(i => [i.location, i.qty, i.untrackedQty]), [['C-05', returnable, 0], ['C-05', 1, 1]])
+  // 过账两行都放回 C-05；红冲两行都从 C-05 扣回，冲销单也是两行，退货不再算「已退」
+  const cBeforeSameLoc = getLocationSplits(database, tileB.id, 'DF', warehouseId).find(item => item.location === 'C-05')?.qty ?? 0
+  const sameLocReturnPosted = postSalesOrder(database, sameLocReturn.id, 7).order
+  assert.deepEqual(sameLocReturnPosted.items!.map(i => i.pickedLocation), ['C-05', 'C-05'])
+  assert.equal(getLocationSplits(database, tileB.id, 'DF', warehouseId).find(item => item.location === 'C-05')?.qty, Math.round((cBeforeSameLoc + returnable + 1) * 10000) / 10000)
+  const sameLocReversed = reverseSalesOrder(database, sameLocReturn.id, { reason: '开错客户' }, 9)
+  assert.deepEqual(sameLocReversed.reversal.items!.map(i => [i.location, i.qty]), [['C-05', returnable], ['C-05', 1]], '冲销单照抄两行')
+  assert.equal(getLocationSplits(database, tileB.id, 'DF', warehouseId).find(item => item.location === 'C-05')?.qty, cBeforeSameLoc, '红冲后 C-05 回到退货前')
+  assert.equal(prepareLedgerReturn(database, ledger.id).lines
+    .find(line => line.goodsId === tileB.id && line.colorCode === 'DF')!.returnableQty, returnable, '被冲的退货不占可退量')
   // 几个库位行合计超出可退量：可退量按行的先后分，后面那一行分不到的记成无出货记录
   const overSplit = createSalesReturn(database, {
     ledgerId: ledger.id, lines: [
@@ -830,6 +847,23 @@ try {
   expectError(() => reverseSalesOrder(database, rvReturn2.id, { reason: '重复开单' }, 9), '库存不足')
   assert.equal(getSalesOrder(database, rvReturn2.id).reversedById, 0, '被拒的红冲整单回滚')
   assert.equal(getStockBalanceQty(database, tileA.id, '5501', warehouseId), 0)
+
+  // 同色号两行：结存 4，两行各扣 3——单看每行都够，合起来不够，第二行要标出会打负
+  const rvReturn3 = postSalesOrder(database, createSalesReturn(database, {
+    date: '2026-09-29', ledgerId: rvLedger.id, lines: [
+      { goodsId: tileA.id, colorCode: '5501', qty: 3 },
+      { goodsId: tileA.id, colorCode: '5501', qty: 3 },
+    ],
+  }).id, 7).order
+  postSalesOrder(database, createSalesOrder(database, {
+    date: '2026-09-29', ledgerId: otherSite.id, items: [{ goodsId: tileA.id, colorCode: '5501', qty: 2, priceCents: 900 }],
+  }).id, 7)
+  assert.equal(getStockBalanceQty(database, tileA.id, '5501', warehouseId), 4)
+  const rvPreview3 = previewSalesReversal(database, rvReturn3.id)
+  assert.deepEqual(rvPreview3.stockLines.map(line => [line.balanceQty, line.willGoNegative]), [[4, false], [1, true]], '按行累计扣')
+  assert.equal(rvPreview3.negativeLineCount, 1)
+  expectError(() => reverseSalesOrder(database, rvReturn3.id, { reason: '重复开单' }, 9), '库存不足')
+  assert.equal(getStockBalanceQty(database, tileA.id, '5501', warehouseId), 4, '被拒的红冲整单回滚，第一行也没扣')
 
   /* ── 19. 结存恒等于流水 SUM（退货与红冲都不例外）─────────── */
   assert.deepEqual(

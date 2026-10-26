@@ -134,6 +134,8 @@ export { SPEC_RENAME_SECURITY_THRESHOLD, createSpecProfile, deleteSpecProfile, g
 export type { SpecSizeRenamePlan } from './db/specProfile'
 export { auditStockBalanceConsistency, getDefaultWarehouseId, getStockBalanceQty, getStockBalances, getStockLocationMovements, getStockMovements, getStockNegativePolicy, getStockStats, getBatchesByGoods, getWarehouses, isBatchDisabled, setBatchDisabled, normalizeColorCode, postStockMovement, postStockMovements, refreshStockBalance, resolveBatchColorCode, setStockNegativePolicy } from './db/stock'
 export { formatLocationSplits, getLocationSplits, moveBatchLocation, primaryLocationOf } from './db/stockLocation'
+export { deleteRegisteredBatch, getNewBatchDefaults, registerBatch, updateRegisteredBatch } from './db/stockBatchRegistry'
+export type { NewBatchDefaults, RegisteredBatch } from './db/stockBatchRegistry'
 export { DEFAULT_STOCK_ALERT_RULES, displayColorCode, getDfLabel, getStockAlertRules, storedColorCode, getStockStaleDays, setStockAlertRules } from './db/stockAlertRules'
 export type { StockAlertRules } from './db/stockAlertRules'
 export { getStockAlerts } from './db/stockAlert'
