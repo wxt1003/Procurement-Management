@@ -1,0 +1,2076 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIO DataCenter — 登录页 & 锁屏界面 1:1 还原原型</title>
+  <style>
+    /* ─── 1:1 还原 src/styles/fluent-tokens.css ───────────────────────────── */
+    :root {
+      --fui-brand:            #0F6CBD;
+      --fui-brand-hover:      #115EA3;
+      --fui-brand-pressed:    #0C3B5E;
+      --fui-brand-subtle:     #EBF3FC;
+      --fui-brand-subtle-hover: #CFE4FA;
+      --fui-brand-border:     #B4D6FA;
+      --fui-brand-foreground: #0F6CBD;
+      --fui-on-brand:         #FFFFFF;
+
+      --fui-neutral-bg-1: #ffffff;
+      --fui-neutral-bg-2: #f8fafc;
+      --fui-neutral-bg-3: #f1f5f9;
+      --fui-neutral-bg-4: #e2e8f0;
+      --fui-neutral-bg-5: #e2e8f0;
+      --fui-neutral-hover:   rgba(0, 0, 0, .035);
+      --fui-neutral-pressed: rgba(0, 0, 0, .06);
+      --fui-neutral-selected: #EBF3FC;
+
+      --fui-text-1: #334155;
+      --fui-text-2: #475569;
+      --fui-text-3: #64748b;
+      --fui-text-disabled: #94a3b8;
+
+      --fui-stroke-1: #cbd5e1;
+      --fui-stroke-2: #e2e8f0;
+      --fui-stroke-subtle: #f1f5f9;
+      --fui-stroke-focus-1: #0F6CBD;
+      --fui-stroke-focus-2: #FFFFFF;
+
+      --fui-danger-fg:      #dc2626;
+      --fui-danger-bg:      #fef2f2;
+      --fui-danger-stroke:  #fecaca;
+      --fui-success-fg:     #16a34a;
+      --fui-success-bg:     #f0fdf4;
+      --fui-success-stroke: #bbf7d0;
+      --fui-warning-fg:     #ca8a04;
+      --fui-warning-bg:     #fefce8;
+      --fui-warning-stroke: #fef08a;
+      --fui-info-fg:        #0F6CBD;
+      --fui-info-bg:        #eff6ff;
+      --fui-info-stroke:    #bfdbfe;
+
+      --fui-radius-none:     0;
+      --fui-radius-sm:       2px;
+      --fui-radius-md:       4px;
+      --fui-radius-lg:       8px;
+      --fui-radius-xl:       12px;
+      --fui-radius-full:     9999px;
+      --fui-radius-circular: 9999px;
+
+      --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, .04), 0 0 1px rgba(0, 0, 0, .04);
+      --fui-shadow-card:   0 1px 3px rgba(0, 0, 0, .04), 0 0 1px rgba(0, 0, 0, .04);
+      --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, .06), 0 0 1px rgba(0, 0, 0, .04);
+      --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .06), 0 16px 32px rgba(0, 0, 0, .08);
+      --fui-dialog-overlay: rgba(0, 0, 0, .32);
+
+      --fui-font-base:   "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --fui-font-number: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+
+      --fui-fs-xs:      11px;
+      --fui-fs-sm:      12px;
+      --fui-fs-base:    13px;
+      --fui-fs-md:      14px;
+      --fui-fs-lg:      16px;
+      --fui-fs-xl:      18px;
+      --fui-fs-display: 24px;
+
+      --fui-z-auth: 9999;
+      --fui-z-lock: 10000;
+    }
+
+    html.dark {
+      --fui-brand:            #479EF5;
+      --fui-brand-hover:      #62ABF5;
+      --fui-brand-pressed:    #2886DE;
+      --fui-brand-subtle:     #0E2942;
+      --fui-brand-subtle-hover: #12385C;
+      --fui-brand-border:     #1E4976;
+      --fui-brand-foreground: #479EF5;
+      --fui-on-brand:         #FFFFFF;
+      --fui-stroke-focus-1:   #FFFFFF;
+      --fui-info-fg:          #6EB3F7;
+
+      --fui-page-bg: #171717;
+      --fui-neutral-bg-1: #242424;
+      --fui-neutral-bg-2: #1F1F1F;
+      --fui-neutral-bg-3: #141414;
+      --fui-neutral-bg-4: #0C0C0C;
+      --fui-neutral-bg-5: #2E2E2E;
+      --fui-neutral-hover:   rgba(255, 255, 255, .05);
+      --fui-neutral-pressed: rgba(255, 255, 255, .08);
+      --fui-neutral-selected: #0E2942;
+
+      --fui-text-1: #FFFFFF;
+      --fui-text-2: #D6D6D6;
+      --fui-text-3: #ADADAD;
+      --fui-text-disabled: #5C5C5C;
+
+      --fui-stroke-1: #525252;
+      --fui-stroke-2: #383838;
+      --fui-stroke-subtle: #292929;
+      --fui-stroke-focus-2: #000000;
+
+      --fui-danger-fg:      #F8727E;
+      --fui-danger-bg:      #381316;
+      --fui-danger-stroke:  #782229;
+      --fui-success-fg:     #54B054;
+      --fui-success-bg:     #0B2912;
+      --fui-success-stroke: #1B5E28;
+      --fui-warning-fg:     #FCE183;
+      --fui-warning-bg:     #2B2004;
+      --fui-warning-stroke: #6B531D;
+      --fui-info-bg:        #0A243D;
+      --fui-info-stroke:    #164877;
+
+      --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, .28), 0 0 1px rgba(0, 0, 0, .24);
+      --fui-shadow-card:   0 1px 3px rgba(0, 0, 0, .28), 0 0 1px rgba(0, 0, 0, .24);
+      --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, .36), 0 0 1px rgba(0, 0, 0, .24);
+      --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .28), 0 16px 32px rgba(0, 0, 0, .36);
+      --fui-dialog-overlay: rgba(0, 0, 0, .54);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .fui-icon {
+      display: inline-block;
+      vertical-align: middle;
+      flex-shrink: 0;
+      line-height: 1;
+      fill: currentColor;
+      color: inherit;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       1:1 还原 LoginView.vue & LockScreenOverlay.vue 样式
+       ═══════════════════════════════════════════════════════════════════════ */
+    .auth-page,
+    .lock-screen {
+      position: fixed;
+      inset: 0;
+      z-index: var(--fui-z-auth);
+      display: flex;
+      flex-direction: column;
+      background: var(--fui-neutral-bg-2);
+      font-family: var(--fui-font-base);
+      color: var(--fui-text-1);
+      overflow: auto;
+      user-select: none;
+    }
+
+    .lock-screen {
+      z-index: var(--fui-z-lock);
+      display: none;
+    }
+
+    .lock-screen.is-active {
+      display: flex;
+    }
+
+    .auth-page.is-hidden {
+      display: none;
+    }
+
+    /* ── 背景建筑网格与氛围光晕 ── */
+    .auth-backdrop,
+    .lock-backdrop {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+
+    .backdrop-glow {
+      position: absolute;
+      border-radius: var(--fui-radius-full);
+      filter: blur(80px);
+      opacity: 0.55;
+    }
+
+    .backdrop-glow--primary {
+      width: 520px;
+      height: 520px;
+      top: -140px;
+      left: -100px;
+      background: radial-gradient(circle, var(--fui-brand-subtle) 0%, transparent 70%);
+    }
+
+    .lock-backdrop .backdrop-glow--primary {
+      top: -160px;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .backdrop-glow--secondary {
+      width: 480px;
+      height: 480px;
+      right: -120px;
+      bottom: -140px;
+      background: radial-gradient(circle, var(--fui-brand-subtle-hover) 0%, transparent 72%);
+    }
+
+    .backdrop-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, color-mix(in srgb, var(--fui-stroke-2) 60%, transparent) 1px, transparent 1px),
+        linear-gradient(to bottom, color-mix(in srgb, var(--fui-stroke-2) 60%, transparent) 1px, transparent 1px);
+      background-size: 32px 32px;
+      mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, var(--fui-text-1) 20%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, var(--fui-text-1) 20%, transparent 100%);
+    }
+
+    /* ── 顶部拖动条 + 窗口控制按钮 ── */
+    .auth-titlebar,
+    .lock-titlebar {
+      position: relative;
+      z-index: 2;
+      flex-shrink: 0;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 0 0 16px;
+      -webkit-app-region: drag;
+    }
+
+    .titlebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--fui-text-3);
+      font-size: var(--fui-fs-sm);
+    }
+
+    .titlebar-logo {
+      width: 16px;
+      height: 16px;
+      object-fit: contain;
+    }
+
+    .titlebar-name {
+      font-weight: 600;
+      color: var(--fui-text-2);
+    }
+
+    .titlebar-sep {
+      color: var(--fui-text-disabled);
+    }
+
+    .titlebar-sub {
+      font-size: var(--fui-fs-xs);
+      color: var(--fui-text-3);
+    }
+
+    .titlebar-controls {
+      display: flex;
+      align-items: stretch;
+      height: 40px;
+      -webkit-app-region: no-drag;
+    }
+
+    .win-button {
+      width: 46px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: var(--fui-text-2);
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .win-button:hover {
+      background: var(--fui-neutral-hover);
+      color: var(--fui-text-1);
+    }
+
+    .win-button:active {
+      background: var(--fui-neutral-pressed);
+    }
+
+    .win-button--close:hover {
+      background: var(--fui-danger-fg);
+      color: var(--fui-on-brand);
+    }
+
+    .win-button:focus-visible {
+      outline: 2px solid var(--fui-stroke-focus-1);
+      outline-offset: -2px;
+    }
+
+    /* ── 登录页主体居中舞台 ── */
+    .auth-main {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 24px 32px;
+    }
+
+    .auth-shell {
+      width: 100%;
+      max-width: 880px;
+      min-height: 540px;
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      background: var(--fui-neutral-bg-1);
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-lg);
+      box-shadow: var(--fui-shadow-dialog);
+      overflow: hidden;
+    }
+
+    /* ── 左侧：品牌展示与遥测区 ── */
+    .auth-showcase {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 32px;
+      background:
+        linear-gradient(
+          145deg,
+          color-mix(in srgb, var(--fui-brand-subtle) 55%, var(--fui-neutral-bg-2)) 0%,
+          var(--fui-neutral-bg-2) 55%,
+          color-mix(in srgb, var(--fui-brand-subtle) 30%, var(--fui-neutral-bg-1)) 100%
+        );
+      border-right: 1px solid var(--fui-stroke-2);
+      overflow: hidden;
+    }
+
+    .showcase-pattern {
+      position: absolute;
+      top: -80px;
+      right: -80px;
+      width: 280px;
+      height: 280px;
+      border-radius: var(--fui-radius-full);
+      border: 1px solid color-mix(in srgb, var(--fui-brand-border) 55%, transparent);
+      background: radial-gradient(
+        circle,
+        color-mix(in srgb, var(--fui-brand-subtle) 65%, transparent) 0%,
+        transparent 70%
+      );
+      pointer-events: none;
+    }
+
+    .showcase-top {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .brand-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-logo-box {
+      width: 40px;
+      height: 40px;
+      border-radius: var(--fui-radius-lg);
+      background: var(--fui-neutral-bg-1);
+      border: 1px solid var(--fui-stroke-2);
+      box-shadow: var(--fui-shadow-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      padding: 6px;
+      box-sizing: border-box;
+    }
+
+    .brand-logo-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .brand-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-name {
+      font-size: var(--fui-fs-lg);
+      font-weight: 600;
+      color: var(--fui-text-1);
+      letter-spacing: -0.01em;
+    }
+
+    .brand-badge {
+      padding: 2px 6px;
+      border-radius: var(--fui-radius-sm);
+      background: var(--fui-brand);
+      color: var(--fui-on-brand);
+      font-size: var(--fui-fs-xs);
+      font-weight: 600;
+      line-height: 14px;
+      letter-spacing: 0.04em;
+    }
+
+    .brand-domain {
+      font-size: var(--fui-fs-xs);
+      color: var(--fui-text-3);
+    }
+
+    .showcase-hero {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .showcase-hero h2 {
+      margin: 0;
+      font-size: var(--fui-fs-xl);
+      font-weight: 600;
+      color: var(--fui-text-1);
+      line-height: 26px;
+    }
+
+    .showcase-hero p {
+      margin: 0;
+      font-size: var(--fui-fs-base);
+      color: var(--fui-text-2);
+      line-height: 20px;
+    }
+
+    .showcase-features {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .feature-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px;
+      border-radius: var(--fui-radius-lg);
+      background: color-mix(in srgb, var(--fui-neutral-bg-1) 82%, transparent);
+      border: 1px solid color-mix(in srgb, var(--fui-stroke-2) 85%, transparent);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .feature-item:hover {
+      background: var(--fui-neutral-bg-1);
+      border-color: var(--fui-brand-border);
+    }
+
+    .feature-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--fui-radius-md);
+      background: var(--fui-brand-subtle);
+      color: var(--fui-brand);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .feature-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .feature-title {
+      font-size: var(--fui-fs-base);
+      font-weight: 600;
+      color: var(--fui-text-1);
+      line-height: 18px;
+    }
+
+    .feature-desc {
+      font-size: var(--fui-fs-xs);
+      color: var(--fui-text-3);
+      line-height: 16px;
+    }
+
+    .showcase-bottom {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 24px;
+    }
+
+    .telemetry-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px;
+      border-radius: var(--fui-radius-lg);
+      background: var(--fui-neutral-bg-1);
+      border: 1px solid var(--fui-stroke-2);
+    }
+
+    .telemetry-card.is-version-mismatch {
+      background: var(--fui-warning-bg);
+      border-color: var(--fui-warning-stroke);
+    }
+
+    .telemetry-card.is-unreachable {
+      background: var(--fui-danger-bg);
+      border-color: var(--fui-danger-stroke);
+    }
+
+    .telemetry-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      flex-shrink: 0;
+      border-radius: var(--fui-radius-full);
+      background: var(--fui-text-disabled);
+    }
+
+    .is-checking .status-dot {
+      background: var(--fui-brand);
+      animation: pulse 1s ease-in-out infinite alternate;
+    }
+
+    .is-ok .status-dot {
+      background: var(--fui-success-fg);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--fui-success-fg) 20%, transparent);
+    }
+
+    .is-version-mismatch .status-dot {
+      background: var(--fui-warning-fg);
+    }
+
+    .is-unreachable .status-dot {
+      background: var(--fui-danger-fg);
+    }
+
+    .status-label {
+      font-size: var(--fui-fs-xs);
+      font-weight: 600;
+      color: var(--fui-text-1);
+    }
+
+    .is-version-mismatch .status-label,
+    .is-version-mismatch .telemetry-detail {
+      color: var(--fui-warning-fg);
+    }
+
+    .is-unreachable .status-label,
+    .is-unreachable .telemetry-detail {
+      color: var(--fui-danger-fg);
+    }
+
+    .telemetry-detail {
+      font-size: var(--fui-fs-xs);
+      color: var(--fui-text-3);
+      line-height: 16px;
+      word-break: break-all;
+    }
+
+    .status-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .status-button {
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 8px;
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-md);
+      background: var(--fui-neutral-bg-1);
+      color: var(--fui-text-2);
+      font-family: inherit;
+      font-size: var(--fui-fs-xs);
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .status-button:hover {
+      background: var(--fui-neutral-bg-3);
+      border-color: var(--fui-stroke-1);
+      color: var(--fui-text-1);
+    }
+
+    .showcase-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: var(--fui-fs-xs);
+      color: var(--fui-text-3);
+    }
+
+    .meta-dot {
+      margin: 0 6px;
+      color: var(--fui-text-disabled);
+    }
+
+    /* ── 右侧：登录表单工作区 ── */
+    .auth-panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 48px 32px;
+      background: var(--fui-neutral-bg-1);
+    }
+
+    .panel-inner {
+      width: 100%;
+      max-width: 340px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .auth-heading {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .heading-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      padding: 2px 8px;
+      margin-bottom: 4px;
+      border-radius: var(--fui-radius-full);
+      background: var(--fui-brand-subtle);
+      color: var(--fui-brand);
+      font-size: var(--fui-fs-xs);
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+
+    .auth-heading h1 {
+      margin: 0;
+      font-size: var(--fui-fs-display);
+      font-weight: 600;
+      color: var(--fui-text-1);
+      letter-spacing: -0.02em;
+    }
+
+    .auth-heading p {
+      margin: 0;
+      font-size: var(--fui-fs-base);
+      color: var(--fui-text-3);
+    }
+
+    .auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-label-row,
+    .field-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .field label,
+    .field-header label {
+      font-size: var(--fui-fs-sm);
+      font-weight: 500;
+      color: var(--fui-text-2);
+    }
+
+    .capslock-hint {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      font-size: var(--fui-fs-xs);
+      color: var(--fui-warning-fg);
+    }
+
+    .capslock-hint.is-visible {
+      display: inline-flex;
+    }
+
+    .field-control {
+      position: relative;
+      display: flex;
+      align-items: center;
+      height: 38px;
+      padding: 0 6px 0 10px;
+      box-sizing: border-box;
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-md);
+      background: var(--fui-neutral-bg-2);
+      transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .field-control:hover:not(.is-disabled):not(:focus-within) {
+      border-color: var(--fui-stroke-1);
+      background: var(--fui-neutral-bg-3);
+    }
+
+    .field-control:focus-within {
+      background: var(--fui-neutral-bg-1);
+      border-color: var(--fui-brand);
+      box-shadow: 0 0 0 3px var(--fui-brand-subtle);
+    }
+
+    .field-prefix {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--fui-text-3);
+      margin-right: 8px;
+      flex-shrink: 0;
+      transition: color 0.15s ease;
+    }
+
+    .field-control:focus-within .field-prefix,
+    .unlock-field:focus-within .field-prefix {
+      color: var(--fui-brand);
+    }
+
+    .field-input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      padding: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--fui-text-1);
+      font-family: inherit;
+      font-size: var(--fui-fs-md);
+      user-select: text;
+    }
+
+    .field-input::placeholder {
+      color: var(--fui-text-disabled);
+      font-size: var(--fui-fs-base);
+    }
+
+    .affix-button {
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      margin-left: 4px;
+      border: none;
+      border-radius: var(--fui-radius-md);
+      background: transparent;
+      color: var(--fui-text-3);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .affix-button:hover {
+      background: var(--fui-neutral-hover);
+      color: var(--fui-text-1);
+    }
+
+    .form-options {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .remember {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .remember-checkbox {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+      pointer-events: none;
+    }
+
+    .remember-box {
+      width: 16px;
+      height: 16px;
+      box-sizing: border-box;
+      border-radius: var(--fui-radius-md);
+      border: 1px solid var(--fui-stroke-1);
+      background: var(--fui-neutral-bg-1);
+      color: var(--fui-on-brand);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .remember:hover .remember-box {
+      border-color: var(--fui-brand);
+    }
+
+    .remember-checkbox:checked + .remember-box {
+      background: var(--fui-brand);
+      border-color: var(--fui-brand);
+    }
+
+    .remember-checkbox:not(:checked) + .remember-box svg {
+      display: none;
+    }
+
+    .remember-label {
+      font-size: var(--fui-fs-base);
+      color: var(--fui-text-2);
+    }
+
+    .forgot-hint {
+      font-size: var(--fui-fs-sm);
+      color: var(--fui-text-3);
+      cursor: help;
+      transition: color 0.15s ease;
+    }
+
+    .forgot-hint:hover {
+      color: var(--fui-brand);
+    }
+
+    .auth-error {
+      margin: 0;
+      padding: 8px 10px;
+      border-radius: var(--fui-radius-md);
+      background: var(--fui-danger-bg);
+      border: 1px solid var(--fui-danger-stroke);
+      display: none;
+      align-items: center;
+      gap: 8px;
+      font-size: var(--fui-fs-sm);
+      color: var(--fui-danger-fg);
+      line-height: 18px;
+    }
+
+    .auth-error.is-visible {
+      display: flex;
+    }
+
+    .error-icon {
+      flex-shrink: 0;
+    }
+
+    .submit-button {
+      height: 38px;
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      border-radius: var(--fui-radius-md);
+      background: var(--fui-brand);
+      color: var(--fui-on-brand);
+      font-family: inherit;
+      font-size: var(--fui-fs-md);
+      font-weight: 500;
+      cursor: pointer;
+      box-shadow: var(--fui-shadow-subtle);
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+
+    .submit-button:hover:not(:disabled) {
+      background: var(--fui-brand-hover);
+    }
+
+    .submit-button:hover:not(:disabled) .submit-arrow {
+      transform: translateX(3px);
+    }
+
+    .submit-button:active:not(:disabled) {
+      background: var(--fui-brand-pressed);
+      transform: scale(0.99);
+    }
+
+    .submit-button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .submit-arrow {
+      transition: transform 0.15s ease;
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      box-sizing: border-box;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: var(--fui-radius-full);
+      animation: spin 0.8s linear infinite;
+    }
+
+    .panel-footer {
+      padding-top: 16px;
+      border-top: 1px solid var(--fui-stroke-subtle);
+    }
+
+    .footer-note {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: var(--fui-fs-xs);
+      color: var(--fui-text-3);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       1:1 还原 LockScreenOverlay.vue 专属样式
+       ═══════════════════════════════════════════════════════════════════════ */
+    .lock-main {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      padding: 16px 24px 48px;
+    }
+
+    .lock-clock {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+    }
+
+    .clock-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 10px;
+      margin-bottom: 4px;
+      border-radius: var(--fui-radius-full);
+      background: var(--fui-brand-subtle);
+      border: 1px solid var(--fui-brand-border);
+      color: var(--fui-brand);
+      font-size: var(--fui-fs-xs);
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+
+    .clock-time {
+      font-family: var(--fui-font-number);
+      font-size: var(--fui-fs-display);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--fui-text-1);
+      letter-spacing: 0.1em;
+      line-height: 28px;
+    }
+
+    .clock-date {
+      font-size: var(--fui-fs-sm);
+      color: var(--fui-text-3);
+    }
+
+    .lock-card {
+      position: relative;
+      width: 100%;
+      max-width: 400px;
+      box-sizing: border-box;
+      padding: 32px;
+      background: var(--fui-neutral-bg-1);
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-lg);
+      box-shadow: var(--fui-shadow-dialog);
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      overflow: hidden;
+    }
+
+    .card-banner {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 56px;
+      background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--fui-brand-subtle) 65%, transparent) 0%,
+        transparent 100%
+      );
+      pointer-events: none;
+    }
+
+    .lock-identity {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .lock-avatar-wrap {
+      position: relative;
+      padding: 4px;
+      border-radius: var(--fui-radius-full);
+      background: var(--fui-neutral-bg-1);
+      border: 1px solid var(--fui-stroke-2);
+      box-shadow: var(--fui-shadow-subtle);
+    }
+
+    .lock-avatar {
+      width: 68px;
+      height: 68px;
+      border-radius: var(--fui-radius-full);
+      background: var(--fui-brand-subtle);
+      color: var(--fui-brand-foreground);
+      border: 1px solid var(--fui-brand-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: var(--fui-fs-display);
+      font-weight: 600;
+      overflow: hidden;
+    }
+
+    .lock-avatar-badge {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 24px;
+      height: 24px;
+      box-sizing: border-box;
+      border-radius: var(--fui-radius-full);
+      border: 2px solid var(--fui-neutral-bg-1);
+      background: var(--fui-brand);
+      color: var(--fui-on-brand);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .identity-name-row {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .identity-name-row h2 {
+      margin: 0;
+      font-size: var(--fui-fs-lg);
+      font-weight: 600;
+      color: var(--fui-text-1);
+    }
+
+    .identity-role-badge {
+      padding: 2px 6px;
+      border-radius: var(--fui-radius-sm);
+      background: var(--fui-neutral-bg-3);
+      border: 1px solid var(--fui-stroke-2);
+      color: var(--fui-text-2);
+      font-size: var(--fui-fs-xs);
+      font-weight: 500;
+      line-height: 14px;
+    }
+
+    .identity-meta {
+      margin: 4px 0 0;
+      font-size: var(--fui-fs-sm);
+      color: var(--fui-text-3);
+    }
+
+    .lock-form {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .unlock-field {
+      display: flex;
+      align-items: center;
+      height: 40px;
+      padding: 0 4px 0 10px;
+      box-sizing: border-box;
+      background: var(--fui-neutral-bg-2);
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-md);
+      transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .unlock-field:hover:not(.is-disabled):not(:focus-within) {
+      border-color: var(--fui-stroke-1);
+      background: var(--fui-neutral-bg-3);
+    }
+
+    .unlock-field:focus-within {
+      background: var(--fui-neutral-bg-1);
+      border-color: var(--fui-brand);
+      box-shadow: 0 0 0 3px var(--fui-brand-subtle);
+    }
+
+    .unlock-field.is-error {
+      border-color: var(--fui-danger-fg);
+      box-shadow: 0 0 0 3px var(--fui-danger-bg);
+    }
+
+    .unlock-field input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      padding: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--fui-text-1);
+      font-family: inherit;
+      font-size: var(--fui-fs-md);
+      user-select: text;
+    }
+
+    .unlock-field input::placeholder {
+      color: var(--fui-text-disabled);
+      font-size: var(--fui-fs-base);
+    }
+
+    .unlock-field .affix-button {
+      margin-left: 0;
+      margin-right: 4px;
+    }
+
+    .unlock-submit {
+      flex-shrink: 0;
+      width: 32px;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: none;
+      border-radius: var(--fui-radius-md);
+      background: var(--fui-brand);
+      color: var(--fui-on-brand);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .unlock-submit:hover:not(:disabled) {
+      background: var(--fui-brand-hover);
+    }
+
+    .unlock-submit:active:not(:disabled) {
+      background: var(--fui-brand-pressed);
+    }
+
+    .lock-error {
+      margin-top: 2px;
+      padding: 6px 10px;
+      border-radius: var(--fui-radius-md);
+      background: var(--fui-danger-bg);
+      border: 1px solid var(--fui-danger-stroke);
+      display: none;
+      align-items: center;
+      gap: 6px;
+      font-size: var(--fui-fs-xs);
+      color: var(--fui-danger-fg);
+      line-height: 16px;
+    }
+
+    .lock-error.is-visible {
+      display: flex;
+    }
+
+    .card-footer {
+      padding-top: 16px;
+      border-top: 1px solid var(--fui-stroke-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .footer-hint {
+      font-size: var(--fui-fs-xs);
+      color: var(--fui-text-3);
+    }
+
+    .switch-account {
+      height: 28px;
+      padding: 0 10px;
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-md);
+      background: var(--fui-neutral-bg-1);
+      color: var(--fui-text-2);
+      font-family: inherit;
+      font-size: var(--fui-fs-xs);
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .switch-account:hover {
+      background: var(--fui-neutral-bg-3);
+      border-color: var(--fui-stroke-1);
+      color: var(--fui-text-1);
+    }
+
+    @keyframes pulse {
+      to { opacity: 0.35; }
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    @media (max-width: 820px) {
+      .auth-shell {
+        max-width: 420px;
+        min-height: auto;
+        grid-template-columns: 1fr;
+      }
+
+      .auth-showcase {
+        padding: 20px 24px;
+        border-right: none;
+        border-bottom: 1px solid var(--fui-stroke-2);
+      }
+
+      .showcase-hero,
+      .showcase-features {
+        display: none;
+      }
+
+      .showcase-bottom {
+        margin-top: 16px;
+      }
+
+      .auth-panel {
+        padding: 32px 24px;
+      }
+    }
+
+    /* ─── 连接设置弹窗 ── */
+    .dialog-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 10002;
+      background: var(--fui-dialog-overlay);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .dialog-mask.is-open {
+      display: flex;
+    }
+
+    .dialog-box {
+      width: 520px;
+      max-width: 100%;
+      background: var(--fui-neutral-bg-1);
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-lg);
+      box-shadow: var(--fui-shadow-dialog);
+      color: var(--fui-text-1);
+      font-family: var(--fui-font-base);
+      overflow: hidden;
+    }
+
+    .dialog-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--fui-stroke-2);
+      font-size: var(--fui-fs-lg);
+      font-weight: 600;
+    }
+
+    .dialog-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      font-size: var(--fui-fs-base);
+    }
+
+    .dialog-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 20px;
+      border-top: 1px solid var(--fui-stroke-2);
+      background: var(--fui-neutral-bg-2);
+    }
+
+    /* ─── 右下角悬浮预览状态切换器 ── */
+    .demo-switcher {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 10005;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: var(--fui-radius-lg);
+      background: var(--fui-neutral-bg-1);
+      border: 1px solid var(--fui-stroke-2);
+      box-shadow: var(--fui-shadow-flyout);
+      font-family: var(--fui-font-base);
+      font-size: var(--fui-fs-xs);
+      color: var(--fui-text-2);
+    }
+
+    .demo-switcher-label {
+      font-weight: 600;
+      color: var(--fui-text-3);
+      margin-right: 2px;
+    }
+
+    .demo-chip {
+      height: 24px;
+      padding: 0 8px;
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-md);
+      background: var(--fui-neutral-bg-2);
+      color: var(--fui-text-2);
+      font-family: inherit;
+      font-size: var(--fui-fs-xs);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .demo-chip:hover {
+      background: var(--fui-neutral-bg-3);
+      color: var(--fui-text-1);
+    }
+
+    .demo-chip.is-active {
+      background: var(--fui-brand-subtle);
+      border-color: var(--fui-brand-border);
+      color: var(--fui-brand);
+      font-weight: 600;
+    }
+
+    .demo-chip.is-primary-tab.is-active {
+      background: var(--fui-brand);
+      border-color: var(--fui-brand);
+      color: var(--fui-on-brand);
+    }
+
+    .demo-sep {
+      width: 1px;
+      height: 14px;
+      background: var(--fui-stroke-2);
+      margin: 0 2px;
+    }
+
+    .login-only-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+  </style>
+</head>
+<body>
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       视图 1：登录界面 (1:1 还原 src/views/LoginView.vue)
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <div id="view-login" class="auth-page">
+    <div class="auth-backdrop" aria-hidden="true">
+      <div class="backdrop-glow backdrop-glow--primary"></div>
+      <div class="backdrop-glow backdrop-glow--secondary"></div>
+      <div class="backdrop-grid"></div>
+    </div>
+
+    <header class="auth-titlebar">
+      <div class="titlebar-brand">
+        <img src="../../../build/icon.ico" class="titlebar-logo" alt="" draggable="false" />
+        <span class="titlebar-name">AIO DataCenter</span>
+        <span class="titlebar-sep">·</span>
+        <span class="titlebar-sub">Desktop</span>
+      </div>
+
+      <div class="titlebar-controls" aria-label="窗口控制">
+        <button type="button" class="win-button" title="最小化" aria-label="最小化">
+          <svg class="fui-icon" style="width:12px;height:12px" viewBox="0 0 20 20"><path d="M3 10a.5.5 0 0 1 .5-.5h13a.5.5 0 0 1 0 1h-13A.5.5 0 0 1 3 10Z"/></svg>
+        </button>
+        <button type="button" class="win-button" title="最大化" aria-label="最大化">
+          <svg class="fui-icon" style="width:12px;height:12px" viewBox="0 0 20 20"><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3h9A2.5 2.5 0 0 1 17 5.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 3 14.5v-9ZM5.5 4A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16h9a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 14.5 4h-9Z"/></svg>
+        </button>
+        <button type="button" class="win-button win-button--close" title="关闭" aria-label="关闭">
+          <svg class="fui-icon" style="width:13px;height:13px" viewBox="0 0 20 20"><path d="m4.09 4.22.06-.07a.5.5 0 0 1 .63-.06l.07.06L10 9.29l5.15-5.14a.5.5 0 0 1 .63-.06l.07.06c.18.17.2.44.06.63l-.06.07L10.71 10l5.14 5.15c.18.17.2.44.06.63l-.06.07a.5.5 0 0 1-.63.06l-.07-.06L10 10.71l-5.15 5.14a.5.5 0 0 1-.63.06l-.07-.06a.5.5 0 0 1-.06-.63l.06-.07L9.29 10 4.15 4.85a.5.5 0 0 1-.06-.63l.06-.07-.06.07Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="auth-main">
+      <div class="auth-shell">
+        <aside class="auth-showcase">
+          <div class="showcase-pattern" aria-hidden="true"></div>
+
+          <div class="showcase-top">
+            <div class="brand-header">
+              <div class="brand-logo-box">
+                <img src="../../../build/icon.ico" class="brand-logo-img" alt="AIO DataCenter" draggable="false" />
+              </div>
+              <div class="brand-meta">
+                <div class="brand-title-row">
+                  <span class="brand-name">AIO DataCenter</span>
+                  <span class="brand-badge">PRO</span>
+                </div>
+                <span class="brand-domain">Enterprise Resource &amp; Inventory</span>
+              </div>
+            </div>
+
+            <div class="showcase-hero">
+              <h2>全域进销存与经营数据中心</h2>
+              <p>采购、仓储、销售、往来账款与多维经营分析一体化实时协同，让每一笔业务清晰可溯。</p>
+            </div>
+
+            <div class="showcase-features">
+              <div class="feature-item">
+                <div class="feature-icon">
+                  <svg class="fui-icon" style="width:16px;height:16px" viewBox="0 0 20 20"><path d="M3 3.5a.5.5 0 0 0-1 0v12A2.5 2.5 0 0 0 4.5 18h12a.5.5 0 0 0 0-1h-12A1.5 1.5 0 0 1 3 15.5v-12Zm11.85 3.65a.5.5 0 0 1 .15.35v3a.5.5 0 0 1-1 0V8.7l-3.15 3.15a.5.5 0 0 1-.7 0L8.5 10.2l-2.65 2.65a.5.5 0 0 1-.7-.7l3-3a.5.5 0 0 1 .7 0l1.65 1.64L13.29 8H11.5a.5.5 0 0 1 0-1h3a.5.5 0 0 1 .35.15Z"/></svg>
+                </div>
+                <div class="feature-text">
+                  <span class="feature-title">多维经营看板</span>
+                  <span class="feature-desc">毛利、周转与现金流实时透视分析</span>
+                </div>
+              </div>
+
+              <div class="feature-item">
+                <div class="feature-icon">
+                  <svg class="fui-icon" style="width:16px;height:16px" viewBox="0 0 20 20"><path d="M10.77 2.14a1.5 1.5 0 0 0-1.54 0l-6 3.5A1.5 1.5 0 0 0 2.5 6.94v6.12a1.5 1.5 0 0 0 .73 1.3l6 3.5a1.5 1.5 0 0 0 1.54 0l6-3.5a1.5 1.5 0 0 0 .73-1.3V6.94a1.5 1.5 0 0 0-.73-1.3l-6-3.5ZM9.73 3a.5.5 0 0 1 .54 0l5.69 3.32L10 9.68 4.04 6.32 9.73 3ZM3.5 7.16l6 3.38v6.22l-5.77-3.36a.5.5 0 0 1-.23-.44V7.16Zm7 9.6v-6.22l6-3.38v5.8a.5.5 0 0 1-.23.44L10.5 16.76Z"/></svg>
+                </div>
+                <div class="feature-text">
+                  <span class="feature-title">多仓精准核算</span>
+                  <span class="feature-desc">批次追踪、成本核算与库存动态预警</span>
+                </div>
+              </div>
+
+              <div class="feature-item">
+                <div class="feature-icon">
+                  <svg class="fui-icon" style="width:16px;height:16px" viewBox="0 0 20 20"><path d="M10.32 2.1a.5.5 0 0 0-.64 0C7.82 3.63 5.71 4.26 3.55 4.5a.5.5 0 0 0-.45.5v4.5c0 3.89 2.38 6.84 6.72 8.47a.5.5 0 0 0 .36 0c4.34-1.63 6.72-4.58 6.72-8.47V5a.5.5 0 0 0-.45-.5c-2.16-.24-4.27-.87-6.13-2.4ZM4.1 5.44c2.02-.28 4.03-.91 5.9-2.34 1.87 1.43 3.88 2.06 5.9 2.34V9.5c0 3.38-2.02 5.95-5.9 7.46-3.88-1.51-5.9-4.08-5.9-7.46V5.44Zm8.75 2.91a.5.5 0 0 0-.7-.7L9 10.79 7.85 9.65a.5.5 0 1 0-.7.7l1.5 1.5a.5.5 0 0 0 .7 0l3.5-3.5Z"/></svg>
+                </div>
+                <div class="feature-text">
+                  <span class="feature-title">本机与局域网协同</span>
+                  <span class="feature-desc">高速本地存储，支持多终端实时同步</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="showcase-bottom">
+            <div id="telemetry-card" class="telemetry-card is-ok">
+              <div class="telemetry-header">
+                <div class="status-indicator">
+                  <span class="status-dot"></span>
+                  <span id="status-badge-label" class="status-label">服务连接正常</span>
+                </div>
+
+                <div class="status-actions">
+                  <button
+                    id="retry-btn"
+                    type="button"
+                    class="status-button"
+                    style="display: none;"
+                    onclick="setServerStatus('checking'); setTimeout(() => setServerStatus('ok'), 900)"
+                  >
+                    <svg class="fui-icon" style="width:12px;height:12px" viewBox="0 0 20 20"><path d="M10 3a7 7 0 0 0-7 7 .5.5 0 0 1-1 0 8 8 0 1 1 2.68 5.97.5.5 0 0 1 .67-.74A7 7 0 1 0 10 3Zm5.5 1a.5.5 0 0 1 .5.5v3a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1 0-1h2.5V4.5a.5.5 0 0 1 .5-.5Z"/></svg>
+                    <span>重试</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="status-button"
+                    onclick="toggleConnectionDialog(true)"
+                  >
+                    <svg class="fui-icon" style="width:12px;height:12px" viewBox="0 0 20 20"><path d="M8.85 2.62a1.25 1.25 0 0 1 2.3 0l.35.84a1.25 1.25 0 0 0 1.65.67l.84-.36a1.25 1.25 0 0 1 1.63 1.63l-.36.84a1.25 1.25 0 0 0 .67 1.65l.84.35a1.25 1.25 0 0 1 0 2.3l-.84.35a1.25 1.25 0 0 0-.67 1.65l.36.84a1.25 1.25 0 0 1-1.63 1.63l-.84-.36a1.25 1.25 0 0 0-1.65.67l-.35.84a1.25 1.25 0 0 1-2.3 0l-.35-.84a1.25 1.25 0 0 0-1.65-.67l-.84.36a1.25 1.25 0 0 1-1.63-1.63l.36-.84a1.25 1.25 0 0 0-.67-1.65l-.84-.35a1.25 1.25 0 0 1 0-2.3l.84-.35a1.25 1.25 0 0 0 .67-1.65l-.36-.84a1.25 1.25 0 0 1 1.63-1.63l.84.36a1.25 1.25 0 0 0 1.65-.67l.35-.84ZM10 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/></svg>
+                    <span>连接设置</span>
+                  </button>
+                </div>
+              </div>
+
+              <div id="status-text" class="telemetry-detail">
+                已连接本机数据服务
+              </div>
+            </div>
+
+            <div class="showcase-meta">
+              <span>客户端版本 v0.4.12</span>
+              <span class="meta-dot">·</span>
+              <span>本机直连模式</span>
+            </div>
+          </div>
+        </aside>
+
+        <section class="auth-panel" aria-labelledby="login-heading">
+          <div class="panel-inner">
+            <div class="auth-heading">
+              <div class="heading-eyebrow">
+                <svg class="fui-icon" style="width:14px;height:14px" viewBox="0 0 20 20"><path d="M10.32 2.1a.5.5 0 0 0-.64 0C7.82 3.63 5.71 4.26 3.55 4.5a.5.5 0 0 0-.45.5v4.5c0 3.89 2.38 6.84 6.72 8.47a.5.5 0 0 0 .36 0c4.34-1.63 6.72-4.58 6.72-8.47V5a.5.5 0 0 0-.45-.5c-2.16-.24-4.27-.87-6.13-2.4ZM4.1 5.44c2.02-.28 4.03-.91 5.9-2.34 1.87 1.43 3.88 2.06 5.9 2.34V9.5c0 3.38-2.02 5.95-5.9 7.46-3.88-1.51-5.9-4.08-5.9-7.46V5.44ZM10 7a1.5 1.5 0 0 0-1.5 1.5v.55a1 1 0 0 0-.5.86v2.09a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1V9.9a1 1 0 0 0-.5-.86V8.5A1.5 1.5 0 0 0 10 7Zm-.5 1.5a.5.5 0 0 1 1 0v.5h-1v-.5Z"/></svg>
+                <span>IDENTITY VERIFICATION</span>
+              </div>
+              <h1 id="login-heading">欢迎登录</h1>
+              <p>请输入您的组织账号与密码以继续访问工作台</p>
+            </div>
+
+            <form class="auth-form" onsubmit="handleLogin(event)">
+              <div class="field">
+                <label for="username">用户名</label>
+                <div class="field-control">
+                  <span class="field-prefix">
+                    <svg class="fui-icon" style="width:16px;height:16px" viewBox="0 0 20 20"><path d="M10 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM7 6a3 3 0 1 1 6 0 3 3 0 0 1-6 0Zm-2 5a2 2 0 0 0-2 2c0 1.7.83 2.97 2.13 3.79C6.42 17.6 8.14 18 10 18c1.86 0 3.58-.4 4.87-1.21C16.17 15.97 17 14.7 17 13a2 2 0 0 0-2-2H5Zm-1 2a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1c0 1.3-.62 2.24-1.67 2.9C13.28 16.55 11.74 17 10 17c-1.74 0-3.28-.45-4.33-1.1C4.62 15.24 4 14.3 4 13Z"/></svg>
+                  </span>
+                  <input
+                    id="username"
+                    class="field-input"
+                    type="text"
+                    value="admin"
+                    placeholder="请输入登录用户名"
+                    autocomplete="username"
+                    oninput="onUsernameInput()"
+                  />
+                  <button
+                    id="clear-username-btn"
+                    type="button"
+                    class="affix-button"
+                    tabindex="-1"
+                    title="清空用户名"
+                    aria-label="清空用户名"
+                    onclick="clearUsername()"
+                  >
+                    <svg class="fui-icon" style="width:12px;height:12px" viewBox="0 0 20 20"><path d="m4.09 4.22.06-.07a.5.5 0 0 1 .63-.06l.07.06L10 9.29l5.15-5.14a.5.5 0 0 1 .63-.06l.07.06c.18.17.2.44.06.63l-.06.07L10.71 10l5.14 5.15c.18.17.2.44.06.63l-.06.07a.5.5 0 0 1-.63.06l-.07-.06L10 10.71l-5.15 5.14a.5.5 0 0 1-.63.06l-.07-.06a.5.5 0 0 1-.06-.63l.06-.07L9.29 10 4.15 4.85a.5.5 0 0 1-.06-.63l.06-.07-.06.07Z"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="field">
+                <div class="field-label-row">
+                  <label for="password">密码</label>
+                  <span id="capslock-hint" class="capslock-hint">
+                    <svg class="fui-icon" style="width:12px;height:12px" viewBox="0 0 20 20"><path d="M8.68 2.79a1.5 1.5 0 0 1 2.64 0l6.5 12A1.5 1.5 0 0 1 16.5 17h-13a1.5 1.5 0 0 1-1.32-2.21l6.5-12Zm1.76.47a.5.5 0 0 0-.88 0l-6.5 12a.5.5 0 0 0 .44.74h13a.5.5 0 0 0 .44-.74l-6.5-12ZM10 7a.5.5 0 0 1 .5.5v3.5a.5.5 0 0 1-1 0V7.5A.5.5 0 0 1 10 7Zm0 7a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z"/></svg>
+                    <span>大写锁定已开启</span>
+                  </span>
+                </div>
+                <div class="field-control">
+                  <span class="field-prefix">
+                    <svg class="fui-icon" style="width:16px;height:16px" viewBox="0 0 20 20"><path d="M10 2a3 3 0 0 0-3 3v2H5.5A1.5 1.5 0 0 0 4 8.5v7A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5v-7A1.5 1.5 0 0 0 14.5 7H13V5a3 3 0 0 0-3-3ZM8 5a2 2 0 1 1 4 0v2H8V5ZM5 8.5a.5.5 0 0 1 .5-.5h9a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5v-7Zm6 3.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"/></svg>
+                  </span>
+                  <input
+                    id="password"
+                    class="field-input"
+                    type="password"
+                    placeholder="请输入登录密码"
+                    autocomplete="current-password"
+                    oninput="hideError()"
+                    onkeydown="checkCapsLock(event, 'capslock-hint')"
+                    onkeyup="checkCapsLock(event, 'capslock-hint')"
+                    onblur="document.getElementById('capslock-hint').classList.remove('is-visible')"
+                  />
+                  <button
+                    type="button"
+                    class="affix-button"
+                    tabindex="-1"
+                    title="显示/隐藏密码"
+                    onclick="togglePassword('password', 'icon-eye', 'icon-eye-off')"
+                  >
+                    <svg id="icon-eye" class="fui-icon" style="width:16px;height:16px" viewBox="0 0 20 20"><path d="M3.26 11.6A6.97 6.97 0 0 1 10 6c3.2 0 6.06 2.33 6.74 5.6a.5.5 0 0 0 .98-.2C16.92 7.64 13.7 5 10 5s-6.92 2.64-7.72 6.4a.5.5 0 0 0 .98.2ZM10 8a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm-2.5 3.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0Z"/></svg>
+                    <svg id="icon-eye-off" class="fui-icon" style="width:16px;height:16px;display:none" viewBox="0 0 20 20"><path d="M2.85 2.15a.5.5 0 1 0-.7.7l3.5 3.5a7.59 7.59 0 0 0-3.37 5.05.5.5 0 0 0 .98.2 6.62 6.62 0 0 1 3.1-4.53l1.56 1.56a3.5 3.5 0 0 0 4.45 4.45l4.78 4.77a.5.5 0 0 0 .7-.7l-15-15Zm6.2 6.9 2.9 2.9a2.5 2.5 0 0 1-2.9-2.9ZM10 6c.62 0 1.23.09 1.81.25l.83.83A6.57 6.57 0 0 1 16.74 11.6a.5.5 0 0 0 .98-.2C16.92 7.64 13.7 5 10 5c-.97 0-1.91.19-2.79.54l.78.78C8.64 6.11 9.31 6 10 6Z"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-options">
+                <label class="remember">
+                  <input id="remember-me" type="checkbox" class="remember-checkbox" checked />
+                  <span class="remember-box">
+                    <svg class="fui-icon" style="width:11px;height:11px" viewBox="0 0 20 20"><path d="M16.85 5.15a.5.5 0 0 1 0 .7l-8.5 8.5a.5.5 0 0 1-.7 0l-4-4a.5.5 0 1 1 .7-.7L8 13.29l8.15-8.14a.5.5 0 0 1 .7 0Z"/></svg>
+                  </span>
+                  <span class="remember-label">记住用户名</span>
+                </label>
+
+                <span class="forgot-hint" title="请联系所属组织的系统管理员在「用户管理」中重置密码">
+                  忘记密码？
+                </span>
+              </div>
+
+              <div id="auth-error" class="auth-error" role="alert">
+                <svg class="fui-icon error-icon" style="width:15px;height:15px" viewBox="0 0 20 20"><path d="M10 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm0 1a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm0 3a.5.5 0 0 1 .5.5v4.5a.5.5 0 0 1-1 0V6.5A.5.5 0 0 1 10 6Zm0 8a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z"/></svg>
+                <span id="auth-error-text">用户名或密码错误</span>
+              </div>
+
+              <button id="submit-btn" type="submit" class="submit-button">
+                <span id="submit-spinner" class="spinner" style="display: none;"></span>
+                <span id="submit-label">进入工作台</span>
+                <svg id="submit-arrow" class="fui-icon submit-arrow" style="width:15px;height:15px" viewBox="0 0 20 20"><path d="M10.15 4.15a.5.5 0 0 1 .7 0l5.5 5.5a.5.5 0 0 1 0 .7l-5.5 5.5a.5.5 0 0 1-.7-.7L14.79 10.5H3.5a.5.5 0 0 1 0-1h11.29l-4.64-4.65a.5.5 0 0 1 0-.7Z"/></svg>
+              </button>
+            </form>
+
+            <div class="panel-footer">
+              <div class="footer-note">
+                <svg class="fui-icon" style="width:13px;height:13px" viewBox="0 0 20 20"><path d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 1a7 7 0 1 1 0 14 7 7 0 0 1 0-14Zm0 6a.5.5 0 0 1 .5.5v4.5a.5.5 0 0 1-1 0V9.5A.5.5 0 0 1 10 9Zm0-1.5a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Z"/></svg>
+                <span>如需开通新账号或重置密码，请联系系统管理员</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       视图 2：锁定界面 (1:1 还原 src/components/layout/LockScreenOverlay.vue)
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <div id="view-lock" class="lock-screen">
+    <div class="lock-backdrop" aria-hidden="true">
+      <div class="backdrop-glow backdrop-glow--primary"></div>
+      <div class="backdrop-glow backdrop-glow--secondary"></div>
+      <div class="backdrop-grid"></div>
+    </div>
+
+    <header class="lock-titlebar">
+      <div class="titlebar-brand">
+        <img src="../../../build/icon.ico" class="titlebar-logo" alt="" draggable="false" />
+        <span class="titlebar-name">AIO DataCenter</span>
+        <span class="titlebar-sep">·</span>
+        <span class="titlebar-sub">会话已锁定</span>
+      </div>
+
+      <div class="titlebar-controls" aria-label="窗口控制">
+        <button type="button" class="win-button" title="最小化" aria-label="最小化">
+          <svg class="fui-icon" style="width:12px;height:12px" viewBox="0 0 20 20"><path d="M3 10a.5.5 0 0 1 .5-.5h13a.5.5 0 0 1 0 1h-13A.5.5 0 0 1 3 10Z"/></svg>
+        </button>
+        <button type="button" class="win-button" title="最大化" aria-label="最大化">
+          <svg class="fui-icon" style="width:12px;height:12px" viewBox="0 0 20 20"><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3h9A2.5 2.5 0 0 1 17 5.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 3 14.5v-9ZM5.5 4A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16h9a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 14.5 4h-9Z"/></svg>
+        </button>
+        <button type="button" class="win-button win-button--close" title="关闭" aria-label="关闭">
+          <svg class="fui-icon" style="width:13px;height:13px" viewBox="0 0 20 20"><path d="m4.09 4.22.06-.07a.5.5 0 0 1 .63-.06l.07.06L10 9.29l5.15-5.14a.5.5 0 0 1 .63-.06l.07.06c.18.17.2.44.06.63l-.06.07L10.71 10l5.14 5.15c.18.17.2.44.06.63l-.06.07a.5.5 0 0 1-.63.06l-.07-.06L10 10.71l-5.15 5.14a.5.5 0 0 1-.63.06l-.07-.06a.5.5 0 0 1-.06-.63l.06-.07L9.29 10 4.15 4.85a.5.5 0 0 1-.06-.63l.06-.07-.06.07Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="lock-main">
+      <!-- 顶部数字时钟与日期徽标 -->
+      <div class="lock-clock">
+        <div class="clock-pill">
+          <!-- FluentIcon: shield-lock -->
+          <svg class="fui-icon" style="width:13px;height:13px" viewBox="0 0 20 20"><path d="M10.32 2.1a.5.5 0 0 0-.64 0C7.82 3.63 5.71 4.26 3.55 4.5a.5.5 0 0 0-.45.5v4.5c0 3.89 2.38 6.84 6.72 8.47a.5.5 0 0 0 .36 0c4.34-1.63 6.72-4.58 6.72-8.47V5a.5.5 0 0 0-.45-.5c-2.16-.24-4.27-.87-6.13-2.4ZM4.1 5.44c2.02-.28 4.03-.91 5.9-2.34 1.87 1.43 3.88 2.06 5.9 2.34V9.5c0 3.38-2.02 5.95-5.9 7.46-3.88-1.51-5.9-4.08-5.9-7.46V5.44ZM10 7a1.5 1.5 0 0 0-1.5 1.5v.55a1 1 0 0 0-.5.86v2.09a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1V9.9a1 1 0 0 0-.5-.86V8.5A1.5 1.5 0 0 0 10 7Zm-.5 1.5a.5.5 0 0 1 1 0v.5h-1v-.5Z"/></svg>
+          <span>WORKBENCH LOCKED</span>
+        </div>
+        <div id="clock-time" class="clock-time">20:10:00</div>
+        <div id="clock-date" class="clock-date">2026年10月25日 星期日</div>
+      </div>
+
+      <!-- 居中解锁卡片 -->
+      <section class="lock-card" aria-label="解锁工作台">
+        <div class="card-banner" aria-hidden="true"></div>
+
+        <div class="lock-identity">
+          <div class="lock-avatar-wrap">
+            <div class="lock-avatar">
+              <span>系</span>
+            </div>
+            <span class="lock-avatar-badge" title="屏幕已锁定">
+              <!-- FluentIcon: lock (filled) -->
+              <svg class="fui-icon" style="width:12px;height:12px" viewBox="0 0 20 20"><path d="M10 2a3 3 0 0 0-3 3v2H5.5A1.5 1.5 0 0 0 4 8.5v7A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5v-7A1.5 1.5 0 0 0 14.5 7H13V5a3 3 0 0 0-3-3Zm-2 3a2 2 0 1 1 4 0v2H8V5Zm2 8.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>
+            </span>
+          </div>
+
+          <div class="identity-name-row">
+            <h2>系统管理员</h2>
+            <span class="identity-role-badge">管理员</span>
+          </div>
+
+          <p class="identity-meta">
+            <span>@admin</span>
+            <span class="meta-dot">·</span>
+            <span>渝北旗舰门店</span>
+          </p>
+        </div>
+
+        <form class="lock-form" onsubmit="handleUnlock(event)">
+          <div class="field-header">
+            <label for="lock-password">解锁密码</label>
+            <span id="lock-capslock-hint" class="capslock-hint">
+              <svg class="fui-icon" style="width:12px;height:12px" viewBox="0 0 20 20"><path d="M8.68 2.79a1.5 1.5 0 0 1 2.64 0l6.5 12A1.5 1.5 0 0 1 16.5 17h-13a1.5 1.5 0 0 1-1.32-2.21l6.5-12Zm1.76.47a.5.5 0 0 0-.88 0l-6.5 12a.5.5 0 0 0 .44.74h13a.5.5 0 0 0 .44-.74l-6.5-12ZM10 7a.5.5 0 0 1 .5.5v3.5a.5.5 0 0 1-1 0V7.5A.5.5 0 0 1 10 7Zm0 7a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z"/></svg>
+              <span>大写锁定已开启</span>
+            </span>
+          </div>
+
+          <div id="unlock-field-box" class="unlock-field">
+            <span class="field-prefix">
+              <!-- FluentIcon: key -->
+              <svg class="fui-icon" style="width:16px;height:16px" viewBox="0 0 20 20"><path d="M12.5 2a5.5 5.5 0 0 0-4.78 8.22l-5.57 5.57a.5.5 0 0 0-.15.36v1.35c0 .28.22.5.5.5h2a.5.5 0 0 0 .5-.5V16h1.5a.5.5 0 0 0 .5-.5V14h1.29a.5.5 0 0 0 .35-.15l1.14-1.13A5.5 5.5 0 1 0 12.5 2ZM8 7.5a4.5 4.5 0 1 1 2.09 3.8.5.5 0 0 0-.62.07L8.08 13H6.5a.5.5 0 0 0-.5.5V15H4.5a.5.5 0 0 0-.5.5V17H3v-.65l5.46-5.46a.5.5 0 0 0 .07-.62A4.48 4.48 0 0 1 8 7.5ZM14 7a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"/></svg>
+            </span>
+            <input
+              id="lock-password"
+              type="password"
+              placeholder="输入登录密码以恢复会话"
+              autocomplete="current-password"
+              oninput="hideError()"
+              onkeydown="checkCapsLock(event, 'lock-capslock-hint')"
+              onkeyup="checkCapsLock(event, 'lock-capslock-hint')"
+              onblur="document.getElementById('lock-capslock-hint').classList.remove('is-visible')"
+            />
+            <button
+              type="button"
+              class="affix-button"
+              tabindex="-1"
+              title="显示/隐藏密码"
+              onclick="togglePassword('lock-password', 'lock-icon-eye', 'lock-icon-eye-off')"
+            >
+              <svg id="lock-icon-eye" class="fui-icon" style="width:15px;height:15px" viewBox="0 0 20 20"><path d="M3.26 11.6A6.97 6.97 0 0 1 10 6c3.2 0 6.06 2.33 6.74 5.6a.5.5 0 0 0 .98-.2C16.92 7.64 13.7 5 10 5s-6.92 2.64-7.72 6.4a.5.5 0 0 0 .98.2ZM10 8a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm-2.5 3.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0Z"/></svg>
+              <svg id="lock-icon-eye-off" class="fui-icon" style="width:15px;height:15px;display:none" viewBox="0 0 20 20"><path d="M2.85 2.15a.5.5 0 1 0-.7.7l3.5 3.5a7.59 7.59 0 0 0-3.37 5.05.5.5 0 0 0 .98.2 6.62 6.62 0 0 1 3.1-4.53l1.56 1.56a3.5 3.5 0 0 0 4.45 4.45l4.78 4.77a.5.5 0 0 0 .7-.7l-15-15Zm6.2 6.9 2.9 2.9a2.5 2.5 0 0 1-2.9-2.9ZM10 6c.62 0 1.23.09 1.81.25l.83.83A6.57 6.57 0 0 1 16.74 11.6a.5.5 0 0 0 .98-.2C16.92 7.64 13.7 5 10 5c-.97 0-1.91.19-2.79.54l.78.78C8.64 6.11 9.31 6 10 6Z"/></svg>
+            </button>
+            <button
+              id="unlock-submit-btn"
+              type="submit"
+              class="unlock-submit"
+              title="解锁工作台"
+              aria-label="解锁工作台"
+            >
+              <span id="unlock-spinner" class="spinner" style="display: none;"></span>
+              <svg id="unlock-arrow" class="fui-icon" style="width:15px;height:15px" viewBox="0 0 20 20"><path d="M10.15 4.15a.5.5 0 0 1 .7 0l5.5 5.5a.5.5 0 0 1 0 .7l-5.5 5.5a.5.5 0 0 1-.7-.7L14.79 10.5H3.5a.5.5 0 0 1 0-1h11.29l-4.64-4.65a.5.5 0 0 1 0-.7Z"/></svg>
+            </button>
+          </div>
+
+          <div id="lock-error" class="lock-error" role="alert">
+            <svg class="fui-icon error-icon" style="width:14px;height:14px" viewBox="0 0 20 20"><path d="M10 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm0 1a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm0 3a.5.5 0 0 1 .5.5v4.5a.5.5 0 0 1-1 0V6.5A.5.5 0 0 1 10 6Zm0 8a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Z"/></svg>
+            <span id="lock-error-text">密码错误，请重新输入</span>
+          </div>
+        </form>
+
+        <div class="card-footer">
+          <span class="footer-hint">后台数据同步与未保存单据已在锁定期间保持</span>
+          <button type="button" class="switch-account" onclick="switchView('login')">
+            <!-- FluentIcon: logout (arrow-enter-left) -->
+            <svg class="fui-icon" style="width:14px;height:14px" viewBox="0 0 20 20"><path d="M15.5 4a.5.5 0 0 1 .5.5v5a2.5 2.5 0 0 1-2.5 2.5H5.71l3.14 3.15a.5.5 0 0 1-.7.7l-4-4a.5.5 0 0 1 0-.7l4-4a.5.5 0 1 1 .7.7L5.71 11h7.79A1.5 1.5 0 0 0 15 9.5v-5a.5.5 0 0 1 .5-.5Z"/></svg>
+            <span>切换账号</span>
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 连接设置弹窗 -->
+  <div id="connection-dialog" class="dialog-mask" onclick="if(event.target===this) toggleConnectionDialog(false)">
+    <div class="dialog-box">
+      <div class="dialog-header">
+        <span>连接设置</span>
+        <button type="button" class="affix-button" onclick="toggleConnectionDialog(false)">
+          <svg class="fui-icon" style="width:14px;height:14px" viewBox="0 0 20 20"><path d="m4.09 4.22.06-.07a.5.5 0 0 1 .63-.06l.07.06L10 9.29l5.15-5.14a.5.5 0 0 1 .63-.06l.07.06c.18.17.2.44.06.63l-.06.07L10.71 10l5.14 5.15c.18.17.2.44.06.63l-.06.07a.5.5 0 0 1-.63.06l-.07-.06L10 10.71l-5.15 5.14a.5.5 0 0 1-.63.06l-.07-.06a.5.5 0 0 1-.06-.63l.06-.07L9.29 10 4.15 4.85a.5.5 0 0 1-.06-.63l.06-.07-.06.07Z"/></svg>
+        </button>
+      </div>
+      <div class="dialog-body">
+        <div class="field">
+          <label>运行模式</label>
+          <div class="field-control">
+            <input class="field-input" type="text" value="本机数据服务 (127.0.0.1:3721)" readonly />
+          </div>
+        </div>
+        <p style="margin:0;color:var(--fui-text-3);font-size:var(--fui-fs-sm);line-height:18px;">
+          可在此切换为连接局域网内的远程主服务端，使多台客户端共享同一套库存与账款数据库。
+        </p>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" class="status-button" style="height:32px;padding:0 12px" onclick="toggleConnectionDialog(false)">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右下角交互状态演示工具条 -->
+  <div class="demo-switcher">
+    <span class="demo-switcher-label">视图:</span>
+    <button type="button" id="tab-login" class="demo-chip is-primary-tab is-active" onclick="switchView('login')">登录界面</button>
+    <button type="button" id="tab-lock" class="demo-chip is-primary-tab" onclick="switchView('lock')">锁定界面</button>
+    <span class="demo-sep"></span>
+    <button type="button" id="theme-btn" class="demo-chip" onclick="toggleTheme()">切换暗色</button>
+    <span id="login-only-controls" class="login-only-controls">
+      <span class="demo-sep"></span>
+      <button type="button" id="st-ok" class="demo-chip is-active" onclick="setServerStatus('ok')">已连接</button>
+      <button type="button" id="st-checking" class="demo-chip" onclick="setServerStatus('checking')">检测中</button>
+      <button type="button" id="st-version" class="demo-chip" onclick="setServerStatus('version-mismatch')">版本不一致</button>
+      <button type="button" id="st-unreachable" class="demo-chip" onclick="setServerStatus('unreachable')">无法连接</button>
+    </span>
+    <span class="demo-sep"></span>
+    <button type="button" id="st-error" class="demo-chip" onclick="toggleDemoError()">报错态</button>
+  </div>
+
+  <script>
+    let currentView = 'login';
+
+    function switchView(view) {
+      currentView = view;
+      const isLock = view === 'lock';
+      document.getElementById('view-login').classList.toggle('is-hidden', isLock);
+      document.getElementById('view-lock').classList.toggle('is-active', isLock);
+      document.getElementById('tab-login').classList.toggle('is-active', !isLock);
+      document.getElementById('tab-lock').classList.toggle('is-active', isLock);
+      document.getElementById('login-only-controls').style.display = isLock ? 'none' : 'inline-flex';
+      hideError();
+
+      if (isLock) {
+        updateLockClock();
+        document.getElementById('lock-password').focus();
+      } else {
+        document.getElementById('password').focus();
+      }
+    }
+
+    function updateLockClock() {
+      const now = new Date();
+      document.getElementById('clock-time').textContent = now.toLocaleTimeString('zh-CN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      });
+      document.getElementById('clock-date').textContent = now.toLocaleDateString('zh-CN', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        weekday: 'long',
+      });
+    }
+    setInterval(updateLockClock, 1000);
+    updateLockClock();
+
+    function onUsernameInput() {
+      const val = document.getElementById('username').value;
+      document.getElementById('clear-username-btn').style.display = val ? 'flex' : 'none';
+      hideError();
+    }
+
+    function clearUsername() {
+      const el = document.getElementById('username');
+      el.value = '';
+      onUsernameInput();
+      el.focus();
+    }
+
+    function togglePassword(inputId, eyeId, eyeOffId) {
+      const input = document.getElementById(inputId);
+      const eye = document.getElementById(eyeId);
+      const eyeOff = document.getElementById(eyeOffId);
+      if (input.type === 'password') {
+        input.type = 'text';
+        eye.style.display = 'none';
+        eyeOff.style.display = 'inline-block';
+      } else {
+        input.type = 'password';
+        eye.style.display = 'inline-block';
+        eyeOff.style.display = 'none';
+      }
+    }
+
+    function checkCapsLock(e, hintId) {
+      if (typeof e.getModifierState === 'function') {
+        const on = e.getModifierState('CapsLock');
+        document.getElementById(hintId).classList.toggle('is-visible', on);
+      }
+    }
+
+    function showError(msg) {
+      if (currentView === 'login') {
+        const box = document.getElementById('auth-error');
+        document.getElementById('auth-error-text').textContent = msg || '用户名或密码错误';
+        box.classList.add('is-visible');
+      } else {
+        const box = document.getElementById('lock-error');
+        document.getElementById('lock-error-text').textContent = msg || '密码错误，请重新输入';
+        box.classList.add('is-visible');
+        document.getElementById('unlock-field-box').classList.add('is-error');
+      }
+      document.getElementById('st-error').classList.add('is-active');
+    }
+
+    function hideError() {
+      document.getElementById('auth-error').classList.remove('is-visible');
+      document.getElementById('lock-error').classList.remove('is-visible');
+      document.getElementById('unlock-field-box').classList.remove('is-error');
+      document.getElementById('st-error').classList.remove('is-active');
+    }
+
+    function toggleDemoError() {
+      const activeBox = currentView === 'login'
+        ? document.getElementById('auth-error')
+        : document.getElementById('lock-error');
+      if (activeBox.classList.contains('is-visible')) {
+        hideError();
+      } else {
+        showError();
+      }
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      const btn = document.getElementById('theme-btn');
+      btn.textContent = isDark ? '切换亮色' : '切换暗色';
+      btn.classList.toggle('is-active', isDark);
+    }
+
+    function setServerStatus(state) {
+      const card = document.getElementById('telemetry-card');
+      const badge = document.getElementById('status-badge-label');
+      const text = document.getElementById('status-text');
+      const retryBtn = document.getElementById('retry-btn');
+      const submitBtn = document.getElementById('submit-btn');
+
+      card.className = 'telemetry-card is-' + state;
+      retryBtn.style.display = state === 'unreachable' ? 'inline-flex' : 'none';
+      submitBtn.disabled = state === 'version-mismatch';
+
+      ['ok', 'checking', 'version', 'unreachable'].forEach(k => {
+        document.getElementById('st-' + k).classList.remove('is-active');
+      });
+
+      if (state === 'ok') {
+        badge.textContent = '服务连接正常';
+        text.textContent = '已连接本机数据服务';
+        document.getElementById('st-ok').classList.add('is-active');
+      } else if (state === 'checking') {
+        badge.textContent = '正在检测连接';
+        text.textContent = '正在连接本机数据服务…';
+        document.getElementById('st-checking').classList.add('is-active');
+      } else if (state === 'version-mismatch') {
+        badge.textContent = '版本不匹配';
+        text.textContent = '版本不一致：客户端 0.4.12，服务端 0.4.10，请升级到同一版本后再登录';
+        document.getElementById('st-version').classList.add('is-active');
+      } else if (state === 'unreachable') {
+        badge.textContent = '服务未连接';
+        text.textContent = '无法连接本机数据服务，请重启软件';
+        document.getElementById('st-unreachable').classList.add('is-active');
+      }
+    }
+
+    function toggleConnectionDialog(open) {
+      document.getElementById('connection-dialog').classList.toggle('is-open', open);
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const u = document.getElementById('username').value.trim();
+      const p = document.getElementById('password').value;
+      if (!u) {
+        showError('请输入用户名');
+        document.getElementById('username').focus();
+        return;
+      }
+      if (!p) {
+        showError('请输入密码');
+        document.getElementById('password').focus();
+        return;
+      }
+      hideError();
+      const btn = document.getElementById('submit-btn');
+      const spinner = document.getElementById('submit-spinner');
+      const label = document.getElementById('submit-label');
+      const arrow = document.getElementById('submit-arrow');
+
+      btn.disabled = true;
+      spinner.style.display = 'inline-block';
+      arrow.style.display = 'none';
+      label.textContent = '正在验证身份…';
+
+      setTimeout(() => {
+        btn.disabled = false;
+        spinner.style.display = 'none';
+        arrow.style.display = 'inline-block';
+        label.textContent = '进入工作台';
+      }, 900);
+    }
+
+    function handleUnlock(e) {
+      e.preventDefault();
+      const p = document.getElementById('lock-password').value;
+      if (!p) {
+        showError('请输入解锁密码');
+        document.getElementById('lock-password').focus();
+        return;
+      }
+      hideError();
+      const btn = document.getElementById('unlock-submit-btn');
+      const spinner = document.getElementById('unlock-spinner');
+      const arrow = document.getElementById('unlock-arrow');
+
+      btn.disabled = true;
+      spinner.style.display = 'inline-block';
+      arrow.style.display = 'none';
+
+      setTimeout(() => {
+        btn.disabled = false;
+        spinner.style.display = 'none';
+        arrow.style.display = 'inline-block';
+      }, 900);
+    }
+
+    if (window.location.hash === '#lock') {
+      switchView('lock');
+    } else {
+      document.getElementById('password').focus();
+    }
+  </script>
+</body>
+</html>
