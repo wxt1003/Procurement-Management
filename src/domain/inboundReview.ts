@@ -5,7 +5,7 @@
  * 界面只负责显示。后端（stockInbound.ts approveInbound）会把同样的规则再校一遍，
  * 这里的校验只是让人在点之前就知道缺什么，不是安全边界。
  */
-import type { PendingInboundLine, StockBatch, StockInboundLineDto } from '../types'
+import type { PendingInboundLine, StockBatch, StockInboundItem, StockInboundLineDto } from '../types'
 
 export const DIFF_REASONS = ['破损', '少发', '规格不符', '色号不符', '其他'] as const
 
@@ -23,6 +23,8 @@ export interface InboundLineDraft {
   costPrice: string
   /** 放到哪个库位。空串 = 沿用所并入批次现在的库位（见 effectiveLocation） */
   location: string
+  /** 分放到几处（2 ~ 4 处）；null = 只放一处，就是 location */
+  splits: InboundSplitDraft[] | null
   diffReason: string
   /**
    * 自动预填的入库单价（默认单价，或按费用分摊算的）。costPrice 还等于它 = 没人手改过：
@@ -30,6 +32,16 @@ export interface InboundLineDraft {
    */
   autoCost: string
 }
+
+/** 分放的一处。最后一处默认是「余下」（auto）：实收减去前面几处，用户一改就不再自动算 */
+export interface InboundSplitDraft {
+  location: string
+  qty: string
+  auto: boolean
+}
+
+/** 一行最多分放几处，同后端 MAX_INBOUND_LOCATION_SPLITS（2026-10-27 用户定） */
+export const MAX_LOCATION_SPLITS = 4
 
 const round2 = (value: number) => Math.round(value * 100) / 100
 const round4 = (value: number) => Math.round(value * 10000) / 10000
@@ -66,6 +78,7 @@ export function createDraft(line: PendingInboundLine): InboundLineDraft {
     batch: line.colorCode.trim() || DEFAULT_BATCH,
     costPrice,
     location: '',
+    splits: null,
     diffReason: '',
     autoCost: costPrice,
   }
@@ -177,6 +190,86 @@ export function effectiveLocation(line: PendingInboundLine, draft: InboundLineDr
   return draft.location.trim() || inheritedLocation(line, draft)
 }
 
+/* ── 分放到多个库位（原型 inbound-split-location.html，2026-10-27 用户定） ── */
+
+/** 第 index 处放多少。「余下」那一处 = 实收 − 其他各处 */
+export function splitQtyOf(draft: InboundLineDraft, index: number): number {
+  const splits = draft.splits ?? []
+  const piece = splits[index]
+  if (!piece) return NaN
+  const text = piece.qty.trim()
+  if (!piece.auto) return text === '' ? NaN : Number(text)
+  const others = splits.reduce((sum, item, i) => (i === index ? sum : sum + (Number(item.qty) || 0)), 0)
+  return round4(Number(draft.receivedQty) - others)
+}
+
+export interface SplitCheck {
+  /** 各处数量（余下那一处是算出来的） */
+  qtys: number[]
+  total: number
+  /** 每一处的问题，空串 = 没问题 */
+  pieceErrors: string[]
+  /** 这一行分放的问题，空串 = 能入库 */
+  error: string
+}
+
+/** 不分放时返回 null */
+export function checkSplit(draft: InboundLineDraft): SplitCheck | null {
+  const splits = draft.splits
+  if (!splits) return null
+  const qtys = splits.map((_, index) => splitQtyOf(draft, index))
+  const total = round4(qtys.reduce((sum, qty) => sum + (Number.isFinite(qty) ? qty : 0), 0))
+  const names = splits.map(piece => piece.location)
+  const dupes = new Set(names.filter((name, index) => name && names.indexOf(name) !== index))
+  const pieceErrors = splits.map((piece, index) =>
+    !piece.location ? '没选库位'
+      : dupes.has(piece.location) ? '库位重复'
+        : !(qtys[index] > 0) ? '数量要大于 0'
+          : '')
+  let error = ''
+  if (pieceErrors.includes('没选库位')) error = '有库位没选'
+  else if (dupes.size) error = '库位重复'
+  else if (pieceErrors.some(Boolean)) error = '有数量不大于 0'
+  else if (total !== Number(draft.receivedQty)) error = '数量和实收对不上'
+  return { qtys, total, pieceErrors, error }
+}
+
+/** 开始分放：第一处是原来选的（或沿用的）库位、数量等于实收，第二处空着、是余下 */
+export function startSplit(line: PendingInboundLine, draft: InboundLineDraft) {
+  draft.splits = [
+    { location: effectiveLocation(line, draft), qty: draft.receivedQty, auto: false },
+    { location: '', qty: '', auto: true },
+  ]
+}
+
+/** 不分放了：整行放到留下的那一处（默认第一处）；那一处就是沿用的库位时回到「沿用」 */
+export function endSplit(line: PendingInboundLine, draft: InboundLineDraft, keep = 0) {
+  const location = draft.splits?.[keep]?.location ?? ''
+  draft.splits = null
+  draft.location = location === inheritedLocation(line, draft) ? '' : location
+}
+
+/** 再加一处：新的一处接着当余下，原来的余下保留当前数字、变成实的 */
+export function addSplit(draft: InboundLineDraft) {
+  const splits = draft.splits
+  if (!splits || splits.length >= MAX_LOCATION_SPLITS) return
+  const last = splits.length - 1
+  if (splits[last].auto) {
+    const qty = splitQtyOf(draft, last)
+    splits[last] = { ...splits[last], qty: Number.isFinite(qty) ? String(qty) : '', auto: false }
+  }
+  splits.push({ location: '', qty: '', auto: true })
+}
+
+/** 去掉一处；删的是余下，让新的最后一处接着算。只剩一处时收起分放 */
+export function removeSplit(line: PendingInboundLine, draft: InboundLineDraft, index: number) {
+  const splits = draft.splits
+  if (!splits) return
+  const [removed] = splits.splice(index, 1)
+  if (removed?.auto && splits.length) splits[splits.length - 1].auto = true
+  if (splits.length <= 1) endSplit(line, draft, 0)
+}
+
 /* ── 校验 ─────────────────────────────────────────────────── */
 
 export interface LineCheck {
@@ -258,6 +351,9 @@ export function checkGroup(
   let noReason = 0
   let disabledBatch = 0
   let noBatch = 0
+  /** 分放的问题：第一种问题和它的行数 */
+  let splitError = ''
+  let splitErrorCount = 0
   let qty = 0
   let diff = 0
   let cost: number | null = withCost ? 0 : null
@@ -267,6 +363,11 @@ export function checkGroup(
     if (check.costError) badCost += 1
     if (check.error) { badQty += 1; continue }
     if (check.needReason) noReason += 1
+    const split = line.isReturn ? null : checkSplit(draft)
+    if (split?.error) {
+      if (!splitError) splitError = split.error
+      if (split.error === splitError) splitErrorCount += 1
+    }
     const batchKind = batchStateOf(line.batches, draft.batch).kind
     // 退货只能从库存里已有的批次扣（禁用的批次也能退）；进货不能并进禁用的批次
     if (line.isReturn ? batchKind === 'new' : batchKind === 'disabled') {
@@ -286,6 +387,7 @@ export function checkGroup(
   if (selected.length === 0) blocker = isReturn ? '没有勾选要退的行' : '没有勾选要入库的行'
   else if (badQty) blocker = `${badQty} 行${isReturn ? '实退' : '实收'}数量有误`
   else if (noBatch) blocker = `${noBatch} 行的批次库存里没有，退货要从已有批次里扣`
+  else if (splitError) blocker = `${splitErrorCount} 行分放${splitError}`
   else if (disabledBatch) blocker = `${disabledBatch} 行的批次已禁用，改成别的批次或先启用`
   else if (badCost) blocker = `${badCost} 行入库单价有误`
   else if (noReason) blocker = `还有 ${noReason} 行没选差异原因`
@@ -309,11 +411,22 @@ export function buildApproveLines(
     }
     // 退货行不传库位、单价：货是往外退的，出库成本后端按批次加权平均算
     if (line.isReturn) return dto
+    if (draft.splits) {
+      dto.locations = draft.splits.map((piece, index) => ({ location: piece.location, qty: round4(splitQtyOf(draft, index)) }))
+      return withCost ? { ...dto, costPrice: round2(Number(draft.costPrice)) } : dto
+    }
     const location = effectiveLocation(line, draft)
     if (location) dto.location = location
     if (withCost) dto.costPrice = round2(Number(draft.costPrice))
     return dto
   })
+}
+
+/** 入库明细的库位怎么写：分放的逐处带数量「A-01 80、B-02 40」，只放一处就是库位名 */
+export function inboundLocationText(item: Pick<StockInboundItem, 'location' | 'locationSplits'>): string {
+  const splits = item.locationSplits ?? []
+  if (splits.length > 1) return splits.map(piece => `${piece.location} ${piece.qty}`).join('、')
+  return item.location
 }
 
 /* ── 日期 ─────────────────────────────────────────────────── */

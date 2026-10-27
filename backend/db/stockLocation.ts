@@ -102,31 +102,34 @@ export function applyLocationMovement(
   location: unknown,
   balanceAfter: number,
 ): StockLocationSplit[] {
-  const named = String(location ?? '').trim()
   const rows = readSplits(db, goodsId, colorCode, warehouseId)
   const taken: StockLocationSplit[] = []
+  // 一处给库位名；分放几处（入库审核分放、红冲 / 退货按原分放扣回）给 [{ location, qty }]
+  const pieces = locationPieces(location)
 
   if (qty > 0) {
-    const target = named
-      ? rows.find(row => row.location === named)
-      : rows.reduce<SplitRow | undefined>((latest, row) => (!latest || row.since >= latest.since ? row : latest), undefined)
-    if (target) {
-      // 空了又进货，算这一处重新开始进货的时间（先进先出按它排）
-      if (target.qty <= 0) target.since = nowLocal()
-      target.qty = roundQty(Math.max(target.qty, 0) + qty)
-    } else if (named) {
-      rows.push({ location: named, qty, since: nowLocal() })
+    let left = qty
+    for (const piece of pieces.slice(0, -1)) {
+      const put = Math.min(piece.qty, left)
+      if (put <= 0) break
+      putInto(rows, piece.location, put, taken)
+      left = roundQty(left - put)
     }
-    // 既没指定、也从没记过库位：留在「未指定」里，不用写（记成放进了 location 空串那一处）
-    taken.push({ location: target?.location ?? named, qty })
+    // 最后一处（或只给了一个库位名）放剩下的全部
+    if (left > 0) putInto(rows, pieces[pieces.length - 1]?.location ?? '', left, taken)
   } else {
     let remaining = -qty
     // 未指定库位的货：过账前结存比各库位之和多出来的那部分（要在动库位数量之前算）
     const balanceBefore = roundQty(balanceAfter - qty)
     const assigned = rows.reduce((sum, row) => sum + Math.max(row.qty, 0), 0)
     const unassigned = roundQty(Math.max(balanceBefore, 0) - assigned)
-    // 单据指明的库位先扣（红冲 / 采购退货按原入库行），再扣未指定的
-    if (named) remaining = takeFrom(rows.filter(row => row.location === named), remaining, taken)
+    // 单据指明的库位先扣（红冲 / 采购退货按原入库行），分放的按各处原数量扣，再扣未指定的
+    for (const piece of pieces) {
+      if (remaining <= 0) break
+      const want = Math.min(remaining, pieces.length > 1 ? piece.qty : remaining)
+      const short = takeFrom(rows.filter(row => row.location === piece.location), want, taken)
+      remaining = roundQty(remaining - want + short)
+    }
     if (remaining > 0 && unassigned > 0) {
       const take = Math.min(unassigned, remaining)
       remaining = roundQty(remaining - take)
@@ -142,6 +145,33 @@ export function applyLocationMovement(
 
   writeSplits(db, goodsId, colorCode, warehouseId, rows)
   return mergeTaken(taken)
+}
+
+/** 入库放进一处：指定了放那儿，没指定放进最近进货的那一处 */
+function putInto(rows: SplitRow[], named: string, qty: number, taken: StockLocationSplit[]) {
+  const target = named
+    ? rows.find(row => row.location === named)
+    : rows.reduce<SplitRow | undefined>((latest, row) => (!latest || row.since >= latest.since ? row : latest), undefined)
+  if (target) {
+    // 空了又进货，算这一处重新开始进货的时间（先进先出按它排）
+    if (target.qty <= 0) target.since = nowLocal()
+    target.qty = roundQty(Math.max(target.qty, 0) + qty)
+  } else if (named) {
+    rows.push({ location: named, qty, since: nowLocal() })
+  }
+  // 既没指定、也从没记过库位：留在「未指定」里，不用写（记成放进了 location 空串那一处）
+  taken.push({ location: target?.location ?? named, qty })
+}
+
+/** postStockMovement 的 location 参数：库位名，或分放的 [{ location, qty }]。只留有名字的 */
+function locationPieces(value: unknown): StockLocationSplit[] {
+  if (Array.isArray(value)) {
+    return value
+      .map(item => ({ location: String(item?.location ?? '').trim(), qty: roundQty(Number(item?.qty ?? 0)) }))
+      .filter(item => item.location && item.qty > 0)
+  }
+  const named = String(value ?? '').trim()
+  return named ? [{ location: named, qty: 0 }] : []
 }
 
 function mergeTaken(taken: StockLocationSplit[]): StockLocationSplit[] {

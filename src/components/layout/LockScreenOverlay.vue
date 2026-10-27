@@ -66,7 +66,8 @@
           <div class="lock-avatar-wrap">
             <div class="lock-avatar">
               <img v-if="user?.avatar" :src="user.avatar" alt="头像" />
-              <span v-else>{{ avatarInitial }}</span>
+              <!-- 没设头像：和侧栏、用户管理一样用默认的人形头像 -->
+              <FluentIcon v-else name="person" filled :size="36" />
             </div>
             <span class="lock-avatar-badge" title="屏幕已锁定">
               <FluentIcon name="lock" :size="12" :filled="true" />
@@ -173,9 +174,6 @@ const emit = defineEmits<{
 
 const router = useRouter()
 const user = computed(() => getAuthUser())
-const avatarInitial = computed(() =>
-  (user.value?.displayName || user.value?.username || '用').slice(0, 1).toUpperCase(),
-)
 
 const password = ref('')
 const showPassword = ref(false)
@@ -539,8 +537,6 @@ async function handleLogout() {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--fui-fs-display);
-  font-weight: 600;
   overflow: hidden;
 }
 

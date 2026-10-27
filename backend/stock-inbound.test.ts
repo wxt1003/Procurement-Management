@@ -745,6 +745,46 @@ try {
   approveInbound(database, { warehouseId, lines: [{ recordId: blocked.id, receivedQty: 4, colorCode: 'L1' }] }, bob.id)
   assert.equal(getStockBalanceQty(database, tile.id, 'L1', warehouseId), 4, '启用后照常入库')
 
+  /* ── 18b. 一行分放到几处（2026-10-27）────────────────────────
+     各处数量之和 = 实收、库位不重复、最多 4 处；库位分布按各处分别加，红冲按各处原数量扣回。 */
+  const splitRec = mkRecord({ date: locDate, supplierId: 8, supplierName: '库位测试', qty: 20 })
+  const splitLine = (locations: unknown) => ({ recordId: splitRec.id, receivedQty: 20, colorCode: 'S1', locations })
+  expectError(
+    () => approveInbound(database, { warehouseId, lines: [splitLine([{ location: 'A-01', qty: 12 }, { location: 'B-02', qty: 5 }])] }, bob.id),
+    '分放合计 17 和实收 20 对不上',
+  )
+  expectError(
+    () => approveInbound(database, { warehouseId, lines: [splitLine([{ location: 'A-01', qty: 12 }, { location: 'A-01', qty: 8 }])] }, bob.id),
+    '库位重复',
+  )
+  expectError(
+    () => approveInbound(database, { warehouseId, lines: [splitLine([{ location: 'A-01', qty: 20 }, { location: 'B-02', qty: 0 }])] }, bob.id),
+    '数量必须大于 0',
+  )
+  expectError(
+    () => approveInbound(database, { warehouseId, lines: [splitLine(Array.from({ length: 5 }, () => ({ location: 'A-01', qty: 4 })))] }, bob.id),
+    '最多分放到 4 个库位',
+  )
+  const splitOrder = approveInbound(database, {
+    warehouseId, lines: [splitLine([{ location: 'B-02', qty: 12 }, { location: 'A-01', qty: 8 }])],
+  }, bob.id)
+  assert.equal(splitOrder.items!.length, 1, '分放的一行在入库单上仍是一行')
+  assert.equal(splitOrder.items![0].location, 'B-02', 'location 记第一处')
+  assert.deepEqual(splitOrder.items![0].locationSplits, [{ location: 'B-02', qty: 12 }, { location: 'A-01', qty: 8 }])
+  const s1Locations = () => (getStockBalances(database, { code: tile.code, colorCode: 'S1', soldOut: 'all' }) as LocRow[])[0]
+  assert.deepEqual(
+    [...s1Locations().locations].sort((a, b) => a.location.localeCompare(b.location)),
+    [{ location: 'A-01', qty: 8 }, { location: 'B-02', qty: 12 }],
+    '库位分布按各处分别加',
+  )
+  assert.equal(s1Locations().qty, 20)
+  // 之后 B-02 又进了 3：红冲按各处原数量扣回（B-02 扣 12、A-01 扣 8），B-02 剩下后进的 3。
+  // 只认第一处的话会把 B-02 的 15 全扣掉、A-01 剩 3
+  postStockMovement(database, { date: locDate, type: 'PURCHASE_IN', goodsId: tile.id, colorCode: 'S1', qty: 3, warehouseId, location: 'B-02' })
+  reverseInboundOrder(database, splitOrder.id, { reason: '测试红冲' }, bob.id)
+  assert.deepEqual(s1Locations().locations.filter(row => row.qty > 0), [{ location: 'B-02', qty: 3 }], '红冲按各处原数量扣回')
+  assert.equal(s1Locations().qty, 3)
+
   /* ── 19. 进货按仓库分（2026-10-05）───────────────────────────
      录入时记下仓库（前端传顶栏的当前仓库），只在那个仓库的待审队列里出现、只能入到那个仓库。 */
   const defaultRecord = mkRecord({ date: '2026-10-05', supplierId: 9, supplierName: '仓库测试', qty: 3 })

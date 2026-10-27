@@ -10,6 +10,9 @@
  * · 卡片头只有折叠箭头，不放全选框（单行、多行卡片样式一致）
  * · 库位选填，选项来自设置里的库位字典；不选就沿用所并入批次现在的库位。
  *   一车货多半放一处，卡片头有「全部放到…」一次设好
+ * · 分放（2026-10-27，原型 inbound-split-location.html）：同一批次这一车放在几处时，库位下拉选
+ *   「分放到多个库位…」，行下展开分放通栏，按库位填数量（最多 4 处），最后一处自动算余数；
+ *   「全部放到…」跳过分放的行
  * · 批次选择（2026-10-04 重做，原型 batch-picker.html 方案 A）：一个编号会有十几、二十个批次，
  *   输入框即搜索框、键盘可选；分「写法相似 / 在库 / 已出完」三组，已出完超过 5 个折叠；
  *   每个批次带结存、库位、最近入库，在库的按最近入库排。已禁用的批次不列出，
@@ -24,16 +27,23 @@
  */
 import { computed, nextTick, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAppToast } from '../../composables/useAppToast'
 import Button from 'primevue/button'
 import { formatMoney } from '../../utils/money'
 import {
   DIFF_REASONS,
+  MAX_LOCATION_SPLITS,
+  addSplit,
   alignBatch,
   batchKey,
   batchStateOf,
   checkGroup,
   checkLine,
+  checkSplit,
   defaultCostPrice,
+  endSplit,
+  removeSplit,
+  startSplit,
   isCostAllocated,
   effectiveLocation,
   formatCost,
@@ -73,6 +83,7 @@ const emit = defineEmits<{
 }>()
 
 const router = useRouter()
+const appToast = useAppToast()
 
 const lines = computed(() => props.group.lines)
 const isReturn = computed(() => props.group.isReturn)
@@ -195,15 +206,84 @@ function batchLocationText(batch: StockBatch) {
 
 const anyLocationChosen = computed(() => lines.value.some(line => props.draftOf(line).location.trim() !== ''))
 
+/** 「全部放到…」只改没分放的行：分放是一行一行手工分好的，一键冲掉不划算 */
 function applyLocationToAll(event: Event) {
   const select = event.target as HTMLSelectElement
   const value = select.value
   select.value = ''
-  if (value === '__clear__') {
-    for (const line of lines.value) props.draftOf(line).location = ''
-  } else if (value) {
-    for (const line of lines.value) props.draftOf(line).location = value
+  if (!value) return
+  let skipped = 0
+  for (const line of lines.value) {
+    const draft = props.draftOf(line)
+    if (draft.splits) { skipped += 1; continue }
+    draft.location = value === '__clear__' ? '' : value
   }
+  if (skipped) appToast.info(`已跳过 ${skipped} 行分放的`, '分放的库位要在各行里改', 3000)
+}
+
+/* ── 分放到多个库位 ── */
+const SPLIT_OPTION = '__split__'
+
+/** 库位下拉：选了「分放到多个库位…」就展开分放通栏，光标落在第一处的数量上 */
+function onLocationChange(line: PendingInboundLine, event: Event) {
+  const select = event.target as HTMLSelectElement
+  const draft = props.draftOf(line)
+  if (select.value !== SPLIT_OPTION) {
+    draft.location = select.value
+    return
+  }
+  select.value = draft.location
+  startSplit(line, draft)
+  focusSplit(line.recordId, 0, 'qty')
+}
+
+function focusSplit(recordId: number, index: number, part: 'qty' | 'loc') {
+  void nextTick(() => {
+    const el = document.querySelector<HTMLInputElement | HTMLSelectElement>(
+      `.truck [data-split="${recordId}"][data-index="${index}"][data-part="${part}"]`,
+    )
+    el?.focus()
+    if (el instanceof HTMLInputElement) el.select()
+  })
+}
+
+/** 分放后库位格里的摘要：「A-01 80 · B-02 40」 */
+function splitSummary(line: PendingInboundLine) {
+  const draft = props.draftOf(line)
+  const state = checkSplit(draft)
+  if (!draft.splits || !state) return ''
+  return draft.splits
+    .map((piece, index) => `${piece.location || '?'} ${Number.isFinite(state.qtys[index]) ? state.qtys[index] : '?'}`)
+    .join(' · ')
+}
+
+/** 「余下」那一处显示算出来的数，其余显示用户填的 */
+function splitInputValue(line: PendingInboundLine, index: number) {
+  const draft = props.draftOf(line)
+  const piece = draft.splits![index]
+  if (!piece.auto) return piece.qty
+  const qty = checkSplit(draft)!.qtys[index]
+  return Number.isFinite(qty) ? String(qty) : ''
+}
+
+function onSplitQty(line: PendingInboundLine, index: number, event: Event) {
+  const piece = props.draftOf(line).splits![index]
+  piece.qty = (event.target as HTMLInputElement).value
+  piece.auto = false
+}
+
+function addSplitPiece(line: PendingInboundLine) {
+  const draft = props.draftOf(line)
+  addSplit(draft)
+  focusSplit(line.recordId, draft.splits!.length - 1, 'loc')
+}
+
+function removeSplitPiece(line: PendingInboundLine, index: number) {
+  removeSplit(line, props.draftOf(line), index)
+}
+
+function cancelSplit(line: PendingInboundLine) {
+  endSplit(line, props.draftOf(line))
 }
 
 function diffLabel(value: number) {
@@ -478,6 +558,17 @@ function onKeydown(event: KeyboardEvent) {
     if (props.canApprove && !check.value.blocker && !props.busy) emit('approve')
     return
   }
+  // 分放通栏里：Enter 跳到这一行的下一格（库位 → 数量 → 下一处的库位…）
+  if (target.dataset.split) {
+    event.preventDefault()
+    const all = [...document.querySelectorAll<HTMLElement>(`.truck [data-split="${target.dataset.split}"]`)]
+    const next = all[all.indexOf(target) + 1]
+    if (next) {
+      next.focus()
+      if (next instanceof HTMLInputElement) next.select()
+    } else target.blur()
+    return
+  }
   const field = target.dataset.field
   if (!field) return
   event.preventDefault()
@@ -613,6 +704,7 @@ function onKeydown(event: KeyboardEvent) {
         :class="{
           'is-off': !draftOf(line).on,
           'has-reason': canApprove && !lineCheck(line).error && lineCheck(line).diff !== 0,
+          'has-split': canApprove && !line.isReturn && !!draftOf(line).splits,
         }"
       >
         <div class="line">
@@ -682,15 +774,29 @@ function onKeydown(event: KeyboardEvent) {
 
           <!-- 库位：选填，不选沿用批次现在的库位 -->
           <span v-if="line.isReturn" class="ro muted">—</span>
+          <!-- 分放了：显示「2 处」，点一下跳到分放通栏的第一处 -->
+          <div v-else-if="draftOf(line).splits" class="stack">
+            <button
+              v-if="canApprove" type="button" class="loc-sum" :class="{ 'is-err': !!checkSplit(draftOf(line))?.error }"
+              :title="splitSummary(line)" @click="focusSplit(line.recordId, 0, 'qty')"
+            >{{ draftOf(line).splits!.length }} 处</button>
+            <span v-else class="ro">{{ draftOf(line).splits!.length }} 处</span>
+            <span class="sub" :title="splitSummary(line)">
+              <span v-if="checkSplit(draftOf(line))?.error" class="off">{{ checkSplit(draftOf(line))!.error }}</span>
+              <template v-else>{{ splitSummary(line) }}</template>
+            </span>
+          </div>
           <div v-else class="stack">
             <select
               v-if="canApprove && locations.length > 0"
-              v-model="draftOf(line).location"
+              :value="draftOf(line).location"
               class="fld fld--loc"
               :class="{ 'is-inherit': !draftOf(line).location }"
+              @change="onLocationChange(line, $event)"
             >
               <option value="">{{ locationInfo(line).emptyLabel }}</option>
               <option v-for="name in locations" :key="name" :value="name">{{ name }}</option>
+              <option v-if="locations.length > 1" :value="SPLIT_OPTION">分放到多个库位…</option>
             </select>
             <span v-else class="ro" :class="{ muted: !locationInfo(line).effective }">
               {{ locationInfo(line).effective || '—' }}
@@ -785,6 +891,51 @@ function onKeydown(event: KeyboardEvent) {
             <FluentIcon name="edit" :size="14" />
           </button>
 
+        </div>
+
+        <!-- 分放通栏：选了「分放到多个库位…」才展开，在差异原因上面 -->
+        <div
+          v-if="canApprove && !line.isReturn && draftOf(line).splits" class="split"
+          :class="{ 'is-err': !!checkSplit(draftOf(line))?.error }"
+        >
+          <span class="split-label">分放到 {{ draftOf(line).splits!.length }} 处：</span>
+          <span
+            v-for="(piece, index) in draftOf(line).splits!" :key="index"
+            class="piece" :class="{ 'is-err': !!checkSplit(draftOf(line))!.pieceErrors[index] }"
+            :title="checkSplit(draftOf(line))!.pieceErrors[index]"
+          >
+            <select
+              v-model="piece.location" :class="{ 'is-empty': !piece.location }"
+              :data-split="line.recordId" :data-index="index" data-part="loc"
+            >
+              <option value="">选库位</option>
+              <option v-for="name in locations" :key="name" :value="name">{{ name }}</option>
+            </select>
+            <input
+              :value="splitInputValue(line, index)" :class="{ 'is-auto': piece.auto }" inputmode="decimal"
+              :data-split="line.recordId" :data-index="index" data-part="qty"
+              :title="piece.auto ? '余下：实收减去前面几处，自动算；改了就不再自动算' : ''"
+              @focus="($event.target as HTMLInputElement).select()"
+              @input="onSplitQty(line, index, $event)"
+            >
+            <span v-if="line.unit" class="unit">{{ line.unit }}</span>
+            <button type="button" class="piece-x" title="去掉这一处" @click="removeSplitPiece(line, index)">
+              <FluentIcon name="dismiss" :size="12" />
+            </button>
+          </span>
+          <button
+            v-if="draftOf(line).splits!.length < MAX_LOCATION_SPLITS"
+            type="button" class="linkbtn" @click="addSplitPiece(line)"
+          >＋ 再加一处</button>
+          <span class="split-sum tnum">
+            <span>
+              合计 <b :class="{ off: checkSplit(draftOf(line))!.total !== Number(draftOf(line).receivedQty) }">{{ checkSplit(draftOf(line))!.total }}</b>
+              / 实收 {{ draftOf(line).receivedQty || '—' }}
+              <span v-if="!checkSplit(draftOf(line))!.error" class="ok">✓</span>
+              <span v-else class="off">· {{ checkSplit(draftOf(line))!.error }}</span>
+            </span>
+            <button type="button" class="linkbtn is-quiet" title="保留第一处的库位，整行放一处" @click="cancelSplit(line)">取消分放</button>
+          </span>
         </div>
 
         <!-- 差异原因：有差异才展开 -->
@@ -1104,6 +1255,58 @@ function onKeydown(event: KeyboardEvent) {
 .chip:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
 .chip.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand, #fff); font-weight: 600; }
 .reason-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+
+/* ── 分放通栏：位置、节奏同差异原因的黄条，颜色用中性色（这是正常操作，不是警告） ── */
+.line-wrap.has-split .line { border-bottom: none; }
+.line-wrap.has-split:last-child:not(.has-reason) .split,
+.line-wrap.has-split.has-reason .split { border-bottom: none; }
+.split {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 6px 12px 6px 48px;
+  background: var(--fui-neutral-bg-2);
+  border-top: 1px dashed var(--fui-stroke-2);
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-2);
+}
+.split.is-err { background: var(--fui-danger-bg); border-top-color: var(--fui-danger-stroke); }
+.split-label { font-weight: 600; color: var(--fui-text-1); }
+.split .off, .sub .off { color: var(--fui-danger-fg); font-weight: 600; }
+.split .ok { color: var(--fui-success-fg); font-weight: 600; }
+.piece {
+  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 2px 0 4px;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
+}
+.piece.is-err { border-color: var(--fui-danger-stroke); }
+.piece select, .piece input {
+  height: 22px; border: 1px solid transparent; border-radius: var(--fui-radius-sm);
+  background: transparent; color: var(--fui-text-1); font-family: inherit; font-size: var(--fui-fs-sm); outline: none;
+}
+.piece select { width: 88px; cursor: pointer; }
+.piece select.is-empty { color: var(--fui-danger-fg); }
+.piece select option { color: var(--fui-text-1); }
+.piece input { width: 56px; text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 600; }
+.piece select:hover, .piece input:hover { border-color: var(--fui-stroke-1); }
+.piece select:focus, .piece input:focus { border-color: var(--fui-stroke-focus-1); background: var(--fui-neutral-bg-1); }
+/* 自动算的余数：灰色斜体，用户一改就变成实的 */
+.piece input.is-auto { color: var(--fui-text-3); font-style: italic; font-weight: 500; }
+.piece-x {
+  width: 20px; height: 20px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: var(--fui-radius-sm); background: transparent;
+  color: var(--fui-text-3); cursor: pointer;
+}
+.piece-x:hover { background: var(--fui-neutral-hover); color: var(--fui-danger-fg); }
+.split .linkbtn { font-size: var(--fui-fs-sm); }
+.linkbtn.is-quiet { color: var(--fui-text-3); font-weight: 500; }
+.split-sum { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; }
+/* 分放后库位格：按钮样子的摘要 */
+.loc-sum {
+  width: 100%; height: 28px; padding: 0 6px;
+  border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-md);
+  background: var(--fui-brand-subtle); color: var(--fui-brand);
+  font-family: inherit; font-size: var(--fui-fs-base); font-weight: 600; text-align: left; cursor: pointer;
+}
+.loc-sum.is-err { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 
 .spin { animation: truck-spin 1s linear infinite; }
 @keyframes truck-spin { to { transform: rotate(360deg); } }

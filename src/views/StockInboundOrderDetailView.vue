@@ -32,6 +32,7 @@ import { formatMoney, rmbUpper } from '../utils/money'
 import type {
   InboundDocType,
   InboundReversalPreview,
+  StockInboundItem,
   StockInboundOrder,
 } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
@@ -158,6 +159,20 @@ const reversalStockLines = computed<ReversalStockLine[]>(() => {
 
 watch(orderId, () => { void fetchOrder() })
 onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
+
+/** 分放的库位明细 tooltip（全局 rich-tooltip 版式，styles/stat-tooltip.css）。库位名是用户录的，拼进 HTML 前要转义 */
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[ch]!))
+function locationTooltip(item: StockInboundItem) {
+  const rows = (item.locationSplits ?? []).map(piece =>
+    `<div class="tt-row"><span class="tt-label">${escapeHtml(piece.location)}</span>`
+    + `<span class="tt-val tnum">${piece.qty} ${escapeHtml(item.unit)}</span></div>`).join('')
+  return {
+    value: `<div class="tt-card"><div class="tt-title">分放 ${item.locationSplits!.length} 处</div>${rows}</div>`,
+    escape: false,
+    class: 'rich-tooltip',
+    showDelay: 120,
+  }
+}
 </script>
 
 <template>
@@ -352,7 +367,11 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
                         {{ colorLabel(item.colorCode) }}
                       </span>
                     </td>
-                    <td :class="{ muted: !item.location }">{{ item.location || '—' }}</td>
+                    <!-- 分放到几处：只写「多处存放」，悬停列出各库位多少 -->
+                    <td v-if="(item.locationSplits?.length ?? 0) > 1">
+                      <span v-tooltip.top="locationTooltip(item)" class="multi-loc" tabindex="0">多处存放</span>
+                    </td>
+                    <td v-else :class="{ muted: !item.location }">{{ item.location || '—' }}</td>
                     <td class="num muted tnum">{{ item.orderedQty }} <small>{{ item.unit }}</small></td>
                     <td class="num strong tnum" :class="order.docType === 'RETURN' ? 'is-out' : 'is-in'">
                       {{ order.docType === 'RETURN' ? '−' : '+' }}{{ item.receivedQty }} <small>{{ item.unit }}</small>
@@ -694,6 +713,11 @@ onMounted(() => { void ensureCurrentWarehouse(); void fetchOrder() })
 .doc-items-table .is-in { color: var(--fui-success-fg); }
 .doc-items-table .is-out { color: var(--fui-danger-fg); }
 .doc-items-table .is-diff { color: var(--fui-warning-fg); font-weight: 600; }
+
+.multi-loc {
+  border-bottom: 1px dashed var(--fui-text-3);
+  cursor: help;
+}
 
 .batch-badge {
   display: inline-flex;

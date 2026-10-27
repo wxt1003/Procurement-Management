@@ -1320,8 +1320,10 @@ export interface StockInboundItem {
   price: number
   /** 入库成本单价（进价 + 上车费，审核时可改）。老单据等于进价 */
   costPrice: number
-  /** 入库时放到的库位，空串 = 没指定 */
+  /** 入库时放到的库位，空串 = 没指定。分放时是第一处 */
   location: string
+  /** 分放到几处时各放多少；只放一处时为空数组（老接口没有这个字段） */
+  locationSplits?: Array<{ location: string; qty: number }>
   diffReason: string
   remark: string
 }
@@ -1392,6 +1394,8 @@ export interface StockInboundLineDto {
   costPrice?: number
   /** 放到哪个库位（库位字典里的名字），不传 / 空串 = 不指定 */
   location?: string
+  /** 分放到 2 ~ 4 处时各放多少，合计等于实收；给了就不看 location */
+  locations?: Array<{ location: string; qty: number }>
   /** 实收 ≠ 应收时必填 */
   diffReason?: string
   remark?: string

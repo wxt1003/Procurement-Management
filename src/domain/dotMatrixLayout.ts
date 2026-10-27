@@ -64,6 +64,8 @@ export interface DotMatrixElement {
   align: DotMatrixAlign
   /** 前面打「名称：」 */
   label: boolean
+  /** 自定义的标签文字（如把「收货人」改成「联系人」）；空 = 用默认名称 */
+  labelText: string
   visible: boolean
   /** 固定文字：注意事项、联次说明、口号（其他字段取单据数据，忽略这个） */
   text: string
@@ -111,6 +113,7 @@ const SIMPLE_CONT_KEEP: readonly DotMatrixFieldId[] = ['table', 'page', 'copies'
 
 const LIMITS = { fontSize: [5, 24], rowHeight: [3, 15], padRows: [0, 20], rowsPerPage: [0, 50], offset: [-20, 20] } as const
 const MAX_TEXT = 300
+const MAX_LABEL = 10
 
 export const DEFAULT_SALES_NOTES = '请当场核对编号、色号与数量，签收后视为验收合格。同一编号不同色号存在色差属正常现象，以收货为准。'
 export const DEFAULT_RETURN_NOTES = '退货以实际验收数量为准，破损、已切割或已铺贴的不予退货。'
@@ -140,8 +143,13 @@ export function dotMatrixFieldLabel(id: DotMatrixFieldId, kind: DotMatrixKind): 
   return id === 'remark' ? '备注' : dotMatrixFieldName(id, kind)
 }
 
+/** 这个字段实际印的标签：用户改过就用改的，没改用默认 */
+export function dotMatrixElementLabel(element: Pick<DotMatrixElement, 'id' | 'labelText'>, kind: DotMatrixKind): string {
+  return element.labelText.trim() || dotMatrixFieldLabel(element.id, kind)
+}
+
 function el(id: DotMatrixFieldId, x: number, y: number, w: number, h: number, fontSize: number, extra: Partial<DotMatrixElement> = {}): DotMatrixElement {
-  return { id, x, y, w, h, fontSize, bold: false, align: 'left', label: false, visible: true, text: '', ...extra }
+  return { id, x, y, w, h, fontSize, bold: false, align: 'left', label: false, labelText: '', visible: true, text: '', ...extra }
 }
 
 /** 默认排版：内容区避开两侧齿孔边（各约 12.7 mm），x 14 ~ 221，联次说明在 222 ~ 227 */
@@ -245,6 +253,7 @@ export function normalizeDotMatrixLayout(kind: DotMatrixKind, input: unknown): D
         bold: typeof saved.bold === 'boolean' ? saved.bold : def.bold,
         align: saved.align === 'center' || saved.align === 'right' || saved.align === 'left' ? saved.align : def.align,
         label: typeof saved.label === 'boolean' ? saved.label : def.label,
+        labelText: typeof saved.labelText === 'string' ? saved.labelText.trim().slice(0, MAX_LABEL) : def.labelText,
         visible: typeof saved.visible === 'boolean' ? saved.visible : def.visible,
         text: typeof saved.text === 'string' ? saved.text.slice(0, MAX_TEXT) : def.text,
       }

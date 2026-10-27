@@ -333,8 +333,10 @@ export interface StockInboundItem {
   price: number
   /** 入库成本单价（进价 + 上车费，审核时可改）。老单据没有单独记，等于进价 */
   costPrice: number
-  /** 入库时放到的库位，空串 = 没指定 */
+  /** 入库时放到的库位，空串 = 没指定。分放时是第一处 */
   location: string
+  /** 分放到几处时各放多少；只放一处时为空数组 */
+  locationSplits: Array<{ location: string; qty: number }>
   diffReason: string
   remark: string
 }
@@ -351,8 +353,9 @@ export interface StockInboundItem {
  *   「2 其实就是 AM2」由审核人在界面上选，这里不猜。
  * · costPrice —— 入库成本单价，不传 = 进价 + 上车费。进价本身（price）不变，
  *   跟供应商对账、采购退货退款仍按进价。
- * · location —— 放到哪个库位，选填，必须是库位字典里有的。记在明细上，
- *   同时覆盖这个批次的「当前库位」。
+ * · location —— 放到哪个库位，选填，必须是库位字典里有的。记在明细上。
+ * · locations —— 一行分放到几处（2026-10-27）：[{ location, qty }]，2 ~ 4 处，
+ *   各处数量之和必须等于实收，库位不能重复。给了就不看 location。
  */
 export function approveInbound(
   db: AppDatabase,
@@ -386,6 +389,7 @@ export function approveInbound(
       colorCode: string
       costPrice: number
       location: string
+      locationSplits: Array<{ location: string; qty: number }>
       diffReason: string
       remark: string
     }
@@ -469,6 +473,7 @@ export function approveInbound(
           colorCode,
           costPrice: average == null ? roundMoney(Number(record.price ?? 0)) : roundMoney(average / 100),
           location: '',
+          locationSplits: [],
           diffReason,
           remark: String(line?.remark ?? '').trim(),
         })
@@ -500,7 +505,7 @@ export function approveInbound(
         orderedQty,
         colorCode,
         costPrice,
-        location: resolveStorageLocation(db, line?.location, code),
+        ...resolveInboundLocations(db, line, code, receivedQty),
         diffReason,
         remark: String(line?.remark ?? '').trim(),
       })
@@ -527,8 +532,8 @@ export function approveInbound(
     const insertItem = db.prepare(`
       INSERT INTO stock_inbound_items
         (order_id, record_id, goods_id, code, spec, color_code, unit,
-         ordered_qty, received_qty, price, cost_price, location, diff_reason, remark)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ordered_qty, received_qty, price, cost_price, location, location_splits, diff_reason, remark)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     const updateRecord = db.prepare(`
       UPDATE purchase_records
@@ -547,7 +552,8 @@ export function approveInbound(
         String(record.code ?? ''), String(record.spec ?? ''),
         item.colorCode, String(record.unit ?? ''),
         item.orderedQty, item.receivedQty, price, item.costPrice,
-        item.location, item.diffReason, item.remark,
+        item.location, item.locationSplits.length ? JSON.stringify(item.locationSplits) : '',
+        item.diffReason, item.remark,
       )
       const itemId = Number(itemResult.lastInsertRowid)
       // 这批货算过费用分摊的，把分摊记录标成已入库、记下实际入库单价（退货不分摊运费）
@@ -590,8 +596,8 @@ export function approveInbound(
           sourceLineId: itemId,
           operatorId: approver,
           remark: item.diffReason,
-          // 同色号放在别处的货单独记一处，不再把整批的库位改过来（2026-10-23）
-          location: item.location,
+          // 同色号放在别处的货单独记一处，不再把整批的库位改过来（2026-10-23）；分放的各处分别加
+          location: item.locationSplits.length ? item.locationSplits : item.location,
         })
       }
 
@@ -906,6 +912,55 @@ export function rowToInboundOrder(row: Record<string, unknown>): StockInboundOrd
   }
 }
 
+/** 一行最多分放几处（2026-10-27 用户定） */
+export const MAX_INBOUND_LOCATION_SPLITS = 4
+
+/**
+ * 这一行放到哪：分放（locations 2 ~ 4 处）逐处校验，否则就是单个 location。
+ * 分放时 location 记第一处，入库单明细、按库位搜索照旧能用它
+ */
+function resolveInboundLocations(
+  db: AppDatabase,
+  line: Record<string, unknown> | undefined,
+  code: string,
+  receivedQty: number,
+): { location: string; locationSplits: Array<{ location: string; qty: number }> } {
+  const raw = Array.isArray(line?.locations) ? line.locations as Array<Record<string, unknown>> : []
+  if (raw.length <= 1) {
+    return { location: resolveStorageLocation(db, raw[0]?.location ?? line?.location, code), locationSplits: [] }
+  }
+  if (raw.length > MAX_INBOUND_LOCATION_SPLITS) {
+    throw createValidationError(`编号 ${code} 最多分放到 ${MAX_INBOUND_LOCATION_SPLITS} 个库位`)
+  }
+  const splits = raw.map(piece => {
+    const location = resolveStorageLocation(db, piece?.location, code)
+    if (!location) throw createValidationError(`编号 ${code} 分放有库位没选`)
+    const qty = roundQty(readNumber(piece?.qty))
+    if (!(qty > 0)) throw createValidationError(`编号 ${code} 分放到「${location}」的数量必须大于 0`)
+    return { location, qty }
+  })
+  if (new Set(splits.map(piece => piece.location)).size !== splits.length) {
+    throw createValidationError(`编号 ${code} 分放的库位重复了`)
+  }
+  const total = roundQty(splits.reduce((sum, piece) => sum + piece.qty, 0))
+  if (total !== receivedQty) {
+    throw createValidationError(`编号 ${code} 分放合计 ${total} 和实收 ${receivedQty} 对不上`)
+  }
+  return { location: splits[0].location, locationSplits: splits }
+}
+
+export function parseInboundLocationSplits(value: unknown): Array<{ location: string; qty: number }> {
+  if (typeof value !== 'string' || !value) return []
+  try {
+    const rows = JSON.parse(value) as Array<{ location?: unknown; qty?: unknown }>
+    return Array.isArray(rows)
+      ? rows.map(row => ({ location: String(row.location ?? ''), qty: roundQty(Number(row.qty ?? 0)) })).filter(row => row.location)
+      : []
+  } catch {
+    return []
+  }
+}
+
 export function rowToInboundItem(row: Record<string, unknown>): StockInboundItem {
   const orderedQty = roundQty(Number(row.ordered_qty ?? 0))
   const receivedQty = roundQty(Number(row.received_qty ?? 0))
@@ -924,6 +979,7 @@ export function rowToInboundItem(row: Record<string, unknown>): StockInboundItem
     price: Number(row.price ?? 0),
     costPrice: row.cost_price == null ? Number(row.price ?? 0) : Number(row.cost_price),
     location: String(row.location ?? ''),
+    locationSplits: parseInboundLocationSplits(row.location_splits),
     diffReason: String(row.diff_reason ?? ''),
     remark: String(row.remark ?? ''),
   }

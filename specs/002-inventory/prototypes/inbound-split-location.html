@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>入库分放库位 · demo v1</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   采购入库 · 一行分放到多个库位 demo v1（2026-10-27）
+   一个批次（编号 × 色号）这一车的货放在两处：库位那一格照旧选一个，
+   要分放时在这一行下面展开「分放」通栏，按库位填数量，最后一处自动算余数。
+   背景卡片照上线的 InboundTruckCard 画，颜色、字号全部引用 fluent-tokens。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.stage { max-width: 1240px; margin: 0 auto; padding: 16px 20px 120px; }
+.ctrl {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  margin-bottom: 12px; font-size: var(--fui-fs-sm); color: var(--fui-text-3);
+}
+.ctrl label { display: inline-flex; align-items: center; gap: 6px; }
+.ctrl .hint { margin-left: auto; }
+.ctrl button {
+  height: 28px; padding: 0 10px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; cursor: pointer;
+}
+.ctrl button:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
+kbd {
+  display: inline-block; min-width: 18px; height: 18px; padding: 0 4px; line-height: 16px;
+  border: 1px solid var(--fui-stroke-1); border-bottom-width: 2px; border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-2);
+  font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); text-align: center;
+}
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+
+/* ── 审核卡片（同 InboundTruckCard） ── */
+.truck { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); overflow: hidden; }
+.truck-head {
+  display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 12px;
+  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+}
+.truck-head b { font-size: var(--fui-fs-base); color: var(--fui-text-1); }
+.truck-head .meta { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.truck-head .sp { flex: 1; }
+.head-loc {
+  width: 104px; height: 26px; padding: 0 6px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-2);
+  font-family: inherit; font-size: var(--fui-fs-sm); cursor: pointer; outline: none;
+}
+.why { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-danger-fg); white-space: nowrap; }
+.approve-sum { min-width: 96px; text-align: right; font-size: var(--fui-fs-sm); color: var(--fui-text-2); white-space: nowrap; }
+.approve-btn {
+  width: 96px; height: 28px; border: 1px solid var(--fui-brand); border-radius: var(--fui-radius-md);
+  background: var(--fui-brand); color: var(--fui-on-brand); font: inherit; font-weight: 600; cursor: pointer;
+}
+.approve-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+.cols { --cols: 34px minmax(130px, 1fr) 168px 128px 80px 112px minmax(110px, .8fr) 120px 104px; }
+.thead, .line { display: grid; grid-template-columns: var(--cols); column-gap: 10px; padding: 0 12px; }
+.thead {
+  height: 26px; align-items: center; border-bottom: 1px solid var(--fui-stroke-subtle);
+  font-size: var(--fui-fs-xs); font-weight: 500; color: var(--fui-text-3); white-space: nowrap;
+}
+.thead .r { text-align: right; }
+.thead .pad { padding-left: 8px; }
+.thead .pad-r { padding-right: 8px; }
+.line { align-items: start; padding-top: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--fui-stroke-subtle); font-size: var(--fui-fs-base); }
+.line:hover { background: var(--fui-neutral-hover); }
+.line-wrap:last-child > :last-child { border-bottom: none; }
+.line-wrap.has-sub .line { border-bottom: none; }
+.cell-chk { height: 28px; display: flex; align-items: center; }
+.cell-chk input { width: 16px; height: 16px; margin: 0; accent-color: var(--fui-brand); }
+.stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.code { height: 28px; line-height: 28px; font-family: var(--fui-font-number); font-weight: 600; color: var(--fui-text-1); }
+.sub {
+  display: flex; align-items: center; gap: 4px; min-height: 16px; padding: 0 2px 0 8px;
+  font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; overflow: hidden;
+}
+.sub--flush { padding: 0; }
+.sub--r { justify-content: flex-end; padding: 0 8px 0 2px; }
+.sub .ok { color: var(--fui-success-fg); }
+.sub .new { color: var(--fui-warning-fg); font-weight: 600; }
+.sub .err { color: var(--fui-danger-fg); font-weight: 600; }
+.num { height: 28px; line-height: 28px; text-align: right; justify-self: end; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.muted { color: var(--fui-text-3); }
+.unit { margin-left: 2px; font-family: var(--fui-font-base); font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.qty-cell { display: flex; align-items: center; min-width: 0; }
+.qty-cell .fld { flex: 1; min-width: 0; }
+.qty-cell .unit { flex: none; line-height: 28px; }
+.ro { display: block; height: 28px; line-height: 28px; padding: 0 8px; font-weight: 600; color: var(--fui-text-1); }
+.diff { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; padding-right: 8px; font-size: var(--fui-fs-sm); }
+.diff .d1 { min-height: 28px; display: flex; align-items: center; font-weight: 600; color: var(--fui-warning-fg); }
+.diff .d1.dash { font-weight: 400; color: var(--fui-text-3); }
+.diff .d2 { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+
+/* 平时像文字，悬停/聚焦才露出输入框 */
+.fld {
+  width: 100%; height: 28px; padding: 0 6px;
+  border: 1px solid transparent; border-radius: var(--fui-radius-md);
+  background: transparent; color: var(--fui-text-1);
+  font-family: inherit; font-size: var(--fui-fs-base); outline: none;
+}
+.line:hover .fld, .fld:focus { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-1); }
+.fld:focus { border-color: var(--fui-stroke-focus-1); }
+.fld--num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 600; }
+.fld--batch { font-family: var(--fui-font-number); font-weight: 600; }
+.fld--loc { padding: 0 4px; cursor: pointer; }
+.fld--loc.is-inherit { color: var(--fui-text-3); }
+.fld--loc option { color: var(--fui-text-1); }
+.fld.is-diff { border-color: var(--fui-warning-stroke); background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.fld.is-err { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+
+/* 分放后库位格：按钮样子的摘要，点一下把焦点送到通栏第一处 */
+.loc-sum {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 6px;
+  border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-md);
+  background: var(--fui-brand-subtle); color: var(--fui-brand);
+  font: inherit; font-weight: 600; cursor: pointer; text-align: left;
+}
+.loc-sum.is-err { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+
+/* ── 分放通栏：位置、节奏同差异原因的黄条，颜色用中性色（这是正常操作，不是警告） ── */
+.split {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 6px 12px 6px 48px;
+  background: var(--fui-neutral-bg-2);
+  border-top: 1px dashed var(--fui-stroke-2);
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-2);
+}
+.split.is-err { background: var(--fui-danger-bg); border-top-color: var(--fui-danger-stroke); }
+.split-label { font-weight: 600; color: var(--fui-text-1); }
+.piece {
+  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 2px 0 4px;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
+}
+.piece.is-err { border-color: var(--fui-danger-stroke); }
+.piece select, .piece input {
+  height: 22px; border: 1px solid transparent; border-radius: var(--fui-radius-sm);
+  background: transparent; color: var(--fui-text-1); font: inherit; outline: none;
+}
+.piece select { width: 84px; cursor: pointer; }
+.piece select.is-empty { color: var(--fui-danger-fg); }
+.piece input { width: 56px; text-align: right; font-family: var(--fui-font-number); font-weight: 600; }
+.piece select:hover, .piece input:hover { border-color: var(--fui-stroke-1); }
+.piece select:focus, .piece input:focus { border-color: var(--fui-stroke-focus-1); background: var(--fui-neutral-bg-1); }
+/* 自动算的余数：灰色斜体，用户一改就变成实的 */
+.piece input.is-auto { color: var(--fui-text-3); font-style: italic; font-weight: 500; }
+.piece .x {
+  width: 20px; height: 20px; border: none; border-radius: var(--fui-radius-sm); background: transparent;
+  color: var(--fui-text-3); cursor: pointer; font-size: var(--fui-fs-md); line-height: 1;
+}
+.piece .x:hover { background: var(--fui-neutral-hover); color: var(--fui-danger-fg); }
+.lnk {
+  border: none; background: transparent; padding: 0; cursor: pointer;
+  font-family: inherit; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-brand);
+}
+.lnk:hover { text-decoration: underline; }
+.lnk.is-quiet { color: var(--fui-text-3); font-weight: 500; }
+.split-sum { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; }
+.split-sum .ok { color: var(--fui-success-fg); font-weight: 600; }
+.split-sum .err { color: var(--fui-danger-fg); font-weight: 600; }
+
+/* 差异原因黄条（同上线） */
+.reason {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 6px 12px 6px 48px;
+  background: var(--fui-warning-bg); border-bottom: 1px solid var(--fui-warning-stroke);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-2);
+}
+.reason-label { font-weight: 600; color: var(--fui-warning-fg); }
+.chip {
+  height: 22px; padding: 0 10px; border-radius: var(--fui-radius-full);
+  border: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1);
+  font-family: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-1); cursor: pointer;
+}
+.chip.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand); font-weight: 600; }
+
+/* ── 回执、入库单明细 ── */
+.receipt {
+  display: flex; align-items: center; gap: 10px; padding: 8px 16px;
+  background: var(--fui-success-bg); border-bottom: 1px solid var(--fui-success-stroke);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-2);
+}
+.receipt b { color: var(--fui-text-1); }
+.doc { margin-top: 16px; background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); overflow: hidden; }
+.doc h4 { margin: 0; padding: 8px 16px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.doc table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-base); }
+.doc th, .doc td { padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); text-align: left; }
+.doc th { font-size: var(--fui-fs-xs); font-weight: 500; color: var(--fui-text-3); }
+.doc td.r, .doc th.r { text-align: right; }
+.doc tr:last-child td { border-bottom: none; }
+.loc-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.loc-tag {
+  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px;
+  border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-1);
+}
+.loc-tag b { font-family: var(--fui-font-number); font-weight: 600; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  padding: 8px 16px; border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); box-shadow: var(--fui-shadow-flyout);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-1); opacity: 0; transition: opacity .2s; pointer-events: none;
+}
+.toast.show { opacity: 1; }
+
+.notes { max-width: 980px; margin: 0 auto; padding: 8px 20px 48px; }
+.notes h3 { margin: 20px 0 8px; font-size: var(--fui-fs-md); color: var(--fui-text-1); }
+.notes table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); }
+.notes th, .notes td { padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); text-align: left; vertical-align: top; }
+.notes th { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); font-weight: 500; }
+.notes ol, .notes ul { margin: 6px 0; padding-left: 20px; line-height: 1.8; font-size: var(--fui-fs-base); }
+.notes code { font-family: var(--fui-font-number); font-size: var(--fui-fs-sm); background: var(--fui-neutral-bg-3); padding: 0 4px; border-radius: var(--fui-radius-sm); }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>入库分放库位</h1>
+  <span class="pt-milestone">demo v1 · 已定，已落 Vue</span>
+  <span class="pt-spacer"></span>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换明暗</a>
+  <a href="index.html">← 返回原型目录</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-screen="s-card">① 待审核卡片</button>
+  <button class="pt-tab" data-screen="s-doc">② 入库后：回执 · 入库单明细</button>
+  <button class="pt-tab" data-screen="s-notes">③ 设计说明 / 待定</button>
+</div>
+
+<div class="pt-screen active" id="s-card" style="padding:0">
+  <div class="stage">
+    <div class="ctrl">
+      <button type="button" id="reset">恢复演示数据</button>
+      <span class="hint">库位下拉最后一项「分放到多个库位…」· 分放通栏里 <kbd>Enter</kbd> 跳下一处 · 改实收数量，最后一处跟着变</span>
+    </div>
+    <div id="card"></div>
+    <div class="pt-note" style="margin-top:16px">
+      <strong>四行演示：</strong>
+      <ul>
+        <li><b>48006</b> 普通一行：不选库位，沿用这批货现在的 A-01。</li>
+        <li><b>48012</b> 已分放到两处，数量对得上：A-01 填了 80，B-02 是自动算的余数 40（灰色斜体）。</li>
+        <li><b>60021</b> 分放数量对不上：两处都是手填的，后来实收改成 100，合计 110 &gt; 100，标红，审核按钮灰掉。</li>
+        <li><b>70003</b> 新批次，还没有库位：可以试一下从下拉里选「分放到多个库位…」，看看展开后是什么样子。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="pt-screen" id="s-doc" style="padding:0">
+  <div class="stage">
+    <div class="pt-note" style="margin-bottom:12px">在 ① 里点「审核入库」，这里显示按当前数据生成的回执和入库单明细。没审核过就显示演示数据的样子。</div>
+    <div id="doc"></div>
+  </div>
+</div>
+
+<div class="pt-screen" id="s-notes">
+  <div class="notes">
+    <h3>要解决的问题</h3>
+    <ul>
+      <li>同一车里同一个编号、同一个色号的货，有时放在两个地方（比如一部分上货架 A-01，放不下的进 B-02 仓）。</li>
+      <li>库存那边已经支持一个批次分放几处（<code>stock_location_movements</code>，2026-10-23）。但审核入库时一行只能选一个库位，只能先入到一处，再去库存台账手工挪。</li>
+    </ul>
+
+    <h3>为什么不拆成两行</h3>
+    <ul>
+      <li>一行 = 一条进货记录。采购量、收货差异、差异原因、批次、入库单价都按整条记录算，要分开的只有库位。</li>
+      <li>拆成两行，采购量会显示两遍；收货差异和差异原因该挂在哪一行也说不清。</li>
+      <li>后端现在一条记录只认一行明细。传两行的话，每行各自对照应入量校验，加起来可能超收。</li>
+    </ul>
+
+    <h3>交互规则</h3>
+    <table>
+      <tr><th style="width:150px">场景</th><th>怎么处理</th></tr>
+      <tr><td>平时</td><td>库位下拉不变：不选 = 沿用这批货现在的库位，选了 = 这一车记到那一处。</td></tr>
+      <tr><td>进入分放</td><td>下拉最后一项「分放到多个库位…」。展开通栏，默认给两处：第一处是原来选的（或沿用的）库位，数量等于实收；第二处库位空着，数量是余数。光标落在第一处的数量上，并且全选。</td></tr>
+      <tr><td>余数</td><td>最后一处默认是「余下」（灰色斜体），等于实收减去前面几处。一般只填前面一个数就行。用户手改了最后一处，它就变成实的，不再自动算。</td></tr>
+      <tr><td>再加一处</td><td>新加的一处成为新的「余下」；原来那一处保留当前数字，变成实的。</td></tr>
+      <tr><td>删到一处</td><td>通栏自动收起，回到普通的单个下拉，库位就是剩下那一处。「取消分放」也一样，保留第一处的库位。</td></tr>
+      <tr><td>改实收数量</td><td>「余下」那一处跟着变；已经是实的就不动，合计对不上时标红。</td></tr>
+      <tr><td>库位格</td><td>显示「2 处」，小字写「A-01 80 · B-02 40」。点一下，焦点跳到通栏第一处。</td></tr>
+      <tr><td>卡片头「全部放到…」</td><td>只改没分放的行，分放过的不动，然后提示「已跳过 N 行分放的」。</td></tr>
+      <tr><td>拦审核</td><td>和缺差异原因一样，按钮灰掉，旁边写缺什么：
+        <ul>
+          <li>合计 ≠ 实收：「1 行分放数量和实收对不上」</li>
+          <li>有一处没选库位：「1 行分放有库位没选」</li>
+          <li>同一库位出现两次：「1 行分放库位重复」</li>
+          <li>有一处数量 ≤ 0：「1 行分放有数量不大于 0」</li>
+        </ul>
+      </td></tr>
+      <tr><td>退货卡片</td><td>不变，退货本来就不选库位。</td></tr>
+      <tr><td>没有库位字典</td><td>不变，下拉本来就不显示，也就没有分放。</td></tr>
+    </table>
+
+    <h3>后端要改的（落 Vue 时一起做）</h3>
+    <ol>
+      <li><code>StockInboundLineDto</code> 加 <code>locations?: Array&lt;{ location, qty }&gt;</code>。只有一处时照旧传 <code>location</code>，老调用不受影响。</li>
+      <li><code>approveInbound</code> 校验：合计 = 实收、库位都在字典里、不重复、每处 &gt; 0。前端拦一遍，后端还要再校一遍。</li>
+      <li>库存流水：<code>stock_movements</code> 有唯一索引 <code>(source_type, source_line_id)</code>，一条入库明细只能记一笔。推荐<b>方案 A</b>：主流水照旧一笔，带结存总数；库位分布按各处分别写进 <code>stock_location_movements</code>。结存仍以流水为准，库位只是分布，和 <code>stockLocation.ts</code> 的规则一致。</li>
+      <li>入库单明细的 <code>location</code> 列：一处照旧存一个名字；分放时记第一处。各处数量另存在新列 <code>location_splits</code>（JSON <code>[{ location, qty }]</code>），详情、打印拼成「A-01 80、B-02 40」显示。</li>
+      <li>红冲、采购退货：现在是按原入库行的库位先扣那一处，分放的要改成按各处原数量分别扣回。</li>
+    </ol>
+
+    <h3>已定（2026-10-27 用户确认）</h3>
+    <ul>
+      <li>一行最多分放 <b>4 处</b>，到 4 处后「＋ 再加一处」不再显示；后端同样拦。</li>
+      <li>「全部放到…」碰到分放的行：<b>跳过</b>，提示跳过了几行（同原型）。</li>
+      <li>打印的入库单（A4 / A5）加「库位」列，分放的印逐处明细「A-01 80、B-02 40」。</li>
+      <li>另：待审核页卡片超过一屏时默认<b>全部折叠</b>；之后新到的车只在超过一屏时折叠，用户手动展开的不会被折回去。</li>
+    </ul>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const LOCATIONS = ['A-01', 'A-02', 'A-03', 'B-02', '二楼东', '二楼西']
+const DIFF_REASONS = ['破损', '少发', '规格不符', '色号不符', '其他']
+
+function seed() {
+  return [
+    { id: 1, code: '48006', spec: '马可波罗 · 800×800 抛釉', batch: 'A5', merge: { qty: 36 }, inherited: 'A-01', ordered: 60, unit: '片', price: 42.5,
+      draft: { received: '60', location: '', splits: null, reason: '' } },
+    { id: 2, code: '48012', spec: '马可波罗 · 600×1200 岩板', batch: 'B3', merge: { qty: 12 }, inherited: 'A-01', ordered: 120, unit: '片', price: 68,
+      draft: { received: '120', location: '', splits: [{ loc: 'A-01', qty: '80', auto: false }, { loc: 'B-02', qty: '', auto: true }], reason: '' } },
+    { id: 3, code: '60021', spec: '东鹏 · 300×600 墙砖', batch: 'DF', merge: { qty: 0 }, inherited: 'A-03', ordered: 110, unit: '片', price: 18.8,
+      draft: { received: '100', location: '', splits: [{ loc: 'A-03', qty: '60', auto: false }, { loc: '二楼东', qty: '50', auto: false }], reason: '破损' } },
+    { id: 4, code: '70003', spec: '诺贝尔 · 750×1500 大板', batch: 'C7', merge: null, inherited: '', ordered: 40, unit: '片', price: 96,
+      draft: { received: '40', location: '', splits: null, reason: '' } },
+  ]
+}
+let lines = seed()
+let receipt = null
+let approvedSnapshot = null
+
+const r2 = n => Math.round(n * 100) / 100
+const r4 = n => Math.round(n * 10000) / 10000
+const money = n => n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+/* ── 规则（落 Vue 时进 domain/inboundReview.ts） ── */
+function received(line) { return Number(line.draft.received) }
+function effectiveLocation(line) { return line.draft.location || line.inherited }
+/** 「余下」那一处 = 实收 − 其他各处 */
+function splitQty(line, index) {
+  const piece = line.draft.splits[index]
+  if (!piece.auto) return Number(piece.qty)
+  const others = line.draft.splits.reduce((sum, p, i) => i === index ? sum : sum + (Number(p.qty) || 0), 0)
+  return r4(received(line) - others)
+}
+function checkSplit(line) {
+  const splits = line.draft.splits
+  if (!splits) return null
+  const qtys = splits.map((_, i) => splitQty(line, i))
+  const total = r4(qtys.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0))
+  const names = splits.map(p => p.loc)
+  const dupe = names.filter((n, i) => n && names.indexOf(n) !== i)
+  const pieceErr = splits.map((p, i) => !p.loc ? '没选库位' : dupe.includes(p.loc) ? '库位重复' : !(qtys[i] > 0) ? '数量要大于 0' : '')
+  let error = ''
+  if (pieceErr.some(e => e === '没选库位')) error = '有库位没选'
+  else if (dupe.length) error = '库位重复'
+  else if (pieceErr.some(Boolean)) error = '有数量不大于 0'
+  else if (total !== received(line)) error = '数量和实收对不上'
+  return { qtys, total, pieceErr, error }
+}
+function checkLine(line) {
+  const qty = received(line)
+  const qtyErr = !(qty > 0) ? '数量要大于 0' : qty > line.ordered ? `超过采购量 ${line.ordered}` : ''
+  const diff = qtyErr ? 0 : r4(qty - line.ordered)
+  return { qtyErr, diff, needReason: !qtyErr && diff !== 0 && !line.draft.reason, split: checkSplit(line) }
+}
+function checkGroup() {
+  let qty = 0, cost = 0, badQty = 0, noReason = 0
+  const splitErr = {}
+  for (const line of lines) {
+    const c = checkLine(line)
+    if (c.qtyErr) { badQty++; continue }
+    if (c.needReason) noReason++
+    if (c.split?.error) splitErr[c.split.error] = (splitErr[c.split.error] || 0) + 1
+    qty = r4(qty + received(line))
+    cost = r2(cost + received(line) * line.price)
+  }
+  let blocker = ''
+  const firstSplit = Object.entries(splitErr)[0]
+  if (badQty) blocker = `${badQty} 行实收数量有误`
+  else if (firstSplit) blocker = `${firstSplit[1]} 行分放${firstSplit[0]}`
+  else if (noReason) blocker = `还有 ${noReason} 行没选差异原因`
+  return { qty, cost, blocker }
+}
+
+/* ── 操作 ── */
+function startSplit(line) {
+  line.draft.splits = [
+    { loc: effectiveLocation(line), qty: line.draft.received, auto: false },
+    { loc: '', qty: '', auto: true },
+  ]
+}
+function endSplit(line, keepIndex = 0) {
+  line.draft.location = line.draft.splits[keepIndex]?.loc || ''
+  if (line.draft.location === line.inherited) line.draft.location = ''
+  line.draft.splits = null
+}
+function addPiece(line) {
+  const splits = line.draft.splits
+  const last = splits.length - 1
+  if (splits[last].auto) splits[last] = { ...splits[last], qty: String(splitQty(line, last)), auto: false }
+  splits.push({ loc: '', qty: '', auto: true })
+}
+function removePiece(line, index) {
+  const splits = line.draft.splits
+  const wasAuto = splits[index].auto
+  splits.splice(index, 1)
+  // 删掉的是「余下」：让新的最后一处接着算余数
+  if (wasAuto && splits.length) splits[splits.length - 1].auto = true
+  if (splits.length === 1) endSplit(line, 0)
+}
+function applyAll(value) {
+  let skipped = 0
+  for (const line of lines) {
+    if (line.draft.splits) { skipped++; continue }
+    line.draft.location = value === '__clear__' ? '' : value
+  }
+  if (skipped) toast(`已跳过 ${skipped} 行分放的，分放的库位要在各行里改`)
+}
+
+/* ── 渲染 ── */
+function locOptions(selected, { emptyLabel = '', withSplit = false } = {}) {
+  let html = `<option value="">${esc(emptyLabel)}</option>`
+  for (const name of LOCATIONS) html += `<option value="${esc(name)}"${name === selected ? ' selected' : ''}>${esc(name)}</option>`
+  if (withSplit) html += '<option value="__split__">分放到多个库位…</option>'
+  return html
+}
+
+function renderLine(line) {
+  const d = line.draft
+  const c = checkLine(line)
+  const s = c.split
+  const hasReason = !c.qtyErr && c.diff !== 0
+  const batchSub = line.merge
+    ? `<span class="ok">→</span> 并入 ${esc(line.batch)} · 现有 ${line.merge.qty}`
+    : '<span class="new">新批次</span> · 库存里还没有这个色号'
+
+  let locCell
+  if (s) {
+    const summary = d.splits.map((p, i) => `${p.loc || '?'} ${Number.isFinite(s.qtys[i]) ? s.qtys[i] : '?'}`).join(' · ')
+    locCell = `<div class="stack">
+      <button type="button" class="loc-sum${s.error ? ' is-err' : ''}" data-act="focus-split" data-line="${line.id}" title="${esc(summary)}">${d.splits.length} 处</button>
+      <span class="sub${s.error ? '' : ''}" title="${esc(summary)}">${s.error ? `<span class="err">${esc(s.error)}</span>` : esc(summary)}</span>
+    </div>`
+  } else {
+    const note = !d.location ? (line.inherited ? '这批货现在放这' : '') : (line.inherited && line.inherited !== d.location ? `与 ${esc(line.inherited)} 分开记` : '')
+    locCell = `<div class="stack">
+      <select class="fld fld--loc${d.location ? '' : ' is-inherit'}" data-act="loc" data-line="${line.id}">
+        ${locOptions(d.location, { emptyLabel: line.inherited ? `沿用 ${line.inherited}` : '不指定', withSplit: true })}
+      </select>
+      <span class="sub">${note}</span>
+    </div>`
+  }
+
+  const qtyCls = c.qtyErr ? ' is-err' : c.diff !== 0 ? ' is-diff' : ''
+  const diffCell = c.qtyErr
+    ? `<div class="diff"><span class="d1" style="color:var(--fui-danger-fg)">${esc(c.qtyErr)}</span></div>`
+    : c.diff !== 0
+      ? `<div class="diff"><span class="d1 tnum">${c.diff > 0 ? '+' : ''}${c.diff} ${line.unit}</span><span class="d2 tnum">${c.diff < 0 ? '少收 ' : ''}¥${money(Math.abs(c.diff) * line.price)}（按进价）</span></div>`
+      : '<div class="diff"><span class="d1 dash">—</span></div>'
+
+  let splitBar = ''
+  if (s) {
+    const pieces = d.splits.map((p, i) => `
+      <span class="piece${s.pieceErr[i] ? ' is-err' : ''}" title="${esc(s.pieceErr[i])}">
+        <select class="${p.loc ? '' : 'is-empty'}" data-act="piece-loc" data-line="${line.id}" data-i="${i}">${locOptions(p.loc, { emptyLabel: '选库位' })}</select>
+        <input class="${p.auto ? 'is-auto' : ''}" inputmode="decimal" data-act="piece-qty" data-line="${line.id}" data-i="${i}"
+          value="${esc(p.auto ? (Number.isFinite(s.qtys[i]) ? s.qtys[i] : '') : p.qty)}" title="${p.auto ? '余下：实收减去前面几处，自动算；改了就不再自动算' : ''}">
+        <span class="unit">${line.unit}</span>
+        <button type="button" class="x" data-act="piece-del" data-line="${line.id}" data-i="${i}" title="去掉这一处">×</button>
+      </span>`).join('')
+    const sumOk = !s.error
+    splitBar = `<div class="split${s.error ? ' is-err' : ''}">
+      <span class="split-label">分放到 ${d.splits.length} 处：</span>
+      ${pieces}
+      <button type="button" class="lnk" data-act="piece-add" data-line="${line.id}">＋ 再加一处</button>
+      <span class="split-sum tnum">
+        <span>合计 <b class="${s.total === received(line) ? '' : 'err'}">${s.total}</b> / 实收 ${Number.isFinite(received(line)) ? received(line) : '—'}
+          ${sumOk ? '<span class="ok">✓</span>' : `<span class="err">· ${esc(s.error)}</span>`}</span>
+        <button type="button" class="lnk is-quiet" data-act="split-off" data-line="${line.id}" title="保留第一处的库位，整行放一处">取消分放</button>
+      </span>
+    </div>`
+  }
+
+  const reasonBar = hasReason ? `<div class="reason">
+      <span class="reason-label">${d.reason ? '差异原因：' : '差异原因必选：'}</span>
+      ${DIFF_REASONS.map(r => `<button type="button" class="chip${d.reason === r ? ' on' : ''}" data-act="reason" data-line="${line.id}" data-r="${r}">${r}</button>`).join('')}
+    </div>` : ''
+
+  return `<div class="line-wrap${s || hasReason ? ' has-sub' : ''}">
+    <div class="line">
+      <span class="cell-chk"><input type="checkbox" checked></span>
+      <div class="stack"><b class="code">${esc(line.code)}</b><span class="sub sub--flush">${esc(line.spec)}</span></div>
+      <div class="stack"><input class="fld fld--batch" value="${esc(line.batch)}" readonly><span class="sub">${batchSub}</span></div>
+      ${locCell}
+      <span class="num muted">${line.ordered}<span class="unit">${line.unit}</span></span>
+      <div class="qty-cell"><input class="fld fld--num${qtyCls}" inputmode="decimal" data-act="qty" data-line="${line.id}" value="${esc(d.received)}"><span class="unit">${line.unit}</span></div>
+      ${diffCell}
+      <div class="stack"><span class="ro num" style="text-align:right">${line.price.toFixed(2)}</span><span class="sub sub--r tnum">进价 ${line.price.toFixed(2)}</span></div>
+      <span class="num">${c.qtyErr ? '—' : `¥${money(received(line) * line.price)}`}</span>
+    </div>
+    ${splitBar}
+    ${reasonBar}
+  </div>`
+}
+
+function render(focus) {
+  const g = checkGroup()
+  const head = `<header class="truck-head">
+    <b>佛山恒盛陶瓷</b>
+    <span class="meta">${lines.length} 行明细 · <span class="tnum">${lines.reduce((a, l) => a + l.ordered, 0)}片</span> · 来源 <span class="tnum">CG20261027-003</span></span>
+    <span class="sp"></span>
+    <select class="head-loc" data-act="all" title="把这一车的每一行都放到同一个库位（分放的行不动）">
+      <option value="">全部放到…</option>${LOCATIONS.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}
+      ${lines.some(l => l.draft.location) ? '<option value="__clear__">清空（沿用批次库位）</option>' : ''}
+    </select>
+    ${g.blocker ? `<span class="why">⚠ ${esc(g.blocker)}</span>` : `<span class="approve-sum tnum">${lines.length} 行 · ${g.qty}片</span>`}
+    <button type="button" class="approve-btn" data-act="approve" ${g.blocker ? 'disabled' : ''}>✓ 审核入库</button>
+  </header>`
+  const thead = `<div class="thead">
+    <span></span><span>商品编号 / 品牌 · 规格</span><span class="pad">色号 → 入库批次</span><span class="pad">库位</span>
+    <span class="r">采购量</span><span class="r">实收数量</span><span class="r pad-r">收货差异</span><span class="r">入库成本单价</span><span class="r">入库金额</span>
+  </div>`
+  const rec = receipt ? `<div class="receipt">✓ 已生成采购入库单 <b class="tnum">RK20261027-0012</b> · <b>${receipt.lines}</b> 行 <b class="tnum">${receipt.qty}</b>片 · 入库成本 <b class="tnum">¥${money(receipt.cost)}</b> <a href="#" data-act="see-doc" style="color:var(--fui-brand);font-weight:600">看入库单明细 →</a></div>` : ''
+  document.getElementById('card').innerHTML = `<div class="truck cols">${rec}${head}${thead}${lines.map(renderLine).join('')}</div>`
+  if (focus) {
+    const el = document.querySelector(focus)
+    if (el) { el.focus(); if (el.select) el.select() }
+  }
+}
+
+function renderDoc() {
+  const data = approvedSnapshot || lines
+  const rows = data.map(line => {
+    const s = checkSplit(line)
+    const locs = s
+      ? line.draft.splits.map((p, i) => `<span class="loc-tag">${esc(p.loc || '?')} <b>${s.qtys[i]}</b></span>`).join('')
+      : `<span class="loc-tag">${esc(effectiveLocation(line) || '未指定')}</span>`
+    const diff = r4(received(line) - line.ordered)
+    return `<tr>
+      <td class="tnum"><b>${esc(line.code)}</b></td><td>${esc(line.spec)}</td><td class="tnum">${esc(line.batch)}</td>
+      <td><div class="loc-list">${locs}</div></td>
+      <td class="r tnum">${line.ordered}</td><td class="r tnum"><b>${received(line)}</b></td>
+      <td class="r tnum">${diff ? `${diff > 0 ? '+' : ''}${diff}（${esc(line.draft.reason || '—')}）` : '—'}</td>
+      <td class="r tnum">¥${money(received(line) * line.price)}</td>
+    </tr>`
+  }).join('')
+  document.getElementById('doc').innerHTML = `
+    <div class="truck">
+      <div class="receipt" style="border-bottom:none">✓ 已生成采购入库单 <b class="tnum">RK20261027-0012</b> · <b>${data.length}</b> 行 · 分放的行在入库单明细里逐处列出</div>
+    </div>
+    <div class="doc">
+      <h4>入库单明细 · RK20261027-0012</h4>
+      <table>
+        <tr><th>编号</th><th>品牌 · 规格</th><th>批次</th><th>库位</th><th class="r">采购量</th><th class="r">实收</th><th class="r">差异</th><th class="r">入库金额</th></tr>
+        ${rows}
+      </table>
+    </div>
+    <div class="pt-note" style="margin-top:12px">
+      分放的一行在入库单上<b>仍是一行</b>：采购量、差异、金额只算一次。库位列逐处列出「库位 数量」。库存台账里这个批次的库位分布按各处分别加上。
+    </div>`
+}
+
+/* ── 事件 ── */
+const lineOf = el => lines.find(l => l.id === Number(el.dataset.line))
+const card = document.getElementById('card')
+
+card.addEventListener('change', e => {
+  const el = e.target
+  const act = el.dataset.act
+  if (act === 'all') { if (el.value) applyAll(el.value); render(); return }
+  const line = lineOf(el)
+  if (!line) return
+  if (act === 'loc') {
+    if (el.value === '__split__') { startSplit(line); render(`.piece input[data-line="${line.id}"][data-i="0"]`); return }
+    line.draft.location = el.value
+  } else if (act === 'piece-loc') {
+    line.draft.splits[Number(el.dataset.i)].loc = el.value
+  }
+  render()
+})
+
+card.addEventListener('input', e => {
+  const el = e.target
+  const line = lineOf(el)
+  if (!line) return
+  const sel = `[data-act="${el.dataset.act}"][data-line="${line.id}"]${el.dataset.i != null ? `[data-i="${el.dataset.i}"]` : ''}`
+  const caret = el.selectionStart
+  if (el.dataset.act === 'qty') line.draft.received = el.value
+  else if (el.dataset.act === 'piece-qty') {
+    const piece = line.draft.splits[Number(el.dataset.i)]
+    piece.qty = el.value
+    piece.auto = false
+  } else return
+  render()
+  const next = card.querySelector(sel)
+  if (next) { next.focus(); try { next.setSelectionRange(caret, caret) } catch {} }
+})
+
+card.addEventListener('focusin', e => {
+  if (e.target.matches('.piece input')) e.target.select()
+})
+
+card.addEventListener('keydown', e => {
+  const el = e.target
+  if (e.key !== 'Enter' || !el.matches('.piece input, .piece select')) return
+  e.preventDefault()
+  const inputs = [...card.querySelectorAll('.piece input, .piece select')]
+  inputs[inputs.indexOf(el) + 1]?.focus()
+})
+
+card.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]')
+  if (!el) return
+  const act = el.dataset.act
+  const line = lineOf(el)
+  if (act === 'piece-add') { addPiece(line); render(`.piece select[data-line="${line.id}"][data-i="${line.draft.splits.length - 1}"]`) }
+  else if (act === 'piece-del') { removePiece(line, Number(el.dataset.i)); render() }
+  else if (act === 'split-off') { endSplit(line); render(`select[data-act="loc"][data-line="${line.id}"]`) }
+  else if (act === 'focus-split') render(`.piece input[data-line="${line.id}"][data-i="0"]`)
+  else if (act === 'reason') { line.draft.reason = line.draft.reason === el.dataset.r ? '' : el.dataset.r; render() }
+  else if (act === 'approve') {
+    const g = checkGroup()
+    receipt = { lines: lines.length, qty: g.qty, cost: g.cost }
+    approvedSnapshot = JSON.parse(JSON.stringify(lines))
+    render()
+    renderDoc()
+  } else if (act === 'see-doc') { e.preventDefault(); document.querySelector('.pt-tab[data-screen="s-doc"]').click() }
+})
+
+document.getElementById('reset').addEventListener('click', () => { lines = seed(); receipt = null; approvedSnapshot = null; render(); renderDoc() })
+
+let toastTimer = 0
+function toast(text) {
+  const el = document.getElementById('toast')
+  el.textContent = text
+  el.classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600)
+}
+
+document.querySelectorAll('.pt-tab').forEach(tab => tab.addEventListener('click', () => {
+  document.querySelectorAll('.pt-tab').forEach(t => t.classList.toggle('active', t === tab))
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === tab.dataset.screen))
+}))
+
+render()
+renderDoc()
+</script>
+</body>
+</html>

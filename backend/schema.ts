@@ -1340,6 +1340,9 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'stock_inbound_items', column: 'cost_price', definition: 'REAL' },
   // 入库时放到哪个库位（库位字典里的名字），空串 = 没指定
   { table: 'stock_inbound_items', column: 'location', definition: "TEXT NOT NULL DEFAULT ''" },
+  // 一行分放到几处时各放多少（2026-10-27）：JSON [{ location, qty }]，按审核时填的顺序；
+  // 空串 = 只放一处（就是 location）。分放时 location 记第一处
+  { table: 'stock_inbound_items', column: 'location_splits', definition: "TEXT NOT NULL DEFAULT ''" },
   // 期初建账的单位成本（元，2026-10-11）：从旧系统迁移库存时带上进价，过账写进 OPENING 流水并参与加权平均。
   // NULL = 没填，过账时照旧取批次均价 / 商品档案进价；日常盘点（ROUTINE）不用这一列
   { table: 'stock_count_items', column: 'cost_price', definition: 'REAL' },

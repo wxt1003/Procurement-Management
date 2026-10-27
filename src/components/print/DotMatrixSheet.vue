@@ -14,7 +14,7 @@ import { computed, nextTick, onMounted, onUpdated, ref, type CSSProperties } fro
 import {
   DOT_MATRIX_CONT_HEADER,
   dotMatrixElementOnPage,
-  dotMatrixFieldLabel,
+  dotMatrixElementLabel,
   dotMatrixFontCss,
   dotMatrixHasContHeader,
   dotMatrixPageGeometry,
@@ -273,7 +273,7 @@ defineExpose({ pageHtmls, pageCount: computed(() => pages.value.length) })
         v-for="element in visibleElements(pageIndex)" :key="element.id" :data-dm-el="element.id"
         :style="elementStyle(element)" @pointerdown="onPointerDown(element.id, $event)"
       >
-        <span v-if="element.label" style="flex: none">{{ dotMatrixFieldLabel(element.id, kind) }}：</span>
+        <span v-if="element.label" style="flex: none">{{ dotMatrixElementLabel(element, kind) }}：</span>
         <span v-if="!UNDERLINED.includes(element.id)" data-dm-val :style="{ overflow: 'hidden' }">{{ fieldValue(element, pageIndex) }}</span>
         <span v-else style="flex: 1; align-self: flex-end; margin-bottom: 0.8mm; border-bottom: 0.2mm solid" />
       </div>

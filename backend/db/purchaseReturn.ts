@@ -209,8 +209,8 @@ export function createPurchaseReturn(
         sourceLineId: itemId,
         operatorId: operator,
         remark: reason,
-        // 退的是原入库那一处的货，先从那儿扣
-        location: line.location,
+        // 退的是原入库那一处的货，先从那儿扣；原来分放的按各处顺序扣
+        location: line.locationSplits?.length ? line.locationSplits : line.location,
       })
       if (posted.wentNegative) {
         negativeLines.push({
@@ -344,8 +344,8 @@ export function reverseInboundOrder(
         sourceLineId: itemId,
         operatorId: operator,
         remark: `红冲 ${order.orderNo}`,
-        // 冲回原单放进去的那一处
-        location: item.location,
+        // 冲回原单放进去的那一处；分放的各处按原数量扣回
+        location: item.locationSplits?.length ? item.locationSplits : item.location,
       })
       if (posted.wentNegative) {
         negativeLines.push({

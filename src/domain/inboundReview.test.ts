@@ -9,7 +9,14 @@ import {
   defaultCostPrice,
   describeQueueDay,
   effectiveLocation,
+  addSplit,
+  checkSplit,
+  endSplit,
   inheritedLocation,
+  MAX_LOCATION_SPLITS,
+  removeSplit,
+  splitQtyOf,
+  startSplit,
   isCostAdjusted,
   isCostAllocated,
   lineAmount,
@@ -43,7 +50,7 @@ assert.equal(defaultCostPrice(line({ feeRate: 0.13 })), 4.73, '默认入库单�
 assert.equal(defaultCostPrice(line({ price: null, feeRate: null })), null, '不能看成本时没有默认单价')
 
 const draft = createDraft(line({ feeRate: 0.13 }))
-assert.deepEqual(draft, { on: true, receivedQty: '160', batch: 'A2', costPrice: '4.73', location: '', diffReason: '', autoCost: '4.73' })
+assert.deepEqual(draft, { on: true, receivedQty: '160', batch: 'A2', costPrice: '4.73', location: '', splits: null, diffReason: '', autoCost: '4.73' })
 assert.equal(createDraft(line({ colorCode: '' })).batch, 'DF', '没填色号就是 DF 批次')
 assert.equal(createDraft(line({ price: null })).costPrice, '', '不能看成本时单价留空')
 
@@ -179,6 +186,57 @@ assert.equal(opened.costPrice, '4.73')
   const costed = line({ isReturn: true, batchCosts: { A2: 5.12 } })
   assert.deepEqual(returnCostOf(costed, createDraft(costed)), { cost: 5.12, fallback: false })
   assert.deepEqual(returnCostOf(costed, { ...createDraft(costed), batch: '1' }), { cost: 4.6, fallback: true })
+}
+
+/* ── 分放到多个库位 ── */
+{
+  const sl = line()
+  const d = createDraft(sl)
+  startSplit(sl, d)
+  assert.deepEqual(d.splits, [{ location: 'A-01', qty: '160', auto: false }, { location: '', qty: '', auto: true }], '第一处是沿用的库位、数量等于实收')
+  assert.equal(splitQtyOf(d, 1), 0, '余下 = 实收 − 前面几处')
+  assert.equal(checkSplit(d)!.error, '有库位没选')
+  d.splits![0].qty = '100'
+  d.splits![1].location = 'B-02'
+  assert.equal(splitQtyOf(d, 1), 60)
+  assert.equal(checkSplit(d)!.error, '')
+  d.receivedQty = '150'
+  assert.equal(splitQtyOf(d, 1), 50, '改实收，余下跟着变')
+  const of1 = () => d
+  assert.deepEqual(
+    buildApproveLines([sl], of1, false)[0].locations,
+    [{ location: 'A-01', qty: 100 }, { location: 'B-02', qty: 50 }],
+    '分放时传各处数量，不传 location',
+  )
+  assert.equal(buildApproveLines([sl], of1, false)[0].location, undefined)
+  d.diffReason = '破损'
+  assert.equal(checkGroup([sl], of1, false).blocker, '')
+
+  d.splits![1] = { location: 'B-02', qty: '60', auto: false }
+  assert.equal(checkSplit(d)!.error, '数量和实收对不上', '两处都是手填的：合计 160 ≠ 实收 150')
+  assert.equal(checkGroup([sl], of1, false).blocker, '1 行分放数量和实收对不上')
+  d.splits![1].location = 'A-01'
+  assert.equal(checkSplit(d)!.error, '库位重复')
+
+  d.splits![1] = { location: 'B-02', qty: '', auto: true }
+  addSplit(d)
+  assert.deepEqual(d.splits![1], { location: 'B-02', qty: '50', auto: false }, '再加一处：原来的余下保留数字、变成实的')
+  assert.equal(d.splits![2].auto, true)
+  addSplit(d)
+  addSplit(d)
+  assert.equal(d.splits!.length, MAX_LOCATION_SPLITS, '最多 4 处')
+
+  removeSplit(sl, d, 3)
+  assert.equal(d.splits![2].auto, true, '删掉余下，新的最后一处接着算余数')
+  removeSplit(sl, d, 2)
+  removeSplit(sl, d, 0)
+  assert.equal(d.splits, null, '只剩一处时收起分放')
+  assert.equal(d.location, 'B-02', '库位是剩下的那一处')
+
+  const back = createDraft(sl)
+  startSplit(sl, back)
+  endSplit(sl, back)
+  assert.equal(back.location, '', '留下的就是沿用的库位：回到「沿用」')
 }
 
 assert.deepEqual(describeQueueDay('2026-09-23', '2026-09-23'), { label: '今天 · 9月23日 周三', age: 0 })

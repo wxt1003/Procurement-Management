@@ -5,6 +5,8 @@
  * 入库单主要给内部存档和供应商对账用，不给客户，所以比销售单多印两样：
  * **开单量 vs 实收量的差异（带差异原因）**、**审核人**。采购退货单没有开单量，印退货量。
  *
+ * 入库单印库位（2026-10-27）：分放到几处的逐处带数量，如「A-01 80、B-02 40」。
+ *
  * 进价按「看成本」权限在后端脱敏：拿到的是 null 就整列不印（不印一列空格子），
  * 金额也跟着不印——没权限的人打出来的单子上不该有进价。
  */
@@ -13,6 +15,7 @@ import { copyLabels, useDocPrint } from '../../composables/useDocPrint'
 import { formatMoney } from '../../utils/money'
 import type { StockInboundOrder } from '../../types'
 import { useColorLabel } from '../../composables/useColorLabel'
+import { inboundLocationText } from '../../domain/inboundReview'
 
 const { colorLabel } = useColorLabel()
 
@@ -26,7 +29,7 @@ const copies = computed(() => copyLabels('inbound', settings.value.copies))
 const items = computed(() => props.order.items ?? [])
 /** 后端脱敏后 price 是 null（类型上写的是 number） */
 const showPrice = computed(() => items.value.every(item => item.price != null))
-const columnCount = computed(() => (isIn.value ? 9 : 7) + (showPrice.value ? 2 : 0))
+const columnCount = computed(() => (isIn.value ? 10 : 7) + (showPrice.value ? 2 : 0))
 const blankRows = computed(() => Math.max(0, settings.value.minRows - items.value.length))
 
 const sum = (pick: (item: (typeof items.value)[number]) => number) =>
@@ -83,19 +86,20 @@ const diffText = (qty: number) => (qty === 0 ? '—' : qty > 0 ? `+${qty}` : Str
           <thead>
             <tr>
               <th class="c" style="width: 6%">序</th>
-              <th style="width: 12%">编号</th>
-              <th style="width: 11%">规格</th>
+              <th :style="{ width: isIn ? '11%' : '12%' }">编号</th>
+              <th :style="{ width: isIn ? '10%' : '11%' }">规格</th>
               <th class="c" style="width: 8%">色号</th>
+              <th v-if="isIn" style="width: 11%">库位</th>
               <th class="c" style="width: 6%">单位</th>
               <template v-if="isIn">
-                <th class="r" style="width: 9%">开单量</th>
-                <th class="r" style="width: 9%">实收量</th>
-                <th class="r" style="width: 7%">差异</th>
+                <th class="r" style="width: 8%">开单量</th>
+                <th class="r" style="width: 8%">实收量</th>
+                <th class="r" style="width: 6%">差异</th>
               </template>
               <th v-else class="r" style="width: 10%">{{ order.docType === 'RETURN' ? '退货量' : '冲回量' }}</th>
               <template v-if="showPrice">
-                <th class="r" style="width: 9%">进价</th>
-                <th class="r" style="width: 11%">金额</th>
+                <th class="r" :style="{ width: isIn ? '8%' : '9%' }">进价</th>
+                <th class="r" :style="{ width: isIn ? '10%' : '11%' }">金额</th>
               </template>
               <th>{{ isIn ? '差异原因' : '备注' }}</th>
             </tr>
@@ -106,6 +110,7 @@ const diffText = (qty: number) => (qty === 0 ? '—' : qty > 0 ? `+${qty}` : Str
               <td class="dp-num">{{ item.code }}</td>
               <td>{{ item.spec }}</td>
               <td class="c dp-num">{{ colorLabel(item.colorCode) }}</td>
+              <td v-if="isIn" class="wrap">{{ inboundLocationText(item) }}</td>
               <td class="c">{{ item.unit }}</td>
               <template v-if="isIn">
                 <td class="r">{{ item.orderedQty.toLocaleString() }}</td>
@@ -125,7 +130,7 @@ const diffText = (qty: number) => (qty === 0 ? '—' : qty > 0 ? `+${qty}` : Str
           </tbody>
           <tfoot>
             <tr>
-              <td></td><td colspan="4">合计</td>
+              <td></td><td :colspan="isIn ? 5 : 4">合计</td>
               <template v-if="isIn">
                 <td class="r">{{ totalOrdered.toLocaleString() }}</td>
                 <td class="r">{{ totalReceived.toLocaleString() }}</td>

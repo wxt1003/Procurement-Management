@@ -411,7 +411,14 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies' || i
             <button v-for="item in ALIGNS" :key="item.value" type="button" :class="{ on: element.align === item.value }" @click="element.align = item.value">{{ item.label }}</button>
           </span>
           <span class="dme-k">标签</span>
-          <label class="dme-inline"><input v-model="element.label" type="checkbox"> 前面打「{{ dotMatrixFieldLabel(element.id, kind) }}：」</label>
+          <span class="dme-inline">
+            <label class="dme-inline"><input v-model="element.label" type="checkbox"> 显示名</label>
+            <InputText
+              v-model="element.labelText" size="small" maxlength="10" class="dme-label-input"
+              :placeholder="dotMatrixFieldLabel(element.id, kind)" :disabled="!element.label"
+              :aria-label="`「${dotMatrixFieldName(element.id, kind)}」印的标签文字`"
+            />：
+          </span>
         </template>
         <template v-if="hasText(element.id)">
           <span class="dme-k">文字</span>
@@ -499,6 +506,7 @@ const hasText = (id: DotMatrixFieldId) => id === 'notes' || id === 'copies' || i
 .dme-inline { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
 .dme-k { color: var(--fui-text-3); }
 .dme-num { width: 72px; }
+.dme-label-input { width: 96px; }
 .dme-num :deep(input) { width: 100%; text-align: right; }
 
 .dme-seg {

@@ -34,8 +34,10 @@
  *
  * 2026-10-12 待审核页签也加「＋ 添加筛选」（样式同销售单据列表）：供货商、来源单号（采购单号 / 调货记录）。
  * 在前端对已取回的队列筛，选项取自当前队列；按来源单号筛时卡片里只剩这张单的行，审核入库也只入这些行。
+ *
+ * 2026-10-27 卡片多到超过一屏时默认全部折叠（用户定），只看卡片头一眼扫完；点开哪车审哪车。
  */
-import { computed, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import FilterBar from '../components/common/FilterBar.vue'
@@ -216,6 +218,27 @@ function draftOf(line: PendingInboundLine): InboundLineDraft {
 }
 
 const collapsed = reactive(new Set<string>())
+/** 卡片流的滚动容器，量它有没有超过一屏 */
+const bodyEl = ref<HTMLElement | null>(null)
+/** 已经按「超过一屏就折叠」处理过的车：只管新出现的，用户自己展开的不会被再折回去 */
+const foldChecked = new Set<string>()
+
+/**
+ * 新出现的车先按展开渲染，量一下整列卡片有没有超过一屏，超过就把这些新车都折起来。
+ * nextTick 时 DOM 已更新、还没绘制，所以不会先闪一下展开的样子
+ */
+async function autoFold() {
+  const fresh = visibleGroups.value.map(group => group.key).filter(key => !foldChecked.has(key))
+  if (!fresh.length) return
+  await nextTick()
+  const body = bodyEl.value
+  // 页签不在待审核（v-show 隐藏）时量不出高度，等下次再说
+  if (!body || body.clientHeight === 0) return
+  for (const key of fresh) foldChecked.add(key)
+  if (body.scrollHeight > body.clientHeight + 1) for (const key of fresh) collapsed.add(key)
+}
+// 在「入库单历史」页签加载的：切回待审核时再量
+watch(tab, value => { if (value === 'pending') void autoFold() })
 /**
  * 入库回执，按车（groupKey）存。整车入完后卡片只剩回执，所以要记下日期、供应商，
  * 以及它在队列里原来的位置——不然刚点完入库，卡片就跳到别处去了。
@@ -335,10 +358,14 @@ async function load(silent = false) {
     // 设置里删掉的库位不能再提交：草稿里选过的清掉，回到沿用批次库位
     for (const draft of Object.values(drafts)) {
       if (draft.location && !nextLocations.includes(draft.location)) draft.location = ''
+      for (const piece of draft.splits ?? []) {
+        if (piece.location && !nextLocations.includes(piece.location)) piece.location = ''
+      }
     }
   } finally {
     loading.value = false
   }
+  void autoFold()
 }
 
 async function approve(group: PendingInboundGroup) {
@@ -573,7 +600,7 @@ watch(warehouseId, () => { void load(true) })
     </FilterBar>
 
     <!-- ── 待审核 ── -->
-    <div v-show="tab === 'pending'" class="ir-body">
+    <div v-show="tab === 'pending'" ref="bodyEl" class="ir-body">
       <!-- 没有审核权时说明白，而不是给一堆点不动的按钮 -->
       <div v-if="!canApproveInbound" class="notice">
         <FluentIcon name="shield" :size="14" />

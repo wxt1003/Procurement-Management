@@ -3,6 +3,7 @@ import {
   DOT_MATRIX_FONTS,
   DOT_MATRIX_LAST_ONLY,
   dotMatrixFontCss,
+  dotMatrixElementLabel,
   dotMatrixFieldLabel,
   dotMatrixFieldName,
   defaultDotMatrixLayout,
@@ -48,6 +49,14 @@ assert.equal(specLabel(normalizeDotMatrixLayout('sales', { columns: [{ key: 'spe
 assert.equal(dotMatrixFieldName('remark', 'sales'), '单据备注', '排版页里和明细的「备注」列区分开')
 assert.equal(dotMatrixFieldLabel('remark', 'sales'), '备注', '纸上仍印「备注：」')
 assert.equal(dotMatrixFieldLabel('total', 'return'), '退款合计')
+
+// 字段标签可以自定义：留空印默认名称，填了印填的（去空格、最多 10 个字）
+const recipientOf = (layout: ReturnType<typeof defaultDotMatrixLayout>) => layout.elements.find(e => e.id === 'recipient')!
+assert.equal(dotMatrixElementLabel(recipientOf(defaultDotMatrixLayout('sales')), 'sales'), '收货人')
+const renamed = normalizeDotMatrixLayout('sales', { elements: [{ id: 'recipient', labelText: ' 联系人 ' }] })
+assert.equal(dotMatrixElementLabel(recipientOf(renamed), 'sales'), '联系人')
+assert.equal(recipientOf(normalizeDotMatrixLayout('sales', { elements: [{ id: 'recipient', labelText: '一二三四五六七八九十十一' }] })).labelText.length, 10)
+assert.equal(recipientOf(normalizeDotMatrixLayout('sales', { elements: [{ id: 'recipient' }] })).labelText, '', '老排版没有标签文字：用默认')
 
 /* ── 读取兜底 ── */
 assert.deepEqual(normalizeDotMatrixLayout('sales', null), defaultDotMatrixLayout('sales'), '没存过 = 默认')
