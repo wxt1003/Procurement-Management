@@ -40,6 +40,8 @@ function handleUserUpdate() {
 }
 
 const showUserMenu = ref(false)
+/** 状态行点开的「在线用户」名单 */
+const showOnlineUsers = ref(false)
 const isLocked = ref(false)
 /** 「个人信息」弹窗：改自己的显示名称、头像、密码 */
 const showProfile = ref(false)
@@ -202,6 +204,24 @@ const lanClientLabel = computed(() => {
   return count > 0 ? `局域网: ${count}台` : '客户端: 本机'
 })
 
+// 同一账号在几台电脑上登录只算一个；自己排第一
+const onlineUsers = computed(() => {
+  const list = apiOnline.value === true ? apiHealth.value?.onlineUsers ?? [] : []
+  const selfId = currentUser.value?.id
+  return [...list].sort((a, b) => {
+    if (a.userId === selfId) return -1
+    if (b.userId === selfId) return 1
+    return a.displayName.localeCompare(b.displayName, 'zh-CN')
+  })
+})
+
+function toggleOnlineUsers() {
+  showOnlineUsers.value = !showOnlineUsers.value
+  showUserMenu.value = false
+  tooltip.visible = false
+  if (showOnlineUsers.value) void refreshApiHealth()
+}
+
 async function refreshApiHealth() {
   apiChecking.value = true
   try {
@@ -219,6 +239,7 @@ async function refreshApiHealth() {
 // ── 账户菜单 ──
 function toggleUserMenu() {
   showUserMenu.value = !showUserMenu.value
+  showOnlineUsers.value = false
 }
 
 function handleProfile() {
@@ -244,6 +265,7 @@ async function handleLogout() {
 
 function closeUserMenu() {
   showUserMenu.value = false
+  showOnlineUsers.value = false
 }
 
 function handleKeydown(e: KeyboardEvent) {
@@ -418,12 +440,40 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Status -->
-      <div class="sb-status" :title="`${systemStatus.text} · ${lanClientLabel} · v${appVersion}`">
+      <div
+        class="sb-status"
+        :class="{ 'is-open': showOnlineUsers }"
+        :title="`${systemStatus.text} · ${lanClientLabel} · v${appVersion}（点击查看在线用户）`"
+        @click.stop="toggleOnlineUsers"
+      >
         <span class="sb-status-dot" :class="`is-${systemStatus.tone}`" />
         <span class="sb-status-text">{{ systemStatus.text }}</span>
         <span class="sb-status-sep">·</span>
         <span class="sb-status-detail">{{ lanClientLabel }}</span>
         <span class="sb-status-version">v{{ appVersion }}</span>
+
+        <!-- 在线用户名单 -->
+        <transition name="sb-pop">
+          <div v-if="showOnlineUsers" class="sb-popover sb-online" @click.stop>
+            <div class="sb-online-head">
+              <span class="sb-online-title">在线用户</span>
+              <span class="sb-online-count">{{ onlineUsers.length }}人</span>
+            </div>
+            <div v-if="onlineUsers.length" class="sb-online-list">
+              <div v-for="user in onlineUsers" :key="user.userId" class="sb-online-item">
+                <span class="sb-online-avatar">{{ user.displayName.slice(0, 1) }}</span>
+                <span class="sb-online-name" :title="`${user.displayName}（${user.username}）`">{{ user.displayName }}</span>
+                <span v-if="user.userId === currentUser?.id" class="sb-online-self">我</span>
+                <span v-else class="sb-online-username">{{ user.username }}</span>
+              </div>
+            </div>
+            <div v-else class="sb-online-empty">
+              {{ apiOnline === false ? '未连接服务器' : '暂无在线用户' }}
+            </div>
+            <div class="sb-popover-sep" />
+            <div class="sb-online-foot">{{ lanClientLabel }} · 30秒内有操作算在线</div>
+          </div>
+        </transition>
       </div>
     </div>
 
@@ -1086,14 +1136,23 @@ onBeforeUnmount(() => {
   margin: 4px 0;
 }
 
-/* ── Status Row ── */
+/* ── Status Row（点开看在线用户） ── */
 .sb-status {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
+  border-radius: var(--fui-radius-md);
   font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.sb-status:hover,
+.sb-status.is-open {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2);
 }
 .sidebar.is-collapsed .sb-status {
   justify-content: center;
@@ -1142,6 +1201,122 @@ onBeforeUnmount(() => {
   color: var(--fui-text-disabled);
   margin-left: auto;
   flex-shrink: 0;
+}
+
+/* ── 在线用户名单 ── */
+.sb-online {
+  gap: 0;
+  padding: 4px 4px 6px;
+}
+.sidebar.is-collapsed .sb-online {
+  width: 200px;
+}
+
+.sb-online-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 6px;
+}
+.sb-online-title {
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+.sb-online-count {
+  font-family: var(--fui-font-number);
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+.sb-online-list {
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sb-online-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--fui-radius-md);
+}
+.sb-online-item:hover {
+  background: var(--fui-neutral-bg-3);
+}
+
+/* 头像角上一颗绿点表示在线 */
+.sb-online-avatar {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sb-online-avatar::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fui-success-fg);
+  box-shadow: 0 0 0 1.5px var(--fui-neutral-bg-1);
+}
+
+.sb-online-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-online-username {
+  max-width: 72px;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+.sb-online-self {
+  font-size: var(--fui-fs-xs);
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
+  padding: 0 6px;
+  border-radius: var(--fui-radius-md);
+  flex-shrink: 0;
+}
+
+.sb-online-empty {
+  padding: 12px 8px;
+  text-align: center;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.sb-online-foot {
+  padding: 2px 8px 0;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
 }
 
 /* ── 窄栏悬浮提示（深底浅字，取文字色 / 底色对调） ── */

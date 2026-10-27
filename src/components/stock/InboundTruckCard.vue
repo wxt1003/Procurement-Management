@@ -698,9 +698,9 @@ function onKeydown(event: KeyboardEvent) {
             <span class="sub">{{ locationInfo(line).note }}</span>
           </div>
 
-          <span class="num muted">{{ line.remainingQty }}</span>
+          <span class="num muted">{{ line.remainingQty }}<span v-if="line.unit" class="unit">{{ line.unit }}</span></span>
 
-          <div>
+          <div class="qty-cell">
             <input
               v-if="canApprove"
               v-model="draftOf(line).receivedQty"
@@ -710,6 +710,7 @@ function onKeydown(event: KeyboardEvent) {
               @input="onQtyInput(line)"
             >
             <span v-else class="ro num">{{ draftOf(line).receivedQty }}</span>
+            <span v-if="line.unit" class="unit">{{ line.unit }}</span>
           </div>
 
           <div class="diff">
@@ -1023,6 +1024,12 @@ function onKeydown(event: KeyboardEvent) {
 }
 .num { height: 28px; line-height: 28px; text-align: right; justify-self: end; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .amt { color: var(--fui-text-1); }
+/* 采购量、实收数量后面的单位：小一号灰字，不跟数字抢 */
+.unit { margin-left: 2px; font-family: var(--fui-font-base); font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.qty-cell { display: flex; align-items: center; min-width: 0; }
+.qty-cell .fld { flex: 1; min-width: 0; }
+.qty-cell .ro { flex: 1; padding-right: 0; }
+.qty-cell .unit { flex: none; line-height: 28px; }
 .stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ro { display: block; height: 28px; line-height: 28px; padding: 0 8px; font-weight: 600; color: var(--fui-text-1); }
 .ro.num { text-align: right; }

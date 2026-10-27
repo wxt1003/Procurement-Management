@@ -308,8 +308,8 @@ const allCollapsed = computed(() => visibleGroups.value.length > 0 && visibleGro
  */
 const columns = computed(() => {
   const base = canViewCost.value
-    ? '34px minmax(130px, 1fr) 168px 112px 64px 96px minmax(118px, .8fr) 128px 104px'
-    : '34px minmax(130px, 1fr) 168px 112px 64px 96px 118px'
+    ? '34px minmax(130px, 1fr) 168px 112px 80px 112px minmax(118px, .8fr) 128px 104px'
+    : '34px minmax(130px, 1fr) 168px 112px 80px 112px 118px'
   return canApproveInbound.value ? `${base} 32px` : base
 })
 

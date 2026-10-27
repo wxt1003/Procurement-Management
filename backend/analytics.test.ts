@@ -17,6 +17,7 @@ import {
   addSalesFeeName,
   createDebtCustomer,
   createDebtLedger,
+  createDepositRecord,
   createGoods,
   createSalesOrder,
   createSalesReturn,
@@ -201,6 +202,33 @@ try {
   const thisMonth = Number(today.slice(5, 7)) - 1
   assert.ok(yoy.years[0].monthlyNetCents[thisMonth] !== null)
   if (thisMonth < 11) assert.equal(yoy.years[0].monthlyNetCents[11], null, '未来的月份为 null')
+
+  /* ── 8. 定金抵扣：单据合计扣了定金，销售额要按实际成交算（不扣定金） ── */
+  const todayOnly = { from: today, to: today }
+  const dayNet = () => getAnalyticsOverview(database, todayOnly, { from: shift(today, -1), to: shift(today, -1) }, warehouseId).daily.current[0].netCents
+  const customerNet = () => getAnalyticsSales(database, todayOnly, warehouseId).customers.find(row => row.id === company.id)?.netCents ?? 0
+  const before = getSalesSummary(database, todayOnly)
+  const beforeDay = dayNet()
+  const beforeCustomer = customerNet()
+  const beforeYoy = getAnalyticsYoy(database, warehouseId).years[0].monthlyNetCents[thisMonth] ?? 0
+  const deposit = createDepositRecord(database, {
+    date: today, orderNo: 'DJ-A01', depositAmount: 300, paymentMethod: '微信',
+    address: '城东 3 号楼', contact: '鑫源', contactPhone: '', remark: '', status: 'PENDING_DEDUCTION',
+  })
+  const withDeposit = createSalesOrder(database, {
+    date: today, ledgerId: ledger.id,
+    items: [{ goodsId: tile.id, colorCode: 'A1', qty: 20, priceCents: 5000 }], // 货款 1000 元
+    fees: [{ name: '定金抵扣', amountCents: 0, depositId: deposit.id }],
+  })
+  postSalesOrder(database, withDeposit.id)
+  assert.equal(withDeposit.totalCents, 100000 - 30000, '单据合计照旧扣定金（应收）')
+  summary = getSalesSummary(database, todayOnly)
+  assert.equal(summary.outCents - before.outCents, 100000, '出库合计不扣定金')
+  assert.equal(summary.orders - before.orders, 1)
+  assert.equal(dayNet() - beforeDay, 100000, '销售趋势当天不扣定金')
+  assert.equal(customerNet() - beforeCustomer, 100000, '客户排行不扣定金')
+  const afterYoy = getAnalyticsYoy(database, warehouseId).years[0].monthlyNetCents[thisMonth] ?? 0
+  assert.equal(afterYoy - beforeYoy, 100000, '往年同期不扣定金')
 
   console.log('✅ analytics tests passed')
 } finally {

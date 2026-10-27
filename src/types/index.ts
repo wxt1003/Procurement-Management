@@ -1591,6 +1591,8 @@ export interface SalesOrder extends SalesMoreInfo {
   totalCents: number
   /** 单据费用合计，可正可负；老单据为 0 */
   feeCents: number
+  /** 定金抵扣金额（正数，分）：已计在 feeCents 里（是负的费用行）。totalCents + depositCents = 未扣定金的销售金额 */
+  depositCents: number
   totalQty: number
   remark: string
   /** 收银台：出库单 = 收款方式，退货单 = 退款方式。空串 = 未付 / 未退；多种方式组合时是「组合」 */

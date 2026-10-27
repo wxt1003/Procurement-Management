@@ -242,6 +242,8 @@ export interface SalesOrder extends SalesMoreInfo {
   totalCents: number
   /** 单据费用合计，可正可负 */
   feeCents: number
+  /** 定金抵扣金额（正数，分）：已计在 feeCents 里（是负的费用行）。totalCents + depositCents = 未扣定金的销售金额 */
+  depositCents: number
   totalQty: number
   remark: string
   /** 收银台：出库单 = 收款方式，退货单 = 退款方式。空串 = 未付 / 未退；组合支付时是「组合」 */
@@ -320,6 +322,8 @@ function salesOrderRowsSql(whereSql: string, light = false) {
         WHERE ri.order_id = o.id) AS return_source_nos,
       (SELECT COUNT(*) FROM sales_order_items i WHERE i.order_id = o.id) AS item_count,
       (SELECT COALESCE(SUM(i.untracked_qty), 0) FROM sales_order_items i WHERE i.order_id = o.id) AS untracked_qty,
+      (SELECT COALESCE(-SUM(f.amount_cents), 0) FROM sales_order_fees f
+        WHERE f.order_id = o.id AND f.deposit_id IS NOT NULL) AS deposit_cents,
       (SELECT COALESCE(SUM(CASE WHEN t.type = 'DEBT' THEN t.amount_cents ELSE -t.amount_cents END), 0)
          FROM debt_transactions t
         WHERE t.ledger_id = o.ledger_id AND COALESCE(t.deleted_at, '') = '') AS ledger_balance_cents,
@@ -362,11 +366,14 @@ const DEBT_FILTER_SQL: Record<string, string> = {
 }
 
 const SORT_SQL: Record<string, string> = {
-  // 草稿置顶：待办的单据先看到
-  recent: "(status = 'DRAFT') DESC, date DESC, id DESC",
+  // 草稿置顶：待办的单据先看到。其余按日期、单号新→旧（2026-10-27 用户定，以前按建单先后 id，
+  // 先建后过账的单号大却排在下面）。单号同一天内是过账顺序、等宽，按字符串比就是按大小；
+  // 作废单是独立号段（XSZF / XSTZF），字母比 XSCKD 大，不压后的话会排到当天最上面
+  recent: "(status = 'DRAFT') DESC, date DESC, (status = 'VOID') ASC, order_no DESC, id DESC",
   'date-desc': 'date DESC, id DESC',
   'date-asc': 'date ASC, id ASC',
-  amount: 'total_cents DESC, date DESC, id DESC',
+  // 按列表上显示的金额排：出库单不扣定金抵扣
+  amount: 'total_cents + deposit_cents DESC, date DESC, id DESC',
 }
 
 export function getSalesOrders(db: AppDatabase, filters: SalesOrderFilters = {}) {
@@ -1516,6 +1523,7 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     warehouseName: String(row.warehouse_name ?? ''),
     totalCents: Number(row.total_cents ?? 0),
     feeCents: Number(row.fee_cents ?? 0),
+    depositCents: Number(row.deposit_cents ?? 0),
     totalQty: Number(row.total_qty ?? 0),
     remark: String(row.remark ?? ''),
     paymentMethod: String(row.payment_method ?? ''),

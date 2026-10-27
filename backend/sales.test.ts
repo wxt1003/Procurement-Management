@@ -343,6 +343,21 @@ try {
   const byCode = getSalesOrders(database, { search: '48006' }) as unknown[]
   assert.equal(byCode.length > 0, true, '明细编号应能搜到')
 
+  // 默认排序：草稿置顶，同一天按单号大→小（不是建单先后）；作废单排在当天最后
+  const sortDay = '2026-08-21'
+  const draftOf = () => createSalesOrder(database, { date: sortDay, ledgerId: zhaoLedger.id, items: [{ goodsId: tileB.id, qty: 1, priceCents: 100 }] })
+  const builtFirst = draftOf()
+  const builtSecond = draftOf()
+  const voidedDraft = draftOf()
+  const stillDraft = draftOf()
+  postSalesOrder(database, builtSecond.id) // 后建的先过账：0001
+  postSalesOrder(database, builtFirst.id) // 先建的后过账：0002
+  voidSalesOrder(database, voidedDraft.id)
+  const dayOrder = (getSalesOrders(database, { sort: 'recent', docType: 'OUT', dateFrom: sortDay, dateTo: sortDay }) as Array<{ id: number }>)
+    .map(order => order.id)
+  assert.deepEqual(dayOrder, [stillDraft.id, builtFirst.id, builtSecond.id, voidedDraft.id], '草稿置顶、单号大的在前、作废单最后')
+  deleteSalesOrder(database, stillDraft.id) // 后面的统计断言要求没有草稿
+
   const paged = getSalesOrders(database, { page: 1, pageSize: 2 }) as { rows: unknown[]; total: number }
   assert.equal(paged.rows.length, 2)
   assert.equal(paged.total >= 4, true)

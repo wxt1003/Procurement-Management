@@ -17,7 +17,8 @@
  * · 版式与库存管理同一套（2026-10-01 用户要求统一）：通栏页头（标题 + 副标题、指标、动作，下面是下划线页签）→ 分割线 →
  *   画布上的过滤栏 → 表格卡片（卡片头、表格、分页脚）。样式复用 components/stock/stock-page.css。
  * · 其余筛选只有一个「＋ 添加筛选」入口（FilterMenu）：同一块弹层里先选字段（单据状态 / 欠款状态）再选值；选中的显示成标签。
- *   不提供排序切换，固定「草稿置顶 · 日期新→旧」——待办的草稿总在最上面。
+ *   不提供排序切换，固定「草稿置顶 · 日期新→旧 · 同一天按单号大→小」——待办的草稿总在最上面；
+ *   同一天里按单号排（2026-10-27 用户定，以前按建单先后，先建后过账的单会排乱），作废单排在当天最后。
  * · 首列「序号」按分页连续编号（第 2 页接着第 1 页），只是方便数行、对口头说「第几张」，不是单据属性。
  * · 单号：草稿不占正式号段，显示「草稿 · 未分配」；作废的草稿在作废时分配独立号段的号（XSZF / XSTZF，不占 XSCKD / XSTHD），
  *   整行降灰——否则作废单也显示「草稿 · 未分配」，会被当成还没处理的草稿。
@@ -135,7 +136,7 @@ const {
   onPageChange,
   onPageSizeChange,
 } = usePagedList<SalesOrder, SalesOrderFilters>({
-  // 排序固定：草稿置顶、日期新→旧
+  // 排序固定：草稿置顶、日期新→旧、同一天按单号大→小
   defaultFilters: () => ({ ...blankFilters(), sort: 'recent', docType: DOC_TYPES.out }),
   defaultPageSize: 25,
   load: params => getSalesOrdersPaged(params),
@@ -303,8 +304,14 @@ const yuan = (cents: number) => `${cents < 0 ? '−' : ''}¥${formatMoney(Math.a
 /**
  * 表格底部「本页合计」（2026-10-25）：只算本页已过账、没被红冲的单，口径同页头统计——
  * 草稿没出库、作废的不算数；红冲单和被它冲掉的原单互相抵消，算进去就成了正负各一次。
- * 不计入的张数单独写出来，免得和「共 N 张」对不上时以为算错了
+ * 不计入的张数单独写出来，免得和「共 N 张」对不上时以为算错了。
+ * 金额按实际销售金额算，不扣定金抵扣（2026-10-27 用户定）：定金是之前收的钱，货还是卖了这么多
  */
+/** 出库单的销售金额：不扣定金抵扣（2026-10-27 用户定），列表金额列和本页合计都用它 */
+const saleCents = (order: SalesOrder) => order.totalCents + (order.depositCents ?? 0)
+const depositTitle = (order: SalesOrder) =>
+  order.depositCents ? `已抵扣定金 ¥${formatMoney(order.depositCents / 100)}，实际应收 ¥${formatMoney(order.totalCents / 100)}` : undefined
+
 const pageTotals = computed(() => {
   let count = 0
   let qty = 0
@@ -313,7 +320,7 @@ const pageTotals = computed(() => {
     if (order.status !== 'POSTED' || order.docType === 'REVERSAL' || order.reversedById > 0) continue
     count += 1
     qty += order.totalQty
-    cents += order.totalCents
+    cents += saleCents(order)
   }
   return { count, skipped: orders.value.length - count, qty: Math.round(qty * 10000) / 10000, cents }
 })
@@ -419,7 +426,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
       <header class="sk-card-head">
         <div>
           <h2 class="sk-card-title">{{ TAB_TITLE[tab] }}</h2>
-          <p class="sk-card-sub">固定「草稿置顶 · 日期新→旧」 · 点一行打开单据</p>
+          <p class="sk-card-sub">固定「草稿置顶 · 日期新→旧 · 单号大→小」 · 点一行打开单据</p>
         </div>
         <span class="sk-count">
           第 <strong>{{ resultFrom }}–{{ resultTo }}</strong> 张 / 共 {{ total }} 张
@@ -499,15 +506,15 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
               <td class="num">{{ order.itemCount }}</td>
               <template v-if="order.docType === 'REVERSAL'">
                 <td class="num is-back" title="红冲回补库存">+{{ order.totalQty }}</td>
-                <td class="num" title="红冲单不计入销售统计">(¥{{ formatMoney(order.totalCents / 100) }})</td>
+                <td class="num" title="红冲单不计入销售统计">(¥{{ formatMoney(saleCents(order) / 100) }})</td>
               </template>
               <template v-else-if="order.reversedById > 0">
                 <td class="num muted" title="已整单红冲，库存已全部回补"><s>{{ order.totalQty }}</s></td>
-                <td class="num muted"><s>¥{{ formatMoney(order.totalCents / 100) }}</s></td>
+                <td class="num muted"><s>¥{{ formatMoney(saleCents(order) / 100) }}</s></td>
               </template>
               <template v-else>
                 <td class="num">{{ order.totalQty }}</td>
-                <td class="num strong">¥{{ formatMoney(order.totalCents / 100) }}</td>
+                <td class="num strong" :title="depositTitle(order)">¥{{ formatMoney(saleCents(order) / 100) }}</td>
               </template>
               <td><SalesDebtBadge :order="order" /></td>
               <td><SalesStatusDot :order="order" /></td>

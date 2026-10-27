@@ -61,6 +61,52 @@ export const LEGACY_WINDOW_CHANNELS = {
   onVisibility: 'legacy-window:on-visibility',
 } as const
 
+/**
+ * 自动升级（2026-10-27，见 electron/clientUpdater.ts）：主机导入微信发来的安装包并分发，
+ * 客户端发现服务端版本变了就从主机下载、静默安装。
+ */
+export const CLIENT_UPDATE_CHANNELS = {
+  /** 主机：本机是否主机、已导入的安装包 */
+  hostState: 'client-update:host-state',
+  /** 主机：选文件导入安装包 */
+  importPackage: 'client-update:import',
+  /** 主机：用导入的安装包升级本机（退出后静默安装） */
+  installHost: 'client-update:install-host',
+  /** 客户端：从服务端下载安装包 */
+  download: 'client-update:download',
+  /** 客户端：安装下载好的安装包 */
+  installDownloaded: 'client-update:install-downloaded',
+  /** 主进程 → 窗口：下载进度（已收字节、总字节） */
+  onProgress: 'client-update:on-progress',
+} as const
+
+export interface ClientUpdatePackage {
+  version: string
+  fileName: string
+  size: number
+  sha512: string
+  importedAt: string
+}
+
+export interface ClientUpdateHostState {
+  isHost: boolean
+  currentVersion: string
+  package: ClientUpdatePackage | null
+}
+
+export interface ClientUpdateImportResult {
+  state: ClientUpdateHostState
+  /** 导入的比本机新，可以升级本机 */
+  needsInstall: boolean
+}
+
+/** 客户端要下载的那份安装包（服务端 /api/client-update 给的） */
+export interface ClientUpdateDownload {
+  version: string
+  size: number
+  sha512: string
+}
+
 /** 开单页交给浮窗的匹配条件 */
 export interface LegacyWindowContext {
   phone?: string
@@ -158,6 +204,15 @@ export interface DesktopBridge {
   toggleLegacyMaximize?(): Promise<boolean>
   closeLegacySelf?(): Promise<void>
   onLegacyContext?(callback: (context: LegacyWindowContext) => void): () => void
+  /** 自动升级：主机导入安装包、升级本机 */
+  getHostUpdateState?(): Promise<ClientUpdateHostState>
+  /** 弹选择文件框，取消返回 null */
+  importUpdatePackage?(): Promise<ClientUpdateImportResult | null>
+  installHostUpdate?(): Promise<void>
+  /** 自动升级：客户端从服务端下载、安装 */
+  downloadClientUpdate?(expected: ClientUpdateDownload): Promise<void>
+  installDownloadedUpdate?(version: string): Promise<void>
+  onClientUpdateProgress?(callback: (received: number, total: number) => void): () => void
 }
 
 /**

@@ -50,6 +50,19 @@ const { colorLabel } = useColorLabel()
 const root = ref<HTMLElement | null>(null)
 
 const items = computed<SalesOrderItem[]>(() => props.order.items ?? [])
+/**
+ * 明细表的行：商品在前，单据费用（运费、优惠、定金抵扣……）接在后面各占一行，
+ * 名称印在编号列（编号列隐藏了就印规格列）、金额印在金额列，明细金额加起来正好是「金额合计」
+ */
+type SheetRow = { key: string; item: SalesOrderItem | null; feeName: string; feeCents: number }
+const rows = computed<SheetRow[]>(() => [
+  ...items.value.map(item => ({ key: `item-${item.id}`, item, feeName: '', feeCents: 0 })),
+  ...(props.order.fees ?? []).map((fee, i) => ({ key: `fee-${i}`, item: null, feeName: fee.name, feeCents: fee.amountCents })),
+])
+/** 定金抵扣金额（正数，分）：单据上 depositId 非空的那几行负数费用 */
+const depositCents = computed(() => -(props.order.fees ?? [])
+  .filter(fee => fee.depositId)
+  .reduce((sum, fee) => sum + fee.amountCents, 0))
 const isReturn = computed(() => props.kind === 'return')
 const title = computed(() => (isReturn.value ? '销售退货单' : '销售出库单'))
 const customer = computed(() => (props.order.isWalkIn
@@ -60,10 +73,10 @@ const pages = computed<DotMatrixPage[]>(() => {
   if (props.mode === 'design') {
     const geometry = dotMatrixPageGeometry(props.layout, 0, true)
     // 填了每页行数：画布只放这么多行（不够的补空行，见 padCount），一眼看出表格画到哪、压没压住下面
-    const end = props.layout.rowsPerPage > 0 ? Math.min(items.value.length, geometry.capacity) : items.value.length
+    const end = props.layout.rowsPerPage > 0 ? Math.min(rows.value.length, geometry.capacity) : rows.value.length
     return [{ ...geometry, start: 0, end, last: true }]
   }
-  return paginateDotMatrix(props.layout, items.value.length)
+  return paginateDotMatrix(props.layout, rows.value.length)
 })
 
 const money = (cents: number) => formatMoney(cents / 100)
@@ -78,11 +91,6 @@ const payText = computed(() => {
   const methods = props.order.paymentMethods?.length ? props.order.paymentMethods : [props.order.paymentMethod]
   if (!props.order.paymentMethod) return isReturn.value ? '未退款' : '未付款'
   return `${isReturn.value ? '已退款' : '已付款'} · ${paymentLabel(methods)}`
-})
-/** 单据费用不进明细表：列在备注前面，金额合计对得上 */
-const remarkText = computed(() => {
-  const fees = (props.order.fees ?? []).map(fee => `${fee.name} ${fee.amountCents < 0 ? '−' : '+'}¥${money(Math.abs(fee.amountCents))}`)
-  return [...fees, props.order.remark].filter(Boolean).join('；')
 })
 
 function fieldValue(element: DotMatrixElement, pageIndex: number): string {
@@ -100,11 +108,14 @@ function fieldValue(element: DotMatrixElement, pageIndex: number): string {
     case 'reason': return order.reason
     case 'sources': return (order.returnSourceNos ?? []).join('、')
     case 'totalQty': return totalQty.value
-    case 'total': return `¥${money(order.totalCents)}`
-    case 'goodsTotal': return `¥${money(order.totalCents - (order.feeCents ?? 0))}`
+    // 金额合计不扣定金抵扣（2026-10-27 用户定）：这单实际卖了多少；扣过定金的应收看「货款合计」
+    case 'total': return `¥${money(order.totalCents + depositCents.value)}`
+    // 费用印进了明细表，货款合计跟着算上费用（含定金抵扣），等于明细金额之和
+    case 'goodsTotal': return `¥${money(order.totalCents)}`
     case 'upper': return rmbUpper(order.totalCents)
     case 'pay': return payText.value
-    case 'remark': return remarkText.value
+    // 只印用户填的单据备注；费用在明细表里
+    case 'remark': return order.remark
     case 'notes': case 'copies': return element.text
     // 口号默认是空的：排版画布上给个提示，不然框是空的找不到；打印时空着就不打
     case 'slogan': return element.text || (props.mode === 'design' ? '（口号，在右侧「文字」里填写）' : '')
@@ -120,7 +131,17 @@ function fieldValue(element: DotMatrixElement, pageIndex: number): string {
 /** 签字栏：后面拉一条下划线给人手写 */
 const UNDERLINED: DotMatrixFieldId[] = ['driver', 'sign']
 
-function cellText(key: string, item: SalesOrderItem, index: number) {
+/** 费用行的名称印在哪一列：编号列，编号列隐藏了就印规格列 */
+const feeNameKey = computed(() => (columns.value.some(column => column.key === 'code') ? 'code' : 'spec'))
+
+function cellText(key: string, row: SheetRow, index: number) {
+  const item = row.item
+  if (!item) {
+    if (key === 'idx') return String(index + 1)
+    if (key === feeNameKey.value) return row.feeName
+    if (key === 'amount') return money(row.feeCents)
+    return ''
+  }
   switch (key) {
     case 'idx': return String(index + 1)
     case 'code': return item.code
@@ -194,7 +215,7 @@ const tableElement = (pageIndex: number) => {
   const table = props.layout.elements.find(element => element.id === 'table')!
   return dotMatrixElementOnPage(props.layout, table, pageIndex, pages.value[pageIndex]) ? table : null
 }
-const pageRows = (page: DotMatrixPage) => items.value.slice(page.start, page.end).map((item, i) => ({ item, index: page.start + i }))
+const pageRows = (page: DotMatrixPage) => rows.value.slice(page.start, page.end).map((row, i) => ({ row, index: page.start + i }))
 const padCount = (page: DotMatrixPage) => {
   const rows = page.end - page.start
   if (props.mode === 'design' && props.layout.rowsPerPage > 0) return Math.max(0, page.capacity - rows)
@@ -267,8 +288,8 @@ defineExpose({ pageHtmls, pageCount: computed(() => pages.value.length) })
             <tr><th v-for="column in columns" :key="column.key" :style="cellStyle('center', true)">{{ column.label }}</th></tr>
           </thead>
           <tbody>
-            <tr v-for="row in pageRows(page)" :key="row.item.id">
-              <td v-for="column in columns" :key="column.key" :style="cellStyle(ALIGN[column.key] ?? 'left')">{{ cellText(column.key, row.item, row.index) }}</td>
+            <tr v-for="entry in pageRows(page)" :key="entry.row.key">
+              <td v-for="column in columns" :key="column.key" :style="cellStyle(ALIGN[column.key] ?? 'left')">{{ cellText(column.key, entry.row, entry.index) }}</td>
             </tr>
             <tr v-for="n in padCount(page)" :key="`pad-${n}`">
               <td v-for="column in columns" :key="column.key" :style="cellStyle('left')" />

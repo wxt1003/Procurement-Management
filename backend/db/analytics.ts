@@ -168,6 +168,12 @@ const SLEEP_MIN_ORDERS = 6
 const AGE_BUCKETS: Array<[string, number, number]> = [['0–30 天', 0, 30], ['31–60 天', 31, 60], ['61–90 天', 61, 90], ['90 天以上', 91, Infinity]]
 const COUNTED = `o.status = 'POSTED' AND o.doc_type IN ('OUT', 'RETURN') AND o.reversed_by_id = 0`
 const SIGN = `(CASE WHEN o.doc_type = 'RETURN' THEN -1 ELSE 1 END)`
+/**
+ * 单据的实际销售额：定金抵扣在单据上是一条负数费用（sales_order_fees.deposit_id 非空），
+ * 已经扣在 total_cents 里了；但定金是这笔买卖预收的货款，销售额要算回去
+ */
+const SALES_CENTS = `(o.total_cents - COALESCE((SELECT SUM(df.amount_cents) FROM sales_order_fees df
+  WHERE df.order_id = o.id AND df.deposit_id IS NOT NULL), 0))`
 
 /* ── 入参 ─────────────────────────────────────────────────── */
 
@@ -242,8 +248,8 @@ function rawSummary(db: AppDatabase, range: DateRange, warehouseId: number | und
     const wh = whSql(warehouseId)
     const docs = db.prepare(`
       SELECT
-        COALESCE(SUM(CASE WHEN o.doc_type = 'OUT' THEN o.total_cents ELSE 0 END), 0) AS out,
-        COALESCE(SUM(CASE WHEN o.doc_type = 'RETURN' THEN o.total_cents ELSE 0 END), 0) AS refund,
+        COALESCE(SUM(CASE WHEN o.doc_type = 'OUT' THEN ${SALES_CENTS} ELSE 0 END), 0) AS out,
+        COALESCE(SUM(CASE WHEN o.doc_type = 'RETURN' THEN ${SALES_CENTS} ELSE 0 END), 0) AS refund,
         COALESCE(SUM(o.doc_type = 'OUT'), 0) AS orders
       FROM sales_orders o
       WHERE ${COUNTED} AND o.date BETWEEN ? AND ?${wh.sql}
@@ -305,7 +311,7 @@ export function dailySeries(db: AppDatabase, range: DateRange, warehouseId: numb
   if (split.current) {
     const wh = whSql(warehouseId)
     const docs = db.prepare(`
-      SELECT o.date, SUM(${SIGN} * o.total_cents) AS net FROM sales_orders o
+      SELECT o.date, SUM(${SIGN} * ${SALES_CENTS}) AS net FROM sales_orders o
       WHERE ${COUNTED} AND o.date BETWEEN ? AND ?${wh.sql} GROUP BY o.date
     `).all(split.current.from, split.current.to, ...wh.params) as Array<{ date: string; net: number }>
     for (const row of docs) {
@@ -397,7 +403,7 @@ export function customerSales(db: AppDatabase, range: DateRange, warehouseId: nu
   const rows = db.prepare(`
     SELECT c.id, c.name, c.type,
       COALESCE(SUM(CASE WHEN o.date BETWEEN ? AND ? AND o.doc_type = 'OUT' THEN 1 ELSE 0 END), 0) AS orders,
-      COALESCE(SUM(CASE WHEN o.date BETWEEN ? AND ? THEN ${SIGN} * o.total_cents ELSE 0 END), 0) AS net,
+      COALESCE(SUM(CASE WHEN o.date BETWEEN ? AND ? THEN ${SIGN} * ${SALES_CENTS} ELSE 0 END), 0) AS net,
       COALESCE(SUM(o.doc_type = 'OUT'), 0) AS total_orders,
       MAX(CASE WHEN o.doc_type = 'OUT' THEN o.date END) AS last_date
     FROM sales_orders o JOIN debt_customers c ON c.id = o.customer_id
@@ -739,7 +745,7 @@ export function getAnalyticsYoy(db: AppDatabase, warehouseId?: number): Analytic
     `).all(cutoff) as Array<{ month: string; net: number }>) monthly.set(row.month, row.net)
   }
   for (const row of db.prepare(`
-    SELECT substr(o.date, 1, 7) AS month, SUM(${SIGN} * o.total_cents) AS net FROM sales_orders o
+    SELECT substr(o.date, 1, 7) AS month, SUM(${SIGN} * ${SALES_CENTS}) AS net FROM sales_orders o
     WHERE ${COUNTED}${cutoff ? ' AND o.date > ?' : ''}${wh.sql} GROUP BY 1
   `).all(...(cutoff ? [cutoff] : []), ...wh.params) as Array<{ month: string; net: number }>) {
     monthly.set(row.month, (monthly.get(row.month) ?? 0) + row.net)

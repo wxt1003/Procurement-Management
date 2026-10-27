@@ -125,7 +125,11 @@ const ADMIN_ROUTES = [
   'PUT /api/users/:id/permissions',
 ]
 
-const PUBLIC_ROUTES = ['GET /api/health', 'GET /api/auth/status', 'POST /api/auth/setup', 'POST /api/auth/login']
+// 客户端升级的两个只读接口：版本不一致时登录不进去，只能不要登录（见 server.ts）
+const PUBLIC_ROUTES = [
+  'GET /api/health', 'GET /api/auth/status', 'POST /api/auth/setup', 'POST /api/auth/login',
+  'GET /api/client-update', 'GET /api/client-update/download',
+]
 
 function checkDeclarations() {
   const keyOf = (route: { method: string, path: string }) => `${route.method} ${route.path}`

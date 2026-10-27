@@ -46,6 +46,8 @@ export interface ServerShared {
   contexts: Map<string, ApiContext>
   /** 会话 id → 上次写 last_seen_at 的时间（毫秒），用来节流 */
   sessionTouches: Map<number, number>
+  /** 分发给客户端的安装包目录（clientUpdate.ts） */
+  updatesDir?: string
   testHooks?: ApiTestHooks
 }
 

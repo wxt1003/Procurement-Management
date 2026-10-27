@@ -241,7 +241,7 @@ const sample = computed(() => {
     const q = ret ? Math.max(1, Math.round(qty / 25)) : qty
     return { id: index + 1, code, spec, colorCode, unit: '片', qty: q, priceCents, amountCents: q * priceCents, location, remark: ret ? '' : remark }
   })
-  // 带一笔费用，「货款合计」和「金额合计」才看得出差别
+  // 带一笔费用，画布上能看到费用印成明细行的样子
   const fees = [ret ? { name: '搬运费', amountCents: -3000 } : { name: '优惠', amountCents: -5000 }]
   const feeCents = fees.reduce((sum, fee) => sum + fee.amountCents, 0)
   const totalCents = items.reduce((sum, item) => sum + item.amountCents, 0) + feeCents

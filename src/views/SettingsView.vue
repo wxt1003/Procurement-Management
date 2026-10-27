@@ -15,6 +15,7 @@ import { isSystemAdmin } from '../services/authSession'
 import InventorySettingsPanel from '../components/stock/InventorySettingsPanel.vue'
 import DotMatrixLayoutEditor from '../components/print/DotMatrixLayoutEditor.vue'
 import RemoteConnectionSection from '../components/settings/RemoteConnectionSection.vue'
+import ClientUpdateSection from '../components/settings/ClientUpdateSection.vue'
 import SecurityCodeSection from '../components/settings/SecurityCodeSection.vue'
 import Lk361SalesSection from '../components/settings/Lk361SalesSection.vue'
 import AiSettingsSection from '../components/settings/AiSettingsSection.vue'
@@ -110,6 +111,8 @@ const purchaseFeeNameApi: DictionaryApi = {
     <!-- Tab 1: 系统设置 -->
     <div v-if="activeTab === 'general'" class="settings-content">
       <RemoteConnectionSection />
+      <!-- 只在主机上显示（组件自己判断） -->
+      <ClientUpdateSection v-if="isAdmin" />
       <SecurityCodeSection v-if="isAdmin" />
       <DebtReviewSection v-if="isAdmin" />
       <Lk361SalesSection v-if="isAdmin" />

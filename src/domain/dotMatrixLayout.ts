@@ -124,7 +124,8 @@ export function dotMatrixFieldName(id: DotMatrixFieldId, kind: DotMatrixKind): s
     customer: '客户', recipient: '收货人', phone: '电话', address: '送货地址', reason: '退货原因', sources: '来源原单',
     table: '明细表',
     totalQty: ret ? '退货数量' : '合计数量', upper: '金额大写', total: ret ? '退款合计' : '金额合计',
-    // 明细金额之和，不算任何单据费用（运费、优惠、定金抵扣等）；「金额合计」是加减费用以后的
+    // 货款合计 = 明细金额之和。单据费用（运费、优惠、定金抵扣等）印成明细行，所以也算在里面；
+    // 「金额合计」不扣定金抵扣，没用定金时两者相同
     goodsTotal: ret ? '退货货款' : '货款合计',
     // 整张单的备注（客户信息区那个），和明细表里的「备注」列区分开
     pay: ret ? '退款状态' : '收款状态', remark: '单据备注', notes: '注意事项',

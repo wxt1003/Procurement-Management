@@ -8,6 +8,7 @@ import ConfirmDialog from 'primevue/confirmdialog'
 import SalesConfirmDialog from './components/sales/SalesConfirmDialog.vue'
 import { FbCommandPalette } from './components/frappe'
 import LegacyWindowPill from './components/legacy/LegacyWindowPill.vue'
+import ClientUpdateNotice from './components/layout/ClientUpdateNotice.vue'
 import { useCommandPalette } from './composables/useCommandPalette'
 import { useCurrentWarehouse } from './composables/useCurrentWarehouse'
 import { prefetchRouteComponents } from './router'
@@ -164,6 +165,8 @@ onBeforeUnmount(() => {
   <FbCommandPalette v-model:visible="isPaletteOpen" />
   <!-- 老系统单据浮窗收起后，主窗口右下角的小条 -->
   <LegacyWindowPill v-if="!isAuthView && !isBareView" />
+  <!-- 客户端自动升级：登录页上也要显示（版本不一致时登录不进去） -->
+  <ClientUpdateNotice v-if="!isBareView" />
 </template>
 
 <style scoped>

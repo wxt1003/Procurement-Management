@@ -34,6 +34,8 @@ declare module 'vue' {
     AttendanceSalaryPanel: typeof import('./components/attendance/AttendanceSalaryPanel.vue')['default']
     AvatarPicker: typeof import('./components/user/AvatarPicker.vue')['default']
     BaseEntityDialog: typeof import('./components/common/BaseEntityDialog.vue')['default']
+    ClientUpdateNotice: typeof import('./components/layout/ClientUpdateNotice.vue')['default']
+    ClientUpdateSection: typeof import('./components/settings/ClientUpdateSection.vue')['default']
     CustomerDetailDrawer: typeof import('./components/debt/CustomerDetailDrawer.vue')['default']
     CustomerDossierPane: typeof import('./components/debt/CustomerDossierPane.vue')['default']
     DailyReportMobileSheet: typeof import('./components/account/DailyReportMobileSheet.vue')['default']

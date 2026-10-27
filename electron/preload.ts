@@ -1,10 +1,14 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import {
   BACKUP_DIR_CHANNELS,
+  CLIENT_UPDATE_CHANNELS,
   LEGACY_WINDOW_CHANNELS,
   PRINT_CHANNELS,
   REMOTE_CONFIG_CHANNELS,
   WINDOW_CONTROL_CHANNELS,
+  type ClientUpdateDownload,
+  type ClientUpdateHostState,
+  type ClientUpdateImportResult,
   type DesktopBridge,
   type DesktopPrinter,
   type LegacyWindowAuth,
@@ -56,6 +60,19 @@ const bridge: DesktopBridge = {
     const listener = (_event: Electron.IpcRendererEvent, context: LegacyWindowContext) => callback(context)
     ipcRenderer.on(LEGACY_WINDOW_CHANNELS.onContext, listener)
     return () => { ipcRenderer.removeListener(LEGACY_WINDOW_CHANNELS.onContext, listener) }
+  },
+  getHostUpdateState: () => ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.hostState) as Promise<ClientUpdateHostState>,
+  importUpdatePackage: () =>
+    ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.importPackage) as Promise<ClientUpdateImportResult | null>,
+  installHostUpdate: () => ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.installHost) as Promise<void>,
+  downloadClientUpdate: (expected: ClientUpdateDownload) =>
+    ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.download, expected) as Promise<void>,
+  installDownloadedUpdate: (version: string) =>
+    ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.installDownloaded, version) as Promise<void>,
+  onClientUpdateProgress: (callback: (received: number, total: number) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, received: number, total: number) => callback(received, total)
+    ipcRenderer.on(CLIENT_UPDATE_CHANNELS.onProgress, listener)
+    return () => { ipcRenderer.removeListener(CLIENT_UPDATE_CHANNELS.onProgress, listener) }
   },
   onWindowMaximizeChange: (callback: (isMaximized: boolean) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, isMaximized: boolean) => callback(isMaximized)

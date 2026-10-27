@@ -14,6 +14,7 @@ import {
 } from './remoteConfigContract'
 import { registerPrintIpc } from './printIpc'
 import { registerLegacyWindowIpc } from './legacyWindow'
+import { launchPendingInstaller, registerClientUpdateIpc, resolveUpdatesDir } from './clientUpdater'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -89,7 +90,9 @@ app.on('window-all-closed', () => {
 app.on('before-quit', event => {
   if (quitAfterCleanup) return
   event.preventDefault()
+  // 升级：数据服务关掉（含关服备份）之后才启动安装程序
   if (!apiServer) {
+    launchPendingInstaller()
     quitAfterCleanup = true
     app.quit()
     return
@@ -98,6 +101,7 @@ app.on('before-quit', event => {
     .catch(error => console.error('[api] close failed:', error))
     .finally(() => {
       apiServer = null
+      launchPendingInstaller()
       quitAfterCleanup = true
       app.quit()
     })
@@ -343,6 +347,12 @@ app.whenReady().then(async () => {
     registerBackupDirIpc()
     registerPrintIpc()
     registerLegacyWindowIpc({ getMainWindow: () => win, load: loadRenderer, preload: preloadPath(), icon: appIconPath() })
+    registerClientUpdateIpc({
+      getMainWindow: () => win,
+      isHost: () => activeMode === 'local' && apiServer !== null,
+      getRemoteApiBaseUrl: () => (activeMode === 'remote' ? remoteApiBaseUrl : ''),
+      quit: () => app.quit(),
+    })
 
     const stored = readStoredConfig()
     if (stored.apiBaseUrl) {
@@ -358,7 +368,7 @@ app.whenReady().then(async () => {
     const dbPath = resolveDbPath()
     migrateDbLocation(dbPath)
     try {
-      apiServer = await startApiServer({ dbPath })
+      apiServer = await startApiServer({ dbPath, updatesDir: resolveUpdatesDir() })
       console.log(`[api] listening on ${apiServer.baseUrl}`)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | undefined)?.code

@@ -1,6 +1,8 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import crypto from 'node:crypto'
 import path from 'node:path'
+import fs from 'node:fs'
+import { pipeline } from 'node:stream/promises'
 import packageJson from '../package.json'
 import {
   appendDataChangeEvent,
@@ -32,6 +34,7 @@ import {
 } from './auth'
 import type { User } from './models'
 import { requestContextStore } from './requestContext'
+import { installerPath, readUpdatePackage } from './clientUpdate'
 import { readOptionalNumber, sendJson, setCorsHeaders } from './http'
 import { openAccountsDatabase } from './db/open'
 import {
@@ -71,6 +74,8 @@ export interface ApiServerOptions {
   dbPath: string
   host?: string
   port?: number
+  /** 主机分发给客户端的安装包所在目录（见 clientUpdate.ts），不传就不提供升级 */
+  updatesDir?: string
   testHooks?: ApiTestHooks
 }
 
@@ -99,6 +104,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     onlineUsers: new Map(),
     contexts: new Map(),
     sessionTouches: new Map(),
+    updatesDir: options.updatesDir,
     testHooks: options.testHooks,
   }
   const primary = openStoreContext(shared, primaryDbPath)
@@ -275,6 +281,30 @@ const publicRoutes: RouteDef[] = [
       // 在线用户名单、局域网各客户端 IP 只给登录用户
       if (!user) return getPublicHealthStatus(healthContext)
       return getHealthStatus(healthContext, req)
+    },
+  },
+  // 客户端自动升级：版本不一致时登录不进去，所以这两个不要登录。安装包本来就是发给店里每台电脑的，不算机密
+  {
+    method: 'GET', path: '/api/client-update', auth: 'public',
+    handler: ({ context }) => {
+      const pkg = readUpdatePackage(context.shared.updatesDir)
+      return {
+        serverVersion: packageJson.version,
+        package: pkg && { version: pkg.version, size: pkg.size, sha512: pkg.sha512 },
+      }
+    },
+  },
+  {
+    method: 'GET', path: '/api/client-update/download', auth: 'public',
+    handler: async ({ context, res }) => {
+      const pkg = readUpdatePackage(context.shared.updatesDir)
+      if (!pkg) throw httpError(404, 'UPDATE_PACKAGE_MISSING', '主机还没有导入安装包')
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': String(pkg.size),
+        'X-Update-Version': pkg.version,
+      })
+      await pipeline(fs.createReadStream(installerPath(context.shared.updatesDir!)), res)
     },
   },
   {
