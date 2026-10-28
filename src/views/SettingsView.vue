@@ -27,7 +27,7 @@ import DatabaseMaintenanceSection from '../components/settings/DatabaseMaintenan
 
 const activeTab = ref<'general' | 'fields' | 'print' | 'database'>('general')
 /* 系统安全码、数据库备份 / 重建只给系统管理员（后端同样拦截）。
-   远程连接是每台电脑自己的设置，字典是日常维护，所有人都能用 */
+   远程连接是每台电脑自己的设置，版本升级只在主机显示，字典是日常维护，这些所有人都能用 */
 const isAdmin = isSystemAdmin()
 
 const paymentMethodApi: DictionaryApi = {
@@ -111,8 +111,8 @@ const purchaseFeeNameApi: DictionaryApi = {
     <!-- Tab 1: 系统设置 -->
     <div v-if="activeTab === 'general'" class="settings-content">
       <RemoteConnectionSection />
-      <!-- 只在主机上显示（组件自己判断） -->
-      <ClientUpdateSection v-if="isAdmin" />
+      <!-- 只在主机上显示（组件自己判断）；不限管理员，主机上登录的往往是普通账号 -->
+      <ClientUpdateSection />
       <SecurityCodeSection v-if="isAdmin" />
       <DebtReviewSection v-if="isAdmin" />
       <Lk361SalesSection v-if="isAdmin" />
