@@ -10,8 +10,8 @@
  * · 卡片头只有折叠箭头，不放全选框（单行、多行卡片样式一致）
  * · 库位选填，选项来自设置里的库位字典；不选就沿用所并入批次现在的库位。
  *   一车货多半放一处，卡片头有「全部放到…」一次设好
- * · 分放（2026-10-27，原型 inbound-split-location.html）：同一批次这一车放在几处时，库位下拉选
- *   「分放到多个库位…」，行下展开分放通栏，按库位填数量（最多 4 处），最后一处自动算余数；
+ * · 分放（2026-10-27，原型 inbound-split-location.html）：同一批次这一车放在几处时，点库位下拉后面的
+ *   「+」（2026-10-28 从下拉底部移出来），行下展开分放通栏，按库位填数量（最多 4 处），最后一处自动算余数；
  *   「全部放到…」跳过分放的行
  * · 批次选择（2026-10-04 重做，原型 batch-picker.html 方案 A）：一个编号会有十几、二十个批次，
  *   输入框即搜索框、键盘可选；分「写法相似 / 在库 / 已出完」三组，已出完超过 5 个折叠；
@@ -222,18 +222,12 @@ function applyLocationToAll(event: Event) {
 }
 
 /* ── 分放到多个库位 ── */
-const SPLIT_OPTION = '__split__'
-
-/** 库位下拉：选了「分放到多个库位…」就展开分放通栏，光标落在第一处的数量上 */
-function onLocationChange(line: PendingInboundLine, event: Event) {
-  const select = event.target as HTMLSelectElement
-  const draft = props.draftOf(line)
-  if (select.value !== SPLIT_OPTION) {
-    draft.location = select.value
-    return
-  }
-  select.value = draft.location
-  startSplit(line, draft)
+/**
+ * 库位下拉后面的「+」：展开分放通栏，光标落在第一处的数量上。
+ * 2026-10-28 原来是下拉最底下的「分放到多个库位…」，库位一多要翻到底才找得到（用户要求移出来）
+ */
+function splitLine(line: PendingInboundLine) {
+  startSplit(line, props.draftOf(line))
   focusSplit(line.recordId, 0, 'qty')
 }
 
@@ -787,17 +781,22 @@ function onKeydown(event: KeyboardEvent) {
             </span>
           </div>
           <div v-else class="stack">
-            <select
-              v-if="canApprove && locations.length > 0"
-              :value="draftOf(line).location"
-              class="fld fld--loc"
-              :class="{ 'is-inherit': !draftOf(line).location }"
-              @change="onLocationChange(line, $event)"
-            >
-              <option value="">{{ locationInfo(line).emptyLabel }}</option>
-              <option v-for="name in locations" :key="name" :value="name">{{ name }}</option>
-              <option v-if="locations.length > 1" :value="SPLIT_OPTION">分放到多个库位…</option>
-            </select>
+            <div v-if="canApprove && locations.length > 0" class="loc-row">
+              <select
+                v-model="draftOf(line).location"
+                class="fld fld--loc"
+                :class="{ 'is-inherit': !draftOf(line).location }"
+              >
+                <option value="">{{ locationInfo(line).emptyLabel }}</option>
+                <option v-for="name in locations" :key="name" :value="name">{{ name }}</option>
+              </select>
+              <button
+                v-if="locations.length > 1" type="button" class="loc-add"
+                title="分放到多个库位" aria-label="分放到多个库位" @click="splitLine(line)"
+              >
+                <FluentIcon name="add" :size="12" />
+              </button>
+            </div>
             <span v-else class="ro" :class="{ muted: !locationInfo(line).effective }">
               {{ locationInfo(line).effective || '—' }}
             </span>
@@ -1216,6 +1215,17 @@ function onKeydown(event: KeyboardEvent) {
 .fld--loc { padding: 0 4px; cursor: pointer; }
 .fld--loc.is-inherit { color: var(--fui-text-3); }
 .fld--loc option { color: var(--fui-text-1); }
+/* 库位下拉 + 后面的「分放」按钮 */
+.loc-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.loc-row .fld--loc { flex: 1; min-width: 0; }
+.loc-add {
+  flex-shrink: 0; width: 24px; height: 24px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; border-radius: var(--fui-radius-md); background: transparent;
+  color: var(--fui-text-3); cursor: pointer;
+}
+.line:hover .loc-add { border-color: var(--fui-stroke-2); }
+.loc-add:hover, .loc-add:focus-visible { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
 /* 定宽：出现「清空」项后原生 select 会按最长选项变宽，卡片头会跳 */
 .head-loc {
   width: 104px; height: 26px; padding: 0 6px;

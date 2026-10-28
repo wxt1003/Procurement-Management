@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>客户往来 · ERPNext 式列表 + 整页客户档案 demo</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<style>
+/*
+ * 客户往来管理改版 demo（2026-10-28）：按 ERPNext 的「列表视图 → 单据整页」重做，去掉右侧滑出抽屉。
+ * 颜色、字号、圆角全部取 src/styles/fluent-tokens.css 的 --fui-*，规范见 DESIGN/DESIGN.md。
+ * 示例数据是随机生成的，不含真实客户信息；字段照 types/index.ts 的 Customer / Ledger / DebtTransaction。
+ */
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Semibold.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--fui-page-bg); color: var(--fui-text-1);
+  font-family: var(--fui-font-base); font-size: var(--fui-fs-base);
+  -webkit-font-smoothing: antialiased;
+}
+button { font-family: inherit; }
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.muted { color: var(--fui-text-3); }
+
+/* ── demo 自己的切换条（不是产品的一部分） ── */
+.demo-bar {
+  position: sticky; top: 0; z-index: 50;
+  display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 20px;
+  background: var(--fui-neutral-bg-3); border-bottom: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-3);
+}
+.demo-bar b { color: var(--fui-text-1); font-weight: 600; }
+.demo-bar .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-4); }
+.demo-bar .seg button {
+  height: 24px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--fui-radius-sm);
+  background: transparent; color: var(--fui-text-3); font-size: var(--fui-fs-sm); cursor: pointer;
+}
+.demo-bar .seg button.on { background: var(--fui-neutral-bg-1); border-color: var(--fui-stroke-2); color: var(--fui-text-1); font-weight: 600; }
+.demo-bar .sp { flex: 1; }
+
+/* ── 通用控件 ── */
+.btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
+  font-size: var(--fui-fs-base); font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.btn:hover { background: var(--fui-neutral-bg-3); }
+.btn.primary { border-color: var(--fui-brand); background: var(--fui-brand); color: var(--fui-on-brand); }
+.btn.primary:hover { background: var(--fui-brand-hover); }
+.btn.icon { width: 28px; padding: 0; justify-content: center; }
+.btn:disabled { opacity: .45; cursor: default; background: var(--fui-neutral-bg-1); }
+.btn:focus-visible, .row:focus-visible, .tab:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: -2px; }
+svg.i { width: 14px; height: 14px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ERPNext 的 indicator：圆点 + 文字的胶囊，颜色只在这里出现 */
+.ind {
+  display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px;
+  border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-3); color: var(--fui-text-2);
+  font-size: var(--fui-fs-sm); font-weight: 500; white-space: nowrap;
+}
+.ind::before { content: ''; width: 6px; height: 6px; border-radius: var(--fui-radius-full); background: currentColor; }
+.ind.red { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.ind.orange { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.ind.green { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.ind.blue { background: var(--fui-info-bg); color: var(--fui-info-fg); }
+.ind.gray { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+
+.amt-debt { color: var(--fui-danger-fg); }
+.amt-zero { color: var(--fui-text-disabled); }
+.amt-credit { color: var(--fui-info-fg); }
+.amt-paid { color: var(--fui-success-fg); }
+
+/* ── 页头：标题行（两个视图共用） ── */
+.page-head {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 20px;
+  background: var(--fui-neutral-bg-1); border-bottom: 1px solid var(--fui-stroke-2);
+}
+.page-head h1 { margin: 0; font-size: var(--fui-fs-xl); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.page-head .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.page-head .title-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.crumb { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.crumb a { color: var(--fui-text-3); text-decoration: none; cursor: pointer; }
+.crumb a:hover { color: var(--fui-brand); text-decoration: underline; }
+.actions { display: flex; align-items: center; gap: 8px; }
+.pager-pos { font-size: var(--fui-fs-sm); color: var(--fui-text-3); padding: 0 4px; }
+
+/* ═══════════════ 列表视图 ═══════════════ */
+.list-wrap { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; padding: 16px 20px 20px; }
+
+/* 左侧分组栏（ERPNext list sidebar 的 group-by）：账龄、类型、状态三组，点哪项筛哪项 */
+.side { display: flex; flex-direction: column; gap: 16px; }
+.side-total { padding: 0 8px; }
+.side-total .lbl { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.side-total .val { margin-top: 2px; font-size: var(--fui-fs-display); font-weight: 600; color: var(--fui-danger-fg); }
+.side-total .sub { margin-top: 2px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.side-group h6 { margin: 0 0 4px; padding: 0 8px; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3); letter-spacing: .04em; }
+.side-item {
+  width: 100%; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px;
+  border: none; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-2);
+  font-size: var(--fui-fs-base); text-align: left; cursor: pointer;
+}
+.side-item:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.side-item.on { background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+.side-item .dot { width: 8px; height: 8px; border-radius: var(--fui-radius-full); flex: none; background: var(--fui-stroke-1); }
+.side-item .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-item .num { font-size: var(--fui-fs-sm); color: var(--fui-text-3); font-weight: 500; }
+.side-item.on .num { color: var(--fui-brand); }
+.side-item .amt { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+
+.main { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.search {
+  display: flex; align-items: center; gap: 6px; width: 320px; height: 28px; padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-3);
+}
+.search:focus-within { border-color: var(--fui-stroke-focus-1); }
+.search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--fui-text-1); font: inherit; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 8px;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-2);
+}
+.chip b { font-weight: 600; color: var(--fui-text-1); }
+.chip button { width: 18px; height: 18px; border: none; border-radius: var(--fui-radius-sm); background: transparent; color: var(--fui-text-3); cursor: pointer; }
+.chip button:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.linkbtn { border: none; background: none; padding: 0 4px; color: var(--fui-brand); font-size: var(--fui-fs-sm); cursor: pointer; }
+.linkbtn:hover { text-decoration: underline; }
+.filter-row .sp { flex: 1; }
+.sort { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.sort select {
+  height: 28px; padding: 0 6px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit;
+}
+
+/* 列表本体：一行一个客户，没有进度条，金额是唯一的大字 */
+.card { border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); background: var(--fui-neutral-bg-1); overflow: hidden; }
+.lgrid { display: grid; grid-template-columns: minmax(200px, 1.5fr) 80px minmax(200px, 1.2fr) minmax(220px, 1.3fr) 96px; align-items: center; column-gap: 16px; padding: 0 16px; }
+.lhead { height: 36px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); }
+.row { min-height: 48px; border-bottom: 1px solid var(--fui-stroke-subtle); cursor: pointer; outline: none; }
+.row:hover, .row.kb { background: var(--fui-neutral-hover); }
+.row.inactive { color: var(--fui-text-3); }
+.r-name { min-width: 0; padding: 6px 0; }
+.r-name .n { font-size: var(--fui-fs-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row:hover .r-name .n { color: var(--fui-brand); }
+.r-name .s { margin-top: 2px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-name .hit { color: var(--fui-brand); }
+.right { text-align: right; }
+.r-amt { flex: none; min-width: 96px; text-align: right; font-size: var(--fui-fs-md); font-weight: 600; }
+.r-type .s { margin-top: 2px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+/* 账龄 / 欠款两根条（保留现在的做法）：颜色跟账龄档走，左侧分组栏的圆点是同一套颜色 */
+.bar-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.bar-track { flex: 1; min-width: 24px; height: 4px; border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-4); overflow: hidden; }
+.bar-fill { display: block; height: 100%; border-radius: inherit; background: var(--bk, var(--fui-stroke-1)); }
+.bar-fill.end { margin-left: auto; }
+.bk-b1 { --bk: var(--fui-text-3); }
+.bk-b2 { --bk: var(--fui-warning-fg); }
+.bk-b3 { --bk: color-mix(in srgb, var(--fui-warning-fg) 45%, var(--fui-danger-fg)); }
+.bk-b4 { --bk: var(--fui-danger-fg); }
+.lfoot { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 16px; background: var(--fui-neutral-bg-2); font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.lfoot .sp { flex: 1; }
+.lfoot .pg { display: inline-flex; gap: 2px; }
+.lfoot .pg button { height: 24px; min-width: 32px; padding: 0 8px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font-size: var(--fui-fs-sm); cursor: pointer; }
+.lfoot .pg button.on { border-color: var(--fui-brand); color: var(--fui-brand); font-weight: 600; }
+.empty { padding: 48px 16px; text-align: center; color: var(--fui-text-3); }
+.kbd-hint { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+kbd { display: inline-block; min-width: 18px; padding: 0 4px; border: 1px solid var(--fui-stroke-1); border-bottom-width: 2px; border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-1); font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); text-align: center; }
+
+/* ═══════════════ 客户整页（ERPNext 的 Form 视图） ═══════════════ */
+.form-wrap { padding: 16px 20px 32px; display: flex; flex-direction: column; gap: 16px; }
+
+/* 仪表板：左边几项关键数字，右边「关联」——点了就切到对应页签 */
+.dash { display: block; }
+.figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fig { padding: 12px 16px; border-right: 1px solid var(--fui-stroke-2); }
+.fig:last-child { border-right: none; }
+.fig .lbl { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.fig .val { margin-top: 4px; font-size: var(--fui-fs-xl); font-weight: 600; }
+.fig .sub { margin-top: 2px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.conn { padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.conn h6 { margin: 0 0 4px; padding: 0 4px; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3); letter-spacing: .04em; }
+.conn-item { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 4px; border-radius: var(--fui-radius-md); }
+.conn-item:hover { background: var(--fui-neutral-hover); }
+.conn-item a { flex: 1; color: var(--fui-text-1); text-decoration: none; cursor: pointer; }
+.conn-item a:hover { color: var(--fui-brand); }
+.conn-item .cnt { min-width: 20px; height: 18px; padding: 0 6px; border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-3); font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-2); text-align: center; line-height: 18px; }
+.conn-item .cnt.warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.conn-item .add { width: 22px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-3); cursor: pointer; }
+.conn-item .add:hover { border-color: var(--fui-stroke-1); color: var(--fui-brand); background: var(--fui-neutral-bg-1); }
+
+/* 页签：下划线式，和站内 PageTabs 一样 */
+.tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--fui-stroke-2); }
+.tab { position: relative; height: 36px; padding: 0 2px; border: none; background: none; color: var(--fui-text-3); font-size: var(--fui-fs-base); font-weight: 500; cursor: pointer; }
+.tab:hover { color: var(--fui-text-1); }
+.tab.on { color: var(--fui-text-1); font-weight: 600; }
+.tab.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--fui-brand); }
+.tabs .sp { flex: 1; }
+.tabs .review { align-self: center; }
+.tab .c { margin-left: 4px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); font-weight: 500; }
+
+/* 子表（ERPNext 的 child table）：表头灰、行细线、最后一行合计 */
+.tbl { width: 100%; border-collapse: collapse; }
+.tbl th { height: 34px; padding: 0 12px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3); text-align: left; white-space: nowrap; }
+.tbl td { height: 44px; padding: 4px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: middle; }
+.tbl tbody tr.click { cursor: pointer; }
+.tbl tbody tr.click:hover { background: var(--fui-neutral-hover); }
+.tbl tbody tr.click:hover .go { color: var(--fui-brand); }
+.tbl .num { text-align: right; white-space: nowrap; }
+.tbl .idx { width: 40px; color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
+.tbl tfoot td { height: 40px; padding: 0 12px; background: var(--fui-neutral-bg-2); font-weight: 600; border-bottom: none; }
+.tbl .go { color: var(--fui-text-disabled); width: 32px; }
+.tbl .addr { font-weight: 500; }
+.tbl .sub { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.tbl tr.archived td { color: var(--fui-text-3); }
+.tbl-tools { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--fui-stroke-2); }
+.tbl-tools .sp { flex: 1; }
+.tbl-tools select { height: 28px; padding: 0 6px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; max-width: 260px; }
+.seg2 { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-4); }
+.seg2 button { height: 24px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--fui-radius-sm); background: transparent; color: var(--fui-text-3); font-size: var(--fui-fs-sm); cursor: pointer; }
+.seg2 button.on { background: var(--fui-neutral-bg-1); border-color: var(--fui-stroke-2); color: var(--fui-text-1); font-weight: 600; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); cursor: pointer; }
+
+/* 客户资料：ERPNext 的表单分区，两列只读字段 */
+.section { padding: 16px; }
+.section + .section { border-top: 1px solid var(--fui-stroke-2); }
+.section h5 { margin: 0 0 12px; font-size: var(--fui-fs-md); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.section h5 .linkbtn { margin-left: auto; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; }
+.field .lbl { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.field .val { margin-top: 4px; min-height: 28px; padding: 4px 8px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-3); line-height: 20px; }
+
+/* 操作下拉 */
+.menu-wrap { position: relative; }
+.menu {
+  position: absolute; right: 0; top: 32px; z-index: 20; min-width: 180px; padding: 4px;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-flyout);
+}
+.menu button { width: 100%; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: none; border-radius: var(--fui-radius-md); background: none; color: var(--fui-text-1); font-size: var(--fui-fs-base); text-align: left; cursor: pointer; }
+.menu button:hover { background: var(--fui-neutral-hover); }
+.menu hr { margin: 4px 0; border: none; border-top: 1px solid var(--fui-stroke-2); }
+.menu .danger { color: var(--fui-danger-fg); }
+
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 16px; border-radius: var(--fui-radius-md); background: var(--fui-text-1); color: var(--fui-neutral-bg-1); font-size: var(--fui-fs-base); opacity: 0; pointer-events: none; transition: opacity .15s; }
+.toast.on { opacity: 1; }
+
+/* ═══════════════ 设计说明 ═══════════════ */
+.notes { max-width: 920px; margin: 0 auto; padding: 24px 20px 48px; line-height: 1.75; }
+.notes h2 { font-size: var(--fui-fs-xl); font-weight: 600; margin: 24px 0 8px; }
+.notes h2:first-child { margin-top: 0; }
+.notes h3 { font-size: var(--fui-fs-md); font-weight: 600; margin: 16px 0 4px; }
+.notes p, .notes li { color: var(--fui-text-2); }
+.notes table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.notes th, .notes td { padding: 6px 10px; border: 1px solid var(--fui-stroke-2); text-align: left; vertical-align: top; font-size: var(--fui-fs-base); }
+.notes th { background: var(--fui-neutral-bg-2); font-weight: 600; color: var(--fui-text-2); }
+.notes code { padding: 0 4px; border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3); font-size: var(--fui-fs-sm); }
+.q { padding: 10px 12px; border: 1px solid var(--fui-warning-stroke); border-radius: var(--fui-radius-md); background: var(--fui-warning-bg); }
+</style>
+</head>
+<body>
+<div class="demo-bar">
+  <b>Demo</b>
+  <span class="seg" id="viewSeg">
+    <button data-v="list">① 列表页</button>
+    <button data-v="form">② 客户整页</button>
+    <button data-v="notes">③ 设计说明</button>
+  </span>
+  <span class="sp"></span>
+  <span>示例数据随机生成 · 点列表任意一行进入客户整页</span>
+  <button class="btn" id="themeBtn" style="height:24px">暗色</button>
+</div>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ───────────── 示例数据（照 Customer / Ledger / DebtTransaction 的字段） ───────────── */
+const TODAY = new Date('2026-10-28T00:00:00')
+let seed = 7
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+const pick = a => a[Math.floor(rnd() * a.length)]
+const iso = d => d.toISOString().slice(0, 10)
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x }
+const daysSince = s => s ? Math.max(0, Math.round((TODAY - new Date(s + 'T00:00:00')) / 864e5)) : null
+
+const SUR = ['宏远', '鼎盛', '恒基', '金石', '华美', '安居', '万象', '锦程', '佳和', '盛世', '天成', '永信', '德茂', '瑞丰', '通达', '新禾']
+const SUF = ['建筑工程有限公司', '装饰工程有限公司', '建材商行', '家装工作室']
+const PERS = ['陈', '李', '王', '张', '刘', '周', '吴', '赵', '孙', '黄', '郑', '何']
+const GIV = ['建国', '海涛', '志强', '丽华', '秀英', '晓东', '国平', '春燕', '伟', '敏', '磊', '静']
+const ROAD = ['滨江路', '解放大道', '工业园三路', '东湖小区', '翠苑二期', '学府路', '金桥花园', '临江一号', '新城中央', '万科城']
+const TIERS = ['', 'A 价', 'B 价', '批发价']
+
+function makeCustomers() {
+  const list = []
+  for (let i = 1; i <= 46; i++) {
+    const r = rnd()
+    const type = r < .45 ? 'COMPANY' : r < .85 ? 'INDIVIDUAL' : 'RETAIL'
+    const name = type === 'COMPANY' ? pick(SUR) + pick(SUF) : type === 'RETAIL' ? `零售·${pick(PERS)}${pick(GIV)}` : pick(PERS) + pick(GIV)
+    const phone = rnd() < .9 ? `1${pick(['35', '38', '39', '58', '86', '77'])}${String(Math.floor(rnd() * 1e8)).padStart(8, '0')}` : ''
+    const status = rnd() < .08 ? 'INACTIVE' : 'ACTIVE'
+    const nLedgers = type === 'COMPANY' ? 1 + Math.floor(rnd() * 6) : 1 + Math.floor(rnd() * 2)
+    const c = { id: i, type, name, phone, status, priceTier: pick(TIERS), remark: rnd() < .3 ? '月底对账，财务联系人见电话' : '', createdAt: iso(addDays(TODAY, -200 - Math.floor(rnd() * 700))), ledgers: [], txs: [] }
+    // 每个送货地址一本账，流水按时间往前推
+    for (let k = 0; k < nLedgers; k++) {
+      const l = { id: i * 100 + k, address: `${pick(ROAD)}${1 + Math.floor(rnd() * 99)}号${pick(['', ' 3栋', ' 售楼部', ' B区'])}`, recipient: rnd() < .7 ? pick(PERS) + pick(GIV) : '', recipientPhone: rnd() < .6 ? `13${String(Math.floor(rnd() * 1e9)).padStart(9, '0')}` : '', status: rnd() < .15 ? 'ARCHIVED' : 'ACTIVE', txs: [] }
+      let bal = 0
+      const n = 2 + Math.floor(rnd() * 12)
+      let d = addDays(TODAY, -Math.floor(5 + rnd() * 140))
+      for (let t = 0; t < n; t++) {
+        d = addDays(d, Math.floor(rnd() * 18))
+        if (d > TODAY) break
+        const isDebt = bal <= 0 || rnd() < .6
+        let type = isDebt ? 'DEBT' : (rnd() < .12 ? 'WRITE_OFF' : 'PAYMENT')
+        let amount = isDebt ? Math.round(800 + rnd() * 18000) : Math.min(bal, Math.round(bal * (.3 + rnd() * .7)))
+        if (type === 'WRITE_OFF') amount = Math.min(bal, Math.round(5 + rnd() * 80))
+        if (amount <= 0) continue
+        bal += isDebt ? amount : -amount
+        const ymd = iso(d).replace(/-/g, '')
+        l.txs.push({ id: `${l.id}-${t}`, ledgerId: l.id, type, amount, date: iso(d), balance: bal,
+          orderNo: isDebt ? (rnd() < .12 ? `[${pick(['运费', '搬运费'])}]` : `XSCKD-${ymd}-${String(1 + Math.floor(rnd() * 60)).padStart(4, '0')}`) : '',
+          method: type === 'PAYMENT' ? pick(['微信', '支付宝', '转账', '现金']) : '', writeOffReason: type === 'WRITE_OFF' ? pick(['抹零', '优惠', '折让']) : '',
+          needsReview: type === 'WRITE_OFF' && rnd() < .3 })
+      }
+      // 已归档的地址都是结清了的；其余有一部分收齐 / 多收
+      if (bal > 0 && (l.status === 'ARCHIVED' || rnd() < .25)) {
+        const last = l.txs[l.txs.length - 1]
+        const over = l.status !== 'ARCHIVED' && rnd() < .2 ? Math.round(rnd() * 300) : 0
+        const day = addDays(new Date((last?.date ?? iso(TODAY)) + 'T00:00:00'), 3)
+        bal = -over
+        l.txs.push({ id: `${l.id}-z`, ledgerId: l.id, type: 'PAYMENT', amount: (last?.balance ?? 0) + over, date: iso(day > TODAY ? TODAY : day), balance: bal, method: '转账', orderNo: '' })
+      }
+      l.total = bal
+      // 这本账从哪天起一直欠着：余额最后一次由 ≤0 变成 >0 的那天
+      l.debtSince = ''
+      for (const t of l.txs) { if (t.balance <= 0) l.debtSince = ''; else if (!l.debtSince) l.debtSince = t.date }
+      l.lastTx = l.txs.length ? l.txs[l.txs.length - 1].date : ''
+      c.ledgers.push(l)
+      c.txs.push(...l.txs)
+    }
+    c.totalDebt = c.ledgers.reduce((s, l) => s + l.total, 0)
+    c.activeLedgers = c.ledgers.filter(l => l.status === 'ACTIVE').length
+    c.txs.sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)))
+    const debts = c.txs.filter(t => t.type === 'DEBT')
+    c.lastDebtDate = debts[0]?.date ?? ''
+    // 首次欠款日（账龄起点）：各本还欠着的账里最早的那天
+    c.debtSince = c.totalDebt > 0 ? c.ledgers.map(l => l.debtSince).filter(Boolean).sort()[0] ?? '' : ''
+    list.push(c)
+  }
+  return list
+}
+const CUSTOMERS = makeCustomers()
+
+const BUCKETS = [
+  { key: 'b1', label: '0–30 天', name: '正常', min: 0, max: 30, tone: 'gray' },
+  { key: 'b2', label: '31–60 天', name: '关注', min: 31, max: 60, tone: 'orange' },
+  { key: 'b3', label: '61–90 天', name: '逾期', min: 61, max: 90, tone: 'red' },
+  { key: 'b4', label: '90 天以上', name: '严重', min: 91, max: Infinity, tone: 'red' },
+]
+const bucketOf = c => {
+  if (c.totalDebt <= 0) return null
+  const d = daysSince(c.debtSince)
+  return d == null ? null : BUCKETS.find(b => d >= b.min && d <= b.max)
+}
+const TYPE_LABEL = { COMPANY: '公司', INDIVIDUAL: '个人', RETAIL: '零售' }
+const TX_LABEL = { DEBT: '欠款', PAYMENT: '收款', WRITE_OFF: '减免' }
+
+/** 客户状态 = 一个 indicator：颜色只来自这里 */
+function statusOf(c) {
+  if (c.status === 'INACTIVE') return { text: '不活跃', tone: 'gray' }
+  if (c.totalDebt < 0) return { text: '有结余', tone: 'blue' }
+  if (c.totalDebt === 0) return { text: '已结清', tone: 'green' }
+  const b = bucketOf(c)
+  if (!b) return { text: '欠款', tone: 'orange' }
+  return { text: `${daysSince(c.debtSince)} 天 · ${b.name}`, tone: b.tone }
+}
+const yuan = (v, sign = false) => {
+  const s = Math.abs(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return (v < 0 ? (sign ? '−' : '-') : '') + '¥' + s
+}
+const amtCls = v => v > 0 ? 'amt-debt' : v < 0 ? 'amt-credit' : 'amt-zero'
+const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
+const I = {
+  back: '<svg class="i" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>',
+  prev: '<svg class="i" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>',
+  next: '<svg class="i" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg>',
+  plus: '<svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>',
+  print: '<svg class="i" viewBox="0 0 16 16"><path d="M4 6V2h8v4M4 12H2V7h12v5h-2M4 10h8v4H4z"/></svg>',
+  down: '<svg class="i" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>',
+  search: '<svg class="i" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>',
+  go: '<svg class="i" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg>',
+  x: '<svg class="i" viewBox="0 0 16 16" style="width:12px;height:12px"><path d="m4 4 8 8M12 4l-8 8"/></svg>',
+}
+
+/* ───────────── 状态 ───────────── */
+const S = {
+  view: 'list',
+  // 列表页（返回时原样保留：真实实现里 CustomerView 是 keep-alive）
+  q: '', bucket: '', type: '', state: 'debt', sort: 'debt', page: 1, pageSize: 20, kb: -1,
+  // 客户页
+  cid: null, tab: 'ledgers', showArchived: false, txLedger: '', txType: '', txLimit: 40, menu: false,
+}
+
+function filtered() {
+  const q = S.q.trim().toLowerCase()
+  const rows = CUSTOMERS.filter(c => {
+    if (S.state === 'inactive') { if (c.status !== 'INACTIVE') return false }
+    else if (c.status === 'INACTIVE') return false
+    if (S.state === 'debt' && c.totalDebt <= 0) return false
+    if (S.state === 'settled' && c.totalDebt !== 0) return false
+    if (S.state === 'credit' && c.totalDebt >= 0) return false
+    if (S.type && c.type !== S.type) return false
+    if (S.bucket && bucketOf(c)?.key !== S.bucket) return false
+    if (!q) return true
+    return c.name.toLowerCase().includes(q) || c.phone.includes(q) || !!hitLedger(c, q)
+  })
+  const by = {
+    debt: (a, b) => b.totalDebt - a.totalDebt,
+    age: (a, b) => (daysSince(b.debtSince) ?? -1) - (daysSince(a.debtSince) ?? -1),
+    recent: (a, b) => (b.lastDebtDate || '').localeCompare(a.lastDebtDate || ''),
+    name: (a, b) => a.name.localeCompare(b.name, 'zh-CN'),
+  }[S.sort]
+  return rows.sort(by)
+}
+function hitLedger(c, q) {
+  if (!q) return null
+  return c.ledgers.find(l => l.address.toLowerCase().includes(q) || l.recipient.includes(q) || l.recipientPhone.includes(q)) ?? null
+}
+
+/* ───────────── ① 列表页 ───────────── */
+function renderList() {
+  const active = CUSTOMERS.filter(c => c.status !== 'INACTIVE')
+  const debtors = active.filter(c => c.totalDebt > 0)
+  const total = debtors.reduce((s, c) => s + c.totalDebt, 0)
+  const rows = filtered()
+  const pages = Math.max(1, Math.ceil(rows.length / S.pageSize))
+  if (S.page > pages) S.page = pages
+  const paged = rows.slice((S.page - 1) * S.pageSize, S.page * S.pageSize)
+  const q = S.q.trim().toLowerCase()
+  const maxDebt = Math.max(1, ...debtors.map(c => c.totalDebt))
+  const maxDays = Math.max(1, ...debtors.map(c => Math.min(daysSince(c.debtSince) ?? 0, 365)))
+
+  const sideItem = (on, attrs, dot, name, num, amt) =>
+    `<button class="side-item ${on ? 'on' : ''}" ${attrs}>${dot}<span class="name">${name}</span>${amt ? `<span class="amt tnum">${amt}</span>` : ''}<span class="num tnum">${num}</span></button>`
+  const toneVar = t => ({ gray: 'var(--fui-text-3)', orange: 'var(--fui-warning-fg)', red: 'var(--fui-danger-fg)' }[t])
+
+  const chips = []
+  if (S.bucket) chips.push(['账龄', BUCKETS.find(b => b.key === S.bucket).label, 'bucket'])
+  if (S.type) chips.push(['类型', TYPE_LABEL[S.type], 'type'])
+  if (S.state !== 'all') chips.push(['状态', { debt: '有欠款', settled: '已结清', credit: '有结余', inactive: '不活跃' }[S.state], 'state'])
+
+  return `
+  <div class="page-head">
+    <div class="grow"><div class="title-row"><h1>客户往来</h1></div></div>
+    <div class="actions">
+      <button class="btn" onclick="toast('导出（同现在）')">导出</button>
+      <button class="btn primary" onclick="toast('新建客户：沿用快速建档弹窗，建好后直接进入客户整页')">${I.plus}新建客户</button>
+    </div>
+  </div>
+  <div class="list-wrap">
+    <aside class="side">
+      <div class="side-total">
+        <div class="lbl">待收欠款总额</div>
+        <div class="val tnum">${yuan(total)}</div>
+        <div class="sub tnum">${debtors.length} 位客户 · ${active.reduce((s, c) => s + c.activeLedgers, 0)} 个送货账本</div>
+      </div>
+      <div class="side-group">
+        <h6>账龄</h6>
+        ${BUCKETS.map(b => {
+          const hit = debtors.filter(c => bucketOf(c)?.key === b.key)
+          return sideItem(S.bucket === b.key, `onclick="setF('bucket','${b.key}')"`, `<span class="dot" style="background:${toneVar(b.tone)}"></span>`, `${b.label} <span class="muted">${b.name}</span>`, hit.length, yuan(hit.reduce((s, c) => s + c.totalDebt, 0)).replace(/\.\d\d$/, ''))
+        }).join('')}
+      </div>
+      <div class="side-group">
+        <h6>客户类型</h6>
+        ${['COMPANY', 'INDIVIDUAL', 'RETAIL'].map(t => sideItem(S.type === t, `onclick="setF('type','${t}')"`, '', TYPE_LABEL[t], active.filter(c => c.type === t).length)).join('')}
+      </div>
+      <div class="side-group">
+        <h6>状态</h6>
+        ${[['debt', '有欠款', active.filter(c => c.totalDebt > 0).length], ['settled', '已结清', active.filter(c => c.totalDebt === 0).length], ['credit', '有结余', active.filter(c => c.totalDebt < 0).length], ['inactive', '不活跃', CUSTOMERS.length - active.length]]
+          .map(([k, n, cnt]) => sideItem(S.state === k, `onclick="setF('state','${k}')"`, '', n, cnt)).join('')}
+      </div>
+    </aside>
+
+    <section class="main">
+      <div class="filter-row">
+        <label class="search">${I.search}<input id="q" value="${esc(S.q)}" placeholder="客户名、电话、工地地址、收货人" oninput="S.q=this.value;S.page=1;S.kb=-1;render(true)"></label>
+        ${chips.map(([k, v, f]) => `<span class="chip">${k}：<b>${v}</b><button title="去掉" onclick="setF('${f}', ${f === 'state' ? "'all'" : "''"})">${I.x}</button></span>`).join('')}
+        ${chips.length || S.q ? `<button class="linkbtn" onclick="clearF()">清除筛选</button>` : ''}
+        <span class="sp"></span>
+        <label class="sort">排序
+          <select onchange="S.sort=this.value;S.page=1;render()">
+            ${[['debt', '待收欠款 ↓'], ['age', '账龄 ↓'], ['recent', '最近赊销 ↓'], ['name', '客户名称']].map(([v, l]) => `<option value="${v}" ${S.sort === v ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+        </label>
+      </div>
+
+      <div class="card">
+        <div class="lgrid lhead"><span>客户</span><span>类型</span><span>账龄</span><span class="right">待收欠款</span><span>最近赊销</span></div>
+        ${paged.map((c, i) => {
+          const st = statusOf(c)
+          const b = bucketOf(c), days = daysSince(c.debtSince)
+          const bk = b ? `bk-${b.key}` : ''
+          // 和现在一样：账龄超过一年按满格画，欠款按所有待收客户里最多的那位归一
+          const ageW = b ? Math.max(3, Math.min(days, 365) / maxDays * 100) : 0
+          const debtW = c.totalDebt > 0 ? Math.max(3, c.totalDebt / maxDebt * 100) : 0
+          const hit = q && !(c.name.toLowerCase().includes(q) || c.phone.includes(q)) ? hitLedger(c, q) : null
+          return `<div class="lgrid row ${c.status === 'INACTIVE' ? 'inactive' : ''} ${S.kb === i ? 'kb' : ''}" tabindex="0" data-i="${i}" onclick="openCustomer(${c.id})" onkeydown="if(event.key==='Enter')openCustomer(${c.id})">
+            <div class="r-name"><div class="n">${esc(c.name)}</div>
+              <div class="s tnum">${hit ? `<span class="hit">工地：${esc(hit.address)}${hit.recipient ? `（${esc(hit.recipient)}）` : ''}</span>` : esc(c.phone || '未填电话')}</div></div>
+            <div class="r-type"><div class="muted">${TYPE_LABEL[c.type]}</div><div class="s tnum">${c.activeLedgers} 个账本</div></div>
+            <div class="bar-cell ${bk}"><span class="ind ${st.tone}">${st.text}</span><span class="bar-track"><span class="bar-fill" style="width:${ageW}%"></span></span></div>
+            <div class="bar-cell ${bk}"><span class="bar-track"><span class="bar-fill end" style="width:${debtW}%"></span></span><span class="tnum r-amt ${amtCls(c.totalDebt)}">${yuan(c.totalDebt)}</span></div>
+            <span class="tnum muted">${c.lastDebtDate || '—'}</span>
+          </div>`
+        }).join('') || `<div class="empty">没有符合条件的客户 <button class="linkbtn" onclick="clearF()">清除筛选</button></div>`}
+        <div class="lfoot">
+          <span class="tnum">共 ${rows.length} 位 · 合计 <b class="${amtCls(1)}">${yuan(rows.reduce((s, c) => s + c.totalDebt, 0))}</b></span>
+          <span class="kbd-hint"><kbd>↑</kbd><kbd>↓</kbd> 选择 · <kbd>Enter</kbd> 打开 · <kbd>/</kbd> 搜索</span>
+          <span class="sp"></span>
+          <span class="pg">${Array.from({ length: pages }, (_, k) => `<button class="${S.page === k + 1 ? 'on' : ''}" onclick="S.page=${k + 1};render()">${k + 1}</button>`).join('')}</span>
+        </div>
+      </div>
+    </section>
+  </div>`
+}
+
+/* ───────────── ② 客户整页 ───────────── */
+function renderForm() {
+  const rows = filtered()
+  let c = CUSTOMERS.find(x => x.id === S.cid)
+  if (!c) { c = rows[0] || CUSTOMERS[0]; S.cid = c.id }
+  const pos = rows.findIndex(x => x.id === c.id)
+  const prev = pos > 0 ? rows[pos - 1] : null
+  const next = pos >= 0 && pos < rows.length - 1 ? rows[pos + 1] : null
+  const st = statusOf(c)
+  const year = iso(addDays(TODAY, -365))
+  const debt12 = c.txs.filter(t => t.type === 'DEBT' && t.date >= year).reduce((s, t) => s + t.amount, 0)
+  const paid12 = c.txs.filter(t => t.type === 'PAYMENT' && t.date >= year).reduce((s, t) => s + t.amount, 0)
+  const reviews = c.txs.filter(t => t.needsReview).length
+  const archived = c.ledgers.filter(l => l.status === 'ARCHIVED').length
+  const days = daysSince(c.debtSince)
+
+  return `
+  <div class="page-head">
+    <div class="grow">
+      <div class="crumb"><a onclick="go('list')">客户往来</a> / ${TYPE_LABEL[c.type]}客户</div>
+      <div class="title-row"><h1 title="${esc(c.name)}">${esc(c.name)}</h1><span class="ind ${st.tone}">${st.text}</span></div>
+    </div>
+    <div class="actions">
+      <span class="pager-pos tnum" title="按列表当前的筛选和排序">${pos >= 0 ? `${pos + 1} / ${rows.length}` : '不在当前筛选里'}</span>
+      <button class="btn icon" ${prev ? '' : 'disabled'} title="${prev ? `上一位：${esc(prev.name)}（Alt+↑）` : '已是第一位'}" onclick="openCustomer(${prev?.id})">${I.prev}</button>
+      <button class="btn icon" ${next ? '' : 'disabled'} title="${next ? `下一位：${esc(next.name)}（Alt+↓）` : '已是最后一位'}" onclick="openCustomer(${next?.id})">${I.next}</button>
+      <button class="btn" onclick="toast('打开对账单打印预览（现在抽屉里那个弹窗原样搬过来）')">${I.print}打印对账单</button>
+      <span class="menu-wrap">
+        <button class="btn" onclick="S.menu=!S.menu;render()">操作${I.down}</button>
+        ${S.menu ? `<div class="menu" onmouseleave="S.menu=false;render()">
+          <button onclick="toast('进入详细建档页 /debt/customer-profile/${c.id}')">编辑客户资料</button>
+          <button onclick="toast('复制电话 ${esc(c.phone)}')">复制电话</button>
+          <hr><button class="danger" onclick="toast('设为不活跃（同现在，要确认）')">${c.status === 'INACTIVE' ? '恢复为活跃客户' : '设为不活跃客户'}</button></div>` : ''}
+      </span>
+      <button class="btn primary" onclick="toast('新建送货账本：进详细建档页 ?add=1')">${I.plus}新建送货账本</button>
+    </div>
+  </div>
+
+  <div class="form-wrap">
+    <section class="card dash">
+      <div class="figs">
+        <div class="fig"><div class="lbl">${c.totalDebt < 0 ? '客户结余' : '待收欠款'}</div><div class="val tnum ${amtCls(c.totalDebt)}">${yuan(Math.abs(c.totalDebt))}</div><div class="sub">${c.activeLedgers} 个送货账本合计</div></div>
+        <div class="fig"><div class="lbl">账龄</div><div class="val tnum">${days != null ? `${days} 天` : '—'}</div><div class="sub tnum">${c.debtSince ? `起欠于 ${c.debtSince}` : '当前没有欠款'}</div></div>
+        <div class="fig"><div class="lbl">近 12 个月赊销</div><div class="val tnum">${yuan(debt12)}</div><div class="sub tnum">最近一笔 ${c.lastDebtDate || '—'}</div></div>
+        <div class="fig"><div class="lbl">近 12 个月收款</div><div class="val tnum amt-paid">${yuan(paid12)}</div><div class="sub tnum">回款率 ${debt12 ? Math.round(paid12 / debt12 * 100) : 0}%</div></div>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      ${[['ledgers', '送货地址账本', c.ledgers.length], ['txs', '往来流水', c.txs.length], ['profile', '客户资料', '']].map(([k, l, n]) =>
+        `<button class="tab ${S.tab === k ? 'on' : ''}" role="tab" onclick="setTab('${k}')">${l}${n !== '' ? `<span class="c tnum">${n}</span>` : ''}</button>`).join('')}
+      <span class="sp"></span>
+      ${reviews ? `<button class="linkbtn review" onclick="S.txType='review';S.txLimit=40;setTab('txs')"><span class="ind orange">${reviews} 笔待复核</span></button>` : ''}
+    </nav>
+
+    ${S.tab === 'ledgers' ? renderLedgers(c, archived) : S.tab === 'txs' ? renderTxs(c) : renderProfile(c)}
+  </div>`
+}
+
+function renderLedgers(c, archived) {
+  const list = c.ledgers.filter(l => S.showArchived || l.status === 'ACTIVE')
+  const sum = list.reduce((s, l) => s + l.total, 0)
+  return `<section class="card">
+    <div class="tbl-tools">
+      <span class="muted">点一行打开这个地址的账本（记欠款、记收款都在那里）</span>
+      <span class="sp"></span>
+      ${archived ? `<label class="check"><input type="checkbox" ${S.showArchived ? 'checked' : ''} onchange="S.showArchived=this.checked;render()">显示已归档（${archived}）</label>` : ''}
+    </div>
+    <table class="tbl">
+      <thead><tr><th class="idx">#</th><th>送货地址</th><th>收货人</th><th>状态 / 账龄</th><th>最近交易</th><th class="num">笔数</th><th class="num">余额</th><th class="go"></th></tr></thead>
+      <tbody>${list.map((l, i) => {
+        // 每本账自己的账龄：一位客户名下哪个工地拖得最久，一眼看出来
+        const ld = daysSince(l.debtSince), lb = ld == null ? null : BUCKETS.find(b => ld >= b.min && ld <= b.max)
+        const ind = l.status === 'ARCHIVED' ? ['已归档', 'gray'] : l.total > 0 ? (lb ? [`${ld} 天 · ${lb.name}`, lb.tone] : ['欠款', 'orange']) : l.total < 0 ? ['有结余', 'blue'] : ['已结清', 'green']
+        return `<tr class="click ${l.status === 'ARCHIVED' ? 'archived' : ''}" onclick="toast('跳到地址账本 /debt/ledger?focus=${l.id}')">
+          <td class="idx tnum">${i + 1}</td>
+          <td class="addr">${esc(l.address)}</td>
+          <td>${esc(l.recipient || c.name)}<div class="sub tnum">${esc(l.recipientPhone || c.phone || '')}</div></td>
+          <td><span class="ind ${ind[1]}">${ind[0]}</span></td>
+          <td class="tnum muted">${l.lastTx || '—'}</td>
+          <td class="num tnum">${l.txs.length}</td>
+          <td class="num tnum ${amtCls(l.total)}" style="font-weight:600">${yuan(l.total)}</td>
+          <td class="go">${I.go}</td></tr>`
+      }).join('') || `<tr><td colspan="8" class="empty">还没有送货账本</td></tr>`}</tbody>
+      ${list.length > 1 ? `<tfoot><tr><td></td><td colspan="5">合计</td><td class="num tnum ${amtCls(sum)}">${yuan(sum)}</td><td></td></tr></tfoot>` : ''}
+    </table>
+  </section>`
+}
+
+function renderTxs(c) {
+  const addr = id => c.ledgers.find(l => l.id === id)?.address ?? ''
+  const list = c.txs.filter(t => {
+    if (S.txLedger && String(t.ledgerId) !== S.txLedger) return false
+    if (S.txType === 'review') return !!t.needsReview
+    return !S.txType || t.type === S.txType
+  })
+  const desc = t => t.type === 'DEBT' ? t.orderNo : t.type === 'PAYMENT' ? `${t.method}收款` : `减免 · ${t.writeOffReason}`
+  return `<section class="card">
+    <div class="tbl-tools">
+      <select onchange="S.txLedger=this.value;S.txLimit=40;render()">
+        <option value="">全部送货地址（${c.ledgers.length}）</option>
+        ${c.ledgers.map(l => `<option value="${l.id}" ${S.txLedger === String(l.id) ? 'selected' : ''}>${esc(l.address)}</option>`).join('')}
+      </select>
+      <span class="seg2">${[['', '全部'], ['DEBT', '欠款'], ['PAYMENT', '收款'], ['WRITE_OFF', '减免'], ['review', '待复核']].map(([v, l]) =>
+        `<button class="${S.txType === v ? 'on' : ''}" onclick="S.txType='${v}';S.txLimit=40;render()">${l}</button>`).join('')}</span>
+      <span class="sp"></span><span class="muted tnum">${list.length} 笔</span>
+    </div>
+    <table class="tbl">
+      <thead><tr><th style="width:104px">日期</th><th style="width:84px">类型</th><th>单号 / 摘要</th>${S.txLedger ? '' : '<th>送货地址</th>'}<th class="num">发生额</th><th class="num">账本余额</th></tr></thead>
+      <tbody>${list.slice(0, S.txLimit).map(t => `<tr class="click" onclick="toast('跳到地址账本并定位这条流水')">
+        <td class="tnum">${t.date}</td>
+        <td><span class="ind ${t.type === 'DEBT' ? 'red' : t.type === 'PAYMENT' ? 'green' : 'orange'}">${TX_LABEL[t.type]}</span></td>
+        <td class="tnum">${esc(desc(t))}${t.needsReview ? ' <span class="ind orange" style="margin-left:4px">待复核</span>' : ''}</td>
+        ${S.txLedger ? '' : `<td class="muted">${esc(addr(t.ledgerId))}</td>`}
+        <td class="num tnum ${t.type === 'DEBT' ? 'amt-debt' : 'amt-paid'}">${t.type === 'DEBT' ? '+' : '−'}${yuan(t.amount)}</td>
+        <td class="num tnum">${yuan(t.balance)}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">没有符合条件的流水</td></tr>`}</tbody>
+    </table>
+    ${list.length > S.txLimit ? `<div class="lfoot"><span class="tnum">已显示 ${S.txLimit} / ${list.length} 笔</span><span class="sp"></span><button class="btn" style="height:24px" onclick="S.txLimit+=40;render()">加载更多</button></div>` : ''}
+  </section>`
+}
+
+function renderProfile(c) {
+  const f = (l, v) => `<div class="field"><div class="lbl">${l}</div><div class="val">${v || '<span class="muted">—</span>'}</div></div>`
+  return `<section class="card">
+    <div class="section"><h5>基本信息<button class="linkbtn" onclick="toast('进入详细建档页编辑')">编辑</button></h5>
+      <div class="fields">
+        ${f('客户名称', esc(c.name))}${f('客户类型', TYPE_LABEL[c.type])}
+        ${f('联系电话', `<span class="tnum">${esc(c.phone)}</span>`)}${f('指定价位', c.priceTier || '未指定（开单落到最近成交价）')}
+        ${f('状态', c.status === 'INACTIVE' ? '不活跃' : '活跃')}${f('建档日期', `<span class="tnum">${c.createdAt}</span>`)}
+      </div>
+    </div>
+    <div class="section"><h5>备注</h5><div class="field"><div class="val">${esc(c.remark) || '<span class="muted">没有备注</span>'}</div></div></div>
+  </section>`
+}
+
+/* ───────────── ③ 设计说明 ───────────── */
+function renderNotes() {
+  return `<div class="notes">
+  <h2>思路：列表 → 整页，跟 ERPNext 一样</h2>
+  <p>ERPNext 里没有「右侧滑出的详情」。不管是客户还是单据，都是两层：<b>列表视图</b>只负责找到人，点一行就<b>整页进入这份档案（Form）</b>，面包屑回列表，标题右边一对 ‹ › 在列表结果里前后翻。这次照这个改：</p>
+  <table>
+    <tr><th style="width:180px">ERPNext 的做法</th><th>放到客户往来里</th></tr>
+    <tr><td>List View + 左侧分组栏（Group By 计数）</td><td>原来顶部四张账龄大卡 + 过滤栏里的类型分段 + 两个开关，合并成左侧一栏「账龄 / 客户类型 / 状态」，每项带人数，点哪项筛哪项。页头只剩标题和按钮，表格首屏多出约 6 行。</td></tr>
+    <tr><td>Indicator（圆点 + 文字）</td><td>账龄列的彩色 chip 换成 indicator：<span class="ind red">106 天 · 严重</span> <span class="ind green">已结清</span> <span class="ind blue">有结余</span> <span class="ind gray">不活跃</span>。<b>账龄条、欠款条保留</b>（用户定），颜色跟账龄档走；类型胶囊改成灰字，下面带账本数。</td></tr>
+    <tr><td>Form 页：标题 + 状态 + 操作 ▾ + 主按钮</td><td>客户整页的页头：面包屑「客户往来 / 公司客户」、客户名、状态、‹ ›（带「3 / 46」位置）、打印对账单、操作 ▾（编辑资料、设为不活跃）、主按钮「新建送货账本」。</td></tr>
+    <tr><td>Form Dashboard</td><td>页头下面一条仪表板：待收欠款、账龄、近 12 个月赊销 / 收款，四格占满一行。<br>ERPNext 的「关联（Connections）」不单独做：账本数、流水数已经写在页签上，只剩「待复核」放到页签行最右边，有才显示，点了直接筛出待复核的流水。（第一版放在仪表板右栏，三行高把四个数字撑出一大片空白，2026-10-28 去掉）</td></tr>
+    <tr><td>Form Tabs + Child Table</td><td>三个页签：送货地址账本（子表，底部合计，已归档默认收起）｜往来流水（按地址、类型筛，「加载更多」）｜客户资料（只读两列字段，编辑进建档页）。</td></tr>
+  </table>
+
+  <h2>和现在比，去掉了什么</h2>
+  <ul>
+    <li><b>侧滑抽屉 <code>CustomerDetailDrawer</code></b>：整个不要了。抽屉是盖在页面上的一层（固定定位 + 遮罩 + <code>transform</code> 滑入），上次去掉 <code>backdrop-filter</code> 后字还是发虚，说明这一层本身容易被浏览器单独合成、降成灰度抗锯齿。客户整页就是普通页面，没有浮层，这类问题不会出现。</li>
+    <li><b>上下两段各自滚动</b>：抽屉里地址列表和流水各有一个滚动条。整页里分成两个页签，各占满一屏。</li>
+    <li><b>「查看」眼睛按钮</b>：整行可点，眼睛是多余的。（账龄条、欠款条保留）</li>
+    <li><b>重复的入口</b>：现在 <code>/debt/customer/:id</code>（客户账本管理页）和抽屉讲的是同一件事。改完后它就是这个客户整页，行菜单里的「在独立完整页面查看」也就不需要了。</li>
+  </ul>
+
+  <h2>落地要改的地方</h2>
+  <ul>
+    <li><code>CustomerView.vue</code>：左侧分组栏替换账龄卡和类型分段；行点击改成 <code>router.push('/debt/customer/:id')</code>；删抽屉相关状态。本页已经是 keep-alive，回来时筛选、排序、页码、滚动位置都在。</li>
+    <li><code>CustomerLedgersView.vue</code>（<code>/debt/customer/:id</code>）重做成客户整页。抽屉里的地址列表、流水表、对账单打印弹窗搬过来，数据接口不变（<code>getLedgersByCustomer</code> + 每本 <code>getLedgerTransactions</code>）。</li>
+    <li>‹ › 要知道列表的顺序：列表页把当前筛选后的 id 顺序放进一个小 store（或 sessionStorage），整页按它翻；直接打开链接、没有列表上下文时隐藏 ‹ ›。</li>
+    <li>旧地址 <code>/debt/customers?selected=:id</code> 重定向到 <code>/debt/customer/:id</code>。</li>
+    <li>「近 12 个月赊销 / 收款」「待复核数」前端用已经取回的流水算，后端不用改。</li>
+  </ul>
+
+  <h2>已定（2026-10-28）</h2>
+  <ol>
+    <li>左侧分组栏的「状态」默认停在「有欠款」，打开就是催收视角。</li>
+    <li>客户整页里不做「记收款」，记账仍在地址账本页，整页只负责看和跳转。</li>
+    <li>往来流水用「加载更多」，一次 40 笔，不分页；换地址 / 类型筛选时回到前 40 笔。</li>
+    <li>仪表板去掉右侧「关联」栏，四个数字占满一行；待复核挪到页签行右边。</li>
+    <li>列表页保留现在的账龄条、欠款条。</li>
+  </ol>
+  </div>`
+}
+
+/* ───────────── 渲染与交互 ───────────── */
+const app = document.getElementById('app')
+function render(keepSearchFocus) {
+  app.innerHTML = S.view === 'list' ? renderList() : S.view === 'form' ? renderForm() : renderNotes()
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === S.view))
+  if (keepSearchFocus) { const q = document.getElementById('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length) }
+}
+function go(v) { S.view = v; S.menu = false; render(); window.scrollTo(0, 0) }
+/** 侧栏点同一项 = 取消；状态取消后回到「全部」 */
+function setF(k, v) {
+  if (k === 'state') S.state = S.state === v && v !== 'all' ? 'all' : v
+  else S[k] = S[k] === v ? '' : v
+  S.page = 1; S.kb = -1; render()
+}
+function clearF() { S.q = ''; S.bucket = ''; S.type = ''; S.state = 'all'; S.page = 1; render() }
+function openCustomer(id) { if (id == null) return; S.cid = id; S.tab = 'ledgers'; S.txLedger = ''; S.txType = ''; S.txLimit = 40; S.showArchived = false; go('form') }
+function setTab(t) { S.tab = t; render() }
+let tt
+function toast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 2200) }
+
+document.getElementById('viewSeg').addEventListener('click', e => { const v = e.target.dataset?.v; if (v) go(v) })
+document.getElementById('themeBtn').addEventListener('click', e => {
+  document.documentElement.classList.toggle('dark')
+  e.target.textContent = document.documentElement.classList.contains('dark') ? '亮色' : '暗色'
+})
+document.addEventListener('keydown', e => {
+  if (S.view === 'list') {
+    if (e.key === '/' && document.activeElement?.id !== 'q') { e.preventDefault(); document.getElementById('q').focus(); return }
+    const rows = document.querySelectorAll('.row')
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      S.kb = Math.max(0, Math.min(rows.length - 1, S.kb + (e.key === 'ArrowDown' ? 1 : -1)))
+      render(); document.querySelectorAll('.row')[S.kb]?.focus()
+    }
+    if (e.key === 'Enter' && S.kb >= 0 && document.activeElement?.id === 'q') rows[S.kb]?.click()
+  } else if (S.view === 'form') {
+    if (e.key === 'Escape') go('list')
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault()
+      const rows = filtered(); const i = rows.findIndex(x => x.id === S.cid)
+      const t = rows[i + (e.key === 'ArrowDown' ? 1 : -1)]; if (t) openCustomer(t.id)
+    }
+  }
+})
+// #form / #notes 直接打开对应一屏（发链接给别人看时用）
+if (location.hash === '#form') { S.view = 'form'; S.cid = filtered()[2]?.id ?? null }
+else if (location.hash === '#notes') S.view = 'notes'
+render()
+</script>
+</body>
+</html>

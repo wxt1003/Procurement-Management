@@ -404,38 +404,31 @@ const settleState = computed<'edit' | 'owing' | 'done' | 'credit'>(() => {
 const waiveDisplay = computed(() =>
   form.waiveTouched ? form.waiveAmount : centsToMoney(Math.max(remainderCents.value, 0)))
 const waiveLeftCents = computed(() => remainderCents.value - waiveCents.value)
-/** 减免那一行下面的结果说明；复核提示也放这一行，输数字时结余条高度不变 */
+/** 减免金额右边的一句说明（结果 / 复核 / 出错），单行定高，输数字时结余条高度不变 */
 const waiveFoot = computed(() => {
   if (waiveErr.value) return { text: waiveErr.value, tone: 'error' }
   if (waiveCents.value > remainderCents.value) {
     return { text: `减免不能超过还差的 ¥${formatYuan(remainderCents.value)}`, tone: 'error' }
   }
-  const parts = [
-    waiveLeftCents.value <= 0 ? '减免后账本清零'
-      : waiveCents.value > 0 ? `减免 ¥${formatYuan(waiveCents.value)} 后仍欠 ¥${formatYuan(waiveLeftCents.value)}` : '',
-  ]
-  let warn = false
-  if (waiveCents.value > BIG_WRITE_OFF_CENTS) {
-    parts.push('大额减免，确认是坏账再选，保存后要复核')
-    warn = true
-  } else if (writeOffThreshold.value != null && waiveCents.value > moneyToCents(writeOffThreshold.value)) {
-    parts.push(`超过 ¥${writeOffThreshold.value.toLocaleString()}，保存后要管理员复核`)
-    warn = true
+  // 这行挨在减免金额输入框右边，地方只够一句：要复核就只说复核，结果看左上角的圆点和顶部「变动后」
+  if (waiveCents.value > BIG_WRITE_OFF_CENTS) return { text: '大额减免，确认是坏账；保存后要复核', tone: 'warn' }
+  if (writeOffThreshold.value != null && waiveCents.value > moneyToCents(writeOffThreshold.value)) {
+    return { text: `超过 ¥${writeOffThreshold.value.toLocaleString()}，保存后要管理员复核`, tone: 'warn' }
   }
-  return { text: parts.filter(Boolean).join('；'), tone: warn ? 'warn' : '' }
+  if (waiveLeftCents.value <= 0) return { text: '减免后账本清零', tone: '' }
+  return { text: waiveCents.value > 0 ? `减免后仍欠 ¥${formatYuan(waiveLeftCents.value)}` : '', tone: '' }
 })
 
-const settleClass = computed(() => {
-  if (waiving.value) return 'is-waive'
-  if (settleState.value === 'done' || (settleState.value === 'edit' && previewBalance.value === 0)) return 'is-done'
-  if (settleState.value === 'credit' || (settleState.value === 'edit' && previewBalance.value < 0)) return 'is-credit'
-  return ''
-})
-const settleIcon = computed(() => {
-  if (waiving.value) return 'tag'
-  if (settleClass.value === 'is-done') return 'checkmark-circle'
-  if (settleClass.value === 'is-credit' || settleState.value === 'edit') return 'info'
-  return 'clock'
+/**
+ * 结余条左边的状态圆点，按「保存后账本」的结果着色：还欠 = 橙、清零 = 绿、结余 = 蓝。
+ * 2026-10-28 按 ERPNext 的做法改：底色不再随状态变（以前选减免整条变橙），颜色只落在这一个圆点上
+ */
+const settleTone = computed<'warn' | 'ok' | 'info'>(() => {
+  if (waiving.value) return waiveLeftCents.value <= 0 ? 'ok' : 'warn'
+  if (settleState.value === 'done') return 'ok'
+  if (settleState.value === 'credit') return 'info'
+  if (settleState.value === 'edit') return previewBalance.value === 0 ? 'ok' : previewBalance.value < 0 ? 'info' : 'warn'
+  return 'warn'
 })
 const settleNote = computed(() => {
   if (settleState.value === 'edit') return '编辑一次只改这一条收款；要补减免，回账本新记一笔'
@@ -443,7 +436,7 @@ const settleNote = computed(() => {
   if (settleState.value === 'credit') return '多收的钱留在账本上，显示为客户结余'
   return paidCents.value > 0
     ? `保存后账本还欠 ¥${formatYuan(remainderCents.value)}，下次收款再结`
-    : '先输入实收；不收钱、只减免（坏账、整单折让）就选「减免掉」'
+    : '先输入实收；不收钱、只减免（坏账、整单折让）就选「记减免」'
 })
 
 function formatYuan(cents: number) {
@@ -582,7 +575,7 @@ function doSave(closeAfterSave: boolean) {
   orderSeqErr.value = mode === 'DEBT' && form.debtType === 'order' && !form.orderSeq.trim()
   methodErr.value = mode === 'PAYMENT' && amt > 0 && !form.method
   waiveErr.value = !waiving.value ? ''
-    : waiveCents.value <= 0 ? '减免金额要大于 0；不减免就选「留作欠款」'
+    : waiveCents.value <= 0 ? '减免金额要大于 0；不减免就选「保留欠款」'
       : waiveCents.value > remainderCents.value ? `减免不能超过还差的 ¥${formatYuan(remainderCents.value)}`
         : ''
   writeOffRemarkErr.value = remarkRequired.value && !form.remark.trim()
@@ -884,9 +877,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
             </div>
 
           <!-- 结余条：这次收完账本还剩多少、剩下的怎么处理（留作欠款 / 一并减免） -->
-          <div class="dtx-settle" :class="settleClass">
+          <div class="dtx-settle">
             <div class="dtx-settle-top">
-              <FluentIcon :name="settleIcon" :size="16" class="dtx-settle-icon" />
+              <span class="dtx-settle-dot" :class="`is-${settleTone}`" aria-hidden="true" />
               <span class="dtx-settle-msg">
                 <template v-if="settleState === 'owing'">
                   {{ paidCents > 0 ? '还差' : '账本待收' }} <b>¥{{ formatYuan(remainderCents) }}</b> 没收
@@ -908,16 +901,24 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                 </button>
               </span>
             </div>
-            <div class="dtx-settle-bottom">
-              <template v-if="waiving">
-                <label class="dtx-waive-amt" :class="{ 'is-invalid': waiveErr }" title="减免金额，默认等于还差的数，可以改小">
-                  <span>减</span>
+            <!-- 记减免：像 ERPNext 的表单一样一行一个字段，左边是字段名，右边是控件 -->
+            <div v-if="waiving" class="dtx-waive">
+              <div class="dtx-waive-row">
+                <label class="dtx-waive-lbl" for="dtx-waive-amount">减免金额</label>
+                <span class="dtx-waive-amt" :class="{ 'is-invalid': waiveErr }" title="默认等于还差的数，可以改小">
+                  <span class="dtx-waive-yen">¥</span>
                   <InputNumber ref="waiveInput" :model-value="waiveDisplay" :min="0" :max-fraction-digits="2"
                                mode="decimal" :use-grouping="false" :update-on-input="true"
-                               class="dtx-waive-num" aria-label="减免金额"
+                               input-id="dtx-waive-amount" class="dtx-waive-num"
                                @input="onWaiveInput"
                                @keydown.enter.prevent="focusNextTxInput('waive')" />
-                </label>
+                </span>
+                <span class="dtx-waive-foot" :class="waiveFoot.tone ? `is-${waiveFoot.tone}` : ''" :title="waiveFoot.text">
+                  {{ waiveFoot.text }}
+                </span>
+              </div>
+              <div class="dtx-waive-row">
+                <span class="dtx-waive-lbl">减免原因</span>
                 <span class="dtx-waive-reasons" role="radiogroup" aria-label="减免原因">
                   <button v-for="r in writeOffReasons" :key="r" type="button"
                           :class="['dtx-waive-reason', { active: form.writeOffReason === r }]"
@@ -928,10 +929,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                     {{ r }}
                   </button>
                 </span>
-              </template>
-              <span v-else class="dtx-settle-note">{{ settleNote }}</span>
+              </div>
             </div>
-            <div v-if="waiving" class="dtx-settle-foot" :class="waiveFoot.tone ? `is-${waiveFoot.tone}` : ''">{{ waiveFoot.text }}</div>
+            <span v-else class="dtx-settle-note">{{ settleNote }}</span>
           </div>
           </div>
         </Transition>
@@ -1254,7 +1254,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 /* 新建时能切「记欠款 / 记收款」、点「减免掉」：正文至少有最高那种（收款 + 减免）的高度，
    内容少的状态由备注框拉长补齐，切换时弹窗不忽高忽低。编辑时不能切，按内容走。 */
 .dtx-body.is-fixed {
-  min-height: 444px;
+  min-height: 458px;
 }
 
 .dtx-body.is-fixed .dtx-remark-field {
@@ -1629,35 +1629,21 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 /* ── 结余条：收完这笔账本还剩多少、剩下的怎么处理（2026-10-23，原型 debt-tx-v4.html） ──
-   上下两行高度固定，输金额时只换字；选了「减免掉」多一行小字说结果和复核。 */
+   2026-10-28 按 ERPNext 的表单思路重排：
+   · 底色始终中性，状态只用左上角一个圆点表示（ERPNext 的 indicator），不再整条变橙 / 变绿；
+   · 「保留欠款 / 记减免」是普通分段开关，两个选项选中时样子一样，不用颜色暗示哪个「危险」；
+   · 记减免时展开成两行字段：左边字段名、右边控件，金额右对齐、等宽数字，说明紧跟在金额后面。 */
 .dtx-settle {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 6px;
+  padding: 8px 12px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
   background-color: var(--fui-neutral-bg-2);
-  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.dtx-settle.is-waive {
-  background-color: var(--fui-warning-bg);
-  border-color: var(--fui-warning-stroke);
-}
-
-.dtx-settle.is-done {
-  background-color: var(--fui-success-bg);
-  border-color: var(--fui-success-stroke);
-}
-
-.dtx-settle.is-credit {
-  background-color: var(--fui-info-bg);
-  border-color: var(--fui-info-stroke);
-}
-
-.dtx-settle-top,
-.dtx-settle-bottom {
+.dtx-settle-top {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1665,14 +1651,16 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   min-width: 0;
 }
 
-.dtx-settle-icon {
+.dtx-settle-dot {
   flex-shrink: 0;
-  color: var(--fui-text-3);
+  width: 8px;
+  height: 8px;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-warning-fg);
 }
 
-.dtx-settle.is-waive .dtx-settle-icon { color: var(--fui-warning-fg); }
-.dtx-settle.is-done .dtx-settle-icon { color: var(--fui-success-fg); }
-.dtx-settle.is-credit .dtx-settle-icon { color: var(--fui-info-fg); }
+.dtx-settle-dot.is-ok { background-color: var(--fui-success-fg); }
+.dtx-settle-dot.is-info { background-color: var(--fui-info-fg); }
 
 .dtx-settle-msg {
   flex: 1;
@@ -1691,81 +1679,95 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   color: var(--fui-text-1);
 }
 
-.dtx-settle.is-done .dtx-settle-msg b { color: var(--fui-success-fg); }
-
+/* 分段开关：灰色轨道，选中的一格是白底实字 */
 .dtx-settle-choice {
   display: inline-flex;
   flex-shrink: 0;
   gap: 2px;
   padding: 2px;
-  border: 1px solid var(--fui-stroke-1);
   border-radius: var(--fui-radius-md);
-  background-color: var(--fui-neutral-bg-1);
+  background-color: var(--fui-neutral-bg-4);
 }
 
 .dtx-settle-opt {
-  height: 22px;
+  height: 24px;
   padding: 0 10px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--fui-radius-sm);
   background: transparent;
-  color: var(--fui-text-2);
+  color: var(--fui-text-3);
   font-family: inherit;
   font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .dtx-settle-opt:hover:not([aria-checked="true"]) {
-  background-color: var(--fui-neutral-hover);
   color: var(--fui-text-1);
 }
 
-.dtx-settle-opt.opt-keep[aria-checked="true"] {
-  background-color: var(--fui-neutral-bg-4);
+.dtx-settle-opt[aria-checked="true"] {
+  border-color: var(--fui-stroke-2);
+  background-color: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
   font-weight: 600;
 }
 
-.dtx-settle-opt.opt-waive[aria-checked="true"] {
-  background-color: var(--fui-warning-fg);
-  color: var(--fui-on-brand);
-  font-weight: 600;
-}
-
+/* 说明文字和状态文字左对齐（让出圆点 + 间距的 16px） */
 .dtx-settle-note {
-  flex: 1;
-  min-width: 0;
+  padding-left: 16px;
   font-size: var(--fui-fs-sm);
+  line-height: 16px;
   color: var(--fui-text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.dtx-waive {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--fui-stroke-2);
+}
+
+.dtx-waive-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  min-width: 0;
+}
+
+.dtx-waive-lbl {
+  flex-shrink: 0;
+  width: 56px;
+  padding-left: 16px;
+  box-sizing: content-box;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
 .dtx-waive-amt {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  width: 104px;
+  width: 120px;
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--fui-stroke-1);
   border-radius: var(--fui-radius-md);
   background-color: var(--fui-neutral-bg-1);
   box-sizing: border-box;
+  transition: border-color 0.12s ease;
 }
 
-.dtx-waive-amt:focus-within {
-  border-color: var(--fui-warning-fg);
-  box-shadow: 0 0 0 1px var(--fui-warning-fg);
-}
+.dtx-waive-amt:focus-within { border-color: var(--fui-stroke-focus-1); }
+.dtx-waive-amt.is-invalid { border-color: var(--fui-danger-fg); }
 
-.dtx-waive-amt.is-invalid {
-  border-color: var(--fui-danger-fg);
-}
-
-.dtx-waive-amt > span {
+.dtx-waive-yen {
   margin-right: 4px;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
@@ -1788,6 +1790,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   box-shadow: none;
   outline: none;
   background: transparent;
+  text-align: right;
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
   font-size: var(--fui-fs-base);
@@ -1795,15 +1798,30 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   color: var(--fui-text-1);
 }
 
+.dtx-waive-foot {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dtx-waive-foot.is-warn { color: var(--fui-warning-fg); font-weight: 500; }
+.dtx-waive-foot.is-error { color: var(--fui-danger-fg); font-weight: 500; }
+
 .dtx-waive-reasons {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   min-width: 0;
 }
 
+/* 原因是次要选择：选中用浅底 + 主色描边，不用实心填充，免得比上面的收款方式还抢眼 */
 .dtx-waive-reason {
-  height: 28px;
-  padding: 0 8px;
+  height: 24px;
+  padding: 0 10px;
   border: 1px solid var(--fui-stroke-1);
   border-radius: var(--fui-radius-md);
   background-color: var(--fui-neutral-bg-1);
@@ -1812,17 +1830,18 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-size: var(--fui-fs-sm);
   white-space: nowrap;
   cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
 }
 
 .dtx-waive-reason:hover:not(.active) {
-  border-color: var(--fui-warning-fg);
-  color: var(--fui-warning-fg);
+  border-color: var(--fui-brand);
+  color: var(--fui-brand);
 }
 
 .dtx-waive-reason.active {
-  border-color: var(--fui-warning-fg);
-  background-color: var(--fui-warning-fg);
-  color: var(--fui-on-brand);
+  border-color: var(--fui-brand);
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
   font-weight: 600;
 }
 
@@ -1832,26 +1851,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   outline-offset: 1px;
 }
 
-.dtx-settle-foot {
-  height: 16px;
-  font-size: var(--fui-fs-xs);
-  line-height: 16px;
-  color: var(--fui-text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dtx-settle-foot.is-warn { color: var(--fui-warning-fg); }
-.dtx-settle-foot.is-error { color: var(--fui-danger-fg); }
-
 .dtx-calc-split {
   margin-left: 4px;
   color: var(--fui-text-3);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dtx-settle { transition: none; }
 }
 
 .dtx-req {
