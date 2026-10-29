@@ -138,7 +138,7 @@ export function registerClientUpdateIpc(options: ClientUpdaterOptions) {
     if (!options.isHost()) throw new Error('本机不是主机')
     const pkg = readUpdatePackage(resolveUpdatesDir())
     if (!pkg || compareVersions(pkg.version, app.getVersion()) <= 0) throw new Error('没有比本机新的安装包')
-    scheduleInstall(installerPath(resolveUpdatesDir()), options.quit)
+    scheduleInstall(installerPath(resolveUpdatesDir(), pkg), options.quit)
   })
 
   ipcMain.handle(CLIENT_UPDATE_CHANNELS.download, async (_event, raw: unknown) => {

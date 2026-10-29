@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>登录页 v3 · ERPNext 风格精简版</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<style>
+/*
+ * 登录页 v3（2026-10-29）：用户觉得现版「略显复杂」，按 ERPNext 登录页的思路收成一张窄卡片。
+ * 颜色、字号、圆角全部引用 fluent-tokens.css，不写字面值。
+ * 外面一圈（场景切换、设计说明）是原型自己的壳，不属于登录页。
+ */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--fui-neutral-bg-4);
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-base);
+  font-size: var(--fui-fs-base);
+}
+
+/* ── 原型外壳 ── */
+.pt-bar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 24px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+.pt-bar h1 { margin: 0 12px 0 0; font-size: var(--fui-fs-md); font-weight: 600; }
+.pt-seg { display: inline-flex; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md); overflow: hidden; }
+.pt-seg button {
+  height: 28px; padding: 0 10px; border: none; border-right: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-2);
+  font-family: inherit; font-size: var(--fui-fs-sm); cursor: pointer;
+}
+.pt-seg button:last-child { border-right: none; }
+.pt-seg button.on { background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+.pt-label { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.pt-stage { display: flex; justify-content: center; padding: 24px; }
+.pt-notes {
+  max-width: 960px; margin: 0 auto 48px; padding: 16px 20px;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
+  font-size: var(--fui-fs-sm); line-height: 1.8; color: var(--fui-text-2);
+}
+.pt-notes h2 { margin: 0 0 4px; font-size: var(--fui-fs-md); color: var(--fui-text-1); }
+.pt-notes h3 { margin: 12px 0 0; font-size: var(--fui-fs-base); color: var(--fui-text-1); }
+.pt-notes ul { margin: 4px 0 0; padding-left: 20px; }
+.pt-notes code { font-size: var(--fui-fs-xs); padding: 0 4px; background: var(--fui-neutral-bg-3); border-radius: var(--fui-radius-sm); }
+
+/* ── 模拟的应用窗口（frame: false，960×640） ── */
+.win {
+  width: 960px; height: 640px;
+  display: flex; flex-direction: column;
+  background: var(--fui-neutral-bg-2);
+  border: 1px solid var(--fui-stroke-1);
+  box-shadow: var(--fui-shadow-dialog);
+  overflow: hidden;
+}
+
+/* ════════ 以下是登录页本身 ════════ */
+
+/* 顶部拖动条：只留窗口按钮，品牌不在这里重复 */
+.titlebar { flex: none; height: 32px; display: flex; justify-content: flex-end; }
+.win-btn {
+  width: 46px; height: 32px; padding: 0; border: none; background: transparent;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--fui-text-2); cursor: pointer;
+}
+.win-btn:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.win-btn.close:hover { background: var(--fui-danger-fg); color: var(--fui-on-brand); }
+.win-btn svg { width: 12px; height: 12px; }
+
+.main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px 48px; }
+
+/* 品牌：logo + 一句标题，放在卡片外面上方（ERPNext 的「Login to Frappe」） */
+.brand { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-bottom: 20px; }
+.brand-logo { width: 40px; height: 40px; object-fit: contain; }
+.brand h1 { margin: 0; font-size: var(--fui-fs-xl); font-weight: 600; color: var(--fui-text-1); }
+
+/* 卡片：边框不加阴影（规范） */
+.card {
+  width: 360px; padding: 24px;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+}
+.form { display: flex; flex-direction: column; gap: 16px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field-head { display: flex; align-items: center; justify-content: space-between; }
+.field label { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-2); }
+.caps { font-size: var(--fui-fs-xs); color: var(--fui-warning-fg); }
+
+/* 输入框：ERPNext 的灰底无边框，聚焦变白底 + 品牌色边框 */
+.ctrl {
+  position: relative; display: flex; align-items: center;
+  height: 32px; padding: 0 4px 0 10px;
+  background: var(--fui-neutral-bg-3);
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-md);
+  transition: background .12s ease, border-color .12s ease;
+}
+.ctrl:hover { background: var(--fui-neutral-bg-4); }
+.ctrl:focus-within { background: var(--fui-neutral-bg-1); border-color: var(--fui-brand); }
+.ctrl.is-err { border-color: var(--fui-danger-fg); }
+.ctrl input {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: none; outline: none; background: transparent;
+  color: var(--fui-text-1); font-family: inherit; font-size: var(--fui-fs-base);
+}
+.ctrl input::placeholder { color: var(--fui-text-disabled); }
+.ctrl input:disabled { color: var(--fui-text-disabled); }
+.eye {
+  width: 24px; height: 24px; padding: 0; border: none; border-radius: var(--fui-radius-md); background: transparent;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--fui-text-3); cursor: pointer;
+}
+.eye:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.eye svg { width: 16px; height: 16px; }
+
+.remember { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); cursor: pointer; width: fit-content; }
+.remember input { width: 14px; height: 14px; margin: 0; accent-color: var(--fui-brand); cursor: pointer; }
+
+/* 错误：只一行红字，不再是带底色的横幅 */
+.err { margin: -4px 0 0; font-size: var(--fui-fs-sm); color: var(--fui-danger-fg); }
+
+.submit {
+  height: 32px; border: none; border-radius: var(--fui-radius-md);
+  background: var(--fui-brand); color: var(--fui-on-brand);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-family: inherit; font-size: var(--fui-fs-base); font-weight: 500; cursor: pointer;
+}
+.submit:hover:not(:disabled) { background: var(--fui-brand-hover); }
+.submit:active:not(:disabled) { background: var(--fui-brand-pressed); }
+.submit:disabled { opacity: .6; cursor: not-allowed; }
+.spinner {
+  width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent;
+  border-radius: var(--fui-radius-full); animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* 连接有问题时才出现在卡片里：浅底提示 + 操作 */
+.conn-alert {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px 10px; border-radius: var(--fui-radius-md);
+  font-size: var(--fui-fs-sm); line-height: 1.6;
+}
+.conn-alert.is-unreachable { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.conn-alert.is-version-mismatch { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.conn-alert b { font-weight: 600; }
+.conn-alert .acts { display: flex; gap: 12px; }
+.link {
+  padding: 0; border: none; background: transparent; cursor: pointer;
+  font-family: inherit; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-brand);
+}
+.link:hover { text-decoration: underline; }
+
+/* 卡片下方一行：连接状态 · 版本 · 连接设置。正常时是灰字，不抢眼 */
+.foot {
+  width: 360px; margin-top: 12px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: var(--fui-fs-xs); color: var(--fui-text-3);
+}
+.dot { width: 6px; height: 6px; border-radius: var(--fui-radius-full); background: var(--fui-text-disabled); flex: none; }
+.foot.is-ok .dot { background: var(--fui-success-fg); }
+.foot.is-checking .dot { background: var(--fui-brand); animation: pulse 1s ease-in-out infinite alternate; }
+.foot.is-unreachable .dot { background: var(--fui-danger-fg); }
+.foot.is-version-mismatch .dot { background: var(--fui-warning-fg); }
+.foot .sep { color: var(--fui-text-disabled); }
+.foot .link { font-size: var(--fui-fs-xs); font-weight: 400; }
+.hint { margin-top: 4px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+@keyframes pulse { to { opacity: .35; } }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>登录页 v3 · 精简版</h1>
+  <span class="pt-label">场景</span>
+  <div class="pt-seg" id="scenes">
+    <button data-s="normal" class="on">首次登录</button>
+    <button data-s="remembered">记住了用户名</button>
+    <button data-s="error">密码错误</button>
+    <button data-s="loading">正在登录</button>
+    <button data-s="unreachable">服务未连接</button>
+    <button data-s="version">版本不一致</button>
+  </div>
+  <span class="pt-label">主题</span>
+  <div class="pt-seg" id="themes">
+    <button data-t="light" class="on">浅色</button>
+    <button data-t="dark">暗色</button>
+  </div>
+</div>
+
+<div class="pt-stage">
+  <div class="win">
+    <header class="titlebar">
+      <button class="win-btn" title="最小化"><svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1"/></svg></button>
+      <button class="win-btn" title="最大化"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor"/></svg></button>
+      <button class="win-btn close" title="关闭"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1"/></svg></button>
+    </header>
+
+    <main class="main">
+      <div class="brand">
+        <img class="brand-logo" src="../../../build/icon.ico" alt="" draggable="false">
+        <h1>登录 AIO DataCenter</h1>
+      </div>
+
+      <div class="card">
+        <form class="form" id="form" autocomplete="off">
+          <div id="connAlert"></div>
+
+          <div class="field">
+            <label for="u">用户名</label>
+            <div class="ctrl" id="uCtrl"><input id="u" placeholder="请输入用户名"></div>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label for="p">密码</label>
+              <span class="caps" id="caps" hidden>大写锁定已开启</span>
+            </div>
+            <div class="ctrl" id="pCtrl">
+              <input id="p" type="password" placeholder="请输入密码">
+              <button type="button" class="eye" id="eye" title="显示密码" tabindex="-1">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <label class="remember"><input type="checkbox" id="rem">记住用户名</label>
+
+          <p class="err" id="err" hidden></p>
+
+          <button type="submit" class="submit" id="submit">登录</button>
+        </form>
+      </div>
+
+      <div class="foot" id="foot"></div>
+      <div class="hint">忘记密码或开通账号，请联系系统管理员</div>
+    </main>
+  </div>
+</div>
+
+<div class="pt-notes">
+  <h2>设计说明</h2>
+  <p>按 ERPNext 登录页的思路：页面中间只放一张窄卡片，品牌一句话在卡片上方；连接正常时什么都不提示，出问题才在卡片里说清楚。</p>
+
+  <h3>和现版比，去掉了</h3>
+  <ul>
+    <li>背景的网格、两团光晕，左半边的渐变展示区和右上角装饰圆。</li>
+    <li>品牌区的「PRO」角标、英文副标题，标题栏里重复的 logo 和名字。</li>
+    <li>「全域进销存与经营数据中心」宣传语、三张功能介绍卡片（登录的人都是自己人，不需要看介绍）。</li>
+    <li>「IDENTITY VERIFICATION」小标签、「欢迎登录 / 请输入您的组织账号…」两行标题。</li>
+    <li>输入框前面的人像 / 锁图标、用户名的清空按钮、按钮里的箭头和按下缩放动画。</li>
+    <li>带底色的错误横幅（改成按钮上方一行红字）；底部带分割线的说明区（缩成一行灰字）。</li>
+  </ul>
+
+  <h3>保留的功能（一个不少）</h3>
+  <ul>
+    <li>窗口的最小化 / 最大化 / 关闭按钮和拖动区（窗口没有系统边框，必须自带）。</li>
+    <li>显示密码、大写锁定提示、记住用户名（记住了就直接落到密码框）。</li>
+    <li>连接状态：正常时卡片下方一行灰字「● 已连接本机数据服务 · v0.4.22 · 连接设置」；
+      服务未连接 / 版本不一致时卡片顶部出提示，带「重试」「连接设置」，版本不一致时登录按钮禁用。</li>
+    <li>「连接设置」只在桌面端出现，点开还是原来那个弹窗。</li>
+  </ul>
+
+  <h3>尺寸</h3>
+  <ul>
+    <li>卡片宽 360px、内边距 24px、只有边框没有阴影；输入框和按钮高 32px（和系统里其他控件一致，现版是 38px）。</li>
+    <li>输入框灰底无边框，聚焦变白底 + 品牌色边框（ERPNext 的做法）。</li>
+  </ul>
+
+  <h3>原型里的假数据</h3>
+  <ul>
+    <li>用户名随便填，密码填 <code>123456</code> 能登录成功，其他密码提示「用户名或密码错误」。</li>
+    <li>记住的用户名、服务端地址、版本号都是写死的样本。</li>
+  </ul>
+</div>
+
+<script>
+const $ = id => document.getElementById(id)
+const state = { scene: 'normal', loading: false }
+const VERSION = '0.4.22'
+
+function setConn(kind) {
+  const foot = $('foot'), alert = $('connAlert')
+  foot.className = `foot is-${kind}`
+  const settings = '<span class="sep">·</span><button type="button" class="link">连接设置</button>'
+  if (kind === 'ok') foot.innerHTML = `<span class="dot"></span><span>已连接本机数据服务</span><span class="sep">·</span><span>v${VERSION}</span>${settings}`
+  else if (kind === 'checking') foot.innerHTML = `<span class="dot"></span><span>正在连接本机数据服务…</span>`
+  else foot.innerHTML = `<span class="dot"></span><span>v${VERSION}</span>`
+  alert.innerHTML = ''
+  if (kind === 'unreachable') {
+    alert.innerHTML = `<div class="conn-alert is-unreachable"><span><b>服务未连接</b>：无法连接远程服务端 http://192.168.1.10:3001，请确认服务端已启动、地址正确</span>
+      <span class="acts"><button type="button" class="link" id="retry">重试</button><button type="button" class="link">连接设置</button></span></div>`
+    $('retry').onclick = () => { setConn('checking'); setTimeout(() => setConn('ok'), 900) }
+  }
+  if (kind === 'version-mismatch') {
+    alert.innerHTML = `<div class="conn-alert is-version-mismatch"><span><b>版本不一致</b>：客户端 ${VERSION}，服务端 0.4.23。请先升级到同一版本再登录</span></div>`
+  }
+  $('submit').disabled = state.loading || kind === 'version-mismatch'
+}
+
+function setError(text) {
+  $('err').hidden = !text
+  $('err').textContent = text || ''
+  $('pCtrl').classList.toggle('is-err', !!text)
+}
+
+function setLoading(on) {
+  state.loading = on
+  $('u').disabled = $('p').disabled = on
+  $('submit').innerHTML = on ? '<span class="spinner"></span><span>正在登录…</span>' : '登录'
+  $('submit').disabled = on || state.scene === 'version'
+}
+
+function applyScene(scene) {
+  state.scene = scene
+  setLoading(false)
+  setError('')
+  $('u').value = ''; $('p').value = ''; $('rem').checked = false
+  if (scene === 'remembered' || scene === 'error' || scene === 'loading') { $('u').value = 'zhangsan'; $('rem').checked = true }
+  if (scene === 'error') { $('p').value = '111111'; setError('用户名或密码错误') }
+  if (scene === 'loading') { $('p').value = '123456'; setLoading(true) }
+  setConn(scene === 'unreachable' ? 'unreachable' : scene === 'version' ? 'version-mismatch' : 'ok')
+  if (scene !== 'loading') ($('u').value ? $('p') : $('u')).focus()
+  document.querySelectorAll('#scenes button').forEach(b => b.classList.toggle('on', b.dataset.s === scene))
+}
+
+$('form').onsubmit = e => {
+  e.preventDefault()
+  if (!$('u').value.trim()) { setError('请输入用户名'); $('u').focus(); return }
+  if (!$('p').value) { setError('请输入密码'); $('p').focus(); return }
+  setError('')
+  setLoading(true)
+  setTimeout(() => {
+    setLoading(false)
+    if ($('p').value === '123456') {
+      $('submit').textContent = '登录成功（原型到此为止）'
+    } else {
+      setError('用户名或密码错误')
+      $('p').select()
+    }
+  }, 900)
+}
+$('u').oninput = $('p').oninput = () => setError('')
+$('eye').onclick = () => {
+  const show = $('p').type === 'password'
+  $('p').type = show ? 'text' : 'password'
+  $('eye').title = show ? '隐藏密码' : '显示密码'
+}
+const caps = e => { if (e.getModifierState) $('caps').hidden = !e.getModifierState('CapsLock') }
+$('p').addEventListener('keydown', caps)
+$('p').addEventListener('keyup', caps)
+$('p').addEventListener('blur', () => { $('caps').hidden = true })
+
+document.querySelectorAll('#scenes button').forEach(b => { b.onclick = () => applyScene(b.dataset.s) })
+document.querySelectorAll('#themes button').forEach(b => {
+  b.onclick = () => {
+    document.documentElement.classList.toggle('dark', b.dataset.t === 'dark')
+    document.querySelectorAll('#themes button').forEach(x => x.classList.toggle('on', x === b))
+  }
+})
+
+const params = new URLSearchParams(location.search)
+if (params.get('t') === 'dark') document.querySelector('#themes [data-t=dark]').click()
+applyScene(params.get('s') || 'normal')
+</script>
+</body>
+</html>

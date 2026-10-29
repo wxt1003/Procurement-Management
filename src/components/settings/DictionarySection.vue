@@ -4,6 +4,7 @@
  * 都是同一套交互：拖动排序后落库、被业务记录引用过的锁住不能删、底部就地添加。
  * 给了 api.setActive 的（目前只有付款方式）还能停用：锁住删不掉的也能从各处选项里拿掉。
  * 以前这三块在 SettingsView 里各抄了一遍模板和逻辑（约 250 行），改一处要改三处。
+ * 给了 autoSort 的（目前只有库位）列表上方多一个一键排序按钮，排完和拖动一样落库。
  */
 import { onMounted, ref } from 'vue'
 import { useToast } from 'primevue/usetoast'
@@ -53,6 +54,8 @@ const props = withDefaults(defineProps<{
   orderNoun?: string
   /** 区块底部的说明，每条一段 */
   hints?: string[]
+  /** 一键排序：按钮文字、确认框里说明排序规则的话、排序函数 */
+  autoSort?: { label: string; rule: string; sort: (names: string[]) => string[] }
 }>(), {
   hints: () => [],
   unusedText: '还没用过，可以删除',
@@ -116,6 +119,25 @@ async function persistOrder() {
   } finally {
     orderSaving.value = false
   }
+}
+
+/** 一键排序：会盖掉手动拖好的顺序，先确认；已经是这个顺序就不用存 */
+async function applyAutoSort() {
+  const autoSort = props.autoSort
+  if (!autoSort || orderSaving.value) return
+  const sorted = autoSort.sort([...items.value])
+  if (sorted.every((name, index) => items.value[index] === name)) {
+    toast.add({ severity: 'info', summary: `${props.noun}已经是这个顺序`, life: 1800 })
+    return
+  }
+  const ok = await askConfirm({
+    header: autoSort.label,
+    message: `${autoSort.rule}现在手动拖好的顺序会被替换，之后仍可拖动调整。`,
+    acceptLabel: '排序',
+  })
+  if (!ok) return
+  items.value = sorted
+  await persistOrder()
 }
 
 function cancelAdd() {
@@ -202,6 +224,12 @@ onMounted(load)
     </div>
     <!-- display: contents：展开时版面和没有这层一样；收起时 v-show 整块藏掉 -->
     <div v-show="sectionOpen" class="section-body">
+      <div v-if="autoSort && items.length > 1" class="dict-toolbar">
+        <Button size="small" severity="secondary" text :disabled="orderSaving" @click="applyAutoSort">
+          <FluentIcon name="arrow-sort" :size="14" />
+          <span>{{ autoSort.label }}</span>
+        </Button>
+      </div>
 
       <draggable
         v-model="items"
@@ -303,6 +331,9 @@ onMounted(load)
 
 <style scoped src="./settings-section.css"></style>
 <style scoped>
+/* 一键排序按钮：列表右上方，不抢列表的位置 */
+.dict-toolbar { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
+
 /* Method list */
 
 .method-list {

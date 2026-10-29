@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import packageJson from '../package.json'
 import { startApiServer, type ApiServerHandle } from './server'
-import { assertInstaller, compareVersions, importUpdatePackage, readUpdatePackage } from './clientUpdate'
+import { assertInstaller, compareVersions, importUpdatePackage, installerPath, readUpdatePackage, type UpdatePackage } from './clientUpdate'
 
 /** 拼一个只有版本资源字符串的假 exe：「键\0」（UTF-16LE）后按 4 字节对齐放值 */
 function fakeInstaller(productName: string, version: string) {
@@ -73,8 +73,29 @@ async function main() {
     assert.equal(download.headers.get('x-update-version'), packageJson.version)
     assert.ok(Buffer.from(await download.arrayBuffer()).equals(bytes), '下载内容应与导入的安装包一致')
 
+    // 旧包正被占用（客户端在下载、刚装过）时再次导入：不能报错，换成新包，旧文件删不掉就先留着
+    const heldPath = installerPath(updatesDir, pkg)
+    const held = fs.openSync(heldPath, 'r')
+    const bytes2 = fakeInstaller('AIO DataCenter', packageJson.version)
+    const source2 = path.join(tempDir, 'AIO DataCenter-Windows-Setup(2).exe')
+    fs.writeFileSync(source2, bytes2)
+    let pkg2: UpdatePackage
+    try {
+      pkg2 = await importUpdatePackage(updatesDir, source2)
+    } finally {
+      fs.closeSync(held)
+    }
+    assert.notEqual(installerPath(updatesDir, pkg2), heldPath)
+    assert.deepEqual(readUpdatePackage(updatesDir), pkg2)
+    const download2 = await fetch(`${baseUrl}/api/client-update/download`)
+    assert.ok(Buffer.from(await download2.arrayBuffer()).equals(bytes2), '再次导入后应下载新包')
+
+    // 没被占用时再导入，旧文件顺手删掉
+    const pkg3 = await importUpdatePackage(updatesDir, source)
+    assert.deepEqual(fs.readdirSync(updatesDir).sort(), [pkg3.file!, 'installer.json'].sort())
+
     // 安装包文件被动过（大小对不上）就当没有
-    fs.appendFileSync(path.join(updatesDir, 'installer.exe'), 'x')
+    fs.appendFileSync(installerPath(updatesDir, pkg3), 'x')
     assert.equal(readUpdatePackage(updatesDir), null)
 
     console.log('✓ 客户端自动升级测试通过')

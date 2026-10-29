@@ -304,7 +304,7 @@ const publicRoutes: RouteDef[] = [
         'Content-Length': String(pkg.size),
         'X-Update-Version': pkg.version,
       })
-      await pipeline(fs.createReadStream(installerPath(context.shared.updatesDir!)), res)
+      await pipeline(fs.createReadStream(installerPath(context.shared.updatesDir!, pkg)), res)
     },
   },
   {

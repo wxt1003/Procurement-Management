@@ -57,6 +57,7 @@ import {
 } from '../../domain/inboundReview'
 import type { PendingInboundGroup, PendingInboundLine, StockBatch } from '../../types'
 import { DF_CODE, useColorLabel } from '../../composables/useColorLabel'
+import { useSpecProfiles } from '../../composables/useSpecProfiles'
 
 const { colorLabel, toColorCode, dfLabel } = useColorLabel()
 
@@ -86,6 +87,17 @@ const router = useRouter()
 const appToast = useAppToast()
 
 const lines = computed(() => props.group.lines)
+
+/**
+ * 采购量、实收数量下面一行的换算结果（`33箱1片`），只读、供核对。
+ * 规格走商品绑定的 goodsSpecId，没有规格资料或单位对不上的行不显示
+ */
+const { describeRow } = useSpecProfiles()
+function boxTextOf(line: PendingInboundLine, qty: unknown): string {
+  const amount = Number(qty)
+  if (String(qty ?? '').trim() === '' || !(amount > 0)) return ''
+  return describeRow({ spec: line.spec, unit: line.unit, qty: amount, specId: line.goodsSpecId })?.boxText ?? ''
+}
 const isReturn = computed(() => props.group.isReturn)
 const check = computed(() => checkGroup(lines.value, props.draftOf, props.canViewCost))
 const totalQty = computed(() => lines.value.reduce((sum, line) => sum + line.remainingQty, 0))
@@ -803,19 +815,25 @@ function onKeydown(event: KeyboardEvent) {
             <span class="sub">{{ locationInfo(line).note }}</span>
           </div>
 
-          <span class="num muted">{{ line.remainingQty }}<span v-if="line.unit" class="unit">{{ line.unit }}</span></span>
+          <div class="stack">
+            <span class="num muted">{{ line.remainingQty }}<span v-if="line.unit" class="unit">{{ line.unit }}</span></span>
+            <span v-if="boxTextOf(line, line.remainingQty)" class="sub conv">{{ boxTextOf(line, line.remainingQty) }}</span>
+          </div>
 
-          <div class="qty-cell">
-            <input
-              v-if="canApprove"
-              v-model="draftOf(line).receivedQty"
-              class="fld fld--num" data-field="qty" inputmode="decimal"
-              :class="{ 'is-err': !!lineCheck(line).error, 'is-diff': !lineCheck(line).error && lineCheck(line).diff !== 0 }"
-              @focus="($event.target as HTMLInputElement).select()"
-              @input="onQtyInput(line)"
-            >
-            <span v-else class="ro num">{{ draftOf(line).receivedQty }}</span>
-            <span v-if="line.unit" class="unit">{{ line.unit }}</span>
+          <div class="stack">
+            <div class="qty-cell">
+              <input
+                v-if="canApprove"
+                v-model="draftOf(line).receivedQty"
+                class="fld fld--num" data-field="qty" inputmode="decimal"
+                :class="{ 'is-err': !!lineCheck(line).error, 'is-diff': !lineCheck(line).error && lineCheck(line).diff !== 0 }"
+                @focus="($event.target as HTMLInputElement).select()"
+                @input="onQtyInput(line)"
+              >
+              <span v-else class="ro num">{{ draftOf(line).receivedQty }}</span>
+              <span v-if="line.unit" class="unit">{{ line.unit }}</span>
+            </div>
+            <span v-if="boxTextOf(line, draftOf(line).receivedQty)" class="sub conv">{{ boxTextOf(line, draftOf(line).receivedQty) }}</span>
           </div>
 
           <div class="diff">
@@ -1048,9 +1066,10 @@ function onKeydown(event: KeyboardEvent) {
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md, 6px);
   overflow: hidden;
-  transition: border-color .12s ease, box-shadow .12s ease;
+  transition: border-color .12s ease;
 }
-.truck:focus-within { border-color: var(--fui-brand-border); box-shadow: var(--fui-shadow-card); }
+/* 卡片不加阴影（规范）：正在编辑的车只用品牌色边框标出来 */
+.truck:focus-within { border-color: var(--fui-brand-border); }
 .truck.is-blocked { border-color: var(--fui-warning-stroke); }
 .truck.is-done { border-color: var(--fui-success-stroke); }
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
@@ -1180,6 +1199,8 @@ function onKeydown(event: KeyboardEvent) {
 .qty-cell .fld { flex: 1; min-width: 0; }
 .qty-cell .ro { flex: 1; padding-right: 0; }
 .qty-cell .unit { flex: none; line-height: 28px; }
+/* 数量下面的换算结果（33箱1片）：右边贴齐数字 / 单位 */
+.sub.conv { justify-content: flex-end; padding: 0; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ro { display: block; height: 28px; line-height: 28px; padding: 0 8px; font-weight: 600; color: var(--fui-text-1); }
 .ro.num { text-align: right; }

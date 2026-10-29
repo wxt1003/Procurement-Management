@@ -49,6 +49,10 @@ import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import InboundTruckCard from '../components/stock/InboundTruckCard.vue'
 import InboundOrderLedger from '../components/stock/InboundOrderLedger.vue'
 import FreightAllocationDialog from '../components/stock/FreightAllocationDialog.vue'
+import InboundApproveConfirm, {
+  INBOUND_APPROVE_CONFIRM_GROUP,
+  type InboundApproveConfirmation,
+} from '../components/stock/InboundApproveConfirm.vue'
 import {
   approveInbound,
   getInboundOrders,
@@ -59,6 +63,7 @@ import { setBatchDisabled } from '../services/stockService'
 import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { getStorageLocations } from '../services/settingsService'
 import { useAppToast } from '../composables/useAppToast'
+import { useConfirm } from 'primevue/useconfirm'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import { usePermissions } from '../composables/usePermissions'
 import { useRouteTab } from '../composables/useRouteTab'
@@ -71,7 +76,11 @@ import {
   createDraft,
   describeQueueDay,
   formatCost,
+  defaultCostPrice,
+  isCostAdjusted,
+  isCostAllocated,
   lineAmount,
+  returnCostOf,
   syncDraftCost,
   type InboundLineDraft,
   type InboundReceipt,
@@ -85,6 +94,7 @@ import type {
 } from '../types'
 
 const appToast = useAppToast()
+const confirm = useConfirm()
 const route = useRoute()
 const router = useRouter()
 const { canApproveInbound, canViewCost } = usePermissions()
@@ -375,6 +385,8 @@ async function approve(group: PendingInboundGroup) {
     appToast.warn(group.isReturn ? '还不能退货' : '还不能入库', check.blocker, 3000)
     return
   }
+  // 2026-10-29 用户经常误点「审核入库」（过账后要红冲才能撤），点按钮和 Ctrl+Enter 都先确认一次
+  if (!(await confirmApprove(group, check))) return
   busyKey.value = group.key
   try {
     const order = await approveInbound({
@@ -403,6 +415,89 @@ async function approve(group: PendingInboundGroup) {
   } finally {
     busyKey.value = ''
   }
+}
+
+/** 审核前的确认框：按「商品信息 / 数量 / 单价」列出要过账的行。确认 → true，取消 / 关闭 → false */
+function confirmApprove(group: PendingInboundGroup, check: ReturnType<typeof checkGroup>): Promise<boolean> {
+  const showPrice = canViewCost.value
+  const units = [...new Set(check.selected.map(line => line.unit).filter(Boolean))]
+  const unit = units.length === 1 ? units[0] : ''
+  let qtyChanged = 0
+  let priceAdjusted = 0
+  let priceAllocated = 0
+  const rows = check.selected.map(line => {
+    const draft = draftOf(line)
+    const qty = Number(draft.receivedQty)
+    const qtyFrom = qty !== line.remainingQty ? line.remainingQty.toLocaleString() : null
+    if (qtyFrom != null) qtyChanged += 1
+    let price: string | null = null
+    let priceFrom: string | null = null
+    let priceNote = ''
+    if (showPrice) {
+      const cost = line.isReturn ? returnCostOf(line, draft).cost : (draft.costPrice.trim() === '' ? null : Number(draft.costPrice))
+      price = cost == null || !Number.isFinite(cost) ? null : formatCost(cost)
+      // 和卡片的口径一样：默认单价 = 进价 + 上车费，费用分摊算出来的单独算一类
+      const base = line.isReturn ? null : defaultCostPrice(line)
+      if (base != null && isCostAdjusted(line, draft)) {
+        priceFrom = formatCost(base)
+        if (isCostAllocated(line, draft)) {
+          priceNote = '费用分摊'
+          priceAllocated += 1
+        } else {
+          priceNote = '手动调整'
+          priceAdjusted += 1
+        }
+      }
+    }
+    return {
+      code: line.code,
+      detail: [line.brand, line.spec, draft.batch && `色号 ${draft.batch}`].filter(Boolean).join(' · '),
+      qty: qty.toLocaleString(),
+      unit: line.unit,
+      qtyFrom,
+      qtyReason: qtyFrom != null ? draft.diffReason : '',
+      price,
+      priceFrom,
+      priceNote,
+    }
+  })
+  const action = group.isReturn ? '退货' : '审核入库'
+  const changeParts: string[] = []
+  if (qtyChanged) {
+    const diff = `${check.diff > 0 ? '+' : ''}${check.diff.toLocaleString()}${unit}`
+    changeParts.push(`${qtyChanged} 行${group.isReturn ? '实退' : '实收'}与应收不同${check.diff ? `（合计 ${diff}）` : ''}`)
+  }
+  if (priceAdjusted) changeParts.push(`${priceAdjusted} 行单价手动调整`)
+  if (priceAllocated) changeParts.push(`${priceAllocated} 行单价含费用分摊`)
+  return new Promise(resolve => {
+    let settled = false
+    const settle = (value: boolean) => {
+      if (settled) return
+      settled = true
+      resolve(value)
+    }
+    confirm.require({
+      group: INBOUND_APPROVE_CONFIRM_GROUP,
+      header: group.isReturn ? '确认退货' : '确认审核入库',
+      accept: () => settle(true),
+      reject: () => settle(false),
+      onHide: () => settle(false),
+      inbound: {
+        header: group.isReturn ? '确认退货' : '确认审核入库',
+        supplier: group.supplierName || '未填供应商',
+        date: group.date,
+        rows,
+        showPrice,
+        totalQty: `${check.qty.toLocaleString()}${unit}`,
+        totalCost: showPrice && !group.isReturn && check.cost != null ? formatMoney(check.cost) : null,
+        changes: changeParts.length
+          ? { text: `${changeParts.join('，')}，划线的是原值`, tone: qtyChanged || priceAdjusted ? 'warn' : 'info' }
+          : null,
+        footnote: `${action}后立即${group.isReturn ? '扣减' : '计入'}库存，撤回只能红冲`,
+        acceptLabel: action,
+      },
+    } as InboundApproveConfirmation)
+  })
 }
 
 function toggle(key: string) {
@@ -676,6 +771,8 @@ watch(warehouseId, () => { void load(true) })
       :visible="freightVisible" :groups="freightGroups" :can-view-cost="canViewCost"
       @close="freightVisible = false" @apply="applyFreight" @open-order="openOrderFromFreight"
     />
+
+    <InboundApproveConfirm />
 
     <!-- ── 已入库 ── -->
     <InboundOrderLedger

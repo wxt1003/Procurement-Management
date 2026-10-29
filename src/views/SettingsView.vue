@@ -24,6 +24,7 @@ import DebtWriteOffSection from '../components/settings/DebtWriteOffSection.vue'
 import DictionarySection, { type DictionaryApi } from '../components/settings/DictionarySection.vue'
 import DatabaseBackupSection from '../components/settings/DatabaseBackupSection.vue'
 import DatabaseMaintenanceSection from '../components/settings/DatabaseMaintenanceSection.vue'
+import { sortStorageLocations } from '../domain/storageLocationOrder'
 
 const activeTab = ref<'general' | 'fields' | 'print' | 'database'>('general')
 /* 系统安全码、数据库备份 / 重建只给系统管理员（后端同样拦截）。
@@ -45,6 +46,12 @@ const storageLocationApi: DictionaryApi = {
   add: addStorageLocation,
   remove: deleteStorageLocation,
   reorder: reorderStorageLocations,
+}
+/** 库位「按编号排序」：TMP 第一，A0、A1 … A10、B1 …，其他写法放最后 */
+const storageLocationSort = {
+  label: '按编号排序',
+  rule: 'TMP 排第一，其余按字母分组、组内按数字从小到大（A1 … A9、A10、B1 …），其他写法的库位放最后。',
+  sort: sortStorageLocations,
 }
 const feeNameApi: DictionaryApi = {
   list: getSalesFeeNames,
@@ -151,6 +158,7 @@ const purchaseFeeNameApi: DictionaryApi = {
         placeholder="如 A-01、二楼东"
         delete-effect="删除后入库时不能再选择它。"
         :api="storageLocationApi"
+        :auto-sort="storageLocationSort"
         :hints="['入库时库位选填；不选则沿用这批货现在的库位。入库后库存台账会显示每个批次放在哪。']"
       />
 

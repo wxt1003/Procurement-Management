@@ -70,6 +70,7 @@ declare module 'vue' {
     GoodsMergeDialog: typeof import('./components/stock/GoodsMergeDialog.vue')['default']
     GoodsMergeHistoryPanel: typeof import('./components/stock/GoodsMergeHistoryPanel.vue')['default']
     GoodsPickerModal: typeof import('./components/purchase/GoodsPickerModal.vue')['default']
+    InboundApproveConfirm: typeof import('./components/stock/InboundApproveConfirm.vue')['default']
     InboundOrderDrawer: typeof import('./components/stock/InboundOrderDrawer.vue')['default']
     InboundOrderLedger: typeof import('./components/stock/InboundOrderLedger.vue')['default']
     InboundPrintSheet: typeof import('./components/print/InboundPrintSheet.vue')['default']
