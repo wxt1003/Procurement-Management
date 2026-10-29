@@ -38,6 +38,13 @@ export interface StockAlertRules {
    * 不备货，结存低是常态。备过货的编号哪怕偶尔也调货，照常预警
    */
   lowStockExcludeDirect: boolean
+  /**
+   * 调货开单追踪（2026-10-29 用户定）：审核入库时标了「追踪」的进货，入库满 trackDays 天还没有对上销售单，
+   * 在销售单列表页出横幅。池子和匹配规则见 directTrack.ts
+   */
+  trackEnabled: boolean
+  /** 入库满多少天还没开单就提醒，1~3650，默认 3 */
+  trackDays: number
   /** DF（没有色号的混池批次）在界面上显示成什么。只改显示，库里仍存 DF */
   dfLabel: string
 }
@@ -51,6 +58,8 @@ export const DEFAULT_STOCK_ALERT_RULES: StockAlertRules = {
   lowStockQty: 20,
   lowStockSalesDays: 90,
   lowStockExcludeDirect: true,
+  trackEnabled: true,
+  trackDays: 3,
   dfLabel: 'DF',
 }
 
@@ -80,6 +89,8 @@ export function getStockAlertRules(db: AppDatabase): StockAlertRules {
     lowStockQty: num('lowStockQty', value => Number.isFinite(value) && value >= 0),
     lowStockSalesDays: num('lowStockSalesDays', isDays),
     lowStockExcludeDirect: bool('lowStockExcludeDirect'),
+    trackEnabled: bool('trackEnabled'),
+    trackDays: num('trackDays', isDays),
     dfLabel: getDfLabel(db),
   }
 }
@@ -135,13 +146,13 @@ export function setStockAlertRules(db: AppDatabase, input: unknown): StockAlertR
   const patch = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {}
   const next: StockAlertRules = { ...getStockAlertRules(db) }
 
-  const readBool = (key: 'dfEnabled' | 'staleEnabled' | 'lowStockEnabled' | 'lowStockExcludeDirect', label: string) => {
+  const readBool = (key: 'dfEnabled' | 'staleEnabled' | 'lowStockEnabled' | 'lowStockExcludeDirect' | 'trackEnabled', label: string) => {
     if (patch[key] === undefined) return
     if (typeof patch[key] !== 'boolean') throw createValidationError(`${label}的开关应为是 / 否`)
     next[key] = patch[key] as boolean
   }
   const readNum = (
-    key: 'dfThresholdPct' | 'staleDays' | 'lowStockQty' | 'lowStockSalesDays',
+    key: 'dfThresholdPct' | 'staleDays' | 'lowStockQty' | 'lowStockSalesDays' | 'trackDays',
     valid: (value: number) => boolean,
     message: string,
   ) => {
@@ -155,10 +166,12 @@ export function setStockAlertRules(db: AppDatabase, input: unknown): StockAlertR
   readBool('staleEnabled', '呆滞提醒')
   readBool('lowStockEnabled', '低库存提醒')
   readBool('lowStockExcludeDirect', '低库存排除调货编号')
+  readBool('trackEnabled', '调货开单提醒')
   readNum('dfThresholdPct', value => Number.isInteger(value) && value >= 1 && value <= 100, 'DF 占比阈值应为 1 ~ 100 之间的整数')
   readNum('staleDays', isDays, '呆滞天数应为 1 ~ 3650 之间的整数')
   readNum('lowStockQty', value => Number.isFinite(value) && value >= 0 && value <= 1e9, '低库存阈值不能为负数')
   readNum('lowStockSalesDays', isDays, '低库存的「近 N 天卖过」应为 1 ~ 3650 之间的整数')
+  readNum('trackDays', isDays, '调货开单提醒的天数应为 1 ~ 3650 之间的整数')
   if (patch.dfLabel !== undefined) {
     const label = String(patch.dfLabel ?? '').trim()
     if (!label) throw createValidationError('DF 的显示名称不能为空；想恢复原样就填 DF')

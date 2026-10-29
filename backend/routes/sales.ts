@@ -7,12 +7,15 @@ import {
   getSalesOrder,
   getSalesOrders,
   getSalesStats,
+  getTrackPool,
   getWalkInLedger,
+  ignoreTrack,
   markSalesOrderPaid,
   postSalesOrder,
   prepareLedgerReturn,
   previewSalesReversal,
   resolvePrice,
+  restoreTrack,
   reverseSalesOrder,
   searchSalesGoods,
   searchSalesLedgers,
@@ -77,6 +80,22 @@ export const salesRoutes: RouteDef[] = [
       excludeWalkIn: query('excludeWalkIn') === '1',
       limit: readOptionalNumber(query('limit')),
     }),
+  },
+  /*
+   * 调货开单追踪清单（销售单列表页横幅点进去）。看谁都能看；忽略 / 恢复和开单同一个权限——
+   * 忽略就等于说「这批不用开单了」
+   */
+  {
+    method: 'GET', path: '/api/sales-orders/track-pool', auth: 'user', versionCheck: false,
+    handler: ({ db, query }) => getTrackPool(db, { tab: query('tab'), warehouseId: query('warehouseId') }),
+  },
+  {
+    method: 'POST', path: '/api/sales-orders/track-pool/:id/ignore', auth: OUTBOUND_CREATE, versionCheck: false,
+    handler: ({ db, id, user }) => { ignoreTrack(db, id(), user.id) },
+  },
+  {
+    method: 'POST', path: '/api/sales-orders/track-pool/:id/restore', auth: OUTBOUND_CREATE, versionCheck: false,
+    handler: ({ db, id }) => { restoreTrack(db, id()) },
   },
   // 系统内置的「散客」地址（首次访问时建档）
   { method: 'GET', path: '/api/sales-orders/walk-in', auth: 'user', versionCheck: false, handler: ({ db }) => getWalkInLedger(db) },

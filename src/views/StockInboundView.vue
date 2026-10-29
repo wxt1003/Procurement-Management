@@ -401,6 +401,7 @@ async function approve(group: PendingInboundGroup) {
       diff: order.diffQty,
       cost: order.totalCost,
       left: group.lines.length - check.selected.length,
+      tracked: group.isReturn ? 0 : check.selected.filter(line => draftOf(line).track).length,
       unit: [...new Set(group.lines.map(line => line.unit).filter(Boolean))].length === 1 ? group.lines[0].unit : '',
       date: group.date,
       supplierName: group.supplierName,

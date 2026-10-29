@@ -35,6 +35,7 @@ import {
 } from './stock'
 import { displayColorCode } from './stockAlertRules'
 import { unlinkFreightAllocation } from './freightAllocation'
+import { voidInboundTracks } from './directTrack'
 import { SUBMIT_STATUS, syncInboundStatus } from './inboundStatus'
 import {
   STOCK_INBOUND_SOURCE_TYPE,
@@ -360,6 +361,8 @@ export function reverseInboundOrder(
       .run(reversalId, id)
     restoreInboundRecords(db, items)
     unlinkFreightAllocation(db, id)
+    // 货没进来：进过调货开单追踪池、还没划掉的作废
+    voidInboundTracks(db, items.map(item => item.id), operator)
 
     writeLog(
       db,

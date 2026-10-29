@@ -7,6 +7,8 @@
 import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import { currentWarehouseParam } from '../composables/useCurrentWarehouse'
 import type {
+  DirectTrackPool,
+  DirectTrackTab,
   SalesMoreInfoDto,
   SalesCashierValue,
   PagedResult,
@@ -54,8 +56,23 @@ export async function getSalesStats(): Promise<SalesStats> {
       draftCount: 0, outDraftCount: 0, returnDraftCount: 0,
       debtAttentionCount: 0, debtAttentionOutCount: 0, debtAttentionReturnCount: 0,
       debtPendingCount: 0, debtPendingOutCount: 0, debtPendingReturnCount: 0,
+      trackOverdueCount: 0, trackDays: 3,
     }
   }
+}
+
+/* ── 调货开单追踪：销售单列表页横幅点进去的清单 ── */
+export async function getTrackPool(tab: DirectTrackTab): Promise<DirectTrackPool> {
+  const warehouseId = await currentWarehouseParam()
+  return apiGet<DirectTrackPool>(`/api/sales-orders/track-pool${toQueryString({ tab, warehouseId })}`)
+}
+
+export async function ignoreTrack(id: number): Promise<void> {
+  await apiPost(`/api/sales-orders/track-pool/${id}/ignore`, {})
+}
+
+export async function restoreTrack(id: number): Promise<void> {
+  await apiPost(`/api/sales-orders/track-pool/${id}/restore`, {})
 }
 
 /**

@@ -337,6 +337,8 @@ export function mergeGoods(db: AppDatabase, input: GoodsMergeInput, operatorId =
     /* 已发出的报价单改挂；被合并的档案连同库位、禁用记录一起删（售价级联删除） */
     const otherJson = JSON.stringify(others.map(g => g.id))
     db.prepare('UPDATE quote_items SET goods_id = ? WHERE goods_id IN (SELECT value FROM json_each(?))').run(target.id, otherJson)
+    // 调货开单追踪池跟着改挂，合并后开在保留编号上的单照样能对上
+    db.prepare('UPDATE direct_track_pool SET goods_id = ?, code = ? WHERE goods_id IN (SELECT value FROM json_each(?))').run(target.id, finalCode, otherJson)
     db.prepare('DELETE FROM stock_location_balances WHERE goods_id IN (SELECT value FROM json_each(?))').run(otherJson)
     db.prepare('DELETE FROM stock_batch_disabled WHERE goods_id IN (SELECT value FROM json_each(?))').run(otherJson)
     // 登记的新色号同已出完的色号一样不转移，跟着档案删（有结存的格子上面已经转过去了）

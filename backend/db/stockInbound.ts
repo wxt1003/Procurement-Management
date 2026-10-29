@@ -65,6 +65,7 @@ import {
 import { getBatchAverageCostCents } from './salesCost'
 import { resolveStorageLocation } from './storageLocation'
 import { displayColorCode } from './stockAlertRules'
+import { addToTrackPool } from './directTrack'
 
 export { SUBMIT_STATUS } from './inboundStatus'
 
@@ -392,6 +393,8 @@ export function approveInbound(
       locationSplits: Array<{ location: string; qty: number }>
       diffReason: string
       remark: string
+      /** 进调货开单追踪池（见 directTrack.ts）。退货行恒为 false */
+      track: boolean
     }
     const prepared: Prepared[] = []
     /** 这一批是退货（调货记录的负数行）还是入库；两种不能混在一次审核里 */
@@ -476,6 +479,7 @@ export function approveInbound(
           locationSplits: [],
           diffReason,
           remark: String(line?.remark ?? '').trim(),
+          track: false,
         })
         continue
       }
@@ -508,6 +512,7 @@ export function approveInbound(
         ...resolveInboundLocations(db, line, code, receivedQty),
         diffReason,
         remark: String(line?.remark ?? '').trim(),
+        track: line?.track === true,
       })
     }
 
@@ -558,6 +563,22 @@ export function approveInbound(
       const itemId = Number(itemResult.lastInsertRowid)
       // 这批货算过费用分摊的，把分摊记录标成已入库、记下实际入库单价（退货不分摊运费）
       if (!returning) linkFreightAllocation(db, recordId, orderId, item.costPrice)
+      if (item.track) {
+        addToTrackPool(db, {
+          inboundItemId: itemId,
+          recordId,
+          goodsId,
+          code: String(record.code ?? ''),
+          spec: String(record.spec ?? ''),
+          colorCode: item.colorCode,
+          unit: String(record.unit ?? ''),
+          qty: item.receivedQty,
+          warehouseId,
+          supplierName,
+          address: String(record.address ?? ''),
+          recordDate: String(record.date ?? ''),
+        })
+      }
 
       // goods_id = 0 的历史行（手填编号没挂档案）不产生库存流水——
       // 库存必须挂在真实商品上，否则台账里会冒出一个无主的格子
@@ -631,11 +652,13 @@ export function approveInbound(
       )
     }
 
+    const trackedLines = prepared.filter(item => item.track && Number(item.record.goods_id ?? 0) > 0).length
     const diffLines = prepared.filter(item => item.receivedQty !== Math.abs(roundQty(Number(item.record.qty ?? 0)))).length
     writeLog(
       db,
       `${returning ? '调货退货过账' : '入库过账'}：<strong>${escapeHtml(orderNo)}</strong>（${escapeHtml(supplierName)}）`
-      + `${prepared.length} 行${diffLines > 0 ? `，其中 ${diffLines} 行有差异` : ''}`,
+      + `${prepared.length} 行${diffLines > 0 ? `，其中 ${diffLines} 行有差异` : ''}`
+      + `${trackedLines > 0 ? `，${trackedLines} 行进入调货开单追踪` : ''}`,
       'purchase',
     )
     return getInboundOrder(db, orderId)

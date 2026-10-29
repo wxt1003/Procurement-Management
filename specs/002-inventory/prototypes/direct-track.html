@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>调货开单追踪 · demo v1</title>
+<link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   调货开单追踪 demo v1（2026-10-29）
+   调货是给某个客户定制的，开单数量 = 调货数量。审核入库时标了「追踪」的调货行进一个池子；
+   销售单过账时按「编号 + 数量」去池子里找，对上就划掉；满 3 天没被划掉的在销售单页出横幅，
+   看过可以忽略。平时不多一步操作。
+   背景卡片照上线的 InboundTruckCard / SalesOrderView 画，颜色、字号全部引用 fluent-tokens。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.stage { max-width: 1180px; margin: 0 auto; padding: 16px 20px 120px; }
+.ctrl {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 12px; font-size: var(--fui-fs-sm); color: var(--fui-text-3);
+}
+.ctrl .hint { margin-left: auto; }
+.btn {
+  height: 28px; padding: 0 10px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; cursor: pointer; white-space: nowrap;
+}
+.btn:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
+.btn--primary { border-color: var(--fui-brand); background: var(--fui-brand); color: var(--fui-on-brand); font-weight: 600; }
+.btn--primary:hover { background: var(--fui-brand-hover); color: var(--fui-on-brand); }
+.btn--sm { height: 24px; padding: 0 8px; font-size: var(--fui-fs-sm); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.today { display: inline-flex; align-items: center; gap: 6px; }
+.today b { font-family: var(--fui-font-number); color: var(--fui-text-1); }
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.muted { color: var(--fui-text-3); }
+
+/* ── 审核卡片（同 InboundTruckCard，只画和追踪有关的列） ── */
+.truck { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); overflow: hidden; }
+.truck + .truck { margin-top: 12px; }
+.receipt {
+  display: flex; align-items: center; gap: 8px; padding: 6px 16px;
+  background: var(--fui-success-bg); border-bottom: 1px solid var(--fui-success-stroke);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-2);
+}
+.receipt .ok { color: var(--fui-success-fg); font-weight: 600; }
+.receipt .trk { color: var(--fui-brand); font-weight: 500; }
+.truck-head {
+  display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 12px;
+  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+}
+.truck-head b { font-size: var(--fui-fs-base); color: var(--fui-text-1); }
+.truck-head .meta { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.truck-head .meta i { display: inline-block; width: 1px; height: 10px; margin: 0 8px; background: var(--fui-stroke-2); vertical-align: middle; }
+.truck-head .sp { flex: 1; }
+.approve-sum { font-size: var(--fui-fs-sm); color: var(--fui-text-2); white-space: nowrap; }
+
+.cols { --cols: 34px minmax(150px, 1fr) 96px 96px 88px 88px 112px 40px; }
+.thead, .line { display: grid; grid-template-columns: var(--cols); column-gap: 10px; padding: 0 12px; align-items: center; }
+.thead {
+  height: 26px; border-bottom: 1px solid var(--fui-stroke-subtle);
+  font-size: var(--fui-fs-xs); font-weight: 500; color: var(--fui-text-3); white-space: nowrap;
+}
+.thead .r, .line .r { text-align: right; }
+.thead .c, .line .c { text-align: center; }
+.line { min-height: 44px; padding-top: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--fui-stroke-subtle); font-size: var(--fui-fs-base); }
+.line:last-child { border-bottom: none; }
+.line:hover { background: var(--fui-neutral-hover); }
+.line.is-off { opacity: .5; }
+.line input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--fui-brand); }
+.stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.code { font-family: var(--fui-font-number); font-weight: 600; color: var(--fui-text-1); }
+.sub { font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.batch {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--fui-radius-sm);
+  background: var(--fui-neutral-bg-3); font-family: var(--fui-font-number); font-size: var(--fui-fs-sm); font-weight: 600;
+}
+.src-tag {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--fui-radius-sm);
+  font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
+}
+.src-tag--direct { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.src-tag--order { background: var(--fui-neutral-bg-3); color: var(--fui-text-2); }
+
+/* 「追踪开单」开关：只有调货行有；开 = 品牌色浅底，关 = 灰字 */
+.trk-toggle {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-3);
+  font: inherit; font-size: var(--fui-fs-sm); cursor: pointer; white-space: nowrap;
+}
+.trk-toggle .dot { width: 8px; height: 8px; border-radius: var(--fui-radius-full); border: 1px solid var(--fui-text-3); }
+.trk-toggle.is-on { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 500; }
+.trk-toggle.is-on .dot { border-color: var(--fui-brand); background: var(--fui-brand); }
+.trk-toggle:hover { border-color: var(--fui-brand); }
+
+/* ── 模拟开单 ── */
+.split2 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.card { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg); overflow: hidden; }
+.card-head {
+  display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--fui-stroke-2);
+}
+.card-head h2 { margin: 0; font-size: var(--fui-fs-md); font-weight: 600; }
+.card-head .sp { flex: 1; }
+.card-head .sub2 { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.card-body { padding: 12px 16px; }
+.tbl { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); }
+.tbl th {
+  height: 28px; padding: 0 8px; text-align: left; font-size: var(--fui-fs-xs); font-weight: 500; color: var(--fui-text-3);
+  border-bottom: 1px solid var(--fui-stroke-subtle); white-space: nowrap;
+}
+.tbl td { height: 36px; padding: 0 8px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: middle; }
+.tbl tr:last-child td { border-bottom: none; }
+.tbl .r { text-align: right; }
+.tbl .c { text-align: center; }
+.tbl tr.is-hit td { background: var(--fui-success-bg); }
+.tbl tr.is-done td { color: var(--fui-text-3); }
+.tbl input, .tbl select {
+  width: 100%; height: 28px; padding: 0 6px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; outline: none;
+}
+.tbl input:focus, .tbl select:focus { border-color: var(--fui-stroke-focus-1); }
+.tbl input.num { text-align: right; font-family: var(--fui-font-number); }
+.x-btn { width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-3); cursor: pointer; }
+.x-btn:hover { background: var(--fui-neutral-hover); color: var(--fui-danger-fg); }
+.so-foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); }
+.so-foot .sp { flex: 1; }
+.so-field { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.so-field input {
+  flex: 1; height: 28px; padding: 0 8px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; outline: none;
+}
+
+.st {
+  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: var(--fui-radius-sm);
+  font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
+}
+.st--open { background: var(--fui-neutral-bg-3); color: var(--fui-text-2); }
+.st--due { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.st--hit { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.st--ign { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+.log { margin: 12px 0 0; padding: 0; list-style: none; font-size: var(--fui-fs-sm); }
+.log li { padding: 6px 10px; border-left: 3px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); margin-top: 6px; border-radius: 0 var(--fui-radius-md) var(--fui-radius-md) 0; }
+.log li.ok { border-left-color: var(--fui-success-fg); }
+.log li.miss { border-left-color: var(--fui-text-3); }
+
+/* ── 销售单页 ── */
+.sk-bar {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 12px;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
+}
+.sk-bar h1 { margin: 0; font-size: var(--fui-fs-xl); font-weight: 600; }
+.sk-bar .desc { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.sk-bar .sp { flex: 1; }
+/* 横幅：样式同 SalesOrderView 的 .sd-pending（未付款横幅） */
+.sd-pending {
+  display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; margin-bottom: 8px;
+  border: 1px solid var(--fui-warning-stroke); border-radius: var(--fui-radius-md);
+  background: var(--fui-warning-bg); font-size: var(--fui-fs-sm); line-height: 1.6; color: var(--fui-text-2);
+}
+.sd-pending-icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--fui-warning-fg); }
+.sd-pending-text { display: flex; flex-wrap: wrap; column-gap: 12px; min-width: 0; }
+.sd-pending-text strong { color: var(--fui-text-1); font-weight: 600; }
+.sd-pending-link {
+  padding: 0; border: 0; background: none; font: inherit; font-weight: 600;
+  color: var(--fui-warning-fg); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.sd-pending-link:hover { color: var(--fui-text-1); }
+.fake-list {
+  height: 220px; display: flex; align-items: center; justify-content: center;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
+  color: var(--fui-text-3); font-size: var(--fui-fs-sm);
+}
+.empty-tip { padding: 10px 12px; margin-bottom: 8px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+
+/* ── 追踪清单弹窗 ── */
+.mask {
+  position: fixed; inset: 0; z-index: 80; display: none; align-items: flex-start; justify-content: center; padding-top: 72px;
+  background: color-mix(in srgb, var(--fui-text-1) 32%, transparent);
+}
+.mask.show { display: flex; }
+.dlg {
+  width: min(1000px, calc(100vw - 32px)); max-height: calc(100vh - 120px); display: flex; flex-direction: column;
+  background: var(--fui-neutral-bg-1); border-radius: var(--fui-radius-lg); box-shadow: var(--fui-shadow-dialog); overflow: hidden;
+}
+.dlg-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--fui-stroke-2); }
+.dlg-head h2 { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; }
+.dlg-head .sp { flex: 1; }
+.seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-3); }
+.seg button {
+  height: 24px; padding: 0 10px; border: 0; border-radius: var(--fui-radius-sm); background: transparent;
+  color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer; white-space: nowrap;
+}
+.seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-weight: 600; }
+.seg .n { margin-left: 4px; font-family: var(--fui-font-number); color: var(--fui-text-3); }
+.seg button.on .n.warn { color: var(--fui-warning-fg); }
+.dlg-body { overflow: auto; }
+.dlg-body .tbl td { height: 44px; }
+.dlg-foot { padding: 10px 16px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.addr { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.age-due { color: var(--fui-warning-fg); font-weight: 600; }
+.dlg-empty { padding: 40px 16px; text-align: center; color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
+.icon-x { width: 28px; height: 28px; border: 0; border-radius: var(--fui-radius-md); background: transparent; color: var(--fui-text-3); font-size: var(--fui-fs-lg); cursor: pointer; }
+.icon-x:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 90;
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 16px; border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); box-shadow: var(--fui-shadow-flyout);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-1); opacity: 0; transition: opacity .2s; pointer-events: none;
+}
+.toast.show { opacity: 1; pointer-events: auto; }
+.toast button { padding: 0; border: 0; background: none; color: var(--fui-brand); font: inherit; font-weight: 600; cursor: pointer; }
+
+.notes { max-width: 980px; margin: 0 auto; padding: 8px 20px 48px; }
+.notes h3 { margin: 20px 0 8px; font-size: var(--fui-fs-md); color: var(--fui-text-1); }
+.notes table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); }
+.notes th, .notes td { padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-subtle); text-align: left; vertical-align: top; }
+.notes th { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); font-weight: 500; }
+.notes ol, .notes ul { margin: 6px 0; padding-left: 20px; line-height: 1.8; font-size: var(--fui-fs-base); }
+.notes code { font-family: var(--fui-font-number); font-size: var(--fui-fs-sm); background: var(--fui-neutral-bg-3); padding: 0 4px; border-radius: var(--fui-radius-sm); }
+</style>
+</head>
+<body>
+
+<div class="pt-bar">
+  <h1>调货开单追踪</h1>
+  <span class="pt-milestone">demo v1 · 已定，已落 Vue</span>
+  <span class="pt-spacer"></span>
+  <a href="#" onclick="document.documentElement.classList.toggle('dark');return false">切换明暗</a>
+  <a href="index.html">← 返回原型目录</a>
+</div>
+
+<div class="pt-tabs">
+  <button class="pt-tab active" data-screen="s-card">① 待审核卡片：标记追踪</button>
+  <button class="pt-tab" data-screen="s-match">② 开销售单：池子自动划掉</button>
+  <button class="pt-tab" data-screen="s-banner">③ 销售单页：横幅 · 追踪清单</button>
+  <button class="pt-tab" data-screen="s-notes">④ 设计说明 / 待定</button>
+</div>
+
+<!-- ① 审核卡片 -->
+<div class="pt-screen active" id="s-card" style="padding:0">
+  <div class="stage">
+    <div class="ctrl">
+      <button type="button" class="btn" data-reset>恢复演示数据</button>
+      <span class="today">模拟今天 <b data-today></b></span>
+      <span class="hint">调货行默认「追踪」，点一下切换 · 采购单（备货）行没有这个开关</span>
+    </div>
+    <div id="cards"></div>
+    <div class="pt-note" style="margin-top:16px">
+      <strong>看点：</strong>
+      <ul>
+        <li>只有<b>调货记录</b>的行有「追踪」开关，默认开着。采购单备货的行显示「—」，不进池子。</li>
+        <li>卡片头多一项「N 行追踪开单」。点「审核入库」以后，回执里写清楚有几行进了池子。</li>
+        <li>进池子的数量按<b>实收数量</b>算，审核时改了实收就按改后的。</li>
+        <li>审核完切到 ②，可以看到这些行出现在池子里。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ② 模拟开单 -->
+<div class="pt-screen" id="s-match" style="padding:0">
+  <div class="stage">
+    <div class="ctrl">
+      <button type="button" class="btn" data-reset>恢复演示数据</button>
+      <span class="today">模拟今天 <b data-today></b></span>
+      <button type="button" class="btn btn--sm" data-shift="-1">← 前一天</button>
+      <button type="button" class="btn btn--sm" data-shift="1">后一天 →</button>
+      <span class="hint">左边是池子（用户平时看不到），右边模拟开一张销售单、点「过账」</span>
+    </div>
+    <div class="split2">
+      <section class="card">
+        <header class="card-head">
+          <h2>追踪池</h2>
+          <span class="sub2">平时不显示，这里摊开看匹配过程</span>
+        </header>
+        <div id="pool"></div>
+      </section>
+      <section class="card">
+        <header class="card-head">
+          <h2>销售单（模拟）</h2>
+          <span class="sp"></span>
+          <span class="sub2">过账时在后台去池子里找</span>
+        </header>
+        <div class="card-body">
+          <div class="so-field">客户 / 地址 <input id="so-addr" value="城南 · 碧桂园 9 栋"></div>
+          <table class="tbl">
+            <thead><tr><th>编号</th><th style="width:72px">色号</th><th class="r" style="width:90px">数量</th><th style="width:30px"></th></tr></thead>
+            <tbody id="so-lines"></tbody>
+          </table>
+          <button type="button" class="btn btn--sm" id="so-add" style="margin-top:8px">＋ 加一行</button>
+          <div style="margin-top:12px; display:flex; flex-wrap:wrap; gap:6px" id="so-presets"></div>
+          <ul class="log" id="so-log"></ul>
+        </div>
+        <footer class="so-foot">
+          <span class="muted" style="font-size:var(--fui-fs-sm)">同一编号拆成几行（色号 / 库位不同）按合计去比</span>
+          <span class="sp"></span>
+          <button type="button" class="btn btn--primary" id="so-post">过账</button>
+        </footer>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ③ 销售单页横幅 -->
+<div class="pt-screen" id="s-banner" style="padding:0">
+  <div class="stage">
+    <div class="ctrl">
+      <button type="button" class="btn" data-reset>恢复演示数据</button>
+      <span class="today">模拟今天 <b data-today></b></span>
+      <button type="button" class="btn btn--sm" data-shift="-1">← 前一天</button>
+      <button type="button" class="btn btn--sm" data-shift="1">后一天 →</button>
+      <span class="hint">入库满 3 天还没被划掉的才出横幅；全部处理完横幅自己消失</span>
+    </div>
+    <div class="sk-bar">
+      <div>
+        <h1>销售业务</h1>
+        <div class="desc">出库单、退货单、红冲单</div>
+      </div>
+      <span class="sp"></span>
+      <button type="button" class="btn btn--primary">＋ 新建销售单</button>
+    </div>
+    <!-- 现有的未付款横幅，原样保留 -->
+    <div class="sd-pending" role="alert">
+      <svg class="sd-pending-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.5 15 14H1L8 1.5Zm0 4a.75.75 0 0 0-.75.75v3.5a.75.75 0 0 0 1.5 0v-3.5A.75.75 0 0 0 8 5.5Zm0 7a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8Z"/></svg>
+      <div class="sd-pending-text">
+        <strong>有单据还没收钱、也没记账，请及时处理</strong>
+        <span><button type="button" class="sd-pending-link">2 张销售单未付款、也没记入地址账本</button>。请及时到【单据页面】->【收银台】处理！</span>
+      </div>
+    </div>
+    <div id="banner"></div>
+    <div class="fake-list">（销售单列表，略）</div>
+    <div class="pt-note" style="margin-top:16px">
+      <strong>看点：</strong>
+      <ul>
+        <li>新横幅和现有的「未付款」横幅同一个样式，放在它下面。没有到期的记录，横幅不出来。</li>
+        <li>点「查看」打开追踪清单。默认看「超时未开单」；另外两个页签用来核对：还没到期的，和最近被划掉 / 忽略的（可以看出是被哪张单划掉的）。</li>
+        <li>「忽略」不用填原因，直接移出，toast 里能撤销。</li>
+        <li>用顶部「后一天 →」把日期往后推，可以看到新的记录满 3 天后加进横幅。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ④ 说明 -->
+<div class="pt-screen" id="s-notes">
+  <div class="notes">
+    <h3>要解决的问题</h3>
+    <ul>
+      <li>从别的供货商调货（进货管理 › 调货记录），客户把货拿走了，却忘了开销售单：钱收不回来，电脑里的库存还凭空多出一笔，实际找不到货。</li>
+      <li>以前难做，是因为货一入库就和原有的库存混在一起，分不清这批有没有开过单。</li>
+      <li>这次换个思路，<b>不追踪货，只追踪“这批调货有没有对应的销售单”</b>。调货是给某个客户定制的，开单的数量本来就等于调货数量，所以「编号 + 数量」就能对上。</li>
+    </ul>
+
+    <h3>规则</h3>
+    <table>
+      <tr><th style="width:150px">环节</th><th>怎么处理</th></tr>
+      <tr><td>进池子</td><td>审核入库时，调货行（<code>order_id</code> 为空、数量为正）有「追踪」开关，<b>默认开</b>。审核通过后，开着的行各进一条池记录，数量 = <b>实收数量</b>。采购单备货的行、调货退货（负数行）都不进。</td></tr>
+      <tr><td>匹配时机</td><td>销售出库单<b>过账</b>时，在同一个事务里匹配。草稿不算，退货单、红冲单不算。<b>不往回查</b>：进池子之前已经过账的单不参与匹配（2026-10-29 用户定，先开单后入库的情况很少）。</td></tr>
+      <tr><td>匹配条件</td><td>同一个<b>商品</b>（按 <code>goods_id</code>，不按编号文字，因为编号会重名）+ 这张单里这个商品的<b>数量合计</b> = 池记录数量 + 同一个仓库。色号不参与匹配（开单常用 DF，或者色号写得不一样）。</td></tr>
+      <tr><td>多条都能对上</td><td>划最早进池子的那一条。一张单有几个商品，各自去匹配，一张单可以同时划掉几条。</td></tr>
+      <tr><td>对不上</td><td>不做容差。数量差一点（破损、多拿）就留在池子里，到期出横幅，人看过以后点忽略。</td></tr>
+      <tr><td>提醒</td><td>进池子当天算第 0 天，<b>第 3 天起</b>出横幅（10-26 入库，10-29 开始提醒）。只在销售单列表页出现。</td></tr>
+      <tr><td>忽略</td><td>追踪清单里逐条「忽略」，不填原因，记下操作人和时间，可以撤销。忽略了就不再提醒。</td></tr>
+      <tr><td>入库单红冲</td><td>货没进来，对应的池记录自动作废（不提醒、不参与匹配）。</td></tr>
+      <tr><td>销售单红冲</td><td>已经划掉的<b>不放回</b>，红冲以后一般会重开一张正确的单。</td></tr>
+      <tr><td>权限</td><td>横幅和清单：有「查看销售单」权限的人能看到。忽略：要有开销售单的权限。审核时的追踪开关跟着「审核采购入库」权限走。</td></tr>
+    </table>
+
+    <h3>已知会漏或者误划的情况（接受）</h3>
+    <ul>
+      <li><b>误划</b>：同一个编号既备货又调货，别的客户正好买了一样多，会被当成这批开了单。数量越“整”越容易撞上。</li>
+      <li><b>漏划</b>：同一个编号给同一个客户调了两次，最后开在一张单上（合计等于两条之和），两条都对不上，到期以后忽略掉。</li>
+      <li>换了编号开单（开在另一个编号下）也会对不上，同样到期以后忽略。</li>
+    </ul>
+
+    <h3>后端要改的（落 Vue 时一起做）</h3>
+    <ol>
+      <li>新表 <code>direct_track_pool</code>：<code>id, purchase_record_id, inbound_item_id, goods_id, code, spec, color_code, unit, qty, warehouse_id, supplier_name, address, record_date, pooled_at, status ('OPEN' | 'MATCHED' | 'IGNORED' | 'VOID'), matched_order_id, matched_at, ignored_by, ignored_at</code>。数量用 <code>REAL</code>，和其他数量列一致。</li>
+      <li><code>StockInboundLineDto</code> 加 <code>track?: boolean</code>。只有调货行认这个字段；<code>approveInbound</code> 在同一个事务里写池记录。</li>
+      <li>销售出库过账（<code>postSalesOrder</code>，doc_type = OUT）：按 <code>goods_id</code> 汇总明细数量，逐个去找 <code>status = 'OPEN' AND goods_id = ? AND warehouse_id = ? AND ABS(qty - ?) &lt; 0.0001 AND pooled_at &lt;= 过账时间</code> 的记录，按 <code>pooled_at</code> 取最早的一条，改成 MATCHED。</li>
+      <li>入库单红冲：把这张单引用的池记录改成 VOID。</li>
+      <li><code>getSalesStats</code> 加 <code>trackOverdueCount</code>，给横幅用；新接口 <code>GET /sales/track-pool?tab=due|open|done</code>、<code>POST /sales/track-pool/:id/ignore</code>、<code>/unignore</code>。</li>
+      <li>匹配和忽略都写操作日志。</li>
+    </ol>
+
+    <h3>已定（2026-10-29 用户确认）</h3>
+    <ul>
+      <li>天数放进「库存预警 › 预警规则」，可开关、可改（<code>trackEnabled</code> / <code>trackDays</code>，默认开、3 天）。</li>
+      <li>横幅<b>只放销售单列表页</b>。</li>
+      <li>采购单备货的行<b>也给追踪开关</b>，默认关；调货行默认开。关着的开关平时不显示，悬停这一行才露出来。</li>
+      <li>追踪清单<b>不要「去开单」</b>，只有「忽略」。忽略错了可在「已开单 / 已忽略」页签里恢复追踪。</li>
+      <li>先开单、后入库的情况很少，<b>不往回查</b>。</li>
+    </ul>
+    <p class="pt-note" style="margin-top:12px">落地：<code>backend/db/directTrack.ts</code>（池子、匹配、忽略）、<code>stockInbound.ts</code>（审核进池）、<code>sales.ts</code>（过账匹配、横幅条数）、<code>purchaseReturn.ts</code>（红冲作废）、<code>goodsMerge.ts</code>（合并改挂）；前端 <code>InboundTruckCard.vue</code>、<code>SalesTrackDialog.vue</code>、<code>SalesOrderView.vue</code>、<code>StockAlertPanel.vue</code>。测试 <code>backend/direct-track.test.ts</code>。</p>
+  </div>
+</div>
+
+<!-- 追踪清单弹窗 -->
+<div class="mask" id="mask">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+    <header class="dlg-head">
+      <h2 id="dlg-title">调货开单追踪</h2>
+      <div class="seg" id="dlg-seg"></div>
+      <span class="sp"></span>
+      <button type="button" class="icon-x" id="dlg-close" aria-label="关闭">×</button>
+    </header>
+    <div class="dlg-body" id="dlg-body"></div>
+    <footer class="dlg-foot" id="dlg-foot"></footer>
+  </div>
+</div>
+
+<div class="toast" id="toast"><span id="toast-text"></span><button type="button" id="toast-undo" hidden>撤销</button></div>
+
+<script>
+const DUE_DAYS = 3
+const START_TODAY = '2026-10-29'
+
+/* ── 日期 ── */
+function shiftDate(iso, days) {
+  const d = new Date(iso + 'T00:00:00')
+  d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+function daysBetween(a, b) { return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000) }
+const md = iso => iso.slice(5)
+
+/* ── 演示数据 ── */
+function seed() {
+  return {
+    today: START_TODAY,
+    soSeq: 1031,
+    // 待审核：一车里混着调货记录和采购单
+    truck: {
+      supplier: '佛山金意陶', date: '2026-10-29', approved: null,
+      lines: [
+        { id: 'r1', goodsId: 101, code: '48006', spec: '马可波罗 · 800×800 抛釉', batch: 'A5', unit: '片', qty: 60, received: 60, direct: true, track: true, address: '城南 · 碧桂园 9 栋', on: true },
+        { id: 'r2', goodsId: 102, code: 'K6012', spec: '东鹏 · 600×1200 岩板', batch: 'DF', unit: '片', qty: 24, received: 24, direct: true, track: true, address: '河西 · 万科城 3-1502', on: true },
+        { id: 'r3', goodsId: 103, code: 'W3007', spec: '诺贝尔 · 300×600 墙砖', batch: 'C2', unit: '片', qty: 200, received: 200, direct: false, orderNo: 'CG-20261027-0003', on: true },
+        { id: 'r4', goodsId: 104, code: 'YT-02', spec: '马可波罗 · 踢脚线', batch: 'DF', unit: '条', qty: 40, received: 38, direct: true, track: false, address: '自用 · 展厅', on: true },
+      ],
+    },
+    // 池子里已经有的
+    pool: [
+      { id: 1, goodsId: 201, code: '60021', spec: '东鹏 · 600×600 柔光', color: 'B3', unit: '片', qty: 48, supplier: '佛山东鹏', address: '城北 · 保利香槟 2-801', pooledAt: '2026-10-23', status: 'OPEN' },
+      { id: 2, goodsId: 202, code: '80815', spec: '马可波罗 · 800×1600 岩板', color: 'DF', unit: '片', qty: 12, supplier: '佛山马可波罗', address: '河西 · 金地天悦 5 栋', pooledAt: '2026-10-25', status: 'OPEN' },
+      { id: 3, goodsId: 203, code: 'M7720', spec: '诺贝尔 · 750×1500 大板', color: 'A1', unit: '片', qty: 30, supplier: '杭州诺贝尔', address: '城南 · 碧桂园 2 栋', pooledAt: '2026-10-26', status: 'OPEN' },
+      { id: 4, goodsId: 201, code: '60021', spec: '东鹏 · 600×600 柔光', color: 'B5', unit: '片', qty: 36, supplier: '佛山东鹏', address: '高新 · 绿地中心', pooledAt: '2026-10-27', status: 'OPEN' },
+      { id: 5, goodsId: 204, code: 'J1088', spec: '冠珠 · 600×1200 通体', color: 'DF', unit: '片', qty: 18, supplier: '佛山冠珠', address: '城东 · 龙湖春江 7-302', pooledAt: '2026-10-21', status: 'MATCHED', orderNo: 'XSD-20261022-0007', doneAt: '2026-10-22' },
+      { id: 6, goodsId: 205, code: 'Q3301', spec: '东鹏 · 300×300 防滑', color: 'K2', unit: '片', qty: 100, supplier: '佛山东鹏', address: '城南 · 碧桂园 9 栋', pooledAt: '2026-10-20', status: 'IGNORED', doneAt: '2026-10-25', by: '张敏' },
+    ],
+    nextPoolId: 7,
+    soLines: [{ goodsId: 202, color: 'DF', qty: '12' }],
+    soLog: [],
+  }
+}
+const GOODS = [
+  { goodsId: 101, code: '48006' }, { goodsId: 102, code: 'K6012' }, { goodsId: 103, code: 'W3007' }, { goodsId: 104, code: 'YT-02' },
+  { goodsId: 201, code: '60021' }, { goodsId: 202, code: '80815' }, { goodsId: 203, code: 'M7720' }, { goodsId: 204, code: 'J1088' }, { goodsId: 205, code: 'Q3301' },
+]
+const PRESETS = [
+  { label: '80815 × 12（对上）', lines: [{ goodsId: 202, color: 'DF', qty: '12' }] },
+  { label: '60021 拆两行 30 + 18（合计 48 对上）', lines: [{ goodsId: 201, color: 'B3', qty: '30' }, { goodsId: 201, color: 'DF', qty: '18' }] },
+  { label: 'M7720 × 28（差 2 片，对不上）', lines: [{ goodsId: 203, color: 'A1', qty: '28' }] },
+  { label: '48006 × 60（①审核后才对得上）', lines: [{ goodsId: 101, color: 'A5', qty: '60' }] },
+]
+
+let state = seed()
+
+/* ── 工具 ── */
+const $ = sel => document.querySelector(sel)
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+let toastTimer = 0
+let undoFn = null
+function toast(text, undo) {
+  $('#toast-text').textContent = text
+  undoFn = undo || null
+  $('#toast-undo').hidden = !undo
+  $('#toast').classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => $('#toast').classList.remove('show'), undo ? 5000 : 2600)
+}
+$('#toast-undo').addEventListener('click', () => { undoFn?.(); $('#toast').classList.remove('show') })
+
+const ageOf = row => daysBetween(row.pooledAt, state.today)
+const isVisible = row => row.pooledAt <= state.today
+const isDue = row => row.status === 'OPEN' && isVisible(row) && ageOf(row) >= DUE_DAYS
+const openRows = () => state.pool.filter(r => r.status === 'OPEN' && isVisible(r))
+const dueRows = () => openRows().filter(isDue).sort((a, b) => a.pooledAt.localeCompare(b.pooledAt))
+
+/* ── ① 审核卡片 ── */
+function renderCards() {
+  const t = state.truck
+  const pending = t.approved ? [] : t.lines
+  const tracked = pending.filter(l => l.direct && l.track && l.on)
+  const selected = pending.filter(l => l.on)
+  const sources = [...new Set(t.lines.filter(l => !l.direct).map(l => l.orderNo))]
+  const receipt = t.approved
+    ? `<div class="receipt"><span class="ok">✓ 已生成采购入库单 RKD-20261029-0002</span>
+        · <b class="tnum">${t.approved.lineCount}</b> 行
+        ${t.approved.tracked ? `<span class="trk">· ${t.approved.tracked} 行调货进入开单追踪，满 ${DUE_DAYS} 天没开单会在销售单页提醒</span>` : ''}</div>`
+    : ''
+  const head = `<header class="truck-head">
+      <b>${esc(t.supplier)}</b>
+      <span class="meta">
+        ${t.approved ? '已全部审核入库' : `${pending.length} 行明细<i></i>来源 ${sources.join('、')}、调货记录`}
+        ${!t.approved && tracked.length ? `<i></i><span style="color:var(--fui-brand)">${tracked.length} 行追踪开单</span>` : ''}
+      </span>
+      <span class="sp"></span>
+      ${t.approved ? '' : `<span class="approve-sum tnum">${selected.length} 行</span>
+        <button type="button" class="btn btn--primary" id="approve" ${selected.length ? '' : 'disabled'}>✓ 审核入库</button>`}
+    </header>`
+  const body = t.approved ? '' : `<div class="cols">
+      <div class="thead">
+        <span></span><span>商品编号 / 品牌 · 规格</span><span>来源</span><span>色号</span>
+        <span class="r">采购量</span><span class="r">实收数量</span>
+        <span class="c" title="调货是给某个客户定制的：开着的行进开单追踪池，开销售单时按编号 + 数量自动划掉，满 ${DUE_DAYS} 天没开单在销售单页提醒">追踪开单 ⓘ</span>
+        <span></span>
+      </div>
+      ${pending.map(l => `<div class="line ${l.on ? '' : 'is-off'}">
+        <span><input type="checkbox" data-on="${l.id}" ${l.on ? 'checked' : ''}></span>
+        <div class="stack"><span class="code">${esc(l.code)}</span><span class="sub">${esc(l.spec)}${l.direct && l.address ? ` · 送 ${esc(l.address)}` : ''}</span></div>
+        <span>${l.direct ? '<span class="src-tag src-tag--direct">调货</span>' : `<span class="src-tag src-tag--order" title="${esc(l.orderNo)}">采购单</span>`}</span>
+        <span><span class="batch">${esc(l.batch)}</span></span>
+        <span class="r tnum muted">${l.qty}<span class="sub"> ${l.unit}</span></span>
+        <span class="r tnum" style="font-weight:600${l.received !== l.qty ? ';color:var(--fui-warning-fg)' : ''}">${l.received}<span class="sub"> ${l.unit}</span></span>
+        <span class="c">${l.direct
+          ? `<button type="button" class="trk-toggle ${l.track ? 'is-on' : ''}" data-track="${l.id}" title="${l.track ? '点一下：这一行不追踪（比如自用、展厅）' : '点一下：追踪这一行有没有开销售单'}"><span class="dot"></span>${l.track ? '追踪' : '不追踪'}</button>`
+          : '<span class="muted">—</span>'}</span>
+        <span class="muted" title="返回进货管理修改">✎</span>
+      </div>`).join('')}
+    </div>`
+  $('#cards').innerHTML = `<section class="truck">${receipt}${head}${body}</section>`
+}
+$('#cards').addEventListener('click', e => {
+  const trackBtn = e.target.closest('[data-track]')
+  if (trackBtn) {
+    const line = state.truck.lines.find(l => l.id === trackBtn.dataset.track)
+    line.track = !line.track
+    renderAll()
+    return
+  }
+  if (e.target.closest('#approve')) approve()
+})
+$('#cards').addEventListener('change', e => {
+  const id = e.target.dataset?.on
+  if (!id) return
+  state.truck.lines.find(l => l.id === id).on = e.target.checked
+  renderAll()
+})
+function approve() {
+  const t = state.truck
+  const selected = t.lines.filter(l => l.on)
+  let tracked = 0
+  for (const l of selected) {
+    if (!(l.direct && l.track)) continue
+    state.pool.push({
+      id: state.nextPoolId++, goodsId: l.goodsId, code: l.code, spec: l.spec, color: l.batch, unit: l.unit,
+      qty: l.received, supplier: t.supplier, address: l.address, pooledAt: state.today, status: 'OPEN',
+    })
+    tracked++
+  }
+  t.approved = { lineCount: selected.length, tracked }
+  renderAll()
+  toast(tracked ? `入库完成，${tracked} 行进入开单追踪` : '入库完成')
+}
+
+/* ── ② 池子 + 模拟开单 ── */
+function statusTag(row) {
+  if (row.status === 'MATCHED') return `<span class="st st--hit">已开单 ${esc(row.orderNo)}</span>`
+  if (row.status === 'IGNORED') return `<span class="st st--ign">已忽略</span>`
+  if (isDue(row)) return `<span class="st st--due">超时 · 第 ${ageOf(row)} 天</span>`
+  return `<span class="st st--open">追踪中 · 第 ${ageOf(row)} 天</span>`
+}
+let lastHitIds = []
+function renderPool() {
+  const rows = state.pool.filter(isVisible).sort((a, b) => (a.status === 'OPEN' ? 0 : 1) - (b.status === 'OPEN' ? 0 : 1) || a.pooledAt.localeCompare(b.pooledAt))
+  $('#pool').innerHTML = `<table class="tbl">
+    <thead><tr><th>进池</th><th>编号</th><th>色号</th><th class="r">数量</th><th>送货地址</th><th>状态</th></tr></thead>
+    <tbody>${rows.map(r => `<tr class="${lastHitIds.includes(r.id) ? 'is-hit' : ''} ${r.status !== 'OPEN' ? 'is-done' : ''}">
+      <td class="tnum">${md(r.pooledAt)}</td>
+      <td><b class="tnum">${esc(r.code)}</b></td>
+      <td class="tnum">${esc(r.color)}</td>
+      <td class="r tnum">${r.qty} ${r.unit}</td>
+      <td class="addr" title="${esc(r.address)}">${esc(r.address)}</td>
+      <td>${statusTag(r)}</td>
+    </tr>`).join('')}</tbody></table>`
+}
+function renderSo() {
+  $('#so-lines').innerHTML = state.soLines.map((l, i) => `<tr>
+    <td><select data-so="${i}" data-k="goodsId">${GOODS.map(g => `<option value="${g.goodsId}" ${g.goodsId === l.goodsId ? 'selected' : ''}>${g.code}</option>`).join('')}</select></td>
+    <td><input data-so="${i}" data-k="color" value="${esc(l.color)}"></td>
+    <td><input class="num" data-so="${i}" data-k="qty" value="${esc(l.qty)}" inputmode="decimal"></td>
+    <td><button type="button" class="x-btn" data-del="${i}" aria-label="删除这一行">×</button></td>
+  </tr>`).join('')
+  $('#so-presets').innerHTML = PRESETS.map((p, i) => `<button type="button" class="btn btn--sm" data-preset="${i}">${p.label}</button>`).join('')
+  $('#so-log').innerHTML = state.soLog.map(item => `<li class="${item.ok ? 'ok' : 'miss'}">${item.html}</li>`).join('')
+}
+$('#so-lines').addEventListener('input', e => {
+  const i = e.target.dataset.so
+  if (i == null) return
+  const k = e.target.dataset.k
+  state.soLines[i][k] = k === 'goodsId' ? Number(e.target.value) : e.target.value
+})
+$('#so-lines').addEventListener('click', e => {
+  const del = e.target.closest('[data-del]')
+  if (!del) return
+  state.soLines.splice(Number(del.dataset.del), 1)
+  renderSo()
+})
+$('#so-add').addEventListener('click', () => { state.soLines.push({ goodsId: GOODS[0].goodsId, color: 'DF', qty: '' }); renderSo() })
+$('#so-presets').addEventListener('click', e => {
+  const b = e.target.closest('[data-preset]')
+  if (!b) return
+  state.soLines = PRESETS[Number(b.dataset.preset)].lines.map(l => ({ ...l }))
+  renderSo()
+})
+$('#so-post').addEventListener('click', () => {
+  const lines = state.soLines.filter(l => Number(l.qty) > 0)
+  if (!lines.length) { toast('先填数量'); return }
+  const orderNo = `XSD-${state.today.replace(/-/g, '')}-${String(state.soSeq++).padStart(4, '0')}`
+  // 按商品汇总：同一编号拆成几行（色号 / 库位不同）按合计去比
+  const sums = new Map()
+  for (const l of lines) sums.set(l.goodsId, Math.round(((sums.get(l.goodsId) || 0) + Number(l.qty)) * 10000) / 10000)
+  lastHitIds = []
+  const parts = []
+  for (const [goodsId, qty] of sums) {
+    const code = GOODS.find(g => g.goodsId === goodsId).code
+    const hit = openRows()
+      .filter(r => r.goodsId === goodsId && Math.abs(r.qty - qty) < 0.0001)
+      .sort((a, b) => a.pooledAt.localeCompare(b.pooledAt))[0]
+    if (hit) {
+      hit.status = 'MATCHED'; hit.orderNo = orderNo; hit.doneAt = state.today
+      lastHitIds.push(hit.id)
+      parts.push({ ok: true, html: `<b class="tnum">${code}</b> 合计 ${qty} → 对上 ${md(hit.pooledAt)} 进池的那条（${esc(hit.address)}），已划掉` })
+    } else {
+      const sameGoods = openRows().filter(r => r.goodsId === goodsId)
+      parts.push({ ok: false, html: `<b class="tnum">${code}</b> 合计 ${qty} → ${sameGoods.length ? `池子里这个编号是 ${sameGoods.map(r => r.qty).join(' / ')}，数量对不上，不动` : '池子里没有这个编号，不动'}` })
+    }
+  }
+  state.soLog = [{ ok: true, html: `<b>${orderNo}</b> 已过账（对用户来说就是普通过账，下面这些在后台发生）` }, ...parts]
+  renderAll()
+  toast(`${orderNo} 已过账`)
+})
+
+/* ── ③ 横幅 + 清单 ── */
+function renderBanner() {
+  const due = dueRows()
+  if (!due.length) {
+    $('#banner').innerHTML = `<div class="empty-tip">（当前没有超过 ${DUE_DAYS} 天未开单的调货，新横幅不显示）</div>`
+    return
+  }
+  const oldest = due[0]
+  $('#banner').innerHTML = `<div class="sd-pending" role="alert">
+    <svg class="sd-pending-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.5 15 14H1L8 1.5Zm0 4a.75.75 0 0 0-.75.75v3.5a.75.75 0 0 0 1.5 0v-3.5A.75.75 0 0 0 8 5.5Zm0 7a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8Z"/></svg>
+    <div class="sd-pending-text">
+      <strong>有调货入库超过 ${DUE_DAYS} 天还没开销售单</strong>
+      <span><button type="button" class="sd-pending-link" data-open-dlg>${due.length} 笔调货没找到对应的销售单</button>，最早一笔 ${md(oldest.pooledAt)} 入库、已经 ${ageOf(oldest)} 天。货可能已经被客户拿走了，请核对后补开销售单。</span>
+    </div>
+  </div>`
+}
+$('#banner').addEventListener('click', e => { if (e.target.closest('[data-open-dlg]')) openDlg('due') })
+
+let dlgTab = 'due'
+function openDlg(tab) { dlgTab = tab; renderDlg(); $('#mask').classList.add('show') }
+function closeDlg() { $('#mask').classList.remove('show') }
+$('#dlg-close').addEventListener('click', closeDlg)
+$('#mask').addEventListener('click', e => { if (e.target.id === 'mask') closeDlg() })
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDlg() })
+
+function renderDlg() {
+  const due = dueRows()
+  const open = openRows().filter(r => !isDue(r)).sort((a, b) => a.pooledAt.localeCompare(b.pooledAt))
+  const done = state.pool.filter(r => r.status === 'MATCHED' || r.status === 'IGNORED').sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''))
+  const tabs = [
+    { key: 'due', label: '超时未开单', n: due.length, warn: true },
+    { key: 'open', label: '追踪中', n: open.length },
+    { key: 'done', label: '已开单 / 已忽略', n: done.length },
+  ]
+  $('#dlg-seg').innerHTML = tabs.map(t => `<button type="button" class="${t.key === dlgTab ? 'on' : ''}" data-tab="${t.key}">${t.label}<span class="n ${t.warn && t.n ? 'warn' : ''}">${t.n}</span></button>`).join('')
+  const rows = dlgTab === 'due' ? due : dlgTab === 'open' ? open : done
+  if (!rows.length) {
+    $('#dlg-body').innerHTML = `<div class="dlg-empty">${dlgTab === 'due' ? '都处理完了，横幅会自己消失' : '没有记录'}</div>`
+  } else {
+    $('#dlg-body').innerHTML = `<table class="tbl">
+      <thead><tr>
+        <th>入库</th><th>供货商</th><th>编号 / 规格</th><th>色号</th><th class="r">数量</th><th>送货地址</th>
+        <th>${dlgTab === 'done' ? '结果' : '已过'}</th><th class="r" style="width:150px"></th>
+      </tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td class="tnum">${md(r.pooledAt)}</td>
+        <td>${esc(r.supplier)}</td>
+        <td><b class="tnum">${esc(r.code)}</b> <span class="muted">${esc(r.spec)}</span></td>
+        <td class="tnum">${esc(r.color)}</td>
+        <td class="r tnum"><b>${r.qty}</b> ${r.unit}</td>
+        <td class="addr" title="${esc(r.address)}">${esc(r.address)}</td>
+        <td>${dlgTab === 'done'
+          ? (r.status === 'MATCHED' ? `<span class="st st--hit">${md(r.doneAt)} 开单 ${esc(r.orderNo)}</span>` : `<span class="st st--ign">${md(r.doneAt)} ${esc(r.by || '我')} 忽略</span>`)
+          : `<span class="tnum ${isDue(r) ? 'age-due' : 'muted'}">${ageOf(r)} 天</span>`}</td>
+        <td class="r">${dlgTab === 'done'
+          ? (r.status === 'IGNORED' ? `<button type="button" class="btn btn--sm" data-unignore="${r.id}">恢复追踪</button>` : '')
+          : `<button type="button" class="btn btn--sm" data-go="${r.id}">去开单</button> <button type="button" class="btn btn--sm" data-ignore="${r.id}">忽略</button>`}</td>
+      </tr>`).join('')}</tbody></table>`
+  }
+  $('#dlg-foot').textContent = dlgTab === 'done'
+    ? '近 30 天被划掉或忽略的记录，用来核对有没有被别的单误划。'
+    : `开销售单过账时，编号和数量都对上会自动划掉。数量不一样（破损、多拿）不会自动划掉，核对以后点「忽略」。`
+}
+$('#dlg-seg').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]')
+  if (b) { dlgTab = b.dataset.tab; renderDlg() }
+})
+$('#dlg-body').addEventListener('click', e => {
+  const ign = e.target.closest('[data-ignore]')
+  const un = e.target.closest('[data-unignore]')
+  const go = e.target.closest('[data-go]')
+  if (ign) {
+    const row = state.pool.find(r => r.id === Number(ign.dataset.ignore))
+    row.status = 'IGNORED'; row.doneAt = state.today; row.by = '我'
+    renderAll()
+    toast(`已忽略 ${row.code} × ${row.qty}`, () => { row.status = 'OPEN'; delete row.doneAt; delete row.by; renderAll() })
+  } else if (un) {
+    const row = state.pool.find(r => r.id === Number(un.dataset.unignore))
+    row.status = 'OPEN'; delete row.doneAt; delete row.by
+    renderAll()
+    toast(`${row.code} 恢复追踪`)
+  } else if (go) {
+    toast('跳到新建销售单（原型里不跳）')
+  }
+})
+
+/* ── 公共 ── */
+function renderAll() {
+  document.querySelectorAll('[data-today]').forEach(el => { el.textContent = state.today })
+  renderCards()
+  renderPool()
+  renderSo()
+  renderBanner()
+  if ($('#mask').classList.contains('show')) renderDlg()
+}
+document.querySelectorAll('[data-reset]').forEach(b => b.addEventListener('click', () => { state = seed(); lastHitIds = []; renderAll(); toast('已恢复演示数据') }))
+document.querySelectorAll('[data-shift]').forEach(b => b.addEventListener('click', () => {
+  state.today = shiftDate(state.today, Number(b.dataset.shift))
+  lastHitIds = []
+  renderAll()
+}))
+
+document.querySelectorAll('.pt-tab').forEach(tab => tab.addEventListener('click', () => {
+  document.querySelectorAll('.pt-tab').forEach(t => t.classList.toggle('active', t === tab))
+  document.querySelectorAll('.pt-screen').forEach(s => s.classList.toggle('active', s.id === tab.dataset.screen))
+}))
+
+renderAll()
+</script>
+</body>
+</html>

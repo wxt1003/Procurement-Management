@@ -705,6 +705,39 @@ export const CREATE_BUSINESS_TABLES_SQL = `
     CREATE INDEX IF NOT EXISTS idx_stock_lm_movement ON stock_location_movements(movement_id);
     CREATE INDEX IF NOT EXISTS idx_stock_lm_cell ON stock_location_movements(goods_id, color_code, warehouse_id, location);
 
+    -- 调货开单追踪池（2026-10-29）：调货是给某个客户定制的，开单数量 = 调货数量。审核入库时标了「追踪」的行
+    -- 各进一条（数量 = 实收），销售出库单过账时按「商品 + 这张单该商品的数量合计 + 仓库」对上就划掉（MATCHED）；
+    -- 入库满 N 天（预警规则 trackDays）还是 OPEN 的在销售单列表页出横幅，看过可以忽略（IGNORED）。
+    -- 入库单红冲 = 货没进来，作废（VOID）。规则见 db/directTrack.ts
+    CREATE TABLE IF NOT EXISTS direct_track_pool (
+      id               INTEGER PRIMARY KEY AUTOINCREMENT,
+      inbound_item_id  INTEGER NOT NULL,
+      record_id        INTEGER NOT NULL DEFAULT 0,
+      goods_id         INTEGER NOT NULL,
+      code             TEXT    NOT NULL DEFAULT '',
+      spec             TEXT    NOT NULL DEFAULT '',
+      color_code       TEXT    NOT NULL DEFAULT 'DF',
+      unit             TEXT    NOT NULL DEFAULT '',
+      qty              REAL    NOT NULL,
+      warehouse_id     INTEGER NOT NULL DEFAULT 1,
+      supplier_name    TEXT    NOT NULL DEFAULT '',
+      -- 进货记录上的送货地址，只给人看，不参与匹配
+      address          TEXT    NOT NULL DEFAULT '',
+      -- 进货记录的日期；入库日期（审核那一刻）记在 pooled_at，提醒天数从它算
+      record_date      TEXT    NOT NULL DEFAULT '',
+      pooled_at        TEXT    NOT NULL,
+      status           TEXT    NOT NULL DEFAULT 'OPEN',
+      matched_order_id INTEGER NOT NULL DEFAULT 0,
+      matched_at       TEXT    NOT NULL DEFAULT '',
+      -- 忽略 / 作废的人和时间
+      closed_by        INTEGER NOT NULL DEFAULT 0,
+      closed_at        TEXT    NOT NULL DEFAULT '',
+      CHECK (qty > 0),
+      CHECK (status IN ('OPEN', 'MATCHED', 'IGNORED', 'VOID'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_direct_track_item ON direct_track_pool(inbound_item_id);
+    CREATE INDEX IF NOT EXISTS idx_direct_track_open ON direct_track_pool(status, goods_id, warehouse_id);
+
     -- 禁用的批次：「这批不会再到货了」。有一行 = 禁用，删掉 = 启用。
     -- 按 (编号, 色号, 仓库) 一格：A 仓库禁用不影响 B 仓库的同一色号（2026-10-04 用户定）。
     -- 只拦入库（审核时不再列出、撞上了拒绝过账）；剩余库存的销售、退货、盘点照常。

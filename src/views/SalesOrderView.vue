@@ -37,6 +37,7 @@ import Pagination from '../components/layout/Pagination.vue'
 import SalesStatusDot from '../components/sales/SalesStatusDot.vue'
 import SalesDebtBadge from '../components/sales/SalesDebtBadge.vue'
 import SalesWalkInTag from '../components/sales/SalesWalkInTag.vue'
+import SalesTrackDialog from '../components/sales/SalesTrackDialog.vue'
 import { getSalesOrdersPaged, getSalesStats } from '../services/salesService'
 import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { usePagedList } from '../composables/usePagedList'
@@ -120,7 +121,11 @@ const stats = ref<SalesStats>({
   draftCount: 0, outDraftCount: 0, returnDraftCount: 0,
   debtAttentionCount: 0, debtAttentionOutCount: 0, debtAttentionReturnCount: 0,
   debtPendingCount: 0, debtPendingOutCount: 0, debtPendingReturnCount: 0,
+  trackOverdueCount: 0, trackDays: 3,
 })
+
+/* 调货开单追踪（2026-10-29）：入库满天数还没对上销售单的调货，横幅点进去看清单、逐条忽略 */
+const trackVisible = ref(false)
 
 const {
   rows: orders,
@@ -406,6 +411,18 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
       </div>
     </div>
 
+    <!-- 调货入库满天数还没对上销售单：处理（开单自动划掉，或在清单里忽略）完才消失 -->
+    <div v-if="stats.trackOverdueCount > 0" class="sd-pending" role="alert">
+      <FluentIcon name="warning" :size="16" class="sd-pending-icon" />
+      <div class="sd-pending-text">
+        <strong>有调货入库超过 {{ stats.trackDays }} 天还没开销售单</strong>
+        <span>
+          <button type="button" class="sd-pending-link" @click="trackVisible = true">{{ stats.trackOverdueCount }} 笔调货没找到对应的销售单</button>。
+          货可能已经被客户拿走了，请核对后补开销售单；确认不用开的，在清单里忽略。
+        </span>
+      </div>
+    </div>
+
     <!-- ── 2. 过滤栏 ── -->
     <FilterBar aria-label="搜索与筛选" :clearable="hasFilters" @clear="clearFilters">
       <DateRangeFilter :from="filters.dateFrom" :to="filters.dateTo" @change="setDateRange" />
@@ -616,6 +633,8 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         />
       </footer>
     </section>
+
+    <SalesTrackDialog :visible="trackVisible" @close="trackVisible = false" @changed="refreshStats" />
   </div>
 </template>
 

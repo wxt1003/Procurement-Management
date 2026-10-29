@@ -844,6 +844,9 @@ export interface StockAlertRules {
   lowStockSalesDays: number
   /** 低库存排除只走过调货的编号（有调货记录、从没开过采购单），默认开 */
   lowStockExcludeDirect: boolean
+  /** 调货开单追踪：入库满 trackDays 天还没对上销售单，在销售单列表页出横幅 */
+  trackEnabled: boolean
+  trackDays: number
   /** DF（没有色号的混池批次）在界面上显示成什么。只改显示，库里仍存 DF */
   dfLabel: string
 }
@@ -1399,6 +1402,8 @@ export interface StockInboundLineDto {
   /** 实收 ≠ 应收时必填 */
   diffReason?: string
   remark?: string
+  /** 进调货开单追踪池：开销售单时按编号 + 数量自动划掉，满天数没开单在销售单页提醒 */
+  track?: boolean
 }
 
 // ── 进销存 · 价位与取价 ──────────────────────────────────────────────────
@@ -1753,6 +1758,43 @@ export interface SalesStats {
   debtPendingCount: number
   debtPendingOutCount: number
   debtPendingReturnCount: number
+  /** 调货入库满提醒天数还没对上销售单的条数（销售单列表页横幅）；提醒关掉时为 0 */
+  trackOverdueCount: number
+  trackDays: number
+}
+
+/**
+ * 调货开单追踪池的一条（GET /api/sales-orders/track-pool）。审核入库时标了「追踪」的行进池子，
+ * 销售出库单过账时按「商品 + 数量合计」对上就划掉；满天数没划掉的出横幅，看过可以忽略
+ */
+export type DirectTrackStatus = 'OPEN' | 'MATCHED' | 'IGNORED' | 'VOID'
+export type DirectTrackTab = 'due' | 'open' | 'done'
+export interface DirectTrackRow {
+  id: number
+  code: string
+  spec: string
+  colorCode: string
+  unit: string
+  qty: number
+  supplierName: string
+  address: string
+  recordDate: string
+  /** 入库（审核）时间 */
+  pooledAt: string
+  status: DirectTrackStatus
+  /** 入库到今天过了几天，入库当天是 0 */
+  ageDays: number
+  due: boolean
+  matchedOrderId: number
+  matchedOrderNo: string
+  matchedAt: string
+  closedByName: string
+  closedAt: string
+}
+export interface DirectTrackPool {
+  rows: DirectTrackRow[]
+  counts: Record<DirectTrackTab, number>
+  trackDays: number
 }
 
 /** 开单时按编号搜到的 (编号 × 色号)。零结存也返回，但界面要标出来 */

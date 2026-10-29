@@ -60,7 +60,7 @@ function setDfLabel(raw: string) {
 }
 
 /** 输入框失焦时就地校验：不合法的值退回原值，并说清楚范围 */
-function setNumber(key: 'dfThresholdPct' | 'staleDays' | 'lowStockQty' | 'lowStockSalesDays', raw: string) {
+function setNumber(key: 'dfThresholdPct' | 'staleDays' | 'lowStockQty' | 'lowStockSalesDays' | 'trackDays', raw: string) {
   if (!draft.value) return
   const value = Number(raw)
   const range: Record<typeof key, [number, number, boolean]> = {
@@ -68,6 +68,7 @@ function setNumber(key: 'dfThresholdPct' | 'staleDays' | 'lowStockQty' | 'lowSto
     staleDays: [1, 3650, true],
     lowStockQty: [0, 1e9, false],
     lowStockSalesDays: [1, 3650, true],
+    trackDays: [1, 3650, true],
   }
   const [min, max, integer] = range[key]
   if (raw.trim() === '' || !Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) {
@@ -472,6 +473,21 @@ defineExpose({ exportExcel })
                 <span>排除只走过调货的编号</span>
                 <span class="sa-rule-opt-hint">有调货记录、从没开过采购单的编号不备货，结存低是常态；备过货的照常预警</span>
               </label>
+            </div>
+            <div class="sa-rule" :class="{ 'is-off': !draft.trackEnabled }">
+              <button
+                type="button" class="sa-switch" :class="{ on: draft.trackEnabled }" :disabled="!isAdmin"
+                :aria-pressed="draft.trackEnabled" aria-label="调货开单提醒"
+                @click="draft.trackEnabled = !draft.trackEnabled"
+              ></button>
+              <div class="sa-rule-title">
+                调货开单：入库满
+                <input class="sk-input sa-num" inputmode="numeric" :disabled="!isAdmin" :value="draft.trackDays" @change="setNumber('trackDays', ($event.target as HTMLInputElement).value)">
+                <span class="sa-unit-text">天还没开销售单</span>
+              </div>
+              <div class="sa-rule-desc">
+                审核入库时标了「追踪」的行（调货默认开），开销售单时按编号 + 数量自动对上；入库当天算第 0 天，满天数还没对上的在销售单列表页出横幅。
+              </div>
             </div>
             <div class="sa-rule">
               <span class="sa-rule-icon" aria-hidden="true"><FluentIcon name="tag" :size="16" /></span>

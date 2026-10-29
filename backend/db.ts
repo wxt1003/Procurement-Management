@@ -140,6 +140,8 @@ export { deleteRegisteredBatch, getNewBatchDefaults, registerBatch, updateRegist
 export type { NewBatchDefaults, RegisteredBatch } from './db/stockBatchRegistry'
 export { DEFAULT_STOCK_ALERT_RULES, displayColorCode, getDfLabel, getStockAlertRules, storedColorCode, getStockStaleDays, setStockAlertRules } from './db/stockAlertRules'
 export type { StockAlertRules } from './db/stockAlertRules'
+export { getTrackOverdueCount, getTrackPool, ignoreTrack, restoreTrack } from './db/directTrack'
+export type { DirectTrackRow, DirectTrackStatus, DirectTrackTab } from './db/directTrack'
 export { getStockAlerts } from './db/stockAlert'
 export { getAnalyticsOverview, getAnalyticsSales, getAnalyticsStock, getAnalyticsYoy, getSalesSummary, readDateRange, shiftYear } from './db/analytics'
 export type { AnalyticsOverview, AnalyticsSales, AnalyticsStock, AnalyticsYoy, DateRange, SalesSummary } from './db/analytics'

@@ -106,6 +106,11 @@ const unit = computed(() => {
   const units = new Set(lines.value.map(line => line.unit).filter(Boolean))
   return units.size === 1 ? [...units][0] : ''
 })
+/** 勾上入库、又开着「追踪开单」的行数（调货默认开、采购单默认关），卡片头显示 */
+const trackedCount = computed(() => isReturn.value ? 0 : lines.value.filter(line => {
+  const draft = props.draftOf(line)
+  return draft.on && draft.track
+}).length)
 /** 入库成本和进货金额不一样（有上车费、改了单价、少收）时才在卡片头多显示一项 */
 const showCost = computed(() =>
   props.canViewCost
@@ -606,6 +611,7 @@ function onKeydown(event: KeyboardEvent) {
         · <b class="tnum">{{ receipt.lineCount }}</b> 行 <b class="tnum">{{ isReturn ? '−' : '' }}{{ receipt.qty.toLocaleString() }}</b>{{ receipt.unit }}
         <template v-if="canViewCost && receipt.cost != null && !isReturn"> · 入库成本 <b class="tnum">¥{{ formatMoney(receipt.cost) }}</b></template>
         <span v-if="receipt.diff !== 0" class="tnum">（差异 {{ diffLabel(receipt.diff) }}）</span>
+        <span v-if="receipt.tracked" class="receipt-track">· {{ receipt.tracked }} 行进入开单追踪</span>
       </span>
       <span v-if="receipt.left > 0" class="muted">· 剩余 {{ receipt.left }} 行待审</span>
     </div>
@@ -639,6 +645,10 @@ function onKeydown(event: KeyboardEvent) {
               </template>
               <template v-if="sources.direct">{{ sources.orders.length ? '、' : '' }}调货记录</template>
             </span>
+            <template v-if="canApprove && trackedCount">
+              <i />
+              <span class="is-brand" title="开销售单时按编号 + 数量自动对上；入库满几天还没开单，会在销售单页提醒">{{ trackedCount }} 行追踪开单</span>
+            </template>
           </span>
           <span v-if="badges.length" class="badges">
             <span v-for="badge in badges" :key="badge.text" class="tag" :class="`tag--${badge.tone}`">{{ badge.text }}</span>
@@ -722,7 +732,18 @@ function onKeydown(event: KeyboardEvent) {
           </span>
 
           <div class="stack">
-            <b class="code">{{ line.code }}</b>
+            <div class="code-row">
+              <b class="code">{{ line.code }}</b>
+              <!-- 追踪开单：开着是品牌色小标签；关着平时不显示，悬停这一行才露出来 -->
+              <button
+                v-if="canApprove && !line.isReturn" type="button" class="trk" :class="{ on: draftOf(line).track }"
+                :aria-pressed="draftOf(line).track"
+                :title="draftOf(line).track
+                  ? '追踪开单：开销售单时按编号 + 数量自动对上，入库满几天还没开单会在销售单页提醒。点一下不追踪'
+                  : '点一下追踪开单：开销售单时按编号 + 数量自动对上，入库满几天还没开单会在销售单页提醒'"
+                @click="draftOf(line).track = !draftOf(line).track"
+              >追踪</button>
+            </div>
             <span class="sub sub--flush" :title="codeNote(line)">{{ codeNote(line) }}</span>
           </div>
 
@@ -1187,6 +1208,19 @@ function onKeydown(event: KeyboardEvent) {
 .line-wrap.is-off .line > *:not(:first-child) { opacity: .45; }
 .cell-chk { height: 28px; display: flex; align-items: center; }
 .chk { width: 16px; height: 16px; margin: 0; accent-color: var(--fui-brand); cursor: pointer; }
+.code-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* 追踪开单开关：开着 = 品牌色浅底；关着只在悬停这一行 / 键盘聚焦时露出虚线框 */
+.trk {
+  flex: none; height: 20px; padding: 0 6px;
+  border: 1px dashed var(--fui-stroke-1); border-radius: var(--fui-radius-full);
+  background: transparent; color: var(--fui-text-3);
+  font: inherit; font-size: var(--fui-fs-xs); font-weight: 500; line-height: 18px; cursor: pointer;
+  opacity: 0;
+}
+.line:hover .trk, .trk:focus-visible { opacity: 1; }
+.trk:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
+.trk.on { opacity: 1; border-style: solid; border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.receipt-track { color: var(--fui-brand); }
 .code {
   height: 28px; line-height: 28px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-family: var(--fui-font-number); font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1);

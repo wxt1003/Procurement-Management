@@ -50,7 +50,9 @@ assert.equal(defaultCostPrice(line({ feeRate: 0.13 })), 4.73, '默认入库单�
 assert.equal(defaultCostPrice(line({ price: null, feeRate: null })), null, '不能看成本时没有默认单价')
 
 const draft = createDraft(line({ feeRate: 0.13 }))
-assert.deepEqual(draft, { on: true, receivedQty: '160', batch: 'A2', costPrice: '4.73', location: '', splits: null, diffReason: '', autoCost: '4.73' })
+assert.deepEqual(draft, { on: true, receivedQty: '160', batch: 'A2', costPrice: '4.73', location: '', splits: null, diffReason: '', track: true, autoCost: '4.73' })
+assert.equal(createDraft(line({ orderId: 5, purchaseOrderNo: 'CG-1' })).track, false, '采购单备货默认不追踪开单')
+assert.equal(createDraft(line({ isReturn: true })).track, false, '退货行不追踪')
 assert.equal(createDraft(line({ colorCode: '' })).batch, 'DF', '没填色号就是 DF 批次')
 assert.equal(createDraft(line({ price: null })).costPrice, '', '不能看成本时单价留空')
 
@@ -133,7 +135,7 @@ drafts.get(1)!.batch = 'a2'
 const payload = buildApproveLines([a], of, true)
 assert.deepEqual(
   payload,
-  [{ recordId: 1, receivedQty: 158, colorCode: 'A2', diffReason: '破损', location: 'A-01', costPrice: 4.85 }],
+  [{ recordId: 1, receivedQty: 158, colorCode: 'A2', diffReason: '破损', track: true, location: 'A-01', costPrice: 4.85 }],
   '没选库位时沿用并入批次现在的库位',
 )
 drafts.get(1)!.receivedQty = '160'

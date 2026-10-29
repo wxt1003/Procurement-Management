@@ -27,6 +27,11 @@ export interface InboundLineDraft {
   splits: InboundSplitDraft[] | null
   diffReason: string
   /**
+   * 追踪开单（2026-10-29）：调货是给某个客户定制的，默认开；采购单备货默认关。
+   * 开着的行审核后进池子，开销售单时按编号 + 数量自动划掉，满天数没开单在销售单页提醒
+   */
+  track: boolean
+  /**
    * 自动预填的入库单价（默认单价，或按费用分摊算的）。costPrice 还等于它 = 没人手改过：
    * 别人算了费用分摊、队列刷新后，没手改过的行跟着换成分摊后的单价，手改过的不动（见 syncDraftCost）
    */
@@ -80,6 +85,7 @@ export function createDraft(line: PendingInboundLine): InboundLineDraft {
     location: '',
     splits: null,
     diffReason: '',
+    track: !line.orderId && !line.isReturn,
     autoCost: costPrice,
   }
 }
@@ -118,6 +124,8 @@ export interface InboundReceipt {
   left: number
   /** 数量单位。整车入完后卡片上没有明细行了，单位要跟着回执存 */
   unit: string
+  /** 这次有几行进了调货开单追踪池 */
+  tracked: number
 }
 
 /* ── 批次 ─────────────────────────────────────────────────── */
@@ -411,6 +419,7 @@ export function buildApproveLines(
     }
     // 退货行不传库位、单价：货是往外退的，出库成本后端按批次加权平均算
     if (line.isReturn) return dto
+    if (draft.track) dto.track = true
     if (draft.splits) {
       dto.locations = draft.splits.map((piece, index) => ({ location: piece.location, qty: round4(splitQtyOf(draft, index)) }))
       return withCost ? { ...dto, costPrice: round2(Number(draft.costPrice)) } : dto

@@ -67,7 +67,8 @@ import {
   postStockMovement,
   UNUSED_REGISTERED_SQL,
 } from './stock'
-import { displayColorCode } from './stockAlertRules'
+import { displayColorCode, getStockAlertRules } from './stockAlertRules'
+import { getTrackOverdueCount, matchSalesOrderTracks } from './directTrack'
 import { resolveStorageLocation } from './storageLocation'
 import {
   absorbLocationSplits,
@@ -561,6 +562,10 @@ export interface SalesStats {
   debtPendingCount: number
   debtPendingOutCount: number
   debtPendingReturnCount: number
+  /** 调货入库满提醒天数还没对上销售单的条数（见 directTrack.ts），销售单列表页横幅用 */
+  trackOverdueCount: number
+  /** 提醒天数（预警规则 trackDays），横幅文字用 */
+  trackDays: number
 }
 
 /**
@@ -627,6 +632,8 @@ export function getSalesStats(db: AppDatabase, monthParam?: unknown, warehousePa
     debtPendingOutCount: Number(pending.outCount ?? 0),
     debtPendingReturnCount: Number(pending.returnCount ?? 0),
     debtPendingCount: Number(pending.outCount ?? 0) + Number(pending.returnCount ?? 0),
+    trackOverdueCount: getTrackOverdueCount(db, wh),
+    trackDays: getStockAlertRules(db).trackDays,
     ...getMonthBreakdown(db, month, whAnd, whAndO),
   }
 }
@@ -927,12 +934,15 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
       // 收款同步到每日流水（见 money/salesPaymentEntries.ts）
       writeSalesPaymentEntries(db, orderId)
     }
+    // 调货开单追踪：按商品数量合计去池子里划掉对得上的（见 directTrack.ts）。只认出库单
+    const tracked = docType === 'OUT' ? matchSalesOrderTracks(db, orderId, warehouseId) : 0
 
     writeLog(
       db,
       `${plan.label}过账：<strong>${escapeHtml(orderNo)}</strong>（${escapeHtml(String(row.customer_name ?? ''))}）`
       + `${items.length} 行`
-      + (negativeLines.length > 0 ? `，其中 ${negativeLines.length} 行库存转负` : ''),
+      + (negativeLines.length > 0 ? `，其中 ${negativeLines.length} 行库存转负` : '')
+      + (tracked > 0 ? `，对上 ${tracked} 笔调货追踪` : ''),
       'other',
     )
     return { order: getSalesOrder(db, orderId), negativeLines }
