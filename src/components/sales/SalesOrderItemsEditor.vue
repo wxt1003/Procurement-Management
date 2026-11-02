@@ -12,7 +12,7 @@
  *   手改单价只影响本单，来源转「手填」并落库。
  * · 明细表不单列「可用」：超量时数量框标红、悬停看可用量，页头提示条统一列出。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 import { searchSalesGoods } from '../../services/salesService'
 import { useAppToast } from '../../composables/useAppToast'
 import { formatMoney } from '../../utils/money'
@@ -222,12 +222,13 @@ function brandSupplier(option: SalesGoodsOption) {
 const optionKey = (option: SalesGoodsOption) => `${option.goodsId}|${option.colorCode}|${option.location}`
 const sameLine = (item: SalesDraftItem, option: SalesGoodsOption) =>
   item.goodsId === option.goodsId && item.colorCode === option.colorCode && item.location === option.location
-/** 行的标识：同一商品可以有几行，不能拿 编号 × 色号 × 库位 当 key，按对象给每行发一个号 */
+/** 行标识按原始对象分配：新增时的对象和渲染时的响应式代理必须对应同一行 */
 const rowIds = new WeakMap<SalesDraftItem, number>()
 let nextRowId = 0
 function rowIdOf(item: SalesDraftItem) {
-  let id = rowIds.get(item)
-  if (id === undefined) rowIds.set(item, id = ++nextRowId)
+  const raw = toRaw(item)
+  let id = rowIds.get(raw)
+  if (id === undefined) rowIds.set(raw, id = ++nextRowId)
   return id
 }
 

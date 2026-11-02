@@ -1,0 +1,1084 @@
+/* ─── Fluent 2 token 兼容层 ───────────────────────────────────────────────
+   项目正从 Fluent 2 设计规范迁往 PrimeVue Aura。历史做法是每个 workspace
+   在自己的 .vue 里复制一整套 --fui-* 定义（曾有 13 份），改一个品牌色要改
+   13 遍、暗色再改 13 遍，且亮色常漏定义、靠 var() 的内联 fallback 兜底。
+
+   本文件是全站唯一的设计 token 来源（DESIGN/DESIGN.md §1）。旧的 variables.css /
+   tokens.css（--color-* / --text-* / --gray-* / --pm-* …）已删除，业务代码一律用 --fui-*；
+   组件里不再重新定义这些名字。--fui-* 是 Aura 的语义别名。
+
+   分两层：
+   · 品牌色 / 焦点环 / 圆角  → 引用 Aura 的 --p-*，跟着 preset 走；
+   · 中性色 / 状态色 / 阴影  → 暂留 Fluent 字面值（见文件末尾说明）。
+
+   每处 var() 都带字面 fallback：即使 PrimeVue 主题尚未注入或 token 改名，
+   也退化到当前观感，不会出现无色元素。
+
+   想调整全站中性色（例如改成 Frappe 的纯中性灰），只改本文件的中性色几行即可。 */
+
+:root {
+  /* ── 品牌色：映射 Aura primary ramp ──────────────────────────────────
+     primevue.ts 的 FLUENT_PRIMARY_RAMP 本就是 Fluent Communication Blue，
+     500/600/700/100/300 与下列 Fluent 值 1:1，亮色下无视觉变化。 */
+  --fui-brand:            var(--p-primary-color, #0F6CBD);
+  --fui-brand-hover:      var(--p-primary-600, #115EA3);
+  --fui-brand-pressed:    var(--p-primary-700, #0C3B5E);
+  --fui-brand-subtle:     var(--p-primary-100, #EBF3FC);
+  --fui-brand-subtle-hover: var(--p-primary-200, #CFE4FA);
+  --fui-brand-border:     var(--p-primary-300, #B4D6FA);
+  --fui-brand-foreground: var(--p-primary-color, #0F6CBD);
+  --fui-on-brand:         var(--p-primary-contrast-color, #FFFFFF);
+
+  /* ── 中性表面：映射 Aura surface ramp（亮色下 Aura 用的是默认 slate，
+     未被 primevue.ts 覆盖，见该文件顶部注释）。字面 fallback 是 Aura 的
+     实际解析值，不是旧 Fluent 灰阶——即使 --p-* 未注入也呈现 Aura 观感。 ── */
+  --fui-neutral-bg-1: var(--p-content-background, #ffffff);
+  --fui-neutral-bg-2: var(--p-surface-50, #f8fafc);
+  --fui-neutral-bg-3: var(--p-surface-100, #f1f5f9);
+  --fui-neutral-bg-4: var(--p-surface-200, #e2e8f0);
+  --fui-neutral-bg-5: var(--p-surface-200, #e2e8f0);
+  --fui-neutral-hover:   rgba(0, 0, 0, .035);
+  --fui-neutral-pressed: rgba(0, 0, 0, .06);
+  --fui-neutral-selected: #EBF3FC;
+
+  /* ── 分段控制器 / 滑块底槽背景：工作区已改为白底，凹槽保持浅灰，否则白底上看不出槽 ── */
+  --fui-segmented-bg: #F8F8F8;
+
+  /* ── 文本：Aura 只有 text.color / text.mutedColor 两档，--fui-text-2
+     没有直接对应，用相邻的 surface.600 插值 ── */
+  --fui-text-1: var(--p-text-color, #334155);
+  --fui-text-2: var(--p-surface-600, #475569);
+  --fui-text-3: var(--p-text-muted-color, #64748b);
+  --fui-text-disabled: var(--p-surface-400, #94a3b8);
+
+  /* ── 描边 ── */
+  --fui-stroke-1: var(--p-surface-300, #cbd5e1);
+  --fui-stroke-2: var(--p-content-border-color, #e2e8f0);
+  --fui-stroke-subtle: var(--p-surface-100, #f1f5f9);
+  /* 焦点描边取主色（primevue.ts 里四套预设的主色都覆盖成了 Fluent 蓝）。
+     不能取 --p-focus-ring-color：Lara 预设把它定成 transparent、Material 定成 unset，
+     切到 Lara 后输入框一获得焦点边框就变透明——dev 和打包后的程序各存各的预设（localStorage 分源），
+     所以只在一边出现（2026-10-25） */
+  --fui-stroke-focus-1: var(--p-primary-color, #0F6CBD);
+  --fui-stroke-focus-2: #FFFFFF;
+
+  /* ── 状态色：映射 Aura message 组件实际使用的调色板
+     （error→red、success→green、warn→yellow，见 @primevue/themes/aura/message）── */
+  --fui-danger-fg:      var(--p-red-600, #dc2626);
+  --fui-danger-bg:      var(--p-red-50, #fef2f2);
+  --fui-danger-stroke:  var(--p-red-200, #fecaca);
+  --fui-success-fg:     var(--p-green-600, #16a34a);
+  --fui-success-bg:     var(--p-green-50, #f0fdf4);
+  --fui-success-stroke: var(--p-green-200, #bbf7d0);
+  --fui-warning-fg:     var(--p-yellow-600, #ca8a04);
+  --fui-warning-bg:     var(--p-yellow-50, #fefce8);
+  --fui-warning-stroke: var(--p-yellow-200, #fef08a);
+  --fui-info-fg:        var(--p-primary-color, #0F6CBD);
+  --fui-info-bg:        var(--p-blue-50, #eff6ff);
+  --fui-info-stroke:    var(--p-blue-200, #bfdbfe);
+
+
+  /* ── 圆角：按"值相等"映射到 Aura 刻度，不按名字对应 ──────────────────
+     Fluent sm/md/lg = 2/4/8px；Aura xs/sm/md/lg = 2/4/6/8px。
+     故 fui-sm→p-xs、fui-md→p-sm、fui-lg→p-lg，当前观感完全不变。
+     若日后想要 Aura 更圆的默认观感，只需在此处整体右移一档。 */
+  --fui-radius-none:     var(--p-border-radius-none, 0);
+  --fui-radius-sm:       var(--p-border-radius-xs, 2px);
+  --fui-radius-md:       var(--p-border-radius-sm, 4px);
+  --fui-radius-lg:       var(--p-border-radius-lg, 8px);
+  --fui-radius-xl:       var(--p-border-radius-xl, 12px);
+  --fui-radius-full:     9999px;
+  --fui-radius-circular: 9999px;
+
+  /* ── 阴影 ── */
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, .04), 0 0 1px rgba(0, 0, 0, .04);
+  --fui-shadow-card:   0 1px 3px rgba(0, 0, 0, .04), 0 0 1px rgba(0, 0, 0, .04);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, .06), 0 0 1px rgba(0, 0, 0, .04);
+  /* 弹窗阴影与遮罩：取全站实际生效值（此前由 account-workspace.css 在 :root 覆盖，
+     取决于 CSS 加载顺序；现收归此处，workspace 不再各自定义） */
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .06), 0 16px 32px rgba(0, 0, 0, .08);
+  --fui-dialog-overlay: rgba(0, 0, 0, .32);
+
+  /* ── 右下角提示（toast）：深色底，亮暗主题同一套（2026-10-24 用户要回以前的深色版） ── */
+  --fui-toast-bg:           #171717;
+  --fui-toast-fg:           #FFFFFF;
+  --fui-toast-fg-2:         #BDBDBD;
+  --fui-toast-fg-3:         #999999;
+  --fui-toast-stroke:       rgba(255, 255, 255, .08);
+  --fui-toast-shadow:       0 4px 16px rgba(0, 0, 0, .2);
+  --fui-toast-success:      #59BA8B;
+  --fui-toast-info:         #33A1FF;
+  --fui-toast-warn-bg:      #2A1D15;
+  --fui-toast-warn-fg:      #FFF6EE;
+  --fui-toast-warn-stroke:  #CC5A09;
+  --fui-toast-warn-icon:    #E86C13;
+  --fui-toast-error-bg:     #2D1717;
+  --fui-toast-error-fg:     #FFF1F1;
+  --fui-toast-error-stroke: #E03636;
+
+  /* ── 字体 ── */
+  --fui-font-base:   "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* 数字列：不带西文系统字体，数字和中文同一字族，列宽更稳 */
+  --fui-font-number: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+
+  /* ── 字号：只有这 7 档（DESIGN/DESIGN.md §3），不随亮暗变化 ── */
+  --fui-fs-xs:      11px;
+  --fui-fs-sm:      12px;
+  --fui-fs-base:    13px;
+  --fui-fs-md:      14px;
+  --fui-fs-lg:      16px;
+  --fui-fs-xl:      18px;
+  --fui-fs-display: 24px;
+
+  /* ── 大图标：只用于空状态等装饰性图标（DESIGN/DESIGN.md §3） ── */
+  --fui-icon-lg: 32px;
+  --fui-icon-xl: 40px;
+
+  /* ── 页面底色：工作区底 ── */
+  --fui-page-bg: #FFFFFF;
+
+  /* ── 图表分类色（数据分析看板，ECharts 从这里读）──────────────────
+     按固定顺序取用，不循环、不按排名变色；第 9 个系列归入「其他」。
+     这组 8 色用 dataviz 校验脚本跑过：白底 / 暗色底（#242424）上相邻色的
+     色盲区分、明度带、彩度都通过；亮色第 3/4/5 色对白底对比度不足 3:1，
+     用到它们的图必须有图例 + 直接标注。状态色（成功 / 警告 / 危险）不要拿来当系列色。 */
+  --fui-chart-1: #2a78d6;
+  --fui-chart-2: #eb6834;
+  --fui-chart-3: #1baf7a;
+  --fui-chart-4: #eda100;
+  --fui-chart-5: #e87ba4;
+  --fui-chart-6: #008300;
+  --fui-chart-7: #6250d6;
+  --fui-chart-8: #e34948;
+
+  /* ── 全局层级（z-index）。组件内部的局部叠放（1~40）照常写数字；
+        跨组件、会和别的浮层比高低的，一律用这里的档位，加新档先在这里排好位置。
+        PrimeVue 自己的弹窗 / 下拉由它的 zIndex 配置管理（Toast 基数 10000，见 App.vue） ── */
+  --fui-z-raised:      50;    /* 卡片展开菜单时抬到同级卡片之上 */
+  --fui-z-topbar-menu: 60;    /* 顶栏门店 / 仓库切换下拉 */
+  --fui-z-popover:     100;   /* 侧栏、行内小浮层 */
+  --fui-z-modal-legacy: 999;  /* 旧版 .modal-overlay（style.css） */
+  --fui-z-drawer:      1000;  /* 抽屉、frappe 下拉面板 */
+  --fui-z-overlay:     1200;  /* 抽屉之上的浮层：菜单、批次选择、Toast 容器 */
+  --fui-z-palette:     2000;  /* 命令面板 Ctrl+K */
+  --fui-z-auth:        9999;  /* 登录 / 初始化整页 */
+  --fui-z-lock:        10000; /* 锁屏，盖住一切 */
+}
+
+/* 暗色：命中 <html class="dark">，与 primevue.ts 的 darkModeSelector 一致。
+   品牌/圆角/字体沿用上面的 --p-* 引用，Aura 暗色下 primary.color 自动切到
+   ramp 400（更亮，暗底上对比度更好），这里只覆盖中性与状态字面值。 */
+.dark {
+  /* 品牌色在暗色下必须显式覆盖：Aura 的 semantic.primary 50..950 ramp 是
+     全局唯一的、不随 colorScheme 变化（暗色只重定义 primary 的
+     color/hover/active），所以 --p-primary-100 在暗色下依然是浅色 #EBF3FC，
+     直接拿来当"品牌浅底"会在深色面板上刷出一块近白。
+     这里沿用迁移前的 Fluent 暗色值，保证本次改动零视觉变化；
+     待 primevue.ts 的 SURFACE_DARK 顺序修好后，再整体切到 --p-primary-*。 */
+  --fui-brand:            #479EF5;
+  --fui-brand-hover:      #62ABF5;
+  --fui-brand-pressed:    #2886DE;
+  --fui-brand-subtle:     #0E2942;
+  --fui-brand-subtle-hover: #12385C;
+  --fui-brand-border:     #1E4976;
+  --fui-brand-foreground: #479EF5;
+  --fui-on-brand:         #FFFFFF;
+  /* 暗色焦点环用白，对比度优于品牌蓝 */
+  --fui-stroke-focus-1:   #FFFFFF;
+  --fui-info-fg:          #6EB3F7;
+
+  --fui-page-bg: #171717;
+  --fui-neutral-bg-1: #242424;
+  --fui-neutral-bg-2: #1F1F1F;
+  --fui-neutral-bg-3: #141414;
+  --fui-neutral-bg-4: #0C0C0C;
+  --fui-neutral-bg-5: #2E2E2E;
+  --fui-neutral-hover:   rgba(255, 255, 255, .05);
+  --fui-neutral-pressed: rgba(255, 255, 255, .08);
+  --fui-neutral-selected: #0E2942;
+  --fui-segmented-bg: #1A1A1A;
+
+  --fui-text-1: #FFFFFF;
+  --fui-text-2: #D6D6D6;
+  --fui-text-3: #ADADAD;
+  --fui-text-disabled: #5C5C5C;
+
+  --fui-stroke-1: #525252;
+  --fui-stroke-2: #383838;
+  --fui-stroke-subtle: #292929;
+  --fui-stroke-focus-2: #000000;
+
+  --fui-danger-fg:      #F8727E;
+  --fui-danger-bg:      #381316;
+  --fui-danger-stroke:  #782229;
+  --fui-success-fg:     #54B054;
+  --fui-success-bg:     #0B2912;
+  --fui-success-stroke: #1B5E28;
+
+  /* 图表分类色：同一组色相按暗色底重新取的明度（不是自动反转） */
+  --fui-chart-1: #3987e5;
+  --fui-chart-2: #d95926;
+  --fui-chart-3: #199e70;
+  --fui-chart-4: #c98500;
+  --fui-chart-5: #d55181;
+  --fui-chart-6: #008300;
+  --fui-chart-7: #9085e9;
+  --fui-chart-8: #e66767;
+  --fui-warning-fg:     #FCE183;
+  --fui-warning-bg:     #2B2004;
+  --fui-warning-stroke: #6B531D;
+  --fui-info-bg:        #0A243D;
+  --fui-info-stroke:    #164877;
+
+  --fui-shadow-subtle: 0 1px 3px rgba(0, 0, 0, .28), 0 0 1px rgba(0, 0, 0, .24);
+  --fui-shadow-card:   0 1px 3px rgba(0, 0, 0, .28), 0 0 1px rgba(0, 0, 0, .24);
+  --fui-shadow-flyout: 0 2px 6px rgba(0, 0, 0, .36), 0 0 1px rgba(0, 0, 0, .24);
+  --fui-shadow-dialog: 0 0 8px rgba(0, 0, 0, .28), 0 16px 32px rgba(0, 0, 0, .36);
+  --fui-dialog-overlay: rgba(0, 0, 0, .54);
+}
+
+/* ── 暂未映射到 Aura 的部分，及原因 ────────────────────────────────────
+   1) 暗色中性色 / 状态色：亮色已映射到 Aura slate/red/green/yellow（见上）；
+      暗色仍是迁移前的 Fluent 字面值，因为暗色模式当前未做视觉验证
+      （用户已反馈"暗色模式很多问题"，方向暂停），换了也没法确认对不对。
+      SURFACE_DARK 的顺序已在别处修复（0 最浅、950 最深），不再是阻塞项，
+      只是暗色验证本身还没排期。
+   2) --fui-colorNeutralXxx 等驼峰命名的一小撮（每个 1~8 处引用）是更早期的
+      Fluent 原始 token 名，未纳入本文件，建议直接替换为上面的 kebab 名。 */
+
+/* ─── 界面字体：HarmonyOS Sans SC（鸿蒙黑体，v2.400）──────────────────────────
+   2026-09-30 替换原来打包的苹方（PingFang SC）：苹方是 macOS 系统字体，不应随软件分发；
+   在字体对比页（specs/002-inventory/prototypes/font-compare.html）里选定。
+   打包完整字库（不裁字），客户名、地址里的生僻字也能显示。来源与授权见 assets/fonts/HarmonyOS-Sans-NOTICE.md。
+   只打包 400 / 500 / 600 / 700 四个字重；300（全项目 1 处）会就近落到 400。 */
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../../src/assets/fonts/HarmonyOSSansSC-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../../src/assets/fonts/HarmonyOSSansSC-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../../src/assets/fonts/HarmonyOSSansSC-Semibold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('../../src/assets/fonts/HarmonyOSSansSC-Bold.woff2') format('woff2');
+  font-weight: 700 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ─── 1. Font Family & Design Tokens (§1, §2, §3, §5, §33, §36) ─── */
+:root {
+  /* Font Family (§1.1, §33) */
+  /* 字族定义在 fluent-tokens.css（--fui-font-base / --fui-font-number），这里只是旧名别名 */
+  --font-ui: var(--fui-font-base);
+  --font-number: var(--fui-font-number);
+
+  --font-base: var(--font-ui);
+  --font-sans: var(--font-ui);
+  --font-primary: var(--font-ui);
+  --font-mono: var(--font-ui);
+
+  /* Font Size Tokens (§3, §33) */
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-base: 13px;
+  --font-size-md: 14px;
+  --font-size-lg: 16px;
+  --font-size-xl: 18px;
+  --font-size-2xl: 20px;
+  --font-size-3xl: 28px;
+
+  /* Font Weight Tokens (§2, §33) */
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* Line Height Tokens (§5, §33) */
+  --line-height-xs: 16px;
+  --line-height-sm: 18px;
+  --line-height-base: 20px;
+  --line-height-md: 22px;
+  --line-height-lg: 24px;
+  --line-height-xl: 26px;
+  --line-height-2xl: 28px;
+}
+
+/* ─── 2. Global Typography Reset (§4, §31, §32) ─── */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: var(--font-size-base, 13px);
+  line-height: var(--line-height-base, 20px);
+  font-weight: var(--font-weight-regular, 400);
+  color: var(--fui-text-1);
+  background-color: var(--fui-page-bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  letter-spacing: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* Placeholder (§17): 13px 400 #9AA0AC */
+input::placeholder,
+textarea::placeholder,
+.p-inputtext::placeholder {
+  font-size: 13px;
+  font-weight: 400;
+  color: #9AA0AC;
+}
+
+/* ─── 3. Typography Utility Classes (§34) ─── */
+.text-xs { font-size: var(--font-size-xs, 11px); line-height: var(--line-height-xs, 16px); }
+.text-sm { font-size: var(--font-size-sm, 12px); line-height: var(--line-height-sm, 18px); }
+.text-base { font-size: var(--font-size-base, 13px); line-height: var(--line-height-base, 20px); }
+.text-md { font-size: var(--font-size-md, 14px); line-height: var(--line-height-md, 22px); }
+.text-lg { font-size: var(--font-size-lg, 16px); line-height: var(--line-height-lg, 24px); }
+.text-xl { font-size: var(--font-size-xl, 18px); line-height: var(--line-height-xl, 26px); }
+.text-2xl { font-size: var(--font-size-2xl, 20px); line-height: var(--line-height-2xl, 28px); }
+
+.font-regular { font-weight: 400; }
+.font-medium { font-weight: 500; }
+.font-semibold { font-weight: 600; }
+.font-bold { font-weight: 700; }
+
+/* ─── 4. Component Typography Specifications (§7 - §26, §35) ─── */
+
+/* Page Title (§7) */
+.page-title {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--fui-text-1);
+}
+
+/* Module / Section Title (§8) */
+.section-title {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+/* KPI Cards (§9) */
+.kpi-label {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--fui-text-2);
+}
+
+.kpi-value {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Table Elements (§10, §11, §12, §13, §14, §15, §16, §28, §29, §30) */
+.table-header {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--fui-text-2);
+}
+
+.table-cell {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--fui-text-1);
+}
+
+.table-primary {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.table-date {
+  font-family: var(--font-number);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--fui-text-2);
+}
+
+.product-code {
+  font-family: var(--font-number);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--fui-text-1);
+}
+
+.amount {
+  font-family: var(--font-number);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  text-align: right;
+}
+
+.quantity {
+  font-family: var(--font-number);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Form Label (§18) */
+.form-label {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--fui-text-2);
+}
+
+/* Button (§19) */
+.button {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+/* Badge / Tag (§20) */
+.badge {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  height: 20px;
+  padding: 0 6px;
+}
+
+/* Left Sidebar (§21, §22) */
+.sidebar-item {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+}
+
+.sidebar-item.active {
+  font-weight: 600;
+}
+
+.sidebar-group-title {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--fui-text-3);
+}
+
+/* Breadcrumb (§23) */
+.breadcrumb {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--fui-text-2);
+}
+
+/* Tab (§24) */
+.tab {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+/* Helper Text (§25) */
+.helper-text {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--fui-text-3);
+}
+
+/* Numeric & Monospace Formatting Classes (§14, §15, §16, §28, §29) */
+.numeric,
+.tnum {
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.fb-num-cell {
+  text-align: right !important;
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.fb-code-link {
+  font-family: var(--font-number);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fui-text-1);
+  cursor: pointer;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.fb-code-link:hover {
+  text-decoration: underline;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  font-family: var(--fui-font-base);
+  font-size: var(--fui-fs-base);
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--fui-text-1);
+  background: var(--fui-page-bg);
+  overflow: hidden;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'tnum' 1, 'kern' 1;
+}
+#app { height: 100vh; overflow: hidden; }
+
+/* ── LAYOUT ── */
+.shell { display: flex; height: 100vh; overflow: hidden; background: var(--fui-page-bg); }
+.main  { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; background: var(--fui-page-bg); }
+.main-viewport { flex: 1; overflow-y: auto; display: flex; flex-direction: column; min-width: 0; background: var(--fui-page-bg); }
+
+
+
+
+
+/* ── TAB ROW (§24) ── */
+.tab-row { height: 38px; background: var(--fui-neutral-bg-1); border-bottom: 1px solid var(--fui-stroke-2); display: flex; align-items: center; padding: 0 16px; gap: 8px; flex-shrink: 0; }
+.ec-tab { height: 30px; padding: 0 12px; border: none; border-radius: 8px; background: var(--fui-neutral-bg-2); color: var(--fui-text-2); font-size: var(--fui-fs-sm); font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 6px; position: relative; }
+.ec-tab.active, .ec-tab:hover { background: var(--fui-brand-subtle); color: var(--fui-brand, #0f6cbd); border-color: transparent; font-weight: 500; }
+.ec-tab .tab-alert { position: absolute; top: 2px; left: 6px; width: 14px; height: 14px; background: var(--fui-danger-fg); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-on-brand); border: 1px solid var(--fui-neutral-bg-1); }
+.ec-tab .tab-arrow { font-size: var(--fui-fs-xs); margin-left: 2px; }
+.ec-tab-add { height: 30px; width: 30px; border: 1px solid var(--fui-stroke-2); border-radius: 8px; background: var(--fui-neutral-bg-1); display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--fui-text-2); font-size: var(--fui-fs-base); }
+.ec-tab-add:hover { background: var(--fui-neutral-bg-2); color: var(--fui-brand); }
+
+/* ── FORM HEADER ── */
+.form-header { background: var(--fui-neutral-bg-1); border-bottom: 1px solid var(--fui-stroke-2); padding: 12px 16px; flex-shrink: 0; }
+.purchase-form-card { margin: 12px 16px 0; border: 1px solid var(--fui-stroke-2); border-radius: 8px; background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-card); border-bottom: 1px solid var(--fui-stroke-2); }
+.form-header-inner { display: flex; align-items: stretch; gap: 16px; }
+.form-actions { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; width: 120px; }
+.fg { flex: 0 0 auto; display: grid; grid-template-columns: max-content max-content max-content max-content max-content max-content max-content max-content; gap: 6px 12px; align-items: center; min-width: 0; }
+.fg-label { font-size: var(--fui-fs-sm); line-height: 18px; color: var(--fui-text-2); white-space: nowrap; font-weight: 500; text-align: left; }
+.fg-label.req::after { content: '*'; color: var(--fui-danger-fg); margin-left: 2px; font-weight: 500; }
+.fg-label.muted { color: var(--fui-text-3); font-weight: 400; }
+.fg-cell { display: flex; align-items: center; min-width: 0; }
+.fg-cell.grow { flex: 1; }
+.fg-cell.grow .ec-input { width: 100%; }
+
+/* Section title above form (§8) */
+.section-title { display: flex; align-items: center; gap: 6px; font-size: var(--fui-fs-md); line-height: 22px; font-weight: 600; color: var(--fui-text-1); margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--fui-stroke-2); }
+.section-title i { font-size: var(--fui-fs-md); color: var(--fui-brand); }
+.section-title .hint { font-size: var(--fui-fs-sm); color: var(--fui-text-3); font-weight: 400; margin-left: 4px; }
+
+/* Subtotal emphasis */
+.subtotal-box { display: inline-flex; align-items: baseline; gap: 2px; height: 26px; padding: 0 8px; background: var(--fui-brand-subtle); border: 1px solid var(--fui-stroke-2); border-radius: 4px; min-width: 80px; }
+.subtotal-box .st-cur { font-size: var(--fui-fs-sm); color: var(--fui-brand); font-weight: 600; }
+.subtotal-box .st-val { font-size: var(--fui-fs-base); color: var(--fui-brand); font-weight: 600; line-height: 26px; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.subtotal-box .st-empty { color: var(--fui-text-3); font-size: var(--fui-fs-base); line-height: 26px; }
+
+/* ── INPUTS ── */
+.ec-input { height: 26px; border: 1px solid var(--fui-stroke-2); border-radius: 4px; padding: 0 8px; font-size: var(--fui-fs-base); font-family: inherit; color: var(--fui-text-1); background: var(--fui-neutral-bg-1); outline: none; display: block; }
+.ec-input:focus { border-color: var(--fui-brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fui-brand) 15%, transparent); }
+.ec-input.err   { border-color: var(--fui-danger-fg); box-shadow: 0 0 0 1px var(--fui-danger-fg); }
+.ec-input.auto  { background: var(--fui-neutral-bg-2); border-color: var(--fui-stroke-2); color: var(--fui-text-3); cursor: default; }
+.ec-input.auto:focus { box-shadow: none; border-color: var(--fui-stroke-2); }
+.ec-input[type=date] { padding: 0 4px; }
+
+/* ── DATE PICKER ── */
+.date-row { display: flex; align-items: center; gap: 0; height: 26px; }
+.date-seg { height: 26px; border: 1px solid var(--fui-stroke-2); border-radius: 4px; padding: 0 6px; font-size: var(--fui-fs-base); font-family: inherit; background: var(--fui-neutral-bg-1); outline: none; color: var(--fui-text-1); cursor: pointer; }
+.date-seg:focus { border-color: var(--fui-brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fui-brand) 15%, transparent); }
+.date-slash { padding: 0 4px; font-size: var(--fui-fs-base); color: var(--fui-text-3); line-height: 26px; user-select: none; }
+.date-cal { width: 26px; height: 26px; background: var(--fui-brand); border: 1px solid var(--fui-brand-hover); border-radius: 4px; margin-left: 4px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--fui-on-brand); font-size: var(--fui-fs-base); flex-shrink: 0; }
+.date-cal:hover { background: var(--fui-brand-hover); }
+
+/* ── SEARCH FIELD ── */
+.search-field { display: flex; align-items: stretch; border: 1px solid var(--fui-stroke-2); border-radius: 4px; height: 26px; overflow: hidden; background: var(--fui-neutral-bg-1); }
+.search-field.err { border-color: var(--fui-danger-fg); box-shadow: 0 0 0 1px var(--fui-danger-fg); }
+.search-field input { flex: 1; min-width: 50px; border: none; padding: 0 6px; font-size: var(--fui-fs-base); font-family: inherit; color: var(--fui-text-1); background: transparent; outline: none; }
+.search-field input::placeholder { color: var(--fui-text-3); }
+.search-field input.filled { color: var(--fui-text-1); }
+.search-field .sf-divider { width: 1px; background: var(--fui-stroke-2); flex-shrink: 0; }
+.search-field .sf-btn { width: 26px; height: 100%; border: none; background: var(--fui-neutral-bg-2); cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--fui-text-2); font-size: var(--fui-fs-base); flex-shrink: 0; border-left: 1px solid var(--fui-stroke-2); }
+.search-field .sf-btn:hover { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.search-field .sf-fn { width: 28px; height: 100%; border: none; border-left: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); display: flex; align-items: center; justify-content: center; font-size: var(--fui-fs-sm); font-style: italic; color: var(--fui-text-3); cursor: pointer; flex-shrink: 0; }
+.search-field .sf-fn:hover { background: var(--fui-neutral-bg-3); }
+
+/* ── SELECT ── */
+.ec-select { height: 26px; border: 1px solid var(--fui-stroke-2); border-radius: 4px; padding: 0 6px; font-size: var(--fui-fs-base); font-family: inherit; color: var(--fui-text-1); background: var(--fui-neutral-bg-1); outline: none; cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23605d52'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 6px center; padding-right: 16px; }
+.ec-select:focus { border-color: var(--fui-brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fui-brand) 15%, transparent); }
+
+/* ── TOOLBAR ── */
+.toolbar { height: 32px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); display: flex; align-items: center; padding: 0 4px; gap: 2px; flex-shrink: 0; overflow-x: auto; }
+.toolbar::-webkit-scrollbar { height: 0; }
+.tb-btn { height: 24px; padding: 0 10px; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1); font-size: var(--fui-fs-sm); line-height: 18px; font-family: inherit; color: var(--fui-text-2); cursor: pointer; white-space: nowrap; display: flex; align-items: center; gap: 4px; font-weight: 500; }
+.tb-btn:hover { background: var(--fui-neutral-bg-2); border-color: var(--fui-stroke-1); color: var(--fui-brand); }
+.tb-btn:active { background: var(--fui-neutral-bg-3); }
+.tb-btn i { font-size: var(--fui-fs-sm); }
+.tb-main { height: 24px; padding: 0 12px; border: 1px solid var(--fui-brand-hover); border-radius: var(--fui-radius-md); background: var(--fui-brand); color: var(--fui-on-brand); font-size: var(--fui-fs-sm); line-height: 18px; font-family: inherit; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.tb-main:hover { background: var(--fui-brand-hover); }
+/* Larger button variants used by form-level primary actions */
+.tb-main-lg { width: 100%; height: 100%; min-height: 52px; padding: 0 12px; border: 1px solid var(--fui-brand-hover); border-radius: 8px; background: var(--fui-brand); color: var(--fui-on-brand); font-size: var(--fui-fs-base); line-height: 20px; font-family: inherit; font-weight: 600; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; white-space: nowrap; }
+.tb-main-lg:hover { background: var(--fui-brand-hover); }
+.tb-main-lg:active { background: var(--fui-brand-pressed); }
+.tb-main-lg i { font-size: var(--fui-fs-xl); }
+.tb-main-lg .tb-hint { font-size: var(--fui-fs-sm); font-weight: 400; opacity: .85; letter-spacing: 0; }
+.tb-btn-lg { width: 100%; height: 28px; padding: 0 12px; border: 1px solid var(--fui-stroke-2); border-radius: 8px; background: var(--fui-neutral-bg-1); font-size: var(--fui-fs-base); line-height: 20px; font-family: inherit; color: var(--fui-text-2); font-weight: 500; cursor: pointer; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.tb-btn-lg:hover { background: var(--fui-neutral-bg-2); border-color: var(--fui-stroke-1); color: var(--fui-brand); }
+.tb-btn-lg:active { background: var(--fui-neutral-bg-3); }
+.tb-split { display: flex; align-items: stretch; height: 24px; }
+.tb-split .tb-main { padding: 0 10px; border: 1px solid var(--fui-brand-hover); border-right: none; border-radius: 4px 0 0 4px; background: var(--fui-brand); color: var(--fui-on-brand); font-size: var(--fui-fs-sm); font-family: inherit; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 4px; }
+.tb-split .tb-main:hover { background: var(--fui-brand-hover); }
+.tb-split .tb-arrow { width: 18px; border: 1px solid var(--fui-brand-hover); border-radius: 0 4px 4px 0; background: var(--fui-brand-pressed); color: var(--fui-on-brand); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: var(--fui-fs-sm); }
+.tb-split .tb-arrow:hover { background: var(--fui-brand-hover); }
+
+
+/* ── TABLE (§10, §11, §12, §13, §14, §15, §16) ── */
+.content { flex: 1; overflow: auto; background: var(--fui-neutral-bg-1); }
+.ec-table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-base); line-height: 20px; table-layout: fixed; }
+.ec-table thead tr { background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); }
+.ec-table th { padding: 8px 6px; text-align: center; font-weight: 500; font-size: var(--fui-fs-sm); line-height: 18px; color: var(--fui-text-2); border-right: 1px solid var(--fui-stroke-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--fui-stroke-2); }
+.ec-table th:last-child { border-right: none; }
+.ec-table td { padding: 0; border-bottom: 1px solid var(--fui-stroke-2); border-right: 1px solid var(--fui-stroke-2); vertical-align: middle; height: 42px; color: var(--fui-text-1); font-weight: 400; font-size: var(--fui-fs-base); line-height: 20px; }
+.ec-table td:last-child { border-right: none; }
+.ec-table tbody tr:hover td { background: var(--fui-neutral-bg-2); }
+.ec-table tbody tr:nth-child(even) td { background: var(--fui-neutral-bg-1); }
+.ec-table tbody tr:nth-child(even):hover td { background: var(--fui-neutral-bg-2); }
+.col-rn { width: 28px; text-align: center; color: var(--fui-text-3); font-size: var(--fui-fs-sm); padding: 0; user-select: none; }
+.ec-table td .cell-inner { padding: 0 6px; font-size: var(--fui-fs-base); line-height: 20px; }
+.ec-table td.num  .cell-inner { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.ec-table td.code .cell-inner { font-family: var(--fui-font-number); font-size: var(--fui-fs-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
+.st-inline { height: 24px; width: 80px; border: 1px solid var(--fui-stroke-2); border-radius: 4px; font-size: var(--fui-fs-sm); font-family: inherit; padding: 0 4px; background: var(--fui-neutral-bg-1); cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23605d52'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 4px center; padding-right: 12px; }
+.col-ck { width: 28px; text-align: center; }
+.col-ck input[type=checkbox] { width: 14px; height: 14px; cursor: pointer; accent-color: var(--fui-brand); }
+.ec-table tfoot td { background: var(--fui-neutral-bg-2); border-top: 1px solid var(--fui-stroke-2); font-weight: 600; color: var(--fui-text-1); height: 36px; font-size: var(--fui-fs-base); }
+
+.purchase-table-wrap { margin: 12px 16px 0; border: 1px solid var(--fui-stroke-2); border-radius: 8px; background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-card); }
+.purchase-table { table-layout: fixed; border-collapse: collapse; color: var(--fui-text-1); }
+.purchase-table thead tr { background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); }
+.purchase-table th { height: 40px; padding: 8px 10px; border-right: none; border-bottom: none; color: var(--fui-text-2); font-size: var(--fui-fs-sm); line-height: 18px; font-weight: 500; text-align: left; }
+.purchase-table th:first-child,
+.purchase-table th:nth-child(9),
+.purchase-table th:nth-child(10),
+.purchase-table th:nth-child(13) { text-align: center; }
+.purchase-table th:nth-child(5),
+.purchase-table th:nth-child(7),
+.purchase-table th:nth-child(8) { text-align: right; }
+.purchase-table td:nth-child(8) .cell-inner { font-weight: 600; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; text-align: right; }
+.purchase-table td { height: 44px; border-right: none; border-bottom: 1px solid var(--fui-stroke-2); color: var(--fui-text-1); font-weight: 400; font-size: var(--fui-fs-base); line-height: 20px; }
+.purchase-table td .cell-inner { padding: 0 10px; font-size: var(--fui-fs-base); line-height: 20px; }
+.purchase-table tbody tr:nth-child(even) td { background: var(--fui-neutral-bg-1); }
+.purchase-table tbody tr:hover td,
+.purchase-table tbody tr:nth-child(even):hover td { background: var(--fui-neutral-bg-2); }
+.purchase-table tfoot td { height: 40px; background: var(--fui-neutral-bg-2); border-top: 1px solid var(--fui-stroke-2); border-bottom: none; color: var(--fui-text-1); font-weight: 600; font-size: var(--fui-fs-base); }
+.purchase-table .mini-acts { opacity: 0; transition: opacity .12s ease; }
+.purchase-table tbody tr:hover .mini-acts { opacity: 1; }
+.purchase-table .ia { width: 24px; height: 24px; border: none; border-radius: 4px; background: transparent; color: var(--fui-text-2); }
+.purchase-table .ia:hover { background: var(--fui-neutral-bg-2); border-color: transparent; color: var(--fui-brand); }
+.purchase-table .ia:last-child:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+.purchase-table .col-ck input[type=checkbox] { width: 14px; height: 14px; accent-color: var(--fui-brand); }
+
+/* ── BADGE (§20) ── */
+.badge { display: inline-flex; align-items: center; justify-content: center; height: 20px; padding: 0 6px; border-radius: var(--fui-radius-md); font-size: var(--fui-fs-xs); line-height: 16px; font-weight: 500; border: 1px solid transparent; }
+.badge-click { cursor: pointer; user-select: none; }
+.badge-click:hover { opacity: .85; }
+.b-gray  { background: var(--fui-neutral-bg-2); color: var(--fui-text-2); border-color: var(--fui-stroke-2); }
+.b-blue  { background: var(--fui-info-bg); color: var(--fui-info-fg); border-color: var(--fui-info-stroke); }
+.b-green { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.b-red   { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
+.b-amber { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.b-teal  { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+
+/* ── MINI ACTIONS ── */
+.mini-acts { display: flex; gap: 4px; align-items: center; justify-content: center; }
+.ia { width: 22px; height: 22px; border: 1px solid var(--fui-stroke-2); border-radius: 4px; background: var(--fui-neutral-bg-1); display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--fui-text-2); }
+.ia:hover { background: var(--fui-brand-subtle); border-color: var(--fui-brand); color: var(--fui-brand); }
+.ia i { font-size: var(--fui-fs-sm); }
+
+/* ── BOTTOM BAR ── */
+.bottom-bar { height: 38px; background: var(--fui-neutral-bg-2); border-top: 1px solid var(--fui-stroke-2); display: flex; align-items: center; padding: 0 8px; gap: 4px; flex-shrink: 0; }
+
+/* ── SIDEBAR NAV (base — overridden by scoped component styles) ── */
+.nav-section { padding: 16px 10px 6px; font-size: var(--fui-fs-xs); line-height: 16px; color: var(--fui-text-3); text-transform: uppercase; letter-spacing: 0; font-weight: 500; }
+.nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 2px 0; cursor: pointer; font-size: var(--fui-fs-base); line-height: 20px; color: var(--fui-text-2); border-radius: 8px; transition: all .15s ease; position: relative; font-weight: 400; }
+.nav-item:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.nav-item.active { background: var(--fui-brand-subtle); color: var(--fui-text-1); font-weight: 600; }
+.nav-item.active::before { content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 3px; height: 18px; background: var(--fui-brand); border-radius: 0 var(--fui-radius-sm) var(--fui-radius-sm) 0; }
+.nav-item i { font-size: var(--fui-fs-lg); flex-shrink: 0; opacity: .85; }
+
+/* ── KPI CARDS (§9) ── */
+.kpi-bar { display: flex; gap: 0; border-bottom: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1); flex-shrink: 0; }
+.kpi-card { flex: 1; padding: 8px 12px; border-right: 1px solid var(--fui-stroke-2); cursor: default; }
+.kpi-card:last-child { border-right: none; }
+.kpi-card:hover { background: var(--fui-neutral-bg-2); }
+.kpi-label { font-size: var(--fui-fs-sm); line-height: 18px; font-weight: 500; color: var(--fui-text-2); margin-bottom: 4px; display: flex; align-items: center; gap: 4px; }
+.kpi-value { font-size: var(--fui-fs-display); line-height: 28px; font-weight: 600; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.kpi-sub   { font-size: var(--fui-fs-sm); color: var(--fui-text-3); margin-top: 4px; }
+.kpi-card.c-blue  .kpi-value { color: var(--fui-info-fg); }
+.kpi-card.c-amber .kpi-value { color: var(--fui-warning-fg); }
+.kpi-card.c-red   .kpi-value { color: var(--fui-danger-fg); }
+
+/* ── FILTER BAR ── */
+.filter-bar { height: 32px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2); display: flex; align-items: center; padding: 0 10px; gap: 6px; flex-shrink: 0; overflow-x: auto; }
+.filter-bar::-webkit-scrollbar { height: 0; }
+.filter-bar .filter-title { font-size: var(--fui-fs-sm); color: var(--fui-text-2); font-weight: 500; margin-right: 4px; display: flex; align-items: center; gap: 4px; }
+.filter-label { font-size: var(--fui-fs-sm); line-height: 18px; color: var(--fui-text-2); font-weight: 500; white-space: nowrap; }
+.filter-bar .ec-input  { height: 24px; font-size: var(--fui-fs-sm); border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-1); }
+.filter-bar .ec-select { height: 24px; font-size: var(--fui-fs-sm); border-color: var(--fui-stroke-2); background-color: var(--fui-neutral-bg-1); }
+.filter-bar .tb-btn-icon { width: 24px; height: 24px; border: 1px solid var(--fui-stroke-2); border-radius: 4px; background: var(--fui-neutral-bg-1); cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--fui-text-2); flex-shrink: 0; }
+.filter-bar .tb-btn-icon:hover { background: var(--fui-brand-subtle); border-color: var(--fui-brand); color: var(--fui-brand); }
+
+/* ── LOG LIST ── */
+.purchase-filter-bar { height: 44px; margin: 12px 16px 0; border: 1px solid var(--fui-stroke-2); border-radius: 8px; background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-card); }
+.purchase-filter-bar .ec-input,
+.purchase-filter-bar .ec-select,
+.purchase-filter-bar .tb-btn { height: 32px; font-size: var(--fui-fs-base); }
+.purchase-filter-bar .tb-btn i { font-size: var(--fui-fs-base); }
+.purchase-form-card .ec-input,
+.purchase-form-card .ec-select,
+.purchase-form-card .date-seg,
+.purchase-form-card .date-cal,
+.purchase-form-card .search-field,
+.purchase-form-card .sf-btn,
+.purchase-form-card .tb-main-lg,
+.purchase-form-card .tb-btn-lg,
+.purchase-filter-bar .ec-input,
+.purchase-filter-bar .ec-select,
+.purchase-filter-bar .tb-btn { border-radius: var(--fui-radius-md); }
+.purchase-form-card .search-field { overflow: hidden; }
+
+.log-wrap { flex: 1; overflow-y: auto; background: var(--fui-neutral-bg-1); }
+.log-item { display: flex; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-2); align-items: baseline; }
+.log-item:hover { background: var(--fui-neutral-bg-2); }
+.log-dot  { width: 6px; height: 6px; border-radius: 50%; background: var(--fui-brand); margin-top: 4px; flex-shrink: 0; }
+.log-date { font-size: var(--fui-fs-sm); color: var(--fui-text-2); min-width: 140px; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.log-text { font-size: var(--fui-fs-base); color: var(--fui-text-1); line-height: 20px; font-weight: 400; }
+.log-text strong { color: var(--fui-text-1); font-weight: 600; }
+
+/* ── MODAL ── */
+.modal-overlay { display: none; position: fixed; inset: 0; background: var(--fui-dialog-overlay); z-index: var(--fui-z-modal-legacy); align-items: center; justify-content: center; }
+.modal-overlay.open { display: flex; }
+.modal-box { background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-2); box-shadow: var(--fui-shadow-dialog); width: 440px; border-radius: var(--fui-radius-lg); overflow: hidden; }
+.modal-head { background: var(--fui-neutral-bg-2); color: var(--fui-text-1); border-bottom: 1px solid var(--fui-stroke-2); padding: 10px 12px; font-size: var(--fui-fs-md); line-height: 22px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
+.modal-head i { cursor: pointer; font-size: var(--fui-fs-md); opacity: .8; }
+.modal-head i:hover { opacity: 1; color: var(--fui-brand); }
+.modal-body { padding: 12px; }
+.modal-sub  { font-size: var(--fui-fs-sm); color: var(--fui-text-2); margin-bottom: 10px; }
+.modal-opt  { border: 1px solid var(--fui-stroke-2); padding: 8px 12px; cursor: pointer; display: flex; gap: 10px; align-items: center; margin-bottom: 6px; border-radius: var(--fui-radius-md); transition: background .1s, border-color .1s; }
+.modal-opt:hover, .modal-opt.sel { background: var(--fui-brand-subtle); border-color: var(--fui-brand); }
+.modal-opt i { font-size: var(--fui-fs-xl); color: var(--fui-text-2); flex-shrink: 0; }
+.modal-opt.sel i { color: var(--fui-brand); }
+.modal-opt-title { font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.modal-opt-sub   { font-size: var(--fui-fs-sm); color: var(--fui-text-3); margin-top: 2px; }
+.modal-foot { padding: 8px 12px; background: var(--fui-neutral-bg-2); border-top: 1px solid var(--fui-stroke-2); display: flex; justify-content: flex-end; gap: 6px; }
+
+/* ── MISC ── */
+.stock-status-cell { display: flex; align-items: center; justify-content: center; min-height: 42px; }
+.stock-status-cell .badge,
+.pay-status-cell .badge { min-width: 54px; padding: 0 6px; border-radius: 4px; font-size: var(--fui-fs-xs); font-weight: 500; text-align: center; line-height: 16px; height: 20px; }
+.pay-status-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 42px; }
+.purchase-table .stock-status-cell,
+.purchase-table .pay-status-cell { min-height: 44px; }
+.purchase-table .stock-status-cell .badge,
+.purchase-table .pay-status-cell .badge { display: inline-flex; align-items: center; justify-content: center; min-width: 56px; padding: 0 6px; border-radius: 4px; font-size: var(--fui-fs-xs); font-weight: 500; height: 20px; }
+.purchase-table .b-gray { background: var(--fui-neutral-bg-2); color: var(--fui-text-2); border-color: var(--fui-stroke-2); }
+.purchase-table .b-green { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.purchase-table .b-blue { background: var(--fui-info-bg); color: var(--fui-info-fg); border-color: var(--fui-info-stroke); }
+.purchase-table .b-amber { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
+.paid-info { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--fui-text-1); line-height: 1.2; white-space: nowrap; }
+.paid-info-click { cursor: pointer; }
+.paid-info-click:hover strong,
+.paid-info-click:hover span { color: var(--fui-success-fg); }
+.paid-info strong { color: var(--fui-text-1); font-weight: 600; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.paid-amount { font-size: var(--fui-fs-base); font-weight: 600; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.paid-date { font-size: var(--fui-fs-sm); color: var(--fui-text-2); font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.payment-modal { width: 320px; --pay-label-w: 64px; }
+.payment-row { display: grid; grid-template-columns: var(--pay-label-w) 1fr; gap: 8px; align-items: center; }
+.payment-row .ec-input { width: 100%; }
+.payment-error { margin-top: 8px; color: var(--fui-danger-fg); font-size: var(--fui-fs-sm); padding-left: calc(var(--pay-label-w) + 8px); }
+.section-hd { padding: 8px 12px 4px; font-size: var(--fui-fs-md); font-weight: 600; color: var(--fui-text-1); display: flex; align-items: center; justify-content: space-between; }
+.section-hd span { font-size: var(--fui-fs-sm); color: var(--fui-text-2); font-weight: 400; }
+.empty-hint { padding: 32px; text-align: center; color: var(--fui-text-3); font-size: var(--fui-fs-base); }
+
+/* ── PRIMEVUE OVERRIDES ── */
+
+/* DataTable loading mask */
+/* No backdrop-filter: it promotes the mask to a compositing layer, which
+   downgrades all descendant text from subpixel to grayscale antialiasing. */
+.p-datatable-mask {
+  background: color-mix(in srgb, var(--fui-neutral-bg-1) 70%, transparent) !important;
+  transition: opacity 120ms linear;
+}
+
+/* 遮罩取表格自身底色（--fui-neutral-bg-1）的 70%，亮暗色都是「用底色把内容蒙掉」，不用再单独写暗色 */
+
+/* Spinner color inside the mask */
+.p-datatable-mask .p-datatable-loading-icon,
+.p-datatable-mask .p-icon-spin {
+  color: var(--fui-brand);
+  fill: var(--fui-brand, #0f6cbd);
+  width: 28px;
+  height: 28px;
+}
+
+/* 暗色下 --color-primary 被映射成近白（#EDEDED，全局暗色主按钮底色），
+   和 fill 用的品牌蓝对不上；这里把 color 也钉回品牌蓝，两者同色。 */
+.dark .p-datatable-mask .p-datatable-loading-icon,
+.dark .p-datatable-mask .p-icon-spin {
+  color: var(--fui-brand, #479EF5);
+}
+
+
+/* 遮罩淡化（产品口味，非组件观感） */
+.p-dialog-mask {
+  background-color: color-mix(in srgb, var(--fui-dialog-overlay) 50%, transparent);
+}
+
+/* ── Dialog 快速转场（口味）── */
+.p-dialog-enter-active,
+.p-dialog-leave-active {
+  animation: none !important;
+  transition: transform 60ms cubic-bezier(0, 0, 0.2, 1), opacity 60ms linear !important;
+  will-change: transform, opacity;
+  transform: translateZ(0);
+}
+
+.p-dialog-enter-from,
+.p-dialog-leave-to {
+  opacity: 0 !important;
+  transform: scale(0.98) !important;
+}
+
+/* 说明：Dialog / Tooltip / Overlay(select/autocomplete/popover/datepicker) 及其中
+   选项的观感已交给 src/primevue.ts 的 Aura 预设 token（含紧凑内边距、focus、
+   hover、暗色）。如需整站微调，请改 THEME_OVERRIDES，勿再在此硬编码。 */
+
+.inbound-confirm.p-dialog {
+  width: 960px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  border: none;
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  box-shadow: none; /* taste-skill-ignore: 显式移除 Dialog 默认阴影，静态规则误报 none */
+  overflow: hidden;
+}
+
+.inbound-confirm .ic-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  flex-shrink: 0;
+  background: var(--fui-neutral-bg-2);
+}
+.inbound-confirm .ic-header h3 { margin: 0; font-size: var(--fui-fs-xl); font-weight: 600; color: var(--fui-text-1); }
+.inbound-confirm .ic-close {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-3);
+  cursor: pointer;
+}
+.inbound-confirm .ic-close:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.inbound-confirm .ic-close:focus-visible,
+.inbound-confirm .ic-table-wrap:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: -2px; }
+
+.inbound-confirm .ic-body { min-height: 0; padding: 24px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; }
+
+/* 先核对供货商，再核对商品；长名称完整换行，不截断关键身份信息 */
+.inbound-confirm .ic-context {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 24px;
+  padding-bottom: 20px; border-bottom: 1px solid var(--fui-stroke-subtle);
+  flex-shrink: 0;
+}
+.inbound-confirm .ic-context dl { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.inbound-confirm .ic-context dt { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.inbound-confirm .ic-context dd { margin: 0; color: var(--fui-text-1); line-height: 24px; }
+.inbound-confirm .ic-supplier dd { font-size: var(--fui-fs-xl); line-height: 28px; font-weight: 600; overflow-wrap: anywhere; }
+.inbound-confirm .ic-date dd { font-size: var(--fui-fs-base); white-space: nowrap; }
+.inbound-confirm .ic-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+.inbound-confirm .ic-detail-head h4 { margin: 0; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.inbound-confirm .ic-detail-head > span { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.inbound-confirm .ic-detail-head b { font-weight: 600; color: var(--fui-text-1); }
+
+/* 960 - 48px 正文留白 = 912；40px 序号 + 160px 编号 + 248px 规格 + 80px 色号 + 128px 库位 + 128px 数量 + 128px 成本 */
+/* 普通行 60px、上下各 8px 留白；长规格与调整原因自然撑高 */
+.inbound-confirm .ic-table-wrap {
+  max-height: 440px;
+  min-height: 104px;
+  flex-shrink: 1;
+  overflow: auto;
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+.inbound-confirm .ic-table { width: 100%; min-width: 640px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--fui-fs-md); }
+.inbound-confirm .ic-table .c-no { width: 40px; }
+.inbound-confirm .ic-table .c-goods { width: 160px; }
+.inbound-confirm .ic-table .c-color { width: 80px; }
+.inbound-confirm .ic-table .c-location,
+.inbound-confirm .ic-table .c-qty,
+.inbound-confirm .ic-table .c-price { width: 128px; }
+.inbound-confirm .ic-table th,
+.inbound-confirm .ic-table td {
+  padding: 12px;
+  color: var(--fui-text-1);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.inbound-confirm .ic-table tbody td { height: 60px; padding-top: 8px; padding-bottom: 8px; }
+.inbound-confirm .ic-table th {
+  height: 40px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-3);
+  font-weight: 400;
+  font-size: var(--fui-fs-sm);
+  text-align: left;
+}
+.inbound-confirm .ic-table tbody tr + tr td { border-top: 1px solid var(--fui-stroke-subtle); }
+.inbound-confirm .ic-table .is-no { text-align: right; color: var(--fui-text-3); padding-right: 4px; }
+.inbound-confirm .ic-table .is-num { text-align: right; }
+.inbound-confirm .ic-table td small { margin-left: 4px; font-size: var(--fui-fs-sm); font-weight: 400; color: var(--fui-text-3); }
+.inbound-confirm .ic-value { font-weight: 500; line-height: 20px; }
+.inbound-confirm .ic-original,
+.inbound-confirm .ic-row-note { margin-top: 4px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); line-height: 18px; }
+.inbound-confirm .ic-table .is-warn { color: var(--fui-text-1); font-weight: 600; }
+.inbound-confirm .ic-table .is-brand { color: var(--fui-brand); font-weight: 600; }
+.inbound-confirm .ic-goods b { font-size: var(--fui-fs-md); line-height: 20px; font-weight: 600; }
+.inbound-confirm .ic-spec,
+.inbound-confirm .ic-color { font-size: var(--fui-fs-base); line-height: 20px; }
+.inbound-confirm .ic-spec { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inbound-confirm .ic-location { font-size: var(--fui-fs-base); line-height: 20px; white-space: pre-line; }
+.inbound-confirm .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.inbound-confirm .ic-summary { margin: 0; padding: 16px 20px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px 32px; flex-shrink: 0; background: var(--fui-neutral-bg-2); }
+.inbound-confirm .ic-summary > div { display: flex; align-items: baseline; gap: 12px; }
+.inbound-confirm .ic-summary dt { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.inbound-confirm .ic-summary dd { margin: 0; font-size: var(--fui-fs-xl); font-weight: 600; color: var(--fui-text-1); overflow-wrap: anywhere; }
+
+.inbound-confirm .ic-changes {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: var(--fui-fs-sm);
+  line-height: 20px;
+  color: var(--fui-text-2);
+}
+.inbound-confirm .ic-changes.is-info svg { color: var(--fui-brand); }
+.inbound-confirm .ic-changes svg { flex: none; margin-top: 2px; }
+
+.inbound-confirm .ic-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 24px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+}
+.inbound-confirm .ic-footnote { min-width: 0; font-size: var(--fui-fs-sm); line-height: 20px; color: var(--fui-text-3); }
+.inbound-confirm .ic-action { min-width: 88px; min-height: 32px; justify-content: center; }
+
+@media (min-width: 601px) and (max-width: 900px) {
+  .inbound-confirm .ic-table .c-no { width: 32px; }
+  .inbound-confirm .ic-table .c-goods { width: 112px; }
+  .inbound-confirm .ic-table .c-color { width: 72px; }
+  .inbound-confirm .ic-table .c-location,
+  .inbound-confirm .ic-table .c-qty,
+  .inbound-confirm .ic-table .c-price { width: 96px; }
+}
+
+@media (max-width: 600px) {
+  .inbound-confirm .ic-header,
+  .inbound-confirm .ic-footer { padding: 12px 16px; }
+  .inbound-confirm .ic-body { padding: 16px; }
+  .inbound-confirm .ic-context { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .inbound-confirm .ic-context .ic-date { flex-direction: row; align-items: baseline; gap: 12px; }
+  .inbound-confirm .ic-close { width: 44px; height: 44px; }
+  .inbound-confirm .ic-action { min-height: 44px; }
+  .inbound-confirm .ic-table { min-width: 0; }
+  .inbound-confirm .ic-table colgroup,
+  .inbound-confirm .ic-table thead { display: none; }
+  .inbound-confirm .ic-table,
+  .inbound-confirm .ic-table tbody { display: block; }
+  .inbound-confirm .ic-table tbody tr { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; padding: 12px 0; }
+  .inbound-confirm .ic-table tbody td { height: auto; padding: 0; border: none; }
+  .inbound-confirm .ic-table tbody tr + tr { border-top: 1px solid var(--fui-stroke-subtle); }
+  .inbound-confirm .ic-table .is-no { text-align: left; padding: 0; font-size: var(--fui-fs-sm); line-height: 20px; }
+  .inbound-confirm .ic-goods { grid-column: 2 / -1; }
+  .inbound-confirm .ic-spec { grid-column: 2 / -1; }
+  .inbound-confirm .ic-color { grid-column: 2; }
+  .inbound-confirm .ic-location { grid-column: 3; }
+  .inbound-confirm .ic-color::before,
+  .inbound-confirm .ic-location::before { display: block; margin-bottom: 4px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+  .inbound-confirm .ic-color::before { content: '色号'; }
+  .inbound-confirm .ic-location::before { content: '库位'; }
+  .inbound-confirm .ic-measure { grid-column: 2; }
+  .inbound-confirm .ic-measure + .ic-measure { grid-column: 3; }
+  .inbound-confirm .ic-measure::before { content: attr(data-label); display: block; margin-bottom: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+  .inbound-confirm .ic-table .is-num { text-align: left; }
+  .inbound-confirm .ic-summary { padding: 12px; }
+  .inbound-confirm .ic-summary > div { flex: 1; flex-direction: column; gap: 4px; }
+  .inbound-confirm .ic-summary > div:last-child { align-items: flex-end; }
+  .inbound-confirm .ic-footer { grid-template-columns: minmax(0, 1fr) auto; }
+  .inbound-confirm .ic-footnote { grid-column: 1 / -1; }
+  .inbound-confirm .ic-action:first-of-type { justify-self: end; }
+}
+
+@media (max-height: 720px) {
+  .inbound-confirm .ic-table-wrap { max-height: 240px; }
+}

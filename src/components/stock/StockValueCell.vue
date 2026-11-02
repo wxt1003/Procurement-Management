@@ -25,7 +25,7 @@ const title = computed(() => props.missingRows > 0
 </template>
 
 <style scoped>
-.stock-value { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 5px; white-space: nowrap; }
+.stock-value { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 6px; white-space: nowrap; }
 .stock-value-number { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .stock-value-number.is-negative { color: var(--fui-danger-fg); }
 .stock-value-number.is-missing { color: var(--fui-text-3); }

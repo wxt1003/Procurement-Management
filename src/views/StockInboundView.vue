@@ -418,7 +418,7 @@ async function approve(group: PendingInboundGroup) {
   }
 }
 
-/** 审核前的确认框：按「商品信息 / 数量 / 单价」列出要过账的行。确认 → true，取消 / 关闭 → false */
+/** 审核前的确认框：按编号、规格 / 色号、实际库位、数量和成本列出要过账的行 */
 function confirmApprove(group: PendingInboundGroup, check: ReturnType<typeof checkGroup>): Promise<boolean> {
   const showPrice = canViewCost.value
   const units = [...new Set(check.selected.map(line => line.unit).filter(Boolean))]
@@ -426,7 +426,9 @@ function confirmApprove(group: PendingInboundGroup, check: ReturnType<typeof che
   let qtyChanged = 0
   let priceAdjusted = 0
   let priceAllocated = 0
-  const rows = check.selected.map(line => {
+  const approveLines = buildApproveLines(check.selected, draftOf, showPrice)
+  const rows = check.selected.map((line, index) => {
+    const dto = approveLines[index]!
     const draft = draftOf(line)
     const qty = Number(draft.receivedQty)
     const qtyFrom = qty !== line.remainingQty ? line.remainingQty.toLocaleString() : null
@@ -452,7 +454,11 @@ function confirmApprove(group: PendingInboundGroup, check: ReturnType<typeof che
     }
     return {
       code: line.code,
-      detail: [line.brand, line.spec, draft.batch && `色号 ${draft.batch}`].filter(Boolean).join(' · '),
+      brand: line.brand,
+      spec: line.spec,
+      colorCode: dto.colorCode,
+      location: dto.locations?.map(piece => `${piece.location}  ${piece.qty.toLocaleString('zh-CN', { maximumFractionDigits: 4 })}${line.unit}`).join('\n')
+        || dto.location || (line.isReturn ? '按批次扣减' : '未指定'),
       qty: qty.toLocaleString(),
       unit: line.unit,
       qtyFrom,

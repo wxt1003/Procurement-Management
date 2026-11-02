@@ -1157,8 +1157,8 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 /* 一个页签的内容：工具栏 + 列表，高度撑满 */
 .sk-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .sk-table .sk-value-col { width: 156px; min-width: 156px; }
-.sk-foot-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.sk-value-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px; color: var(--fui-text-2); }
+.sk-foot-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sk-value-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; color: var(--fui-text-2); }
 .sk-value-summary strong { font-size: var(--fui-fs-base); color: var(--fui-text-1); }
 .sk-value-summary strong.is-danger { color: var(--fui-danger-fg); }
 .sk-value-incomplete { color: var(--fui-warning-fg); }

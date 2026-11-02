@@ -109,16 +109,16 @@ const pageTotals = computed(() => {
       <table v-else class="sk-table po-table" aria-label="备货型采购单">
         <colgroup>
           <!-- 供货商定宽，剩下的宽度都给提货进度（这个页签最要看的一列）；单号列留够「已作废」标签的位置 -->
-          <col style="width: 210px"><col style="width: 100px"><col style="width: 200px"><col style="width: 64px">
-          <col><col style="width: 128px"><col style="width: 260px">
+          <col style="width: 100px"><col style="width: 210px"><col style="width: 200px"><col>
+          <col style="width: 64px"><col style="width: 128px"><col style="width: 260px">
         </colgroup>
         <thead>
           <tr>
-            <th scope="col">采购单号</th>
             <th scope="col">采购日期</th>
+            <th scope="col">采购单号</th>
             <th scope="col">供货商</th>
-            <th scope="col" class="ctr">编号数</th>
             <th scope="col">提货进度</th>
+            <th scope="col" class="ctr">编号数</th>
             <th scope="col" class="num" title="应付 = 货款 + 费用">应付金额</th>
             <th scope="col">结算</th>
           </tr>
@@ -130,12 +130,12 @@ const pageTotals = computed(() => {
             :title="order.status === 'DRAFT' ? '点击打开草稿' : '点击打开采购单'"
             @click="emit('open', order)" @keydown.enter="emit('open', order)"
           >
+            <td class="tnum muted">{{ order.date }}</td>
             <td class="tnum strong">
               <template v-if="order.orderNo">{{ order.orderNo }}</template>
               <span v-else class="po-draft-tag">草稿 · 未分配单号</span>
               <span v-if="order.status === 'VOID'" class="po-void-tag">已作废</span>
             </td>
-            <td class="tnum muted">{{ order.date }}</td>
             <td :title="order.supplierName">
               <span class="pl-supplier">
                 <span v-if="order.supplierType" class="supplier-kind" :class="supplierTypeClass(order.supplierType)">
@@ -144,8 +144,6 @@ const pageTotals = computed(() => {
                 <span class="pl-supplier-name">{{ order.supplierName }}</span>
               </span>
             </td>
-            <td class="ctr tnum">{{ order.itemCount }}</td>
-
             <!-- 提货进度：进度条本身就把状态说清楚了，状态文字留在 title 里。草稿还没开单，没有进度 -->
             <td>
               <span v-if="order.status === 'DRAFT'" class="muted">开单 {{ formatQty(order.totalQty) }} · 草稿</span>
@@ -167,6 +165,8 @@ const pageTotals = computed(() => {
                 </div>
               </div>
             </td>
+
+            <td class="ctr tnum">{{ order.itemCount }}</td>
 
             <!-- 单行显示；有费用时拆分写在悬停提示里 -->
             <td
@@ -211,8 +211,8 @@ const pageTotals = computed(() => {
 /* 最右一列多留点右边距：表格有纵向滚动条时，已付 / 应付金额不会被滚动条盖住 */
 .po-table th:last-child,
 .po-table td:last-child { padding-right: 24px; }
-/* 行高和调货记录一致：提货进度的细条和文字排成一行 */
-.po-table tbody td { height: 40px; white-space: nowrap; overflow: hidden; }
+/* 与调货记录实际需要的行高一致，保留上下各 8px 留白 */
+.po-table tbody td { height: 45px; white-space: nowrap; overflow: hidden; }
 .po-table tbody tr.is-muted td { color: var(--fui-text-3); }
 .po-draft-tag {
   display: inline-flex; align-items: center; height: 20px; padding: 0 6px;

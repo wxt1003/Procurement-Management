@@ -18,7 +18,7 @@ const tooltip = computed(() => ({ value: text.value, class: 'sales-fee-tooltip',
 
 <style scoped>
 .sales-fee-indicator {
-  display: inline-flex; align-items: center; vertical-align: middle; margin-left: 5px;
+  display: inline-flex; align-items: center; vertical-align: middle; margin-left: 6px;
   color: var(--fui-warning-fg); cursor: help;
 }
 .sales-fee-indicator:focus-visible { outline: 2px solid var(--fui-warning-fg); outline-offset: 2px; border-radius: 50%; }

@@ -582,7 +582,8 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
 }
 
 .pr-table { min-width: 1080px; }
-.pr-table tbody td { height: 40px; white-space: nowrap; }
+/* 28px 操作按钮 + 上下各 8px 留白 + 边框，与采购单统一行高 */
+.pr-table tbody td { height: 45px; white-space: nowrap; }
 .pr-table input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: var(--fui-brand); cursor: pointer; }
 .pr-col-check { width: 40px; }
 .pr-col-date { width: 108px; }
