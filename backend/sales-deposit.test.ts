@@ -25,6 +25,7 @@ import {
   getDefaultWarehouseId,
   getDepositRecord,
   getSalesOrder,
+  getSalesOrders,
   openAppDatabase,
   postSalesOrder,
   postStockMovement,
@@ -82,6 +83,9 @@ try {
   assert.deepEqual(draft.fees, [{ name: '定金抵扣', amountCents: -20000, depositId: d1.id, depositOrderNo: 'DJ-001', depositAddress: '城东工地 3 号楼' }],
     '名称、金额以定金记录为准，不信前端传的')
   assert.equal(statusOf(d1.id), 'DEDUCTED', '存草稿时就占用')
+  const listWithDeposit = getSalesOrders(database, { page: 1, pageSize: 25 })
+  assert.ok(!Array.isArray(listWithDeposit))
+  assert.deepEqual(listWithDeposit.rows.find(row => row.id === draft.id)?.fees, [{ name: '定金抵扣', amountCents: -20000 }], '列表携带定金抵扣名称及金额')
 
   // 别的单不能再用
   expectError(() => createSalesOrder(database, {

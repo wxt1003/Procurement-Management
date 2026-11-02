@@ -49,6 +49,9 @@
    同样只定义内部版式，配色一律走 currentColor + opacity，
    surface / 圆角 / 箭头交给当前 PrimeVue 主题。
    ═══════════════════════════════════════════════════════════════ */
+.p-tooltip.sales-fee-tooltip { max-width: 360px; }
+.p-tooltip.sales-fee-tooltip .p-tooltip-text { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.7; }
+
 .p-tooltip.rich-tooltip {
   max-width: 300px;
 }

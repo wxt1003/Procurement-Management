@@ -138,6 +138,9 @@ export interface StockBalance {
    * 并且明确它只是参考，不参与任何计算。
    */
   lastCostCents: number | null
+  /** 台账金额（整数分）；负库存为负数；includeValue 时返回 */
+  valueCents?: number | null
+  locationValues?: Array<{ location: string; valueCents: number | null }>
   /**
    * 停滞天数：距最近一次销售出库多少天；从没卖过的从这一格第一笔流水算。
    * 只对结存为正的格子有意义（负库存、零库存谈不上占压），其余为 null
@@ -195,6 +198,8 @@ export const UNUSED_REGISTERED_SQL = `
   )`
 
 export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters = {}) {
+  const includeValue = readBoolean(filters.includeValue)
+  const showValue = includeValue && canViewCost(db)
   const where: string[] = ['1=1']
   const params: unknown[] = []
   const soldOut = filters.soldOut === 'cells' || filters.soldOut === 'all' ? filters.soldOut : undefined
@@ -273,6 +278,7 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
       w.name AS warehouse_name,
       COALESCE(s.name, '') AS supplier_name,
       ${locationRowsSql('b')} AS location_rows,
+      ${showValue ? batchAverageCostSql('b.goods_id', 'b.color_code') : 'NULL'} AS unit_cost_cents,
       (dis.goods_id IS NOT NULL) AS disabled,
       -- 登记的新色号还没有入库成本时，最近进价显示登记时的参考进价
       COALESCE((
@@ -305,10 +311,44 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
     LEFT JOIN suppliers s ON s.id = g.supplier_id
     WHERE ${whereSql}`
 
+  // 与列表共用格子来源及全部筛选条件，分页前聚合。成本按「编号 × 色号」
+  // 去重后计算，不因分仓或库位拆行重复求值，也不改变批次的历史成本口径。
+  const readValueSummary = () => {
+    if (!includeValue) return undefined
+    if (!showValue) return { valueCents: null, costMissingRows: 0, costedRows: 0, negativeRows: 0 }
+    const summary = db.prepare(`
+      WITH matched AS MATERIALIZED (
+        SELECT b.goods_id, b.color_code, b.qty
+        FROM ${fromSql}
+        JOIN goods g ON g.id = b.goods_id
+        LEFT JOIN suppliers s ON s.id = g.supplier_id
+        WHERE ${whereSql}
+      ), batch_costs AS MATERIALIZED (
+        SELECT k.goods_id, k.color_code,
+          ${batchAverageCostSql('k.goods_id', 'k.color_code')} AS unit_cost
+        FROM (SELECT DISTINCT goods_id, color_code FROM matched WHERE qty <> 0) k
+      )
+      SELECT COALESCE(SUM(CASE WHEN m.qty = 0 THEN 0 ELSE ROUND(m.qty * c.unit_cost) END), 0) AS value,
+        COALESCE(SUM(m.qty <> 0 AND c.unit_cost IS NULL), 0) AS missing,
+        COALESCE(SUM(m.qty <> 0 AND c.unit_cost IS NOT NULL), 0) AS costed,
+        COALESCE(SUM(m.qty < 0), 0) AS negative
+      FROM matched m LEFT JOIN batch_costs c
+        ON c.goods_id = m.goods_id AND c.color_code = m.color_code
+    `).get(...params) as { value: number; missing: number; costed: number; negative: number }
+    return {
+      valueCents: summary.missing > 0 && summary.costed === 0 ? null : Number(summary.value),
+      costMissingRows: Number(summary.missing),
+      costedRows: Number(summary.costed),
+      negativeRows: Number(summary.negative),
+    }
+  }
+  const mapBalance = (row: Record<string, unknown>) => rowToStockBalance(row, includeValue, showValue)
+
   if (filters.page != null && filters.pageSize != null) {
     const page = Math.max(1, Number(filters.page) || 1)
     const pageSize = Math.max(1, Number(filters.pageSize) || 1)
     const counts = db.prepare(countSql).get(...params) as { total: number; goods_total: number }
+    const summary = readValueSummary()
 
     if (filters.groupBy === 'goods') {
       // 先按编号分页，再取这些编号的全部格子：同一编号的色号不会被切到两页
@@ -324,23 +364,24 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
       const rows = ids.length === 0
         ? []
         : (db.prepare(selectSql(` AND b.goods_id IN (${ids.map(() => '?').join(',')})`))
-          .all(...params, ...ids) as Record<string, unknown>[]).map(rowToStockBalance)
+          .all(...params, ...ids) as Record<string, unknown>[]).map(mapBalance)
       return {
         rows: maskCostFieldsAll(db, rows, BALANCE_COST_FIELDS),
         total: counts.goods_total,
         cellTotal: counts.total,
         page,
         pageSize,
+        ...(summary ? { summary } : {}),
       }
     }
 
     const rows = (db.prepare(`${selectSql()} LIMIT ? OFFSET ?`)
       .all(...params, pageSize, (page - 1) * pageSize) as Record<string, unknown>[])
-      .map(rowToStockBalance)
-    return { rows: maskCostFieldsAll(db, rows, BALANCE_COST_FIELDS), total: counts.total, page, pageSize }
+      .map(mapBalance)
+    return { rows: maskCostFieldsAll(db, rows, BALANCE_COST_FIELDS), total: counts.total, page, pageSize, ...(summary ? { summary } : {}) }
   }
 
-  const rows = (db.prepare(selectSql()).all(...params) as Record<string, unknown>[]).map(rowToStockBalance)
+  const rows = (db.prepare(selectSql()).all(...params) as Record<string, unknown>[]).map(mapBalance)
   return maskCostFieldsAll(db, rows, BALANCE_COST_FIELDS)
 }
 
@@ -352,10 +393,29 @@ function idleDaysSince(since: unknown, qty: number): number | null {
 }
 
 /** 结存行上属于「成本」的字段。脱敏走 permission.ts 的统一出口，不在这里手写 null。 */
-const BALANCE_COST_FIELDS = ['lastCostCents'] as const
+const BALANCE_COST_FIELDS = ['lastCostCents', 'valueCents'] as const
 
-function rowToStockBalance(row: Record<string, unknown>): StockBalance {
+/** 与 SQLite ROUND 一致，正负半分均向绝对值较大的方向舍入。 */
+function roundValueCents(value: number) {
+  return Math.sign(value) * Math.round(Math.abs(value)) || 0
+}
+
+function rowToStockBalance(row: Record<string, unknown>, includeValue = false, showValue = false): StockBalance {
   const locations = composeSplits(parseLocationRows(row.location_rows), roundQty(Number(row.qty ?? 0)))
+  const qty = Number(row.qty ?? 0)
+  const unitCost = row.unit_cost_cents == null ? null : Number(row.unit_cost_cents)
+  const valueCents = !showValue ? null : qty === 0 ? 0 : unitCost == null ? null : roundValueCents(qty * unitCost)
+  let cumulativeQty = 0
+  let allocated = 0
+  // 累计金额取整后作差，最后一处承接尾差：子行之和严格等于该批次金额。
+  const locationValues = includeValue ? locations.map((split, index) => {
+    cumulativeQty = roundQty(cumulativeQty + split.qty)
+    if (valueCents == null) return { location: split.location, valueCents: null }
+    const cumulative = index === locations.length - 1 ? valueCents : roundValueCents(cumulativeQty * (unitCost ?? 0))
+    const amount = cumulative - allocated
+    allocated = cumulative
+    return { location: split.location, valueCents: amount }
+  }) : undefined
   return {
     goodsId: Number(row.goods_id ?? 0),
     code: String(row.code ?? ''),
@@ -373,6 +433,7 @@ function rowToStockBalance(row: Record<string, unknown>): StockBalance {
     location: formatLocationSplits(locations),
     locations,
     lastCostCents: row.last_cost_cents == null ? null : Number(row.last_cost_cents),
+    ...(includeValue ? { valueCents, locationValues } : {}),
     idleDays: idleDaysSince(row.idle_since, Number(row.qty ?? 0)),
     disabled: Number(row.disabled ?? 0) === 1,
     isNew: Number(row.is_new ?? 0) === 1,

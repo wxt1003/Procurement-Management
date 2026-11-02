@@ -29,6 +29,7 @@ process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 
 let win: BrowserWindow | null
 let apiServer: ApiServerHandle | null = null
 let quitAfterCleanup = false
+let quitCleanupStarted = false
 let remoteApiBaseUrl = ''
 let activeMode: RemoteConfigState['activeMode'] = 'local'
 
@@ -90,22 +91,21 @@ app.on('window-all-closed', () => {
 app.on('before-quit', event => {
   if (quitAfterCleanup) return
   event.preventDefault()
-  // 升级：数据服务关掉（含关服备份）之后才启动安装程序
-  if (!apiServer) {
-    launchPendingInstaller()
-    quitAfterCleanup = true
-    app.quit()
-    return
-  }
-  apiServer.close()
+  if (quitCleanupStarted) return
+  quitCleanupStarted = true
+  // 等关服备份和安装程序的 spawn/error 结果，再真正退出；重复退出请求共用此流程。
+  const cleanup = apiServer?.close() ?? Promise.resolve()
+  void cleanup
     .catch(error => console.error('[api] close failed:', error))
-    .finally(() => {
+    .then(() => {
       apiServer = null
-      launchPendingInstaller()
+      return launchPendingInstaller()
+    })
+    .catch(error => console.error('[update] shutdown failed:', error))
+    .finally(() => {
       quitAfterCleanup = true
       app.quit()
     })
-  apiServer = null
 })
 
 app.on('activate', () => {

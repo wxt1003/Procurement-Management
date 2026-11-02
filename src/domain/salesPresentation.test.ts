@@ -7,6 +7,7 @@ import {
   priceChip,
   salesDebtView,
   salesStatusView,
+  salesExtraFeesText,
 } from './salesPresentation'
 
 /* ── 状态：已红冲的原单和红冲单都算「红」，与列表状态筛选同口径 ── */
@@ -77,3 +78,16 @@ assert.equal(priceChip({ priceSource: 'LAST_CUSTOMER', priceSourceNote: '上次�
 assert.equal(priceChip({ priceSource: 'MANUAL', priceSourceNote: '' }, 'RETURN')?.tone, 'manual')
 
 console.log('销售单据状态、欠款说法与单价来源标签测试通过')
+
+const noFees = { docType: 'OUT' as const, sourceDocType: '' as const, roundOffCents: 0 }
+assert.equal(salesExtraFeesText(noFees), '', '无费用不显示提示')
+assert.equal(salesExtraFeesText({ ...noFees, fees: [] }), '')
+assert.equal(salesExtraFeesText({ ...noFees, fees: [
+  { name: '运费', amountCents: 8000 },
+  { name: '优惠', amountCents: -3000 },
+  { name: '定金抵扣', amountCents: -5000 },
+] }), '本单有额外费用\n运费：+¥80.00\n优惠：−¥30.00\n定金抵扣：−¥50.00\n正数增加应收，负数抵减应收', '净费用为零也逐项显示，不能漏定金')
+assert.equal(salesExtraFeesText({ ...noFees, roundOffCents: 50 }), '本单有额外费用\n抹零：−¥0.50\n正数增加应收，负数抵减应收')
+assert.equal(salesExtraFeesText({ ...noFees, docType: 'RETURN', fees: [{ name: '退货运费', amountCents: -1500 }] }),
+  '本单有额外费用\n退货运费：−¥15.00\n正数增加退款，负数抵减退款')
+assert.ok(salesExtraFeesText({ ...noFees, docType: 'REVERSAL', sourceDocType: 'RETURN', roundOffCents: 10 }).endsWith('正数增加退款，负数抵减退款'))

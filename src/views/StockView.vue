@@ -11,7 +11,7 @@
  * · **默认只看有结存的**。3161 条商品档案里仅 344 条有过进货记录，
  *   全量展示打开就是三千行零，真正在库的反而被淹掉。
  * · **负库存用红底红字常驻显示，不隐藏**。藏起来只会让账实差异沉底。
- * · **没有表尾合计**：不同单位的数量不能相加，金额 M6 前不可信。
+ * · 数量不做跨单位合计；金额按批次加权平均入库成本算，负库存以负金额参与筛选合计。
  *
  * 本页进了 keepAlive：从流水页 / 盘点单页返回时，筛选、页码、滚动位置都还在。
  *
@@ -52,6 +52,7 @@ import StockCountPanel from '../components/stock/StockCountPanel.vue'
 import StockReportPanel from '../components/stock/StockReportPanel.vue'
 import StockAlertPanel from '../components/stock/StockAlertPanel.vue'
 import StockLocationCell from '../components/stock/StockLocationCell.vue'
+import StockValueCell from '../components/stock/StockValueCell.vue'
 import GoodsMergeDialog from '../components/stock/GoodsMergeDialog.vue'
 import GoodsMergeHistoryPanel from '../components/stock/GoodsMergeHistoryPanel.vue'
 import StockNewBatchDialog, { type NewBatchGoods } from '../components/stock/StockNewBatchDialog.vue'
@@ -70,8 +71,10 @@ import { useRouteTab } from '../composables/useRouteTab'
 import { downloadExcel as downloadExcelFile } from '../utils/excel'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
-import { NO_LOCATION_FILTER, type StockAlerts, type StockBalance, type StockBalanceFilters, type StockStats, type StockSummaryFigures } from '../types'
+import { NO_LOCATION_FILTER, type StockAlerts, type StockBalance, type StockBalanceFilters, type StockBalancePage, type StockStats, type StockSummaryFigures, type StockValueSummary } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
+import { splitStockByLocation, summarizeStockValues } from '../domain/stockValuation'
+import { errMsg } from '../utils/errors'
 
 const { colorLabel, toColorCode, dfLabel } = useColorLabel()
 /** 本页所有页签只看顶栏选定的「当前仓库」，不再有仓库筛选 */
@@ -193,6 +196,7 @@ const stats = ref<StockStats>({
 })
 const exporting = ref(false)
 const cellTotal = ref(0)
+const valueSummary = ref<StockValueSummary | null>(null)
 
 /* ── 按结存排序：比的是整个编号的合计（汇总行上的数），后端排好再分页 ── */
 type QtySort = 'qty_desc' | 'qty_asc' | undefined
@@ -226,6 +230,8 @@ const {
   page,
   pageSize,
   loading,
+  refreshing,
+  error: balanceLoadError,
   filters,
   resultFrom,
   resultTo,
@@ -234,7 +240,7 @@ const {
   resetFilters,
   onPageChange,
   onPageSizeChange,
-} = usePagedList<StockBalance, BalanceFilters>({
+} = usePagedList<StockBalance, BalanceFilters, StockBalancePage>({
   defaultFilters: () => ({
     search: '', colorScope: undefined, warehouseId: currentWarehouseId.value || undefined,
     onlyNonZero: true, onlyNegative: false, onlyStale: false,
@@ -243,12 +249,30 @@ const {
   defaultPageSize: 25,
   load: async params => {
     const { includeSoldOut: _, ...query } = params
-    const result = await getStockBalancesPaged({
-      ...query, search: toColorCode(params.search), groupBy: 'goods', soldOut: soldOutParam(params), sort: qtySort.value,
+    return await getStockBalancesPaged({
+      ...query, includeValue: true, search: toColorCode(params.search), groupBy: 'goods', soldOut: soldOutParam(params), sort: qtySort.value,
     })
-    cellTotal.value = result.cellTotal ?? result.rows.length
-    return result
   },
+  onLoaded: result => {
+    cellTotal.value = result.cellTotal ?? result.rows.length
+    valueSummary.value = result.summary ?? null
+  },
+  onError: () => {
+    valueSummary.value = null
+    cellTotal.value = 0
+  },
+})
+
+const balanceErrorText = computed(() => errMsg(balanceLoadError.value, '加载库存数据失败'))
+const amountTooltip = '结存 × 批次加权平均入库成本；负库存以负金额计入。与库存健康的正库存估值口径不同'
+function valueText(cents: number | null | undefined) {
+  return cents == null ? '—' : formatYuan(cents)
+}
+const valueSummaryText = computed(() => {
+  if (loading.value || refreshing.value) return '正在计算…'
+  if (balanceLoadError.value) return '获取失败'
+  if (!valueSummary.value) return '暂无法获取'
+  return valueSummary.value.valueCents == null ? '暂无法计算' : valueText(valueSummary.value.valueCents)
 })
 
 /** 「仅显示有结存」默认勾着、仓库固定为当前仓库，都不算用户加的筛选 */
@@ -305,15 +329,7 @@ function onPickFilter(key: string, value: string) {
  * 同一批货分放几处时一处一行（2026-10-23）：和一个编号有几个色号一样，编号前面出箭头，展开后按库位逐行显示。
  * 每行的数量是那一处的数量，location 是那一处的库位名（空串 = 未指定库位）。
  */
-function splitByLocation(rows: StockBalance[]): StockBalance[] {
-  return rows.flatMap(row => {
-    if (row.locations.length <= 1) {
-      const only = row.locations[0]
-      return [{ ...row, location: only?.location ?? '', locations: only ? [only] : [] }]
-    }
-    return row.locations.map(split => ({ ...row, qty: split.qty, location: split.location, locations: [split] }))
-  })
-}
+const splitByLocation = splitStockByLocation
 const locationRows = computed(() => splitByLocation(balances.value))
 
 /* ── 按编号分组 ── */
@@ -334,6 +350,7 @@ interface BalanceGroup {
   /** 各格子里停得最久的天数 */
   idleDays: number | null
   updatedAt: string
+  value: StockValueSummary
 }
 
 const groups = computed<BalanceGroup[]>(() => {
@@ -362,6 +379,7 @@ const groups = computed<BalanceGroup[]>(() => {
         null,
       ),
       updatedAt: cells.reduce((max, c) => (c.updatedAt > max ? c.updatedAt : max), ''),
+      value: summarizeStockValues(cells),
     }
   })
 })
@@ -566,7 +584,7 @@ async function exportExcel() {
     // 导出走「当前筛选的全量」而不是当前页——用户要的是这批数据，不是这一屏
     const { search, warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale } = filters.value
     const rows = await getStockBalances({
-      search: toColorCode(search), warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale,
+      includeValue: true, search: toColorCode(search), warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale,
       soldOut: soldOutParam(filters.value), sort: qtySort.value,
     })
     if (rows.length === 0) {
@@ -578,16 +596,24 @@ async function exportExcel() {
       headers: [
         '编号', '供货商', '品牌', '规格', '色号', '仓库', '库位', '结存', '单位', '折合', '最后变动',
         ...(onlyStale ? ['停滞天数'] : []),
+        ...(canViewCost.value ? ['库存金额（元）', '金额说明'] : []),
       ],
       // 和台账一样按库位拆行：同一批货分放几处时每处一行
       rows: splitByLocation(rows),
+      cellClass: (_cell, index, row) => canViewCost.value && index === (onlyStale ? 12 : 11) && row.valueCents != null ? 'num' : 'text',
       mapRow: row => [
         row.code, row.supplierName, row.brand, row.spec, colorLabel(row.colorCode), row.warehouseName, row.location,
         String(row.qty), row.unit, packText(row, row.qty), row.updatedAt,
         ...(onlyStale ? [row.idleDays == null ? '' : String(row.idleDays)] : []),
+        ...(canViewCost.value ? [
+          row.valueCents == null ? '' : (row.valueCents / 100).toFixed(2),
+          row.qty !== 0 && row.valueCents == null ? '缺少成本，未计入金额合计' : row.qty < 0 ? '负库存抵减' : '',
+        ] : []),
       ],
     })
     appToast.success('导出成功', `${splitByLocation(rows).length} 条`, 2000)
+  } catch (error) {
+    appToast.error('导出库存失败', error)
   } finally {
     exporting.value = false
   }
@@ -799,7 +825,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
             <h2 class="sk-card-title">结存明细</h2>
             <p class="sk-card-sub">一格 = 编号 × 色号 × 仓库 · 点编号或结存数查看流水</p>
           </div>
-          <span class="sk-count">
+          <span v-if="!balanceLoadError" class="sk-count">
             第 <strong>{{ resultFrom }}–{{ resultTo }}</strong> 个编号 / 共 {{ total }} 个 · {{ cellTotal }} 格
           </span>
         </header>
@@ -808,6 +834,13 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           <div v-if="loading" class="sk-empty">
             <FluentIcon name="sync" :size="24" class="spin" />
             <span>正在加载库存数据...</span>
+          </div>
+
+          <div v-else-if="balanceLoadError" class="sk-empty" role="alert">
+            <FluentIcon name="warning" :size="28" />
+            <strong>库存数据加载失败</strong>
+            <span>{{ balanceErrorText }}</span>
+            <Button size="small" severity="secondary" outlined @click="reload()">重新加载</Button>
           </div>
 
           <div v-else-if="groups.length === 0" class="sk-empty">
@@ -856,6 +889,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                 <th v-if="canViewCost" style="width: 110px" class="num" title="最近一笔入库成本，仅供参考，不参与计算">
                   最近进价<span class="hint">参考</span>
                 </th>
+                <th v-if="canViewCost" class="num sk-value-col" :title="amountTooltip">库存金额</th>
                 <th style="width: 150px">最后变动</th>
                 <th v-if="showActions" style="width: 56px" class="ctr">操作</th>
               </tr>
@@ -903,6 +937,9 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   <td class="num muted">{{ packText(group.first, group.first.qty) }}</td>
                   <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(group.first.idleDays) }}</td>
                   <td v-if="canViewCost" class="num" :class="{ muted: group.first.lastCostCents == null }">{{ costText(group.first) }}</td>
+                  <td v-if="canViewCost" class="num sk-value-col">
+                    <StockValueCell :value-cents="group.first.valueCents" :missing-rows="group.first.qty !== 0 && group.first.valueCents == null ? 1 : 0" />
+                  </td>
                   <td class="muted tnum">{{ group.first.updatedAt }}</td>
                   <td v-if="showActions" class="ctr">
                     <button
@@ -972,6 +1009,9 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                     <td class="num muted">{{ packText(group.first, group.qty) }}</td>
                     <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(group.idleDays) }}</td>
                     <td v-if="canViewCost"></td>
+                    <td v-if="canViewCost" class="num sk-value-col">
+                      <StockValueCell :value-cents="group.value.valueCents" :missing-rows="group.value.costMissingRows" />
+                    </td>
                     <td class="muted tnum">{{ group.updatedAt }}</td>
                     <td v-if="showActions" class="ctr">
                       <button
@@ -1020,6 +1060,9 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       <td class="num muted">{{ packText(cell, cell.qty) }}</td>
                       <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(cell.idleDays) }}</td>
                       <td v-if="canViewCost" class="num" :class="{ muted: cell.lastCostCents == null }">{{ costText(cell) }}</td>
+                      <td v-if="canViewCost" class="num sk-value-col">
+                        <StockValueCell :value-cents="cell.valueCents" :missing-rows="cell.qty !== 0 && cell.valueCents == null ? 1 : 0" />
+                      </td>
                       <td class="muted tnum">{{ cell.updatedAt }}</td>
                       <td v-if="showActions" class="ctr">
                         <button
@@ -1038,7 +1081,18 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
         </div>
 
         <footer class="sk-foot">
-          <span>结存来自出入库流水汇总 · 多个色号、库位的编号点左侧箭头展开 · 已出完的色号灰显，点结存数仍可查流水</span>
+          <div class="sk-foot-info">
+            <div v-if="canViewCost" class="sk-value-summary" :title="amountTooltip" aria-live="polite" :aria-busy="loading || refreshing">
+              <span>当前筛选金额合计</span>
+              <strong class="tnum" :class="{ 'is-danger': !loading && !refreshing && valueSummary?.valueCents != null && valueSummary.valueCents < 0 }">{{ valueSummaryText }}</strong>
+              <template v-if="!loading && !refreshing && !balanceLoadError && valueSummary">
+                <span v-if="valueSummary.costMissingRows > 0" class="sk-value-incomplete">{{ valueSummary.valueCents == null ? '' : '部分金额 · ' }}{{ valueSummary.costMissingRows }} 个批次缺成本，未计入</span>
+                <span v-if="valueSummary.negativeRows > 0">含负库存抵减</span>
+              </template>
+              <span class="sk-value-scope">全部匹配结果，非当前页</span>
+            </div>
+            <span>结存来自出入库流水汇总 · 多个色号、库位的编号点箭头展开 · 已出完的色号仍可查流水</span>
+          </div>
           <Pagination
             :total="total"
             :page="page"
@@ -1102,6 +1156,13 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 <style scoped>
 /* 一个页签的内容：工具栏 + 列表，高度撑满 */
 .sk-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.sk-table .sk-value-col { width: 156px; min-width: 156px; }
+.sk-foot-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.sk-value-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px; color: var(--fui-text-2); }
+.sk-value-summary strong { font-size: var(--fui-fs-base); color: var(--fui-text-1); }
+.sk-value-summary strong.is-danger { color: var(--fui-danger-fg); }
+.sk-value-incomplete { color: var(--fui-warning-fg); }
+.sk-value-scope { color: var(--fui-text-3); }
 /* 呆滞的停滞天数 */
 .sk-idle { color: var(--fui-warning-fg); }
 /* 供货商名可能很长，截断后悬停看全称 */

@@ -43,6 +43,8 @@ export type StockMovementType =
   | 'MERGE_IN'
 
 export interface StockBalanceFilters {
+  /** 库存台账需要行金额及筛选合计；其他选货接口不额外计算成本 */
+  includeValue?: boolean | string
   /** 编号模糊匹配 */
   code?: string
   /** 编号 / 品牌 / 规格 / 色号 任一模糊匹配（台账的综合搜索框） */

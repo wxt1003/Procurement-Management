@@ -15,6 +15,19 @@ export const SALES_DOC_LABEL: Record<SalesDocType, string> = {
 
 export type SalesStatusTone = 'draft' | 'posted' | 'danger' | 'void'
 
+/** 费用按明细判断，正负相抵为零的单也要提示；抹零属于货款以外的抵减。 */
+export function salesExtraFeesText(order: Pick<SalesOrder, 'fees' | 'roundOffCents' | 'docType' | 'sourceDocType'>) {
+  const rows = (order.fees ?? []).map(fee => ({ name: fee.name, amountCents: fee.amountCents }))
+  if (order.roundOffCents > 0) rows.push({ name: '抹零', amountCents: -order.roundOffCents })
+  if (!rows.length) return ''
+  const isReturn = order.docType === 'RETURN' || (order.docType === 'REVERSAL' && order.sourceDocType === 'RETURN')
+  return [
+    '本单有额外费用',
+    ...rows.map(row => `${row.name}：${row.amountCents < 0 ? '−' : row.amountCents > 0 ? '+' : ''}¥${formatMoney(Math.abs(row.amountCents) / 100)}`),
+    isReturn ? '正数增加退款，负数抵减退款' : '正数增加应收，负数抵减应收',
+  ].join('\n')
+}
+
 /** 界面上的状态：已红冲的原单与红冲单本身都算「红」，与列表的状态筛选口径一致 */
 export function salesStatusView(order: Pick<SalesOrder, 'status' | 'docType' | 'reversedById'>) {
   if (order.status === 'DRAFT') return { label: '草稿', tone: 'draft' as SalesStatusTone }

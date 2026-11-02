@@ -708,6 +708,10 @@ export interface StockBalance {
   locations: StockLocationSplit[]
   /** 最近一笔入库的成本（整数分）。无 `view.cost` 权限时后端置 null */
   lastCostCents: number | null
+  /** 带符号的库存金额（整数分）；includeValue 时返回，缺成本或无权限为 null */
+  valueCents?: number | null
+  /** 各库位分配后的金额，已处理分钱尾差；只在 includeValue 时返回 */
+  locationValues?: Array<{ location: string; valueCents: number | null }>
   /** 停滞天数：距最近一次销售出库多少天，从没卖过的从第一笔流水算。结存不为正时为 null */
   idleDays: number | null
   /** 已禁用：这批不会再到货，采购入库时不再列出。只有结存为 0 才能禁用 */
@@ -779,6 +783,16 @@ export interface StockMovementSummary {
 /** 按编号分页的结存：total 是编号数，cellTotal 是格子数 */
 export interface StockBalancePage extends PagedResult<StockBalance> {
   cellTotal?: number
+  /** 当前筛选的全部批次，分页前计算 */
+  summary?: StockValueSummary
+}
+
+export interface StockValueSummary {
+  /** 已知成本金额；非零批次全部缺成本、或无成本权限时为 null */
+  valueCents: number | null
+  costMissingRows: number
+  costedRows: number
+  negativeRows: number
 }
 
 export interface StockMovementPage extends PagedResult<StockMovement> {
@@ -969,6 +983,7 @@ export interface StockSummaryReport {
 }
 
 export interface StockBalanceFilters {
+  includeValue?: boolean
   code?: string
   /** 编号 / 品牌 / 规格 / 色号 任一模糊匹配 */
   search?: string
@@ -1629,7 +1644,7 @@ export interface SalesOrder extends SalesMoreInfo {
   /** 退货单：各行无出货记录的数量合计（老系统时期卖的货等）；其余单据为 0 */
   untrackedQty?: number
   items?: SalesOrderItem[]
-  /** 详情才带 */
+  /** 列表和详情均带，按费用录入顺序；定金关联信息仅详情带 */
   fees?: SalesOrderFee[]
 }
 

@@ -41,21 +41,52 @@ interface ClientUpdaterOptions {
 }
 
 let pendingInstaller = ''
-let downloadedInstaller: { version: string, filePath: string } | null = null
+let downloadedInstaller: { version: string, filePath: string, key: string } | null = null
+let activeDownload: { key: string, promise: Promise<void> } | null = null
 
 export function resolveUpdatesDir() {
   return path.join(app.getPath('userData'), 'client-updates')
 }
 
-/** main.ts 在数据服务关掉、真正退出前调用：有待装的安装包就启动它 */
-export function launchPendingInstaller() {
+/** main.ts 在数据服务关掉后调用，并等待启动结果，避免退出太早丢掉异步错误。 */
+export async function launchPendingInstaller(): Promise<void> {
   if (!pendingInstaller) return
   const file = pendingInstaller
   pendingInstaller = ''
   try {
-    spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref()
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' })
+      child.once('error', reject)
+      child.once('spawn', () => {
+        child.unref()
+        resolve()
+      })
+    })
   } catch (error) {
     console.error('[update] launch installer failed:', error)
+    const message = error instanceof Error ? error.message : String(error)
+    let logPath = ''
+    try {
+      const dir = resolveUpdatesDir()
+      fs.mkdirSync(dir, { recursive: true })
+      const filePath = path.join(dir, 'update.log')
+      fs.appendFileSync(filePath, `${JSON.stringify({
+        time: new Date().toISOString(),
+        stage: 'launch-installer',
+        file,
+        message,
+        code: (error as NodeJS.ErrnoException | null)?.code,
+        stack: error instanceof Error ? error.stack : undefined,
+      })}\n`, 'utf8')
+      logPath = filePath
+    } catch (logError) {
+      console.error('[update] write failure log failed:', logError)
+    }
+    dialog.showErrorBox('自动升级启动失败', [
+      `未能启动新版本安装程序：${message}`,
+      `请关闭软件后手动运行安装包：\n${file}`,
+      ...(logPath ? [`错误日志：\n${logPath}`] : []),
+    ].join('\n\n'))
   }
 }
 
@@ -65,7 +96,7 @@ function scheduleInstall(filePath: string, quit: () => void) {
   quit()
 }
 
-async function download(options: ClientUpdaterOptions, expected: ClientUpdateDownload) {
+async function download(options: ClientUpdaterOptions, expected: ClientUpdateDownload, key: string) {
   const baseUrl = options.getRemoteApiBaseUrl()
   if (!baseUrl) throw new Error('本机不是远程客户端')
   const dir = path.join(app.getPath('temp'), 'aio-datacenter-update')
@@ -100,7 +131,7 @@ async function download(options: ClientUpdaterOptions, expected: ClientUpdateDow
   }
   fs.rmSync(filePath, { force: true })
   fs.renameSync(temp, filePath)
-  downloadedInstaller = { version, filePath }
+  downloadedInstaller = { version, filePath, key }
 }
 
 export function registerClientUpdateIpc(options: ClientUpdaterOptions) {
@@ -143,11 +174,21 @@ export function registerClientUpdateIpc(options: ClientUpdaterOptions) {
 
   ipcMain.handle(CLIENT_UPDATE_CHANNELS.download, async (_event, raw: unknown) => {
     const expected = raw as ClientUpdateDownload
-    if (!expected || typeof expected.version !== 'string' || typeof expected.sha512 !== 'string') {
+    if (!expected || typeof expected.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(expected.version)
+      || typeof expected.sha512 !== 'string') {
       throw new Error('升级参数不完整')
     }
-    if (downloadedInstaller?.version === expected.version && fs.existsSync(downloadedInstaller.filePath)) return
-    await download(options, expected)
+    const key = JSON.stringify([options.getRemoteApiBaseUrl(), expected.version, expected.sha512, expected.size])
+    while (activeDownload) {
+      // 同一份包共用成功或失败的结果；不同包串行处理，避免覆盖同版本的临时文件。
+      const active = activeDownload
+      if (active.key === key) return active.promise
+      await active.promise.catch(() => {})
+    }
+    if (downloadedInstaller?.key === key && fs.existsSync(downloadedInstaller.filePath)) return
+    const promise = download(options, expected, key).finally(() => { activeDownload = null })
+    activeDownload = { key, promise }
+    await promise
   })
 
   ipcMain.handle(CLIENT_UPDATE_CHANNELS.installDownloaded, (_event, rawVersion: unknown) => {

@@ -36,6 +36,7 @@ import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import SalesStatusDot from '../components/sales/SalesStatusDot.vue'
 import SalesDebtBadge from '../components/sales/SalesDebtBadge.vue'
+import SalesFeeIndicator from '../components/sales/SalesFeeIndicator.vue'
 import SalesWalkInTag from '../components/sales/SalesWalkInTag.vue'
 import SalesTrackDialog from '../components/sales/SalesTrackDialog.vue'
 import { getSalesOrdersPaged, getSalesStats } from '../services/salesService'
@@ -321,14 +322,21 @@ const pageTotals = computed(() => {
   let count = 0
   let qty = 0
   let cents = 0
+  let feeCents = 0
   for (const order of orders.value) {
     if (order.status !== 'POSTED' || order.docType === 'REVERSAL' || order.reversedById > 0) continue
     count += 1
     qty += order.totalQty
     cents += saleCents(order)
+    // 销售金额已加回定金，费用也加回，避免把定金抵扣当作优惠费用。
+    feeCents += order.feeCents + (order.depositCents ?? 0)
   }
-  return { count, skipped: orders.value.length - count, qty: Math.round(qty * 10000) / 10000, cents }
+  return { count, skipped: orders.value.length - count, qty: Math.round(qty * 10000) / 10000, cents, feeCents }
 })
+const pageAmountTooltip = computed(() => ({
+  value: `其中包含费用 ${yuan(tab.value === 'return' ? -pageTotals.value.feeCents : pageTotals.value.feeCents)}`,
+  showDelay: 120,
+}))
 
 onMounted(() => { void refreshAll() })
 // keepAlive：从单据页回来（可能刚过账、作废、红冲过）静默刷新一次
@@ -485,7 +493,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
           <colgroup>
             <!-- 全部定宽：「客户 / 送货地址」不再吃掉所有剩余宽度，宽屏时多出来的按比例分给各列 -->
             <col style="width: 56px"><col style="width: 224px"><col style="width: 108px"><col style="width: 320px"><col style="width: 120px"><col style="width: 56px"><col style="width: 90px">
-            <col style="width: 120px"><col style="width: 112px"><col style="width: 96px"><col style="width: 100px">
+            <col style="width: 148px"><col style="width: 112px"><col style="width: 96px"><col style="width: 100px">
           </colgroup>
           <thead>
             <tr>
@@ -523,15 +531,15 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
               <td class="num">{{ order.itemCount }}</td>
               <template v-if="order.docType === 'REVERSAL'">
                 <td class="num is-back" title="红冲回补库存">+{{ order.totalQty }}</td>
-                <td class="num" title="红冲单不计入销售统计">(¥{{ formatMoney(saleCents(order) / 100) }})</td>
+                <td class="num" title="红冲单不计入销售统计">(¥{{ formatMoney(saleCents(order) / 100) }})<SalesFeeIndicator :order="order" /></td>
               </template>
               <template v-else-if="order.reversedById > 0">
                 <td class="num muted" title="已整单红冲，库存已全部回补"><s>{{ order.totalQty }}</s></td>
-                <td class="num muted"><s>¥{{ formatMoney(saleCents(order) / 100) }}</s></td>
+                <td class="num muted"><s>¥{{ formatMoney(saleCents(order) / 100) }}</s><SalesFeeIndicator :order="order" /></td>
               </template>
               <template v-else>
                 <td class="num">{{ order.totalQty }}</td>
-                <td class="num strong" :title="depositTitle(order)">¥{{ formatMoney(saleCents(order) / 100) }}</td>
+                <td class="num strong" :title="depositTitle(order)">¥{{ formatMoney(saleCents(order) / 100) }}<SalesFeeIndicator :order="order" /></td>
               </template>
               <td><SalesDebtBadge :order="order" /></td>
               <td><SalesStatusDot :order="order" /></td>
@@ -544,7 +552,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         <table v-else class="sk-table sd-table is-return">
           <colgroup>
             <col style="width: 56px"><col style="width: 190px"><col style="width: 108px"><col><col style="width: 120px"><col style="width: 90px"><col style="width: 190px">
-            <col style="width: 56px"><col style="width: 80px"><col style="width: 116px"><col style="width: 132px">
+            <col style="width: 56px"><col style="width: 80px"><col style="width: 144px"><col style="width: 132px">
             <col style="width: 84px"><col style="width: 100px">
           </colgroup>
           <thead>
@@ -594,15 +602,15 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
               <td class="num">{{ order.itemCount }}</td>
               <template v-if="order.docType === 'REVERSAL'">
                 <td class="num" title="红冲把退回的货从库存扣回">−{{ order.totalQty }}</td>
-                <td class="num" title="红冲单不计入销售统计">(¥{{ formatMoney(order.totalCents / 100) }})</td>
+                <td class="num" title="红冲单不计入销售统计">(¥{{ formatMoney(order.totalCents / 100) }})<SalesFeeIndicator :order="order" /></td>
               </template>
               <template v-else-if="order.reversedById > 0">
                 <td class="num muted" title="已整单红冲，退回的货已从库存扣回"><s>{{ order.totalQty }}</s></td>
-                <td class="num muted"><s>−¥{{ formatMoney(order.totalCents / 100) }}</s></td>
+                <td class="num muted"><s>−¥{{ formatMoney(order.totalCents / 100) }}</s><SalesFeeIndicator :order="order" /></td>
               </template>
               <template v-else>
                 <td class="num is-back">+{{ order.totalQty }}</td>
-                <td class="num strong">−¥{{ formatMoney(order.totalCents / 100) }}</td>
+                <td class="num strong">−¥{{ formatMoney(order.totalCents / 100) }}<SalesFeeIndicator :order="order" /></td>
               </template>
               <td><SalesDebtBadge :order="order" /></td>
               <td><SalesStatusDot :order="order" /></td>
@@ -621,7 +629,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         <strong class="tnum" :class="{ 'is-back': tab === 'return' }">{{ tab === 'return' ? '+' : '' }}{{ pageTotals.qty.toLocaleString() }}</strong>
         <span class="sd-sum-sep" />
         <span>{{ tab === 'out' ? '金额' : '退款金额' }}</span>
-        <strong class="tnum">{{ tab === 'return' ? '−' : '' }}¥{{ formatMoney(pageTotals.cents / 100) }}</strong>
+        <strong v-tooltip.top="pageAmountTooltip" class="tnum sd-sum-amount">{{ tab === 'return' ? '−' : '' }}¥{{ formatMoney(pageTotals.cents / 100) }}</strong>
         <span v-if="pageTotals.skipped" class="foot-note">另有 {{ pageTotals.skipped }} 张草稿、作废、红冲的不计入</span>
       </div>
 
@@ -644,14 +652,15 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 .sk-chip.is-hoverable { cursor: default; }
 .sk-chip.is-hoverable .sk-chip-label { text-decoration: underline dotted var(--fui-stroke-2); text-underline-offset: 3px; }
 .sk-chip-icon { align-self: center; color: var(--fui-warning-fg); }
+.sd-sum-amount { cursor: help; text-decoration: underline dotted var(--fui-stroke-2); text-underline-offset: 3px; }
 /* 「新建销售单」下拉按钮：图标和文字的间距同单据页的 SplitButton */
 .sk-actions :deep(.p-button) { gap: 6px; }
 
 .sd-table { min-width: 1280px; table-layout: fixed; }
 /* 出库单列全部定宽，最小宽度 = 各列之和，窄屏时横向滚动而不是挤压某一列 */
-.sd-table.is-out { min-width: 1402px; }
+.sd-table.is-out { min-width: 1430px; }
 /* 退货单多「原因」「来源原单」两列，定宽列加起来就有 1300 多，不放宽的话「客户 / 送货地址」会被挤没 */
-.sd-table.is-return { min-width: 1440px; }
+.sd-table.is-return { min-width: 1468px; }
 .sd-table tbody td { height: 40px; overflow: hidden; white-space: nowrap; }
 .sd-table tbody tr.is-muted td { color: var(--fui-text-3); }
 .sd-table tbody tr.is-muted .strong { color: var(--fui-text-2); font-weight: 500; }

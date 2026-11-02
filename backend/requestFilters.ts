@@ -17,6 +17,7 @@ import { readOptionalNumber } from './http'
 
 export function readStockBalanceFilters(url: URL): StockBalanceFilters {
   return {
+    includeValue: url.searchParams.get('includeValue') ?? undefined,
     code: url.searchParams.get('code') || undefined,
     search: url.searchParams.get('search') || undefined,
     goodsId: readOptionalNumber(url.searchParams.get('goodsId')),

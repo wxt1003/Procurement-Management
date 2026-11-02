@@ -71,14 +71,21 @@ export async function updateWarehouse(
 
 export async function getStockBalances(filters?: StockBalanceFilters): Promise<StockBalance[]> {
   try { return await apiGet<StockBalance[]>(`/api/stock/balances${toQueryString(filters)}`) }
-  catch { return [] }
+  catch (error) {
+    if (filters?.includeValue) throw error
+    return []
+  }
 }
 
 export async function getStockBalancesPaged(
   filters: StockBalanceFilters & { page: number; pageSize: number },
 ): Promise<StockBalancePage> {
   try { return await apiGet<StockBalancePage>(`/api/stock/balances${toQueryString(filters)}`) }
-  catch { return { rows: [], total: 0, page: filters.page, pageSize: filters.pageSize } }
+  catch (error) {
+    // 台账需要区分「金额为零」和「接口失败」；旧的选货调用仍沿用空值兜底。
+    if (filters.includeValue) throw error
+    return { rows: [], total: 0, page: filters.page, pageSize: filters.pageSize }
+  }
 }
 
 export async function getStockStats(warehouseId?: number): Promise<StockStats> {

@@ -22,6 +22,7 @@ import {
   getSalesFeeNameUsageMap,
   getSalesFeeNames,
   getSalesOrder,
+  getSalesOrders,
   getSalesStats,
   openAppDatabase,
   postSalesOrder,
@@ -85,6 +86,13 @@ try {
   assert.equal(draft.feeCents, 5000)
   assert.equal(draft.totalCents, 55000, '货款 500 + 运费 80 − 优惠 30')
   assert.deepEqual(draft.fees, [{ name: '运费', amountCents: 8000 }, { name: '优惠', amountCents: -3000 }], '按录入顺序返回')
+  const draftPage = getSalesOrders(database, { page: 1, pageSize: 25 })
+  assert.ok(!Array.isArray(draftPage))
+  assert.deepEqual(draftPage.rows.find(row => row.id === draft.id)?.fees, draft.fees, '分页列表带出逐项费用')
+  updateSalesOrder(database, draft.id, { fees: [{ name: '运费', amountCents: 3000 }, { name: '优惠', amountCents: -3000 }] })
+  const zeroFeeOrders = getSalesOrders(database)
+  assert.ok(Array.isArray(zeroFeeOrders))
+  assert.equal(zeroFeeOrders.find(row => row.id === draft.id)?.fees?.length, 2, '费用相抵为零仍保留明细')
 
   // 不传 fees = 不改；传空数组 = 清空
   const kept = updateSalesOrder(database, draft.id, { remark: '改个备注' })
@@ -92,6 +100,9 @@ try {
   const cleared = updateSalesOrder(database, draft.id, { fees: [] })
   assert.equal(cleared.feeCents, 0)
   assert.equal(cleared.totalCents, 50000)
+  const clearedList = getSalesOrders(database)
+  assert.ok(Array.isArray(clearedList))
+  assert.deepEqual(clearedList.find(row => row.id === draft.id)?.fees, [], '无费用返回空数组')
 
   expectError(() => updateSalesOrder(database, draft.id, { fees: [{ name: '上楼费', amountCents: 100 }] }), '不存在')
   expectError(() => updateSalesOrder(database, draft.id, { fees: [{ name: '运费', amountCents: 0 }] }), '不能为 0')
@@ -125,6 +136,9 @@ try {
   })
   assert.equal(returnDraft.feeCents, -1500)
   assert.equal(returnDraft.totalCents, 3500, '退款 50 − 退货运费 15')
+  const returnPage = getSalesOrders(database, { docType: 'RETURN', page: 1, pageSize: 25 })
+  assert.ok(!Array.isArray(returnPage))
+  assert.deepEqual(returnPage.rows[0]?.fees, returnDraft.fees, '退货列表带出退款扣减费用')
   const returnKept = updateSalesReturn(database, returnDraft.id, {
     lines: [{ goodsId: tile.id, colorCode: '2605', qty: 20, priceCents: 500 }],
   })
@@ -148,6 +162,9 @@ try {
   assert.equal(reversal.totalCents, 7000)
   assert.equal(reversal.feeCents, 2000)
   assert.deepEqual(getSalesOrder(database, reversal.id).fees, [{ name: '运费', amountCents: 2000 }])
+  const reversalList = getSalesOrders(database, { docType: 'REVERSAL' })
+  assert.ok(Array.isArray(reversalList))
+  assert.deepEqual(reversalList.find(row => row.id === reversal.id)?.fees, [{ name: '运费', amountCents: 2000 }])
 
   console.log('销售单据费用测试通过')
 } finally {

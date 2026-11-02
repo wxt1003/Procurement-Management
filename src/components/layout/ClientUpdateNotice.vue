@@ -43,6 +43,7 @@ let checkTimer: number | null = null
 let countdownTimer: number | null = null
 let postponeTimer: number | null = null
 let unsubscribeProgress: (() => void) | null = null
+let checking: Promise<void> | null = null
 
 const enabled = canAutoUpdate() && serverStatus.isRemote
 
@@ -58,9 +59,17 @@ function readAttempt(): string {
   return localStorage.getItem(ATTEMPT_KEY) ?? ''
 }
 
-async function check() {
-  if (!enabled) return
-  if (phase.value === 'downloading' || phase.value === 'ready' || phase.value === 'installing') return
+function check(): Promise<void> {
+  // 挂载、版本变化和定时轮询共用一次检查，锁在第一个 await 之前生效。
+  if (checking) return checking
+  if (!enabled || phase.value === 'downloading' || phase.value === 'ready' || phase.value === 'installing') {
+    return Promise.resolve()
+  }
+  checking = checkForUpdate().finally(() => { checking = null })
+  return checking
+}
+
+async function checkForUpdate() {
   let info
   try {
     info = await getClientUpdateInfo()
@@ -89,7 +98,7 @@ async function check() {
     errorText.value = `已经自动安装过 ${pkg.version}，但软件还是 ${clientVersion}。请关闭软件后，手动运行主机发来的安装包。`
     return
   }
-  void startDownload(pkg)
+  await startDownload(pkg)
 }
 
 async function startDownload(pkg: ClientUpdateDownload) {

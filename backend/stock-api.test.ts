@@ -214,6 +214,18 @@ async function main() {
       '结存行上的最近进价同样要脱敏',
     )
 
+    const adminValues = await readOk(await fetch(`${base}/api/stock/balances?includeValue=true&groupBy=goods&page=1&pageSize=1`, { headers: adminHeaders }), '库存台账金额')
+    assert.ok(adminValues.data.summary, '分页接口随列表返回全部筛选结果的金额')
+    assert.equal(adminValues.data.summary.valueCents, adminValues.data.rows.reduce((sum: number, row: { valueCents: number | null }) => sum + (row.valueCents ?? 0), 0))
+    const staffValues = await readOk(await fetch(`${base}/api/stock/balances?includeValue=true&groupBy=goods&page=1&pageSize=1`, { headers: staffHeaders }), '无成本权限看金额')
+    assert.equal(staffValues.data.summary.valueCents, null, '筛选合计必须在 HTTP 出口脱敏')
+    for (const row of staffValues.data.rows) {
+      assert.equal(row.valueCents, null, '行金额不能泄露')
+      assert.ok(row.locationValues.every((split: { valueCents: unknown }) => split.valueCents === null), '库位金额也必须脱敏')
+    }
+    const staffExportValues = await readOk(await fetch(`${base}/api/stock/balances?includeValue=true`, { headers: staffHeaders }), '无成本权限导出金额')
+    assert.ok(staffExportValues.data.every((row: { valueCents: unknown }) => row.valueCents === null), '非分页导出也必须脱敏')
+
     // 进销存汇总（M6）：毛利、盘盈亏金额是成本信息，数量与销售额不是
     const adminReport = await readOk(
       await fetch(`${base}/api/stock/report/summary?dateFrom=2026-09-01&dateTo=2026-09-30`, { headers: adminHeaders }),

@@ -273,7 +273,7 @@ export interface SalesOrder extends SalesMoreInfo {
   /** 退货单：各行无出货记录的数量合计（老系统时期卖的货等）；其余单据为 0 */
   untrackedQty: number
   items?: SalesOrderItem[]
-  /** 详情才带 */
+  /** 列表和详情均带，按费用录入顺序 */
   fees?: SalesOrderFee[]
 }
 
@@ -325,6 +325,9 @@ function salesOrderRowsSql(whereSql: string, light = false) {
       (SELECT COALESCE(SUM(i.untracked_qty), 0) FROM sales_order_items i WHERE i.order_id = o.id) AS untracked_qty,
       (SELECT COALESCE(-SUM(f.amount_cents), 0) FROM sales_order_fees f
         WHERE f.order_id = o.id AND f.deposit_id IS NOT NULL) AS deposit_cents,
+      (SELECT json_group_array(json_object('name', f.name, 'amountCents', f.amount_cents))
+         FROM (SELECT name, amount_cents FROM sales_order_fees
+               WHERE order_id = o.id ORDER BY sort_order, id) f) AS fees_json,
       (SELECT COALESCE(SUM(CASE WHEN t.type = 'DEBT' THEN t.amount_cents ELSE -t.amount_cents END), 0)
          FROM debt_transactions t
         WHERE t.ledger_id = o.ledger_id AND COALESCE(t.deleted_at, '') = '') AS ledger_balance_cents,
@@ -1534,6 +1537,7 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     totalCents: Number(row.total_cents ?? 0),
     feeCents: Number(row.fee_cents ?? 0),
     depositCents: Number(row.deposit_cents ?? 0),
+    fees: JSON.parse(String(row.fees_json ?? '[]')) as SalesOrderFee[],
     totalQty: Number(row.total_qty ?? 0),
     remark: String(row.remark ?? ''),
     paymentMethod: String(row.payment_method ?? ''),
