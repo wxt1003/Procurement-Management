@@ -43,8 +43,7 @@ export function totalsByVia(report: DailyReport) {
 }
 
 export function repaymentNote(report: DailyReport) {
-  const count = `${report.repaymentTodayCount} 笔`
-  return report.writeOffToday ? `${count}，另减免 ${money(report.writeOffToday)}` : count
+  return `${report.repaymentTodayCount} 笔，按每日流水`
 }
 
 export function feeGroups(report: DailyReport) {

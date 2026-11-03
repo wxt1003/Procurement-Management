@@ -1,5 +1,8 @@
 export type SupplierType = string
 export type StockStatus = 0 | 1 | 2  // 未入库 | 已入库 | 已打单
+import type { DailyRepaymentReconciliation } from '../../backend/db/money/dailyRepayment'
+export type { DailyRepaymentDifference, DailyRepaymentReconciliation } from '../../backend/db/money/dailyRepayment'
+
 export type PayStatus = 0 | 1        // 未付款 | 已付款
 
 export interface Supplier {
@@ -135,8 +138,11 @@ export interface DailyReport {
   orderCount: number
   debtToday: number
   debtTodayCount: number
+  /** 所选日期已过账、未被红冲且未退款的退货单合计，正数，含单据费用 */
+  unrefundedToday: number
   repaymentToday: number
   repaymentTodayCount: number
+  repaymentReconciliation: DailyRepaymentReconciliation
   writeOffToday: number
   outstandingDebt: number
   owingLedgerCount: number
@@ -1754,9 +1760,9 @@ export interface SalesStats {
   monthOutReversedCount: number
   monthReturnCount: number
   monthReversalCount: number
-  /** 本月销售金额：未被红冲的出库单合计（含单据费用） */
+  /** 本月销售金额：未被红冲的出库单实际销售金额（含普通费用，加回定金抵扣） */
   monthSalesCents: number
-  /** 本月退款金额：退货单合计（含单据费用），正数 */
+  /** 本月退款金额：未被红冲的退货单合计（含单据费用），正数 */
   monthRefundCents: number
   /** 本月毛利（货款 − 成本，单据费用不计）。没有「看成本」权限时后端给 null */
   monthGrossProfitCents: number | null

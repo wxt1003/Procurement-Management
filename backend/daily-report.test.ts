@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { addPaymentMethod, getDailyReport, openAppDatabase, setPaymentMethodActive, type AppDatabase } from './db'
+import { addPaymentMethod, createDebtTransaction, getDailyReport, getSalesStats, openAppDatabase, setPaymentMethodActive, type AppDatabase } from './db'
 
 // 销售日报（2026-10-22）：只读现算，口径见 backend/db/money/dailyReport.ts 顶部注释。
 const tempDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'procurement-daily-report-'))
@@ -40,6 +40,7 @@ interface OrderInput {
   payments?: Array<[string, number]>
   roundOff?: number
   deposit?: number
+  fees?: Array<[string, number]>
   reversedBy?: number
 }
 function order(input: OrderInput) {
@@ -65,6 +66,10 @@ function order(input: OrderInput) {
     `).run(`D-${input.no}`, Math.round(input.deposit * 100), now, now).lastInsertRowid)
     db.prepare("INSERT INTO sales_order_fees(order_id, name, amount_cents, sort_order, deposit_id) VALUES (?, '定金抵扣', ?, 0, ?)")
       .run(id, -Math.round(input.deposit * 100), depositId)
+  }
+  for (const [name, yuan] of input.fees ?? []) {
+    db.prepare('INSERT INTO sales_order_fees(order_id, name, amount_cents, sort_order) VALUES (?, ?, ?, 1)')
+      .run(id, name, Math.round(yuan * 100))
   }
   return id
 }
@@ -154,14 +159,15 @@ try {
     ['XSCKD-20261018-0009', '现金', 40, ''],
     ['XSTHD-20261018-0001', '微信', -30, ''],
   ])
-  assert.equal(report.salesToday, 200 + 150 + 80 + 79 + 50 + 100 + 60 + 500 + 40 - 30, '抹零不算销售额，定金抵扣算')
+  assert.equal(report.salesToday, 350 + 80 + 50 + 100 + 60 + 500 + 40 - 30, '按实际销售额减退款：加回定金、保留抹零，不计无销售单的流水')
   assert.equal(report.orderCount, 8)
   assert.equal(report.salesMonth, report.salesToday + 100, '本月：同一口径累计到当天（10-17 那张当天没收款）')
   assert.deepEqual(report.orderNoGaps, ['0008'], '被红冲的、只在流水里的单号都不算断号')
 
   /* ── 欠款 / 定金指标 ── */
-  assert.equal(report.debtToday, 170, '今日欠款含费用类欠款')
+  assert.equal(report.debtToday, 100, '今日欠款取已过账未付款的出库单合计，不取账本欠款或资金流水')
   assert.equal(report.debtTodayCount, 2)
+  assert.equal(report.unrefundedToday, 0, '已登记退款的退货单不计入未退款')
   assert.equal(report.repaymentToday, 120)
   assert.equal(report.writeOffToday, 5)
   assert.equal(report.outstandingDebt, 150 + 300 + 20 - 120 - 5)
@@ -196,10 +202,96 @@ try {
   const empty = getDailyReport(db, '2026-11-02')
   assert.equal(empty.salesToday, 0)
   assert.equal(empty.salesMonth, 0)
+  assert.equal(empty.debtToday, 0)
+  assert.equal(empty.debtTodayCount, 0)
+  assert.equal(empty.unrefundedToday, 0)
   assert.deepEqual(empty.orders, [])
   assert.deepEqual(empty.orderNoGaps, [])
   assert.equal(empty.methods.find(row => row.method === '微信')?.opening, 1000 + 1330 - 430 + 200 - 777)
   assert.match(getDailyReport(db, 'bad').date, /^\d{4}-\d{2}-\d{2}$/)
+
+  /* ── 销售额指标按单据独立汇总：含费用、加回定金、不扣收款抹零 ── */
+  const salesDay = '2026-12-15'
+  // 货款 1000 + 运费 120.37 - 定金 200 = 单据合计 920.37，实际销售额 1120.37。
+  order({ no: 'XSCKD-20261215-0001', date: salesDay, ledgerId: ledgerA, total: 920.37,
+    deposit: 200, fees: [['运费', 120.37]], payments: [['现金', 900]], roundOff: 20.37 })
+  order({ no: 'XSCKD-20261215-0002', date: salesDay, ledgerId: ledgerA, total: 80, fees: [['优惠', -20]] })
+  order({ no: 'XSCKD-20261215-0003', date: salesDay, ledgerId: ledgerA, total: 0, deposit: 50 })
+  // 货款 100 - 退货运费 14.88 = 退款 85.12，尚未退款也按单据日期扣减。
+  order({ no: 'XSTHD-20261215-0001', date: salesDay, ledgerId: ledgerA, type: 'RETURN', total: 85.12,
+    fees: [['退货运费', -14.88]] })
+  order({ no: 'XSCKD-20261201-0001', date: '2026-12-01', ledgerId: ledgerA, total: 150, deposit: 50 })
+  order({ no: 'XSCKD-20261130-0001', date: '2026-11-30', ledgerId: ledgerA, total: 777 })
+  order({ no: 'XSCKD-20261216-0001', date: '2026-12-16', ledgerId: ledgerA, total: 888 })
+  order({ no: 'XSCKD-20261215-0004', date: salesDay, ledgerId: ledgerA, total: 999, deposit: 100, reversedBy: 99 })
+  order({ no: 'XSHCD-20261215-0001', date: salesDay, ledgerId: ledgerA, type: 'REVERSAL', total: 999 })
+  order({ no: 'XSTHD-20261215-0002', date: salesDay, ledgerId: ledgerA, type: 'RETURN', total: 333, reversedBy: 99 })
+  order({ no: '', date: salesDay, ledgerId: ledgerA, status: 'DRAFT', total: 666 })
+
+  const salesBeforeEntries = getDailyReport(db, salesDay)
+  assert.equal(salesBeforeEntries.salesToday, 1165.25, '实际销售额含正负普通费用、加回定金，减去含费用退款；排除红冲和草稿')
+  assert.equal(salesBeforeEntries.salesMonth, 1365.25, '月初累计到所选日：包含月初定金，不含上月或之后日期的单据')
+  assert.equal(salesBeforeEntries.debtToday, 80, '已付款单、被红冲单、红冲单、草稿和其他日期单据不计今日欠款，全额定金抵扣后的欠款为 0')
+  assert.equal(salesBeforeEntries.unrefundedToday, 85.12, '未退款单独按含费用的单据合计显示，不抵减欠款')
+  entry(salesDay, '销售单', 'XSCKD-20261215-0001', '现金', 900)
+  entry(salesDay, '销售单', '手工单号', '现金', 9999)
+  entry(salesDay, '销售单', 'XSCKD-20261201-0001', '现金', 150)
+  entry(salesDay, '销售单', 'XSCKD-20261215-0004', '现金', 999)
+  entry(salesDay, '销售单', 'XSHCD-20261215-0001', '现金', -999)
+  debt(ledgerA, 'DEBT', salesDay, 20.37, 'XSCKD-20261215-0001')
+  const salesAfterEntries = getDailyReport(db, salesDay)
+  assert.equal(salesAfterEntries.salesToday, salesBeforeEntries.salesToday, '实收、抹零、手工流水、补收、红冲流水和账本登记均不改变今日销售额')
+  assert.equal(salesAfterEntries.salesMonth, salesBeforeEntries.salesMonth, '流水和账本登记也不改变本月销售额')
+  assert.equal(salesAfterEntries.debtToday, salesBeforeEntries.debtToday, '今日欠款只看销售业务付款状态，不因账本和流水金额变化而改变')
+  assert.equal(getDailyReport(db, '2026-12-14').salesMonth, 200, '回看历史日报只累计到所选日期')
+  assert.equal(getDailyReport(db, '2026-12-16').salesMonth, 2253.25, '后一天的单据在后一天才进入本月累计')
+  const monthStats = getSalesStats(db, '2026-12')
+  assert.equal(monthStats.monthSalesCents, 233837, '销售页顶部销售额也应加回定金并保留普通费用')
+  assert.equal(monthStats.monthRefundCents, 8512, '销售页顶部退款也排除被红冲的单据')
+  assert.equal(monthStats.monthAmountCents, 225325, '销售净额与销售、退款分项使用相同口径')
+  assert.equal(getDailyReport(db, '2026-12-31').salesMonth,
+    (monthStats.monthSalesCents - monthStats.monthRefundCents) / 100,
+    '同一月份、同一仓库范围：日报本月销售额等于销售页本月销售金额减本月退款金额')
+
+  /* ── 今日欠款：未付款单已扣定金、保留费用；退款单独展示 ── */
+  const unpaidDay = '2027-01-10'
+  const unpaidOrderId = order({ no: 'XSCKD-20270110-0001', date: unpaidDay, ledgerId: ledgerA,
+    total: 850.35, deposit: 200, fees: [['运费', 50.35]] })
+  // 已记入账本依然是未付款销售单，金额按单据取，不用账本金额。
+  debt(ledgerA, 'DEBT', unpaidDay, 999, 'XSCKD-20270110-0001')
+  const unpaidReturnId = order({ no: 'XSTHD-20270110-0001', date: unpaidDay, ledgerId: ledgerA,
+    type: 'RETURN', total: 120.25, fees: [['退货运费', -10]] })
+  order({ no: 'XSCKD-20270110-0002', date: unpaidDay, ledgerId: ledgerA, total: 1000, payments: [['现金', 1000]] })
+  order({ no: 'XSTHD-20270110-0002', date: unpaidDay, ledgerId: ledgerA, type: 'RETURN', total: 80, payments: [['现金', 80]] })
+  order({ no: 'XSZF-20270110-0001', date: unpaidDay, ledgerId: ledgerA, status: 'VOID', total: 600 })
+  order({ no: 'XSTZF-20270110-0001', date: unpaidDay, ledgerId: ledgerA, type: 'RETURN', status: 'VOID', total: 700 })
+  const unpaidReport = getDailyReport(db, unpaidDay)
+  assert.equal(unpaidReport.debtToday, 850.35, '货款 1000 + 运费 50.35 - 定金 200；定金只扣一次，费用保留')
+  assert.equal(unpaidReport.debtTodayCount, 1, '只数符合条件的未付款出库单')
+  assert.equal(unpaidReport.unrefundedToday, 120.25, '未退款只取当天已过账未退款的有效退货单')
+  db.prepare("UPDATE sales_orders SET payment_method = '现金', paid_cents = total_cents WHERE id IN (?, ?)")
+    .run(unpaidOrderId, unpaidReturnId)
+  const settledReport = getDailyReport(db, unpaidDay)
+  assert.equal(settledReport.debtToday, 0, '销售单补登付款后移出今日欠款，即使原账本记录仍在')
+  assert.equal(settledReport.debtTodayCount, 0)
+  assert.equal(settledReport.unrefundedToday, 0, '退货单补登退款后移出未退款')
+
+  /* ── 今日资金回款以每日流水为准，账本单侧收款明确列为待补流水 ── */
+  const repaymentDay = '2027-02-10'
+  assert.equal(getDailyReport(db, repaymentDay).repaymentToday, 0)
+  createDebtTransaction(db, { ledgerId: ledgerA, type: 'PAYMENT', date: repaymentDay, amount: 123.45, method: '微信' })
+  const accountCount = db.prepare('SELECT COUNT(*) AS n FROM account_entries WHERE date = ?').get(repaymentDay) as { n: number }
+  assert.equal(accountCount.n, 0,
+    '账本记收款不会自动新增每日流水')
+  const ledgerOnlyReport = getDailyReport(db, repaymentDay)
+  assert.equal(ledgerOnlyReport.repaymentToday, 0, '仅账本记收款，不计入今日资金回款')
+  assert.equal(ledgerOnlyReport.repaymentTodayCount, 0)
+  assert.equal(ledgerOnlyReport.repaymentReconciliation.pendingAccountAmount, 123.45)
+  assert.equal(ledgerOnlyReport.repaymentReconciliation.pendingAccountCount, 1)
+  entry(repaymentDay, '欠款入账', '甲小区1栋', '微信', 123.45, { ledgerId: ledgerA })
+  const linkedReport = getDailyReport(db, repaymentDay)
+  assert.equal(linkedReport.repaymentToday, 123.45, '补录每日流水后，只计算一次资金回款')
+  assert.equal(linkedReport.repaymentTodayCount, 1)
 
   console.log('daily-report: ok')
 } finally {

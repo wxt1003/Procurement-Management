@@ -7,21 +7,26 @@
  * 报价单、账本的打印样式又会把 body 下所有元素设成不可见，那边已经压回来了。
  * 导出图片（桌面版）：临时在屏幕外渲染一份手机版式（DailyReportMobileSheet），拷出来交给桌面端截成 PNG 长图。
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import DatePicker from 'primevue/datepicker'
+import Button from 'primevue/button'
+import SplitButton from 'primevue/splitbutton'
 import AccountSubnav from './AccountSubnav.vue'
 import DailyReportSheet from './DailyReportSheet.vue'
 import DailyReportMobileSheet from './DailyReportMobileSheet.vue'
 import { canExportDailyReportImage, downloadDailyReportHtml, saveDailyReportImage } from './dailyReportExport'
 import { useAppToast } from '../../composables/useAppToast'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
+import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
 import { getDailyReport } from '../../services/accountService'
 import { dateToIso } from '../../utils/date'
 import { errMsg } from '../../utils/errors'
 import { printWithPageRule } from '../../utils/printPage'
-import type { DailyReport } from '../../types'
+import type { DailyReport, DailyRepaymentDifference } from '../../types'
 
-const { accountSubView, selectedDate } = useAccountWorkspace()
+const { accountSubView, selectedDate, openReportAccountEntry, loadMissingEntries, openMissingPanel } = useAccountWorkspace()
+const router = useRouter()
 
 const report = ref<DailyReport | null>(null)
 const loading = ref(false)
@@ -34,6 +39,26 @@ const exportingImage = ref(false)
 const canExportImage = canExportDailyReportImage()
 const appToast = useAppToast()
 const reportDate = computed(() => dateToIso(selectedDate.value))
+const repaymentReviewCount = computed(() => {
+  const summary = report.value?.repaymentReconciliation
+  if (!summary) return 0
+  return Math.max(summary.differences.length, summary.pendingLedgerCount + summary.pendingAccountCount + summary.mismatchCount)
+})
+const outputDisabled = computed(() => !report.value || loading.value || Boolean(loadError.value)
+  || printing.value || exportingImage.value || report.value.date !== reportDate.value
+  || !report.value.repaymentReconciliation || repaymentReviewCount.value > 0)
+const outputDisabledReason = computed(() => {
+  if (repaymentReviewCount.value > 0) return '请先完成欠款回款核对，再打印或导出'
+  if (loadError.value) return '日报加载失败，请刷新后重试'
+  if (!report.value || loading.value || report.value.date !== reportDate.value) return '日报正在更新，请稍候'
+  if (!report.value.repaymentReconciliation) return '回款核对信息尚未加载，请刷新日报'
+  if (printing.value || exportingImage.value) return '正在打印或导出，请稍候'
+  return ''
+})
+const outputMenuItems = computed(() => [
+  { label: '导出 HTML', disabled: outputDisabled.value, command: () => exportHtml() },
+  { label: '打印', disabled: outputDisabled.value, command: () => { void printReport() } },
+])
 let requestSeq = 0
 
 function nowText() {
@@ -59,6 +84,24 @@ async function loadReport() {
   }
 }
 
+async function reviewRepayment(target: 'account' | 'ledger', row: DailyRepaymentDifference) {
+  try {
+    if (target === 'ledger') {
+      if (row.ledgerId) await router.push({ path: '/debt/ledger', query: { focus: String(row.ledgerId) } })
+    } else {
+      const date = row.accountDate || report.value?.date || reportDate.value
+      if (!await openReportAccountEntry(date, row.accountId)) return
+      if (row.accountId === null) {
+        await loadMissingEntries()
+        await nextTick()
+        openMissingPanel()
+      }
+    }
+  } catch (error) {
+    appToast.error('打开回款核对失败', error)
+  }
+}
+
 function shiftDay(days: number) {
   const next = new Date(selectedDate.value)
   next.setDate(next.getDate() + days)
@@ -66,7 +109,7 @@ function shiftDay(days: number) {
 }
 
 async function printReport() {
-  if (!report.value) return
+  if (outputDisabled.value || !report.value) return
   printing.value = true
   await nextTick()
   const html = document.documentElement
@@ -84,6 +127,7 @@ async function printReport() {
 
 /** 导出成单个 HTML 文件，拷的就是屏幕上这份纸面 */
 function exportHtml() {
+  if (outputDisabled.value) return
   const paper = sheetRef.value?.$el as HTMLElement | undefined
   if (!report.value || !paper) return
   downloadDailyReportHtml(paper, report.value.date)
@@ -91,7 +135,7 @@ function exportHtml() {
 
 /** 手机长图：屏幕外渲染一份手机版式，等它挂上再拷 */
 async function exportImage() {
-  if (!report.value || exportingImage.value) return
+  if (outputDisabled.value || !report.value || !canExportImage) return
   exportingImage.value = true
   try {
     await nextTick()
@@ -109,6 +153,18 @@ async function exportImage() {
 watch([accountSubView, reportDate], ([view]) => {
   if (view === 'report') void loadReport()
 }, { immediate: true })
+
+// 账本收款、销售单、流水等在其他客户端修改后，日报也要重新现算。
+useDataSyncRefresh(['account', 'debt-ledgers', 'deposits', 'settings', 'stock'], loadReport, {
+  canRefresh: () => accountSubView.value === 'report' && !printing.value && !exportingImage.value,
+})
+
+// 同一客户端的修改不会回发同步事件；从地址账本返回缓存页面时主动取数。
+let activatedOnce = false
+onActivated(() => {
+  if (activatedOnce && accountSubView.value === 'report') void loadReport()
+  activatedOnce = true
+})
 </script>
 
 <template>
@@ -132,23 +188,35 @@ watch([accountSubView, reportDate], ([view]) => {
       </button>
       <span class="dr-note">和「流水记录明细」的日期同步</span>
       <span class="dr-spacer" />
-      <button type="button" class="action-btn" :disabled="loading" @click="loadReport">
+      <Button type="button" class="dr-refresh-btn" size="small" severity="secondary" outlined :disabled="loading" @click="loadReport">
         <FluentIcon name="arrow-clockwise" :size="14" />
         <span>刷新</span>
-      </button>
-      <button v-if="canExportImage" type="button" class="action-btn" :disabled="!report || loading || exportingImage" @click="exportImage">
-        <FluentIcon name="image" :size="14" />
-        <span>{{ exportingImage ? '正在导出…' : '导出图片' }}</span>
-      </button>
-      <button type="button" class="action-btn" :disabled="!report || loading" @click="exportHtml">
-        <FluentIcon name="arrow-download" :size="14" />
-        <span>导出 HTML</span>
-      </button>
-      <button type="button" class="action-btn" :disabled="!report || loading" @click="printReport">
-        <FluentIcon name="print" :size="14" />
-        <span>打印</span>
-      </button>
+      </Button>
+      <div :title="outputDisabledReason">
+        <SplitButton
+          class="dr-export-split" size="small" severity="secondary" outlined
+          :model="outputMenuItems" :disabled="outputDisabled"
+          :button-props="{
+            disabled: outputDisabled || !canExportImage,
+            title: outputDisabledReason || (canExportImage ? '导出日报图片' : '图片导出仅桌面版可用，可从菜单导出 HTML 或打印'),
+            'aria-describedby': repaymentReviewCount ? 'daily-report-export-note' : undefined,
+          }"
+          :menu-button-props="{
+            'aria-label': '更多日报导出方式',
+            title: outputDisabledReason || '导出 HTML 或打印',
+            'aria-describedby': repaymentReviewCount ? 'daily-report-export-note' : undefined,
+          }"
+          @click="exportImage"
+        >
+          <FluentIcon name="image" :size="14" />
+          <span>{{ exportingImage ? '正在导出…' : '导出图片' }}</span>
+        </SplitButton>
+      </div>
     </div>
+
+    <p v-if="repaymentReviewCount" id="daily-report-export-note" class="dr-export-note" role="status">
+      还有 {{ repaymentReviewCount }} 项欠款回款待核对，完成核对后可打印或导出。
+    </p>
 
     <div class="dr-body">
       <div v-if="loadError" class="dr-state">
@@ -156,7 +224,7 @@ watch([accountSubView, reportDate], ([view]) => {
         <button type="button" class="action-btn" @click="loadReport">重新加载</button>
       </div>
       <div v-else-if="!report" class="dr-state">正在生成日报…</div>
-      <DailyReportSheet v-else ref="sheetRef" :report="report" :generated-at="generatedAt" :class="{ 'is-stale': loading }" />
+      <DailyReportSheet v-else ref="sheetRef" :report="report" :generated-at="generatedAt" :class="{ 'is-stale': loading }" interactive @review="reviewRepayment" />
     </div>
 
     <Teleport to="body">
@@ -194,6 +262,20 @@ watch([accountSubView, reportDate], ([view]) => {
 
 .dr-spacer {
   flex: 1;
+}
+
+.dr-refresh-btn,
+.dr-export-split :deep(.p-splitbutton-button) {
+  gap: 6px;
+}
+
+.dr-export-note {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-2);
+  font-size: var(--fui-fs-sm);
+  line-height: 1.5;
 }
 
 .dr-body {

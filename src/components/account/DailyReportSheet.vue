@@ -5,7 +5,8 @@
  */
 import { computed } from 'vue'
 import { sumMoney } from '../../utils/money'
-import type { DailyReport } from '../../types'
+import type { DailyReport, DailyRepaymentDifference } from '../../types'
+import DailyRepaymentReconciliation from './DailyRepaymentReconciliation.vue'
 import {
   UNSETTLED_VIAS, feeGroups as groupFees, isReturnNo, money, repaymentNote as noteOfRepayment,
   reportDateParts, shortOrderNo, totalsByVia,
@@ -14,7 +15,9 @@ import {
 const props = defineProps<{
   report: DailyReport
   generatedAt: string
+  interactive?: boolean
 }>()
+const emit = defineEmits<{ review: [target: 'account' | 'ledger', row: DailyRepaymentDifference] }>()
 
 const dateParts = computed(() => reportDateParts(props.report.date))
 
@@ -62,7 +65,7 @@ const repaymentNote = computed(() => noteOfRepayment(props.report))
       <div>
         <div class="dsr-k">今日欠款</div>
         <div class="dsr-v dsr-num">{{ money(report.debtToday) }}</div>
-        <div class="dsr-s">{{ report.debtTodayCount }} 笔</div>
+        <div class="dsr-s" :title="`未退款 ${money(report.unrefundedToday)}`">未退款 {{ money(report.unrefundedToday) }}</div>
       </div>
       <div>
         <div class="dsr-k">今日欠款回款</div>
@@ -80,6 +83,8 @@ const repaymentNote = computed(() => noteOfRepayment(props.report))
         <div class="dsr-s">{{ report.pendingDepositCount }} 笔，今日新收 {{ report.newDepositCount }} 笔</div>
       </div>
     </section>
+
+    <DailyRepaymentReconciliation :report="report" :interactive="interactive" @review="(target, row) => emit('review', target, row)" />
 
     <section class="dsr-sec">
       <div class="dsr-sec-h">

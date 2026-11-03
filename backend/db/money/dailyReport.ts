@@ -5,8 +5,14 @@
  *   按单据日期归到当天），付款方式和付款金额以当天流水里科目是这个单号的「销售单」行为准。
  *   一张单拆成几行——流水里每条收款一行（备注用流水备注）、用掉的定金一行「定金抵扣」、
  *   地址账本里记在这个单号上的欠款一行「欠款」、既没收也没记欠款的剩余一行「未收款」。
- *   退货单各行都是负数，没退的剩余记「未退款」。今日 / 本月销售额都是这些行的合计。
+ *   退货单各行都是负数，没退的剩余记「未退款」。明细用于展示收款拆分。
  *   流水里有、销售业务里没有的单号（2026-10-20 进销存开单之前、或手工记的）照样列出，金额就是流水金额。
+ * · 今日 / 本月销售额按销售业务的实际销售金额计算：已过账、未被红冲的出库单（合计加回定金抵扣）减退货单合计。
+ *   保留普通单据费用，不扣收款抹零，不受资金流水或账本登记影响；本月从月初累计到所选日期。
+ * · 今日欠款 = 所选日期已过账、未被红冲、未登记付款方式的出库单合计（已扣定金，保留普通费用）。
+ *   同条件的退货单合计单独作为「未退款」显示，不抵减今日欠款。
+ * · 今日欠款回款只汇总当天每日流水的正数「欠款入账」。仅在账本登记的收款不计资金回款；
+ *   两侧未关联和已关联的金额 / 日期 / 地址 / 付款方式差异独立列示，退款、定金抵扣和减免另列。
  * · 流水当天收的是别的日期的单（补登往日的收款），不算今天的销售额，列在「定金与欠款回款」里记「补收货款」。
  *   这样销售单明细加上补收货款，正好是当天流水里全部「销售单」行，和付款方式一栏对得上。
  * · 定金与欠款回款 = 当天流水里的「定金」「欠款入账」行；费用收支 = 当天流水里的「费用」行。
@@ -16,6 +22,8 @@
  */
 import { type AppDatabase, centsToMoney, moneyToCents, normalizeIsoDate } from '../core'
 import { getAllPaymentMethods, getPaymentBalancesBeforeDate, getPaymentMethods } from '../settings'
+import { SALES_ORDER_ACTUAL_CENTS_SQL } from '../salesAmount'
+import { getDailyRepayment, type DailyRepaymentReconciliation } from './dailyRepayment'
 
 export interface DailyReportOrderRow {
   orderNo: string
@@ -52,8 +60,10 @@ export interface DailyReport {
   orderCount: number
   debtToday: number
   debtTodayCount: number
+  unrefundedToday: number
   repaymentToday: number
   repaymentTodayCount: number
+  repaymentReconciliation: DailyRepaymentReconciliation
   writeOffToday: number
   outstandingDebt: number
   owingLedgerCount: number
@@ -75,7 +85,7 @@ interface LatePaymentRow { orderNo: string; orderDate: string; method: string; c
 const NOT_DELETED = "COALESCE(deleted_at, '') = ''"
 
 /**
- * 一段日期内的销售单明细（分）。今日明细和本月销售额共用，保证同一口径。
+ * 一段日期内的销售单明细（分），展示收款拆分，不用于计算销售额指标。
  * 单号、金额、定金抵扣、欠款取销售业务；收了多少、用什么方式收以同一天流水里科目是这个单号的「销售单」行为准。
  * 流水里有、销售业务里没有的单号照样列出（金额就是流水金额）；流水收的是别的日期的单，归到 late，不算销售额。
  */
@@ -189,9 +199,34 @@ function withRemark(subject: string, remark: string) {
 export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport {
   const date = normalizeIsoDate(dateInput)
   const monthStart = `${date.slice(0, 8)}01`
+  const repayment = getDailyRepayment(db, date)
 
   const { rows: orderRows, late } = salesOrderRows(db, date, date)
-  const salesMonthCents = sumCents(salesOrderRows(db, monthStart, date).rows.map(row => row.cents))
+  // 同 SalesOrderView.saleCents：单据合计已含费用，只加回定金抵扣。
+  // 按单据日期统计，避免补收货款、手工流水或账本欠款改变销售额。
+  const sales = db.prepare(`
+    SELECT COALESCE(SUM(CASE WHEN date = ? THEN signed_cents ELSE 0 END), 0) AS today,
+           COALESCE(SUM(signed_cents), 0) AS month
+    FROM (
+      SELECT o.date,
+             (CASE WHEN o.doc_type = 'RETURN' THEN -1 ELSE 1 END) *
+             ${SALES_ORDER_ACTUAL_CENTS_SQL} AS signed_cents
+      FROM sales_orders o
+      WHERE o.status = 'POSTED' AND o.doc_type IN ('OUT', 'RETURN') AND o.reversed_by_id = 0
+        AND o.date BETWEEN ? AND ?
+    )
+  `).get(date, monthStart, date) as { today: number; month: number }
+
+  // payment_method 为空即销售业务的未付款 / 未退款；total_cents 已扣定金且包含普通费用。
+  const unpaid = db.prepare(`
+    SELECT doc_type, COUNT(*) AS n, COALESCE(SUM(total_cents), 0) AS cents
+    FROM sales_orders
+    WHERE date = ? AND status = 'POSTED' AND doc_type IN ('OUT', 'RETURN') AND reversed_by_id = 0
+      AND COALESCE(payment_method, '') = ''
+    GROUP BY doc_type
+  `).all(date) as Array<{ doc_type: string; n: number; cents: number }>
+  const unpaidOut = unpaid.find(row => row.doc_type === 'OUT') ?? { n: 0, cents: 0 }
+  const unpaidReturn = unpaid.find(row => row.doc_type === 'RETURN') ?? { n: 0, cents: 0 }
 
   const entries = db.prepare(`
     SELECT e.entry_type, e.subject, e.payment_method, e.amount_cents, e.remark,
@@ -223,7 +258,7 @@ export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport
       others.push({ kind: '定金', detail: withRemark(detail, remark), method, amount })
     } else if (type === '欠款入账') {
       const address = String(entry.ledger_address ?? '').trim()
-      others.push({ kind: '欠款回款', detail: withRemark(address || subject, remark), method, amount })
+      others.push({ kind: amount < 0 ? '欠款退款' : '欠款回款', detail: withRemark(address || subject, remark), method, amount })
     } else if (type === '费用') {
       fees.push({ detail: withRemark(subject, remark), method, amount })
     }
@@ -277,13 +312,15 @@ export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport
 
   return {
     date,
-    salesToday: centsToMoney(sumCents(orderRows.map(row => row.cents))),
-    salesMonth: centsToMoney(salesMonthCents),
+    salesToday: centsToMoney(sales.today),
+    salesMonth: centsToMoney(sales.month),
     orderCount: new Set(orderRows.map(row => row.orderNo)).size,
-    debtToday: centsToMoney(Number(debtOf('DEBT').cents)),
-    debtTodayCount: Number(debtOf('DEBT').n),
-    repaymentToday: centsToMoney(Number(debtOf('PAYMENT').cents)),
-    repaymentTodayCount: Number(debtOf('PAYMENT').n),
+    debtToday: centsToMoney(unpaidOut.cents),
+    debtTodayCount: Number(unpaidOut.n),
+    unrefundedToday: centsToMoney(unpaidReturn.cents),
+    repaymentToday: repayment.amount,
+    repaymentTodayCount: repayment.count,
+    repaymentReconciliation: repayment.reconciliation,
     writeOffToday: centsToMoney(Number(debtOf('WRITE_OFF').cents)),
     outstandingDebt: centsToMoney(sumCents(ledgerBalances.map(row => Number(row.balance ?? 0)))),
     owingLedgerCount: ledgerBalances.filter(row => Number(row.balance ?? 0) > 0).length,

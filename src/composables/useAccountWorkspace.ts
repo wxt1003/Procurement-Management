@@ -995,6 +995,26 @@ function waitUntil(predicate: () => boolean, timeoutMs: number) {
   })
 }
 
+/** 日报对账入口：只打开并定位原流水，补记仍由用户在现有提醒里处理。 */
+async function openReportAccountEntry(date: string, entryId: number | null) {
+  if (depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
+    toast.add({ severity: 'warn', summary: '请先完成或取消当前编辑', life: 2600 })
+    return false
+  }
+  await flushAutoSave(true)
+  accountSubView.value = 'entries'
+  subjectSearch.value = ''
+  if (dateToIso(selectedDate.value) !== date) selectedDate.value = new Date(`${date}T00:00:00`)
+  const ready = await waitUntil(() => activeDate.value === date && !loading.value, 10_000)
+  if (!ready) throw new Error(`没能打开 ${date} 的流水，请重试`)
+  if (entryId !== null) {
+    const row = rows.value.find(item => item.id === entryId)
+    if (row) focusAndFlashRow(row)
+    else toast.add({ severity: 'info', summary: '原流水已变更，请核对当前记录', life: 3000 })
+  }
+  return true
+}
+
 /**
  * 切到收款那天，预填一条「欠款入账」（地址、金额、收款方式照账本那笔）。
  * 自动保存后，后端按同地址、同金额、±7 天把它和账本那笔收款接上，提醒随之消失。
@@ -1362,6 +1382,7 @@ watch(accountSubView, (view) => {
 
   return {
     ...missingAccountEntries,
+    openReportAccountEntry,
     selectedDate,
     accountSubView,
     readOnly,

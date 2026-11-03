@@ -69,6 +69,7 @@ import {
 } from './stock'
 import { displayColorCode, getStockAlertRules } from './stockAlertRules'
 import { getTrackOverdueCount, matchSalesOrderTracks } from './directTrack'
+import { SALES_ORDER_ACTUAL_CENTS_SQL, SALES_ORDER_DEPOSIT_CENTS_SQL } from './salesAmount'
 import { resolveStorageLocation } from './storageLocation'
 import {
   absorbLocationSplits,
@@ -323,8 +324,7 @@ function salesOrderRowsSql(whereSql: string, light = false) {
         WHERE ri.order_id = o.id) AS return_source_nos,
       (SELECT COUNT(*) FROM sales_order_items i WHERE i.order_id = o.id) AS item_count,
       (SELECT COALESCE(SUM(i.untracked_qty), 0) FROM sales_order_items i WHERE i.order_id = o.id) AS untracked_qty,
-      (SELECT COALESCE(-SUM(f.amount_cents), 0) FROM sales_order_fees f
-        WHERE f.order_id = o.id AND f.deposit_id IS NOT NULL) AS deposit_cents,
+      ${SALES_ORDER_DEPOSIT_CENTS_SQL} AS deposit_cents,
       (SELECT json_group_array(json_object('name', f.name, 'amountCents', f.amount_cents))
          FROM (SELECT name, amount_cents FROM sales_order_fees
                WHERE order_id = o.id ORDER BY sort_order, id) f) AS fees_json,
@@ -542,9 +542,9 @@ export interface SalesStats {
   monthOutReversedCount: number
   monthReturnCount: number
   monthReversalCount: number
-  /** 本月销售金额：未被红冲的出库单合计（含单据费用） */
+  /** 本月销售金额：未被红冲的出库单实际销售金额（含普通费用，加回定金抵扣） */
   monthSalesCents: number
-  /** 本月退款金额：退货单合计（含单据费用），正数 */
+  /** 本月退款金额：未被红冲的退货单合计（含单据费用），正数 */
   monthRefundCents: number
   /** 本月毛利。没有「看成本」权限时为 null——后端脱敏，不只是前端隐藏 */
   monthGrossProfitCents: number | null
@@ -601,8 +601,8 @@ export function getSalesStats(db: AppDatabase, monthParam?: unknown, warehousePa
              status = 'POSTED' AND date LIKE ?
                AND doc_type IN ('OUT', 'RETURN') AND reversed_by_id = 0 AS counted,
              CASE WHEN doc_type = 'RETURN' THEN -total_qty ELSE total_qty END AS signed_qty,
-             CASE WHEN doc_type = 'RETURN' THEN -total_cents ELSE total_cents END AS signed_cents
-      FROM sales_orders
+             (CASE WHEN doc_type = 'RETURN' THEN -1 ELSE 1 END) * ${SALES_ORDER_ACTUAL_CENTS_SQL} AS signed_cents
+      FROM sales_orders o
       WHERE 1=1${whAnd}
     )
   `).get(`${month}%`) as Record<string, number>
@@ -659,9 +659,9 @@ function getMonthBreakdown(db: AppDatabase, month: string, whAnd = '', whAndO = 
       COALESCE(SUM(doc_type = 'OUT' AND reversed_by_id > 0), 0) AS outReversed,
       COALESCE(SUM(doc_type = 'RETURN'), 0) AS returnCount,
       COALESCE(SUM(doc_type = 'REVERSAL'), 0) AS reversalCount,
-      COALESCE(SUM(CASE WHEN doc_type = 'OUT' AND reversed_by_id = 0 THEN total_cents ELSE 0 END), 0) AS sales,
-      COALESCE(SUM(CASE WHEN doc_type = 'RETURN' THEN total_cents ELSE 0 END), 0) AS refund
-    FROM sales_orders
+      COALESCE(SUM(CASE WHEN doc_type = 'OUT' AND reversed_by_id = 0 THEN ${SALES_ORDER_ACTUAL_CENTS_SQL} ELSE 0 END), 0) AS sales,
+      COALESCE(SUM(CASE WHEN doc_type = 'RETURN' AND reversed_by_id = 0 THEN ${SALES_ORDER_ACTUAL_CENTS_SQL} ELSE 0 END), 0) AS refund
+    FROM sales_orders o
     WHERE status = 'POSTED' AND date LIKE ?${whAnd}
   `).get(like) as Record<string, number>
 

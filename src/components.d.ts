@@ -38,6 +38,7 @@ declare module 'vue' {
     ClientUpdateSection: typeof import('./components/settings/ClientUpdateSection.vue')['default']
     CustomerDetailDrawer: typeof import('./components/debt/CustomerDetailDrawer.vue')['default']
     CustomerDossierPane: typeof import('./components/debt/CustomerDossierPane.vue')['default']
+    DailyRepaymentReconciliation: typeof import('./components/account/DailyRepaymentReconciliation.vue')['default']
     DailyReportMobileSheet: typeof import('./components/account/DailyReportMobileSheet.vue')['default']
     DailyReportSheet: typeof import('./components/account/DailyReportSheet.vue')['default']
     DatabaseBackupSection: typeof import('./components/settings/DatabaseBackupSection.vue')['default']

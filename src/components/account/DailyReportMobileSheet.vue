@@ -6,6 +6,7 @@
  */
 import { computed } from 'vue'
 import { sumMoney } from '../../utils/money'
+import DailyRepaymentReconciliation from './DailyRepaymentReconciliation.vue'
 import type { DailyReport } from '../../types'
 import { UNSETTLED_VIAS, feeGroups as groupFees, isReturnNo, money, repaymentNote as noteOfRepayment, orderSeqNo, reportDateParts, totalsByVia } from './dailyReportFormat'
 
@@ -62,7 +63,7 @@ const feeNet = computed(() => sumMoney(props.report.fees.map(row => row.amount))
       <div>
         <div class="dsm-k">今日欠款</div>
         <div class="dsm-v dsm-num">{{ money(report.debtToday) }}</div>
-        <div class="dsm-s">{{ report.debtTodayCount }} 笔</div>
+        <div class="dsm-s">未退款 {{ money(report.unrefundedToday) }}</div>
       </div>
       <div>
         <div class="dsm-k">今日欠款回款</div>
@@ -80,6 +81,8 @@ const feeNet = computed(() => sumMoney(props.report.fees.map(row => row.amount))
         <div class="dsm-s">{{ report.pendingDepositCount }} 笔，今日新收 {{ report.newDepositCount }} 笔</div>
       </div>
     </section>
+
+    <DailyRepaymentReconciliation :report="report" mobile />
 
     <section class="dsm-sec">
       <div class="dsm-sec-h"><h2>各支付方式</h2><span class="dsm-aside">今日结余</span></div>

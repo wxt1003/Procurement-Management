@@ -10,6 +10,7 @@
 import sheetCss from './daily-report-sheet.css?raw'
 import mobileCss from './daily-report-mobile.css?raw'
 import inkCss from './daily-report-ink.css?raw'
+import repaymentCss from './daily-repayment.css?raw'
 import fontRegular from '../../assets/fonts/HarmonyOSSansSC-Regular.woff2?url'
 import fontMedium from '../../assets/fonts/HarmonyOSSansSC-Medium.woff2?url'
 import fontSemibold from '../../assets/fonts/HarmonyOSSansSC-Semibold.woff2?url'
@@ -37,6 +38,7 @@ function standaloneHtml(paper: HTMLElement, title: string, css: string, pageCss:
   const clone = paper.cloneNode(true) as HTMLElement
   clone.classList.remove('is-stale')
   clone.classList.add(FIXED_INK_CLASS)
+  clone.querySelectorAll('[data-report-action]').forEach(element => element.remove())
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -60,7 +62,7 @@ ${clone.outerHTML}
 }
 
 export function buildDailyReportHtml(paper: HTMLElement, title: string) {
-  return standaloneHtml(paper, title, `${sheetCss}\n${inkCss}`, `body { margin: 0; padding: 24px; background: #f3f3f3; font-family: var(--fui-font-base); }
+  return standaloneHtml(paper, title, `${sheetCss}\n${repaymentCss}\n${inkCss}`, `body { margin: 0; padding: 24px; background: #f3f3f3; font-family: var(--fui-font-base); }
 @page { size: A4 portrait; margin: 12mm; }
 @media print { body { padding: 0; background: none; } }`)
 }
@@ -76,7 +78,7 @@ function fontFaces() {
 }
 
 export function buildDailyReportImageHtml(paper: HTMLElement, title: string) {
-  return standaloneHtml(paper, title, `${mobileCss}\n${inkCss}`, `${fontFaces()}
+  return standaloneHtml(paper, title, `${mobileCss}\n${repaymentCss}\n${inkCss}`, `${fontFaces()}
 html, body { margin: 0; padding: 0; background: #fff; }
 body { width: ${MOBILE_IMAGE_WIDTH}px; }`)
 }
