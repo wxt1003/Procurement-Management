@@ -1618,10 +1618,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                           v-if="itemConversions.get(item.id)" v-tooltip.top="conversionTip(itemConversions.get(item.id) ?? null)"
                           name="info" :size="14" class="sd-conv-icon"
                         />
-                        <span
-                          v-if="(item.untrackedQty ?? 0) > 0" class="sd-untracked"
-                          :title="`其中 ${item.untrackedQty} ${item.unit} 没有出货记录（老系统时期卖的货、超出可退量的部分）：照常退，不占这个地址的可退量`"
-                        >无记录 {{ item.untrackedQty }}</span>
                       </td>
                       <td class="num">¥{{ formatMoney(item.priceCents / 100) }}</td>
                       <td class="num strong">−¥{{ formatMoney(item.amountCents / 100) }}</td>

@@ -594,10 +594,6 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
               <td v-if="order.docType === 'REVERSAL'" class="tnum ellipsis">{{ order.sourceOrderNo || '—' }}</td>
               <td v-else class="tnum ellipsis" :title="order.returnSourceNos.join('、')">
                 {{ order.returnSourceNos[0] || '—' }}<span v-if="order.returnSourceNos.length > 1" class="muted"> 等 {{ order.returnSourceNos.length }} 张</span>
-                <span
-                  v-if="(order.untrackedQty ?? 0) > 0" class="untracked-tag"
-                  :title="`其中 ${order.untrackedQty} 没有出货记录（老系统时期卖的货、超出可退量的部分）`"
-                >无记录 {{ order.untrackedQty }}</span>
               </td>
               <td class="num">{{ order.itemCount }}</td>
               <template v-if="order.docType === 'REVERSAL'">
@@ -693,10 +689,5 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 .is-back { color: var(--fui-success-fg); }
 .addr { margin-left: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .walkin-name { margin-left: 6px; color: var(--fui-text-1); }
-/* 退货里没有出货记录的部分（老系统时期卖的货等），事后核对的提示 */
-.untracked-tag {
-  margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: var(--fui-fs-sm);
-  color: var(--fui-warning-fg); background: var(--fui-warning-bg); border: 1px solid var(--fui-warning-stroke);
-}
 .no-number { color: var(--fui-text-3); font-weight: 400; font-style: italic; }
 </style>

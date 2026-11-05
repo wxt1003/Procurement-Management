@@ -41,9 +41,10 @@
     <li><strong>开发模式：</strong>由“3 名工程师”改为“1 名全职负责人 + AI 编码代理”。新增第 12 章“AI 开发工作流与人工把关”；任务责任、人力与成本、风险表、前两周清单同步重写。</li>
     <li><strong>桌面框架：</strong>默认改为 Electron，Tauri 降为备选。理由：全栈 TypeScript，AI 代理可端到端实现；Playwright 能直接启动并截图打包后的应用，供 AI 自行验证；你不必维护 Rust 工具链。代价是安装包和内存占用更大。</li>
     <li><strong>画布与性能：</strong>2D 画布定案为 Konva（日常按单套住宅 ≤ 1000 片设计）；取消 W2 画布决策门槛和 10k/30k 验收，改为 W8 一次极限 10K 砖验收。</li>
+    <li><strong>范围与实验：</strong>范围边界新增“不做通用建模”和“复杂房间应对”表（v1.0 新增“不铺区域”）；前两周新增实景换砖可行性实验（限时 3 个工作日，不进入 v1.0 范围，结果决定是否提前）。</li>
     <li><strong>排期：</strong>仍为 24 周 + 缓冲。AI 缩短的是编码与写测试时间，需求验证、素材、视觉调优、证书与账号开通、模型评测和试点周期不会同比缩短；W2、W6 按实测吞吐重估。</li>
     <li><strong>算量修正：</strong>预留率改用整数基点运算。浮点实现会把 100 块源砖加 10% 预留算成 111 片，正确结果是 110 片，已加入金样要求。</li>
-    <li><strong>新增事项：</strong>代码签名证书 W1 起申请；目标市场合规与 AI 内容标识；高风险模块的外部评审；前两周清单由 14 项增至 18 项。</li>
+    <li><strong>新增事项：</strong>代码签名证书 W1 起申请；目标市场合规与 AI 内容标识；高风险模块的外部评审；前两周清单由 14 项增至 19 项。</li>
     <li><strong>已复核、未改动：</strong>产品范围、几何与算量口径、渲染与 AI 管线、验收阈值；原文的算术（22 片 / 6 箱 / 24 片、单张成本约 ¥0.76）经重新计算无误。</li>
   </ul></details>
 
@@ -59,13 +60,26 @@
     <div class="table-wrap"><table><thead><tr><th>模块</th><th>v1.0 必须交付</th><th>后续版本</th></tr></thead><tbody>
       <tr><td>项目 / 空间</td><td>新建、模板、另存为、最近项目；单房间；矩形与直线多边形；墙高、门窗洞口；地面及墙面展开编辑。</td><td>多房间关联、楼层、弧墙、复杂斜顶、BIM。</td></tr>
       <tr><td>瓷砖 / 材料</td><td>矩形砖及方砖；规格、SKU、包装片数；PNG/JPEG 导入；物理纹理尺寸；多个纹理变体；砖缝材料。</td><td>六角砖、异形砖、品牌在线目录、大批量 SKU 管理。</td></tr>
-      <tr><td>铺贴设计</td><td>直铺、1/2 与 1/3 错缝、矩形砖 45° 斜铺；原点、角度、偏移；规则分色区与踢脚区域；边界裁切。</td><td>人字拼、鱼骨拼、波打线、拼花、跨房间通缝、复杂余料排版。</td></tr>
+      <tr><td>铺贴设计</td><td>直铺、1/2 与 1/3 错缝、矩形砖 45° 斜铺；原点、角度、偏移；规则分色区与踢脚区域；任意多边形不铺区域；边界裁切。</td><td>人字拼、鱼骨拼、波打线、拼花、跨房间通缝、复杂余料排版。</td></tr>
       <tr><td>编辑体验</td><td>平移、缩放、框选、数值输入、吸附、尺寸标注、复制；至少 100 步撤销/重做；自动恢复。</td><td>插件、宏脚本、高级协作和快捷键自定义。</td></tr>
       <tr><td>数量 / 导出</td><td>覆盖面积、整砖/切砖/被使用的源砖数、可调预留率、包装取整；PNG、含矢量线条的 PDF、CSV。</td><td>切割套料优化、Excel 模板、DXF 导入导出、报价 ERP 对接。</td></tr>
       <tr><td>三维 / 场景</td><td>墙地同步；门窗；10–15 个合法来源的卫浴资产；3 个房间模板；PBR 材质、相机、灯光预设。</td><td>自由建模、完整家装家具库、动画漫游、VR。</td></tr>
-      <tr><td>云端出图</td><td>准确渲染：Blender Cycles 管线；AI 氛围图：一种通过验证的图生图方案；任务进度、重试、对比和下载。</td><td>自动实景分割、照片换砖、任意风格迁移、本地 GPU 一键部署。</td></tr>
+      <tr><td>云端出图</td><td>准确渲染：Blender Cycles 管线；AI 氛围图：一种通过验证的图生图方案；任务进度、重试、对比和下载。</td><td>自动实景分割、照片换砖（前两周做可行性实验，结果决定是否提前）、任意风格迁移、本地 GPU 一键部署。</td></tr>
       <tr><td>语言 / 发布</td><td>简体中文、英文；毫米/厘米/英寸显示；Windows 11 x64 安装包、项目关联、升级和恢复。</td><td>繁体中文、英尺组合输入、macOS、ARM64、企业私有部署。</td></tr>
     </tbody></table></div>
+    <div class="callout"><strong>明确不做：通用建模。</strong>本产品不是建模软件。不提供自由绘制或拉伸实体、自建家具与物体、材质节点编辑、灯光与渲染参数面板。空间只能由尺寸和房型模板生成（矩形与直线多边形、墙高、门窗洞口）；三维场景、相机、灯光由预设自动生成，卫浴和摆件只从授权资产库中选择；用户的工作只有“空间 → 铺贴 → 出图 → 算量”。判断新需求时只问一句：这属于铺贴设计，还是通用建模？属于后者就不做。</div>
+    <h3>复杂房间应对</h3>
+    <p>不做自由建模，靠“以铺贴面为单位”的受限描述应对复杂房间：每个铺贴面是一个带孔洞的二维多边形，加上起铺原点和角度；三维场景由铺贴面自动生成，只用于预览和出图。用户只填尺寸、选零件，不接触顶点、拉伸或布尔运算。</p>
+    <div class="table-wrap"><table><thead><tr><th>复杂情况</th><th>v1.0 应对方式</th><th>后续版本 / 降级方案</th></tr></thead><tbody>
+      <tr><td>L 形、U 形、带柱子或包管的凹角房间</td><td>直线多边形轮廓，按量尺数据逐段输入墙长与转角；柱子、包管用轮廓凹角表达。</td><td>柱子、包管做成参数化部件，填尺寸一键生成。</td></tr>
+      <tr><td>门、窗</td><td>门窗洞口：填宽、高、位置。</td><td>壁龛、飘窗等参数化部件。</td></tr>
+      <tr><td>地漏、柜体、马桶位、浴缸等障碍</td><td>“不铺区域”：任意多边形，从铺贴面扣除，并计入算量。</td><td>与卫浴资产联动，自动生成不铺区域。</td></tr>
+      <tr><td>不同墙高</td><td>单一墙高。</td><td>分墙设置高度。</td></tr>
+      <tr><td>已有户型图</td><td>按量尺数据手工输入尺寸。</td><td>图片或 DXF 底图，用户描边并设定比例。</td></tr>
+      <tr><td>弧墙、斜顶、阁楼、异形吊顶</td><td>不支持三维建模。降级：拆成多个简单铺贴面，只出二维图和算量，三维预览可缺省。</td><td>评估新增对应的参数化部件；也可用实景换砖绕开建模（见第 1–2 周实景换砖实验）。</td></tr>
+      <tr><td>从 SketchUp、Revit、glTF 导入模型</td><td>不做。</td><td>v2.0 评估：只读导入、选面铺砖，不能改模型。</td></tr>
+    </tbody></table></div>
+    <p class="tiny">某类异形房间若反复出现，应做成新的参数化部件，而不是开放自由建模。</p>
     <div class="callout"><strong>范围取舍规则：</strong>新增功能必须说明用户场景、工作量和会延后的里程碑。三维素材、打印、崩溃恢复和中英文都计入首版成本，避免只完成画布演示。</div>
   </section>
 
@@ -158,6 +172,11 @@
     <h3>达到参考图观感的资产要求</h3><ul><li><strong>瓷砖：</strong>真实尺寸的 Base Color、Normal、Roughness；可选高度/位移图。颜色贴图与数据贴图使用正确色彩空间，避免把光影烘焙进基础颜色。</li><li><strong>变化：</strong>每款准备多个真实纹理变体；色差幅度可控、可关闭，按固定种子分配。标称砖款的花纹不由 AI 临时虚构。</li><li><strong>细节：</strong>近景使用微倒角、砖缝凹陷、合理接触阴影；远景采用简化模型，避免所有砖都使用高面数几何。</li><li><strong>灯光：</strong>建立窗光、阴天柔光和室内灯三套预设；HDR 环境、窗口几何与曝光一起校准。</li><li><strong>场景：</strong>卫浴模型比例正确，有明确使用许可；首版重点打磨一个卫生间，再复用到另外两个模板。</li><li><strong>色彩：</strong>校准贴图色彩、渲染显示变换和导出色彩配置；三维与 Blender 固定相机及曝光对照。屏幕显示不作为实际釉色的保证。</li></ul>
     <h3>客户端与云端一致性</h3><p>RenderManifest 明确坐标单位、材质参数、纹理 UV、纹理变体、砖编号、裁切片、相机传感器/焦距或视场角、灯光预设版本。Blender 从 LayoutSnapshot 创建网格；通过面 ID、深度、相机标定样例验证投影，不依赖 glTF 导出完整表达所有材质和灯光。</p>
     <h3>第 1–2 周视觉验证</h3><p>至少准备三个场景：①参考方向的蓝白小方砖卫生间；②有透视和门洞的斜铺地面；③近景高反光釉面砖。每个场景输出实时预览、准确渲染、AI 氛围图，保留全分辨率原图、参数、耗时和评审记录。</p>
+    <h3>第 1–2 周实景换砖实验</h3><p>目的：判断“用户拍照，直接换砖”能否成为比三维建模渲染更轻的入口。限时 3 个工作日，独立于 v1.0 范围，不挤占 P0 其他事项；W2 末未完成则记为后续版本评估。</p>
+    <ul><li><strong>样张：</strong>2–3 张你自己拍摄或有授权的真实卫生间照片，覆盖：正面平整的墙（类似参考方向的蓝白小方砖卫生间）；带明显透视的墙或地面；遮挡较多的墙面（马桶、花洒、窗台）。外部参考图只作内部实验，不进入产品素材。</li>
+    <li><strong>做法：</strong>先用人工标注墙面四角和遮挡轮廓，只验证“按实际砖尺寸透视贴砖 + 保留前景 + 光影融合”的上限；自动分割（如 SAM 类模型）另行评估，不放进这次实验。光影融合可试低强度图生图或重打光。</li>
+    <li><strong>评价项：</strong>砖缝与透视是否一致、整砖数与标定尺寸是否吻合、遮挡边缘有无穿帮、明暗与投影是否与原图一致；记录每张的人工修正时间、耗时和费用。使用与场景 ①–③ 相同的评审表，并与场景 ① 的三维渲染路线对比。</li>
+    <li><strong>通过标准在实验开始前写入 ADR，看到结果后不得改动。</strong>结论只有三种：多数样张可直接展示给客户，则提前，排在试点后的首个版本；仅正面平整墙或地面可行，则限定这类场景；多数不可用，则维持后续版本并记录卡点。</li></ul>
     <div class="callout blue"><strong>视觉门槛：</strong>两周结束时，准确底图应已具备合理光照、砖边、砖缝与材质。若仍无法支撑目标观感，先增加材质/渲染投入或收窄场景范围，再扩展软件功能。AI 增强不承担修复错误尺寸与错误几何的职责。</div>
   </section>
 
@@ -227,7 +246,7 @@ GET  /v1/jobs/{id}/outputs     # 按权限生成短时下载链接</code></pre>
       <div class="bar dark" style="grid-column:1 / 3">技术验证</div><div class="bar" style="grid-column:3 / 5">基础</div><div class="bar" style="grid-column:5 / 11">二维铺贴 / 算量 / 导出</div><div class="bar sand" style="grid-column:11 / 15">三维与素材</div><div class="bar dark" style="grid-column:15 / 19">准确渲染</div><div class="bar" style="grid-column:19 / 22">AI 集成</div><div class="bar sand" style="grid-column:22 / 25">试点发布</div>
     </div>
     <div class="table-wrap"><table><thead><tr><th>阶段 / 周次</th><th>工作内容</th><th>具体交付物</th><th>阶段退出条件</th></tr></thead><tbody>
-      <tr><td>P0 · W1–2<br>技术与视觉验证</td><td>建立 AI 开发底座（仓库、AGENTS.md、CI、受保护金样、Playwright 启动 Electron 的冒烟测试）；访谈 3–5 位潜在用户；验证 Electron 打包、画布、裁切、离线安装；建立 3 个视觉场景；对比准确渲染与 AI；启动代码签名证书申请；确认目标市场与 AI 合规路径；记录 AI 工具用量与任务吞吐。</td><td>需求基线、界面线框、金样数据、性能记录、视觉对照、技术 ADR、风险清单、任务卡模板、吞吐基线。</td><td>确定框架与几何绑定（画布已定为 Konva）；准确底图可接受；AI 有可行路径或明确试验项；一张示范任务卡能由 AI 完成并通过 CI。失败项有收窄范围与复测计划。</td></tr>
+      <tr><td>P0 · W1–2<br>技术与视觉验证</td><td>建立 AI 开发底座（仓库、AGENTS.md、CI、受保护金样、Playwright 启动 Electron 的冒烟测试）；访谈 3–5 位潜在用户；验证 Electron 打包、画布、裁切、离线安装；建立 3 个视觉场景；对比准确渲染与 AI；做实景换砖可行性实验（限时 3 个工作日）；启动代码签名证书申请；确认目标市场与 AI 合规路径；记录 AI 工具用量与任务吞吐。</td><td>需求基线、界面线框、金样数据、性能记录、视觉对照、实景换砖实验报告、技术 ADR、风险清单、任务卡模板、吞吐基线。</td><td>确定框架与几何绑定（画布已定为 Konva）；准确底图可接受；AI 有可行路径或明确试验项；实景换砖实验有明确结论（提前 / 限定场景 / 维持后续版本）；一张示范任务卡能由 AI 完成并通过 CI。失败项有收窄范围与复测计划。</td></tr>
       <tr><td>P1 · W3–4<br>工程与数据基础</td><td>桌面壳、目录结构、命令系统、国际化、工程 schema、SQLite、保存恢复；云端任务骨架与契约。</td><td>可安装空工程，双语基础界面，创建/保存/打开示例，CI 与契约校验。</td><td>中文路径项目可往返保存；无网络能打开；异常中断有恢复入口；API 模拟任务可闭环。</td></tr>
       <tr><td>P2 · W5–6<br>空间与直铺</td><td>轮廓、墙高、洞口、局部坐标、标注；矩形直铺、砖缝和原点；材料导入。</td><td>地面与墙面展开编辑器，第一套铺贴金样，砖库基础。</td><td>矩形、L 形及洞口裁切正确；尺寸与铺贴结果可人工核对。</td></tr>
       <tr><td>P2 · W7–8<br>常见铺法与分区</td><td>错缝、45° 斜铺、分色和踢脚；吸附、选择、复制、撤销；砖阵列绘制优化。</td><td>首版全部铺法与分区，布局快照，极限 10K 砖验收报告。</td><td>极限 10K 砖验收完成（达标，或已启用简化绘制并记录）；相同种子结果稳定；参数变化不造成脏旧结果覆盖。</td></tr>
@@ -245,7 +264,7 @@ GET  /v1/jobs/{id}/outputs     # 按权限生成短时下载链接</code></pre>
     <p class="section-intro">A / B / C：三条并行的 AI 代理通道（桌面界面、几何数据、云端渲染），各用独立分支；R：兼职渲染美术；H：你（规格、评审、验收）。以下任务可直接转为任务卡交给 AI 代理，单项继续拆为 0.5–2 天可合并的小卡片。</p>
     <div class="table-wrap"><table><thead><tr><th>ID / 模块</th><th>责任</th><th>主要任务与完成定义</th><th>前置</th></tr></thead><tbody>
       <tr><td><span class="work-id">TW-00</span> AI 开发底座</td><td>A / H</td><td>仓库与目录、AGENTS.md、任务卡模板、CI 门禁、受保护路径、Playwright 冒烟测试、密钥与依赖规则；示范任务卡走通。</td><td>无</td></tr>
-      <tr><td><span class="work-id">TW-01</span> 技术样机</td><td>A / B / C / R / H</td><td>桌面安装、Konva 画布原型、裁切样例、三个渲染场景；提交测量结果与 ADR。</td><td>TW-00 / 需求基线</td></tr>
+      <tr><td><span class="work-id">TW-01</span> 技术样机</td><td>A / B / C / R / H</td><td>桌面安装、Konva 画布原型、裁切样例、三个渲染场景、实景换砖实验；提交测量结果与 ADR。</td><td>TW-00 / 需求基线</td></tr>
       <tr><td><span class="work-id">TW-02</span> 项目与单位</td><td>B / H</td><td>ProjectDocument、schema 校验、物理单位、迁移、稳定哈希；TS/Python 固定样例一致。</td><td>TW-01</td></tr>
       <tr><td><span class="work-id">TW-03</span> 桌面与双语</td><td>A</td><td>窗口、菜单、快捷键、对话框、zh-CN/en、错误提示和设置；中文路径可工作。</td><td>TW-01</td></tr>
       <tr><td><span class="work-id">TW-04</span> 保存恢复</td><td>B / A / H</td><td>工程包、SQLite 索引、恢复日志、原子保存、资源打包；终止进程演练通过。</td><td>TW-02 / 03</td></tr>
@@ -300,19 +319,19 @@ GET  /v1/jobs/{id}/outputs     # 按权限生成短时下载链接</code></pre>
   </section>
 
   <section id="risks"><div class="section-head"><span class="section-num">18</span><div><div class="section-kicker">RISKS & DECISION GATES</div><h2>风险与决策门槛</h2></div></div>
-    <div class="table-wrap"><table><thead><tr><th>风险</th><th>暴露信号</th><th>处理方式</th><th>决策时间</th></tr></thead><tbody><tr><td>AI 改变砖缝与砖款</td><td>细密网格漂移、花纹被改、分色边界错位。</td><td>保护区合成、降低变更范围；保留准确渲染；未达门槛的自由增强维持 Beta。</td><td>W2 初筛 / W21 定版</td></tr><tr><td>真实感不足</td><td>釉面平、砖缝假、洁具比例或窗光不对。</td><td>优先投入材质与光照；参考场景专项打磨；先收窄场景模板。</td><td>W2 / W14 / W18</td></tr><tr><td>算量口径错误</td><td>切割片重复计数、洞口未扣、余料被过度复用。</td><td>源砖 ID 与切片分离、明确采购规则、独立算例与人工复核；阻止发布。</td><td>W10，持续检查</td></tr><tr><td>极限大方案卡顿</td><td>极限 10K 砖场景帧耗时或重算超标。</td><td>启用简化绘制模式并提示；优化裁剪、分块缓存和 Worker；不更换渲染库；日常 ≤ 1000 片不受影响。</td><td>W8</td></tr><tr><td>工程损坏或迁移失败</td><td>中断保存后无法打开，另机纹理丢失。</td><td>原子保存、恢复日志、完整资源打包、迁移前备份；设为发布阻塞项。</td><td>W4 / W10 / W24</td></tr><tr><td>三维与云端不一致</td><td>UV、相机、裁切、色彩或随机纹理不同。</td><td>共用快照与固定种子；相机校准与通道对照；冻结渲染契约。</td><td>W14 / W18</td></tr><tr><td>GPU 成本不可控</td><td>超时、失败、重复提交或空闲成本升高。</td><td>幂等、预算上限、任务时限、并发配额、按需启停与成功图全成本报告。</td><td>W18 / W21</td></tr><tr><td>模型或素材条件不适用</td><td>商用、再分发、数据保留条件与目标不符。</td><td>保留授权清单和替代资源；具体模型版本上线前复核，不把开源等同无限制商用。</td><td>采购时 / 发布前</td></tr><tr><td>联网或地区可用性</td><td>目标用户网络无法稳定上传或调用提供商。</td><td>目标地区试测、续传和任务恢复；保留离线设计，提供商采用可替换适配器。</td><td>W2 / W18 / 试点</td></tr><tr><td>无法判断 AI 代码是否正确</td><td>几何、算量、渲染或计费代码只能依赖 AI 自述；测试全部由同一个 AI 写成。</td><td>以独立真值把关：你亲手核对的算例、性质测试、对照实现、故障注入；每阶段请外部工程师评审高风险模块；缩小首版而非持续增加技术栈。</td><td>W2 / W10 / W18</td></tr><tr><td>范围膨胀</td><td>首版加入 BIM、自动实景换砖、全屋建模或完整支付；或因 AI 实现很快而不断追加“小功能”。</td><td>记录变更，替换等量功能或延长排期；AI 让新增功能看起来很便宜，但验证、翻译和维护成本不变；守住二维与准确出图里程碑。</td><td>每两周评审</td></tr><tr><td>你成为评审瓶颈</td><td>待评审改动堆积，合并前等待超过 2 个工作日。</td><td>限制同时进行的任务数；高风险模块之外依靠自动门禁；把任务卡拆小；必要时压缩范围。</td><td>W2 / W6 重估</td></tr><tr><td>AI 修改测试或金样来“通过”</td><td>金样、契约文件出现无说明的改动；测试数量下降。</td><td>受保护路径 + CI 告警 + 人工批准；定期抽查测试是否仍在检验真实行为。</td><td>持续</td></tr><tr><td>AI 工具额度、限速或能力变化</td><td>任务卡完成时间突然变长、用量成本超预算、服务不可用。</td><td>任务卡与 AGENTS.md 不绑定特定工具；记录每张卡的用量；保留第二个可用的编码代理。</td><td>W2 / 每月</td></tr><tr><td>目标市场合规</td><td>面向中国大陆提供 AI 生图服务，但未确认模型来源、备案和 AI 内容标识要求。</td><td>W1 确认目标市场；面向大陆时，AI 效果图导出须带显式标识和文件元数据标识，并核实所用模型或服务的备案、数据处理和商用条件；本计划不代替法律意见。[S13]</td><td>W1 / W2 / 试点前</td></tr></tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>风险</th><th>暴露信号</th><th>处理方式</th><th>决策时间</th></tr></thead><tbody><tr><td>AI 改变砖缝与砖款</td><td>细密网格漂移、花纹被改、分色边界错位。</td><td>保护区合成、降低变更范围；保留准确渲染；未达门槛的自由增强维持 Beta。</td><td>W2 初筛 / W21 定版</td></tr><tr><td>真实感不足</td><td>釉面平、砖缝假、洁具比例或窗光不对。</td><td>优先投入材质与光照；参考场景专项打磨；先收窄场景模板。</td><td>W2 / W14 / W18</td></tr><tr><td>算量口径错误</td><td>切割片重复计数、洞口未扣、余料被过度复用。</td><td>源砖 ID 与切片分离、明确采购规则、独立算例与人工复核；阻止发布。</td><td>W10，持续检查</td></tr><tr><td>极限大方案卡顿</td><td>极限 10K 砖场景帧耗时或重算超标。</td><td>启用简化绘制模式并提示；优化裁剪、分块缓存和 Worker；不更换渲染库；日常 ≤ 1000 片不受影响。</td><td>W8</td></tr><tr><td>工程损坏或迁移失败</td><td>中断保存后无法打开，另机纹理丢失。</td><td>原子保存、恢复日志、完整资源打包、迁移前备份；设为发布阻塞项。</td><td>W4 / W10 / W24</td></tr><tr><td>三维与云端不一致</td><td>UV、相机、裁切、色彩或随机纹理不同。</td><td>共用快照与固定种子；相机校准与通道对照；冻结渲染契约。</td><td>W14 / W18</td></tr><tr><td>GPU 成本不可控</td><td>超时、失败、重复提交或空闲成本升高。</td><td>幂等、预算上限、任务时限、并发配额、按需启停与成功图全成本报告。</td><td>W18 / W21</td></tr><tr><td>模型或素材条件不适用</td><td>商用、再分发、数据保留条件与目标不符。</td><td>保留授权清单和替代资源；具体模型版本上线前复核，不把开源等同无限制商用。</td><td>采购时 / 发布前</td></tr><tr><td>联网或地区可用性</td><td>目标用户网络无法稳定上传或调用提供商。</td><td>目标地区试测、续传和任务恢复；保留离线设计，提供商采用可替换适配器。</td><td>W2 / W18 / 试点</td></tr><tr><td>无法判断 AI 代码是否正确</td><td>几何、算量、渲染或计费代码只能依赖 AI 自述；测试全部由同一个 AI 写成。</td><td>以独立真值把关：你亲手核对的算例、性质测试、对照实现、故障注入；每阶段请外部工程师评审高风险模块；缩小首版而非持续增加技术栈。</td><td>W2 / W10 / W18</td></tr><tr><td>范围膨胀</td><td>首版加入 BIM、自动实景换砖、全屋建模、通用建模（自由绘制、拉伸、自建物体）或完整支付；或因 AI 实现很快而不断追加“小功能”。</td><td>对照第 2 章“不做通用建模”边界；记录变更，替换等量功能或延长排期；AI 让新增功能看起来很便宜，但验证、翻译和维护成本不变；守住二维与准确出图里程碑。</td><td>每两周评审</td></tr><tr><td>你成为评审瓶颈</td><td>待评审改动堆积，合并前等待超过 2 个工作日。</td><td>限制同时进行的任务数；高风险模块之外依靠自动门禁；把任务卡拆小；必要时压缩范围。</td><td>W2 / W6 重估</td></tr><tr><td>AI 修改测试或金样来“通过”</td><td>金样、契约文件出现无说明的改动；测试数量下降。</td><td>受保护路径 + CI 告警 + 人工批准；定期抽查测试是否仍在检验真实行为。</td><td>持续</td></tr><tr><td>AI 工具额度、限速或能力变化</td><td>任务卡完成时间突然变长、用量成本超预算、服务不可用。</td><td>任务卡与 AGENTS.md 不绑定特定工具；记录每张卡的用量；保留第二个可用的编码代理。</td><td>W2 / 每月</td></tr><tr><td>目标市场合规</td><td>面向中国大陆提供 AI 生图服务，但未确认模型来源、备案和 AI 内容标识要求。</td><td>W1 确认目标市场；面向大陆时，AI 效果图导出须带显式标识和文件元数据标识，并核实所用模型或服务的备案、数据处理和商用条件；本计划不代替法律意见。[S13]</td><td>W1 / W2 / 试点前</td></tr></tbody></table></div>
     <div class="callout green"><strong>每两周评审只做四件事：</strong>你亲自运行并演示可运行的软件（不只看 AI 的完成报告）；核对当前验收项；更新真实工作量与关键风险；决定下一周期可交付内容。阶段失败必须有修复负责人、复测日期与排期影响。</div>
   </section>
 
   <section id="launch"><div class="section-head"><span class="section-num">19</span><div><div class="section-kicker">PILOT & ROADMAP</div><h2>试点与后续版本</h2></div></div>
     <h3>首批试点组织</h3><p>邀请 5–10 位瓷砖门店或设计师用户，覆盖基础核显与独显电脑。累计至少 30 个真实项目，统一记录从开始到导出的耗时、无法完成的步骤、人工修正次数、算量分歧、出图失败与效果图采用率。用户反馈按阻塞设计、影响交付、体验优化分级处理。</p>
     <h3>发布前检查</h3><ul><li>样例工程、中文/英文快速指南、三分钟入门流程、用量口径说明齐全。</li><li>准确图与 AI 图在界面、历史记录和导出元数据中有明确来源；客户可查看对应设计版本。</li><li>关键数据丢失、几何错误和越权问题全部关闭，已知限制写入发布说明。</li><li>升级、断电恢复、云端失败、额度释放与结果下载完成真实演练。</li><li>软件名、素材、字体、模型/API 条件、AI 内容标识与备案要求和目标市场上线要求在发布前按实际情况核查；本计划不代替当地专项审查。</li></ul>
-    <div class="milestone"><b>v1.1</b><div>优先基于试点数据补齐：多房间、更多铺法、英尺输入、Excel 报价模板；DXF 仅在需求明确后限定支持实体、单位与图层范围。</div></div><div class="milestone"><b>v1.2</b><div>实景照片换砖：平面标定、前景遮挡、人工分割修正、光照融合与质量检查；把自动分割作为辅助入口。</div></div><div class="milestone"><b>v2.0</b><div>品牌在线材料库、企业目录、协作、云端工程同步、切割套料优化与企业部署。各项按用户价值独立立项，不在首版预先搭完整平台。</div></div>
+    <div class="milestone"><b>v1.1</b><div>优先基于试点数据补齐：多房间、更多铺法、英尺输入、Excel 报价模板；DXF 仅在需求明确后限定支持实体、单位与图层范围。</div></div><div class="milestone"><b>v1.2</b><div>实景照片换砖：平面标定、前景遮挡、人工分割修正、光照融合与质量检查；把自动分割作为辅助入口。前两周的可行性实验结果决定是否提前。</div></div><div class="milestone"><b>v2.0</b><div>品牌在线材料库、企业目录、协作、云端工程同步、切割套料优化与企业部署。各项按用户价值独立立项，不在首版预先搭完整平台。</div></div>
   </section>
 
   <section id="start"><div class="section-head"><span class="section-num">20</span><div><div class="section-kicker">FIRST TEN WORKING DAYS</div><h2>前两周执行清单</h2></div></div>
     <p>以下是开工后的计划任务，初始全部未完成。可在浏览器中勾选作为个人跟进记录；此状态不代表代码仓库或团队任务系统中的真实进度。</p>
-    <div class="check-intro"><strong id="task-count" aria-live="polite">0 / 18 项完成</strong><progress id="task-progress" value="0" max="18" aria-label="前两周任务完成进度"></progress><span class="tiny">目标：两周内明确可行路线</span></div>
+    <div class="check-intro"><strong id="task-count" aria-live="polite">0 / 19 项完成</strong><progress id="task-progress" value="0" max="19" aria-label="前两周任务完成进度"></progress><span class="tiny">目标：两周内明确可行路线</span></div>
     <div class="checklist" id="checklist">
       <label class="task"><input type="checkbox" data-task="harness"><span>建立仓库、AGENTS.md、任务卡模板、CI 与受保护金样路径<small>D1–D2 · 你 / AI 通道 A</small></span></label>
       <label class="task"><input type="checkbox" data-task="signing"><span>启动代码签名证书申请（私钥需硬件令牌或云签名服务）<small>D1 起 · 你</small></span></label>
@@ -327,10 +346,11 @@ GET  /v1/jobs/{id}/outputs     # 按权限生成短时下载链接</code></pre>
       <label class="task"><input type="checkbox" data-task="scene"><span>建立蓝白卫生间、透视地面与釉面近景<small>D3–D7 · AI 通道 C / 美术</small></span></label>
       <label class="task"><input type="checkbox" data-task="render"><span>完成三场景准确底图、深度与遮罩输出<small>D5–D8 · AI 通道 C / 美术</small></span></label>
       <label class="task"><input type="checkbox" data-task="ai"><span>测试两种候选 AI 路线并记录结构偏差<small>D6–D9 · AI 通道 C / 美术</small></span></label>
+      <label class="task"><input type="checkbox" data-task="photo"><span>做实景换砖可行性实验：先写通过标准，再用 2–3 张真实照片试跑<small>D4–D9 · 你 / AI 通道 C</small></span></label>
       <label class="task"><input type="checkbox" data-task="ui"><span>完成主编辑、出图与错误状态界面线框<small>D3–D8 · AI 通道 A / 你</small></span></label>
       <label class="task"><input type="checkbox" data-task="cost"><span>测量渲染/增强耗时、失败和单图成本<small>D7–D9 · AI 通道 C</small></span></label>
       <label class="task"><input type="checkbox" data-task="throughput"><span>记录 AI 工具用量与任务吞吐（每张任务卡的时长、返工、评审时间）<small>D3–D10 · 你</small></span></label>
-      <label class="task"><input type="checkbox" data-task="review"><span>评审样片，记录框架、模型选择 ADR<small>D10 · 你</small></span></label>
+      <label class="task"><input type="checkbox" data-task="review"><span>评审样片与实景换砖实验结论，记录框架、模型选择 ADR<small>D10 · 你</small></span></label>
       <label class="task"><input type="checkbox" data-task="replan"><span>按实测结果更新 24 周排期和预算基线<small>D10 · 你</small></span></label>
     </div>
     <div class="button-row"><button type="button" class="small-btn" id="export-progress">导出勾选记录 JSON</button></div><div class="status-live" id="storage-status" role="status">勾选记录仅在当前浏览器保存；浏览器清理数据后可能丢失，可导出备份。</div>
@@ -342,7 +362,7 @@ GET  /v1/jobs/{id}/outputs     # 按权限生成短时下载链接</code></pre>
     <ol class="source-list"><li id="s1"><strong>[S1]</strong> <a href="https://playwright.dev/docs/api/class-electron" target="_blank" rel="noreferrer">Playwright · Electron</a> / <a href="https://v2.tauri.app/develop/tests/webdriver/" target="_blank" rel="noreferrer">Tauri WebDriver</a><p>Electron 应用自动化（实验性支持）；Tauri 在 Windows 上做 WebDriver 测试的前提。</p></li><li id="s2"><strong>[S2]</strong> <a href="https://konvajs.org/docs/vue/index.html" target="_blank" rel="noreferrer">Konva Vue 集成</a> / <a href="https://konvajs.org/docs/performance/All_Performance_Tips.html" target="_blank" rel="noreferrer">性能建议</a><p>交互画布、分层与缓存；实际规模需基准测试。</p></li><li id="s3"><strong>[S3]</strong> <a href="https://angusj.com/clipper2/Docs/Overview.htm" target="_blank" rel="noreferrer">Clipper2 文档</a><p>多边形裁切、偏移与语言接口；WASM 绑定另行评估。</p></li><li id="s4"><strong>[S4]</strong> <a href="https://threejs.org/docs/pages/MeshPhysicalMaterial.html" target="_blank" rel="noreferrer">Three.js 物理材质</a> / <a href="https://threejs.org/manual/pages/webgpurenderer" target="_blank" rel="noreferrer">渲染器说明</a><p>PBR 能力与渲染后端选择。</p></li><li id="s5"><strong>[S5]</strong> <a href="https://docs.blender.org/manual/en/latest/advanced/command_line/render.html" target="_blank" rel="noreferrer">Blender 命令行渲染</a><p>后台渲染实现入口；该页面本次抓取受限，开工时结合本地版本手册核对命令与参数。</p></li><li id="s6"><strong>[S6]</strong> <a href="https://www.sqlite.org/appfileformat.html" target="_blank" rel="noreferrer">SQLite 与应用数据格式</a><p>用于评估本地持久化；本文选择 SQLite 索引与独立工程包。</p></li><li id="s7"><strong>[S7]</strong> <a href="https://vue-i18n.intlify.dev/guide/essentials/scope" target="_blank" rel="noreferrer">Vue I18n 语言切换</a><p>全局语言资源与运行时切换。</p></li><li id="s8"><strong>[S8]</strong> <a href="https://fastapi.tiangolo.com/features/" target="_blank" rel="noreferrer">FastAPI 功能</a><p>API 校验、类型与文档；重任务独立运行。</p></li><li id="s9"><strong>[S9]</strong> <a href="https://huggingface.co/docs/diffusers/using-diffusers/controlnet" target="_blank" rel="noreferrer">Diffusers / ControlNet</a><p>边缘与深度等结构控制的能力和适配前提。</p></li><li id="s10"><strong>[S10]</strong> <a href="https://huggingface.co/docs/diffusers/api/pipelines/stable_diffusion/img2img" target="_blank" rel="noreferrer">图生图参数</a> / <a href="https://support.comfy.org/articles/2703236295-comfy-api-deploy-your-comfyui-workflow-as-an-api" target="_blank" rel="noreferrer">Comfy API</a><p>变更强度与工作流服务化；不代表已选定具体模型。</p></li><li id="s11"><strong>[S11]</strong> <a href="https://www.electron.build/docs/features/security/" target="_blank" rel="noreferrer">electron-builder 安全与签名</a><p>Windows 签名方式、更新包签名校验与 Electron Fuses 加固。</p></li><li id="s12"><strong>[S12]</strong> <a href="https://www.electron.build/docs/features/auto-update" target="_blank" rel="noreferrer">electron-updater 自动更新</a><p>NSIS 自动更新与 Windows 签名校验。</p></li>
       <li id="s13"><strong>[S13]</strong> <a href="https://www.news.cn/tech/20250314/f8b96305ff274e0cb70031c2819092ee/c.html" target="_blank" rel="noreferrer">新华网：标识办法发布</a> / <a href="https://cs.com.cn/xwzx/hg/202503/t20250314_6479468.html" target="_blank" rel="noreferrer">中证网：新华社通稿</a><p>《人工智能生成合成内容标识办法》，2025-09-01 起施行；显式标识与元数据隐式标识。适用范围以现行法规和专业意见为准。</p></li></ol>
     <h3>已有本地输入</h3><p class="tiny"><code>codex plan.txt</code>、<code>codex render plan.txt</code>、<code>claude plan.txt</code>、<code>claude render plan.txt</code>，以及对话中的卫生间参考图。本文将其中可用建议收敛为一个基准方案；结构控制与低强度图生图不视为砖缝完全保真的保证，性能和显存也不套用未经实测的统一阈值。</p>
-    <h3>开工后需要补齐的决策记录</h3><div class="table-wrap"><table><thead><tr><th>记录</th><th>当前建议</th><th>最终决策依据</th></tr></thead><tbody><tr><td>ADR-001 桌面框架</td><td>Electron / Vue 3（Tauri 备选）</td><td>AI 代理可维护性、Playwright 端到端验证、安装包大小可接受度、GPU 兼容。</td></tr><tr><td>ADR-002 几何与绘制</td><td>Clipper2 适配器 + Konva 批量绘制</td><td>绑定许可、几何金样与极限 10K 砖验收。</td></tr><tr><td>ADR-003 准确出图</td><td>Blender Cycles 独立 Worker</td><td>三场景样片、契约一致性、实测耗时。</td></tr><tr><td>ADR-004 AI 提供商</td><td>保持适配接口，先筛选后锁定</td><td>20 视角质量、控制输入、成本、地区可用性与数据条件。</td></tr><tr><td>ADR-005 首版范围</td><td>单房间 / 常见铺法 / 双语 / 云出图</td><td>用户访谈、投入与预算、前两周验证报告。</td></tr><tr><td>ADR-006 AI 开发流程</td><td>任务卡 + 受保护路径 + 高风险模块人工评审</td><td>W1–W2 实测的吞吐、返工率、评审时长与 AI 用量。</td></tr></tbody></table></div>
+    <h3>开工后需要补齐的决策记录</h3><div class="table-wrap"><table><thead><tr><th>记录</th><th>当前建议</th><th>最终决策依据</th></tr></thead><tbody><tr><td>ADR-001 桌面框架</td><td>Electron / Vue 3（Tauri 备选）</td><td>AI 代理可维护性、Playwright 端到端验证、安装包大小可接受度、GPU 兼容。</td></tr><tr><td>ADR-002 几何与绘制</td><td>Clipper2 适配器 + Konva 批量绘制</td><td>绑定许可、几何金样与极限 10K 砖验收。</td></tr><tr><td>ADR-003 准确出图</td><td>Blender Cycles 独立 Worker</td><td>三场景样片、契约一致性、实测耗时。</td></tr><tr><td>ADR-004 AI 提供商</td><td>保持适配接口，先筛选后锁定</td><td>20 视角质量、控制输入、成本、地区可用性与数据条件。</td></tr><tr><td>ADR-005 首版范围</td><td>单房间 / 常见铺法 / 双语 / 云出图</td><td>用户访谈、投入与预算、前两周验证报告。</td></tr><tr><td>ADR-007 实景换砖路线</td><td>提前 / 限定场景 / 维持后续版本</td><td>通过标准（实验前写定）与前两周实验报告。</td></tr><tr><td>ADR-006 AI 开发流程</td><td>任务卡 + 受保护路径 + 高风险模块人工评审</td><td>W1–W2 实测的吞吐、返工率、评审时长与 AI 用量。</td></tr></tbody></table></div>
   </section>
   <footer class="footer"><span>TileWeave Studio · Development Plan v1.1 · 2026-11-03</span><span>规划目标需要在开发与试点中验证 · 可离线阅读与打印</span></footer>
 </main>

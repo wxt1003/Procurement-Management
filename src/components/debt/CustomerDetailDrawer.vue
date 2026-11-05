@@ -883,7 +883,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--fui-fs-xs);
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-3);
 }
@@ -893,7 +893,8 @@ onBeforeUnmount(() => {
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-display);
   font-weight: 600;
-  line-height: 1.15;
+  /* 整数像素行高，避免下方地址和流水区从小数像素位置开始排版。 */
+  line-height: 28px;
   letter-spacing: -0.4px;
   font-variant-numeric: tabular-nums;
 }
@@ -1005,13 +1006,13 @@ onBeforeUnmount(() => {
 
 .section-head h6 {
   margin: 0;
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1);
 }
 
 .count-chip {
-  font-size: var(--fui-fs-xs);
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   padding: 0 6px;
   border-radius: var(--fui-radius-full);
@@ -1020,13 +1021,13 @@ onBeforeUnmount(() => {
 }
 
 .section-hint {
-  font-size: var(--fui-fs-xs);
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
 .section-total {
   margin-left: auto;
-  font-size: var(--fui-fs-xs);
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-2);
 }
@@ -1057,7 +1058,7 @@ onBeforeUnmount(() => {
   height: 30px;
   padding: 0 10px 0 32px;
   font: inherit;
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-1);
   background-color: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-1);
@@ -1137,7 +1138,7 @@ onBeforeUnmount(() => {
   padding: 0 6px;
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-3);
-  font-size: var(--fui-fs-xs);
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-2);
   white-space: nowrap;
 }
@@ -1145,7 +1146,7 @@ onBeforeUnmount(() => {
 .addr-meta {
   display: block;
   margin-top: 2px;
-  font-size: var(--fui-fs-xs);
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -1185,7 +1186,7 @@ onBeforeUnmount(() => {
   padding: 2px 8px;
   border-radius: var(--fui-radius-sm);
   font: inherit;
-  font-size: var(--fui-fs-xs);
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
   color: var(--fui-text-3);
   cursor: pointer;
@@ -1200,13 +1201,13 @@ onBeforeUnmount(() => {
 .tx-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-base);
 }
 
 .tx-table th {
   padding: 6px 8px;
   text-align: left;
-  font-size: var(--fui-fs-xs);
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-3);
   border-bottom: 1px solid var(--fui-stroke-2);
@@ -1251,7 +1252,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   margin-top: 2px;
-  font-size: var(--fui-fs-xs);
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   overflow: hidden;
   white-space: nowrap;
@@ -1292,7 +1293,7 @@ onBeforeUnmount(() => {
 
 .kind-tag {
   display: inline-block;
-  font-size: var(--fui-fs-xs);
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   padding: 2px 6px;
   border: 1px solid transparent;

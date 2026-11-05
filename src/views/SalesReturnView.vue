@@ -28,7 +28,7 @@ import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
 import SalesCashierCard from '../components/sales/SalesCashierCard.vue'
 import { paidSum, payStatusView } from '../domain/salesPresentation'
 import {
-  conversionRowOf, feeDraftFrom, feeErrors, feeTotalCents, toFeeDtos, untrackedReturnQty, type SalesColorChoice, type SalesFeeDraft,
+  conversionRowOf, feeDraftFrom, feeErrors, feeTotalCents, toFeeDtos, type SalesColorChoice, type SalesFeeDraft,
 } from '../components/sales/salesDraft'
 import {
   createSalesReturn,
@@ -205,8 +205,7 @@ type ReturnLine = LedgerReturnableLine & { free?: boolean; rowId?: number }
 /**
  * 退回的货分放几处时，同色号按库位分几行（2026-10-23），各放回各的库位；同一商品（同色号同库位也行）
  * 也可以再开一行（2026-10-25），所以行不能拿 编号 × 色号 × 库位 当 key：进表时发一个 rowId（withRowId），
- * 数量、单价、展开状态都按它存。可退量是按「编号 × 色号」算的，同色号几行按先后分可退量，
- * 分不到的记成无出货记录（untrackedMap）
+ * 数量、单价、展开状态都按它存。
  */
 let rowSeq = 0
 const withRowId = (line: ReturnLine): ReturnLine => ({ ...line, rowId: ++rowSeq })
@@ -765,18 +764,6 @@ const errors = computed(() => {
   }
   return list
 })
-
-/**
- * 各行无出货记录的数量（老系统时期卖的货、超出可退量的部分）：不拦，照常回补库存、退款 / 冲欠款，
- * 只是不占这个地址新系统出货的可退量。散客不提示（散客本来就不限）
- */
-const untrackedMap = computed(() => untrackedReturnQty(lines.value.map(line => ({
-  key: keyOf(line),
-  colorKey: colorKeyOf(line),
-  qty: qtyOf(line),
-  returnableQty: (line as ReturnLine).free ? 0 : line.returnableQty,
-}))))
-const untrackedOf = (line: LedgerReturnableLine) => isWalkIn.value ? 0 : untrackedMap.value.get(keyOf(line)) ?? 0
 
 /** 页头胶囊、「退款合计」下一行用的收银台状态；还没有金额时不显示 */
 const draftPay = computed(() => totals.value.cents > 0
@@ -1360,9 +1347,8 @@ onBeforeUnmount(() => {
                   <td class="num">
                     <input
                       :ref="el => { qtyInputs[keyOf(line)] = el as HTMLInputElement | null }"
-                      class="sd-cell-input qty-input" :class="{ 'is-warn': untrackedOf(line) > 0 }"
+                      class="sd-cell-input qty-input"
                       :value="qtyMap[keyOf(line)] ?? ''" placeholder="0"
-                      :title="untrackedOf(line) > 0 ? `其中 ${untrackedOf(line)} ${line.unit} 没有出货记录（老系统出货记录等），请注意核查` : undefined"
                       @input="setQty(line, ($event.target as HTMLInputElement).value)"
                       @keydown.enter.prevent="focusPrice(line)"
                     >
@@ -1660,7 +1646,6 @@ onBeforeUnmount(() => {
 tr.is-done td { color: var(--fui-text-disabled); }
 /* 压过 .sd-in-words 的灰字：保存按钮为什么是灰的，要看得出来 */
 .sd-in-words.is-warn-text { color: var(--fui-warning-fg); }
-/* 明细表下方：这张退货里没有出货记录的数量（单独一行，不挤「新增行」按钮） */
 .unit { margin-left: 4px; }
 /* 和出库单一致：4 位数 + 小数够用，数量「1234.5」、单价「9999.00」 */
 .qty-input { width: 56px; }

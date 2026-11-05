@@ -8,6 +8,8 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* 页签高度不同时保留滚动条占位，避免居中布局偏移及文字像素落点变化。 */
+  scrollbar-gutter: stable;
   padding: 12px 20px 48px;
   background-color: var(--fui-page-bg);
   color: var(--fui-text-2);
@@ -64,7 +66,14 @@
 /* ── 侧栏 ──
  * 不做卡片（无边框、底色、圆角），每组信息之间只画一道分割线，线宽 = 侧栏宽（原来卡片的宽度）。
  * 组内仍留 16px 内边距，文字位置和以前一样。 */
-.sd-side { position: sticky; top: 0; display: flex; flex-direction: column; }
+.sd-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  /* 保持透明侧栏独立合成，避免吸顶状态切换抗锯齿方式、产生彩色字边。 */
+  transform: translateZ(0);
+}
 .sd-side > * + * { border-top: 1px solid var(--fui-stroke-2); }
 .sd-side-card {
   padding: 16px;
@@ -376,11 +385,6 @@
 .sd-cell-input:disabled { color: var(--fui-text-disabled); }
 .sd-cell-input.is-err, .sd-cell-input.is-err:hover { border-color: var(--fui-danger-fg); color: var(--fui-danger-fg); }
 .sd-cell-input.is-warn, .sd-cell-input.is-warn:hover { border-color: var(--fui-warning-fg); }
-/* 退货行里没有出货记录的部分（老系统时期卖的货等，2026-10-24） */
-.sd-untracked {
-  margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: var(--fui-fs-sm); white-space: nowrap;
-  color: var(--fui-warning-fg); background: var(--fui-warning-bg); border: 1px solid var(--fui-warning-stroke);
-}
 .sd-cell-input.is-text { width: 100%; text-align: left; font-family: var(--fui-font-base); }
 
 /* 明细行的编号 / 色号格：下拉框，编号点开就是搜索框（候选浮层各页自己画） */
