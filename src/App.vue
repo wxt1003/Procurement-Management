@@ -28,6 +28,7 @@ const cachedViews = [
   'PurchaseView',
   'StockInboundView',
   'StockView',
+  'SalesOrderView',
   'AccountView',
   'SupplierView',
   'GoodsView',

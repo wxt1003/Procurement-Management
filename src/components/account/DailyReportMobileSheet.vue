@@ -2,13 +2,13 @@
 /**
  * 销售日报手机长图（2026-10-23，原型 specs/002-inventory/prototypes/daily-report-mobile.html）。
  * 只在「导出图片」时临时渲染一份，拷出 DOM 交给桌面端按 420 宽截成 PNG（见 dailyReportExport.ts）。
- * 和 A4 纸面同一套黑灰白，改成单栏：指标、各支付方式、销售单、定金与欠款回款、费用收支。
+ * 和 A4 纸面同一套黑灰白，改成单栏：指标、各支付方式、销售单、定金、欠款回款、费用收支。
  */
 import { computed } from 'vue'
 import { sumMoney } from '../../utils/money'
 import DailyRepaymentReconciliation from './DailyRepaymentReconciliation.vue'
 import type { DailyReport } from '../../types'
-import { UNSETTLED_VIAS, feeGroups as groupFees, isReturnNo, money, repaymentNote as noteOfRepayment, orderSeqNo, reportDateParts, totalsByVia } from './dailyReportFormat'
+import { UNSETTLED_VIAS, feeGroups as groupFees, otherGroups as groupOthers, isReturnNo, money, repaymentNote as noteOfRepayment, orderSeqNo, reportDateParts, totalsByVia } from './dailyReportFormat'
 
 const props = defineProps<{
   report: DailyReport
@@ -33,7 +33,7 @@ const orderBlocks = computed(() => {
 const methodClosing = computed(() => sumMoney(props.report.methods.map(row => row.closing)))
 const orderTotal = computed(() => sumMoney(props.report.orders.map(row => row.amount)))
 const byVia = computed(() => totalsByVia(props.report))
-const otherTotal = computed(() => sumMoney(props.report.others.map(row => row.amount)))
+const otherGroups = computed(() => groupOthers(props.report))
 const feeGroups = computed(() => groupFees(props.report))
 const feeOutCount = computed(() => props.report.fees.filter(row => row.amount < 0).length)
 const feeInCount = computed(() => props.report.fees.filter(row => row.amount > 0).length)
@@ -125,15 +125,15 @@ const feeNet = computed(() => sumMoney(props.report.fees.map(row => row.amount))
       </div>
     </section>
 
-    <section class="dsm-sec">
-      <div class="dsm-sec-h"><h2>定金与欠款回款</h2><span class="dsm-meta">不计销售额</span></div>
-      <div v-for="(row, index) in report.others" :key="index" class="dsm-row">
+    <section v-for="group in otherGroups" :key="group.title" class="dsm-sec">
+      <div class="dsm-sec-h"><h2>{{ group.title }}</h2><span class="dsm-meta">不计销售额</span></div>
+      <div v-for="(row, index) in group.rows" :key="index" class="dsm-row">
         <span>{{ row.kind }}<span class="dsm-dim">　{{ row.detail }}</span></span>
         <span class="dsm-mid">{{ row.method }}</span>
         <span class="dsm-amount dsm-num">{{ money(row.amount) }}</span>
       </div>
-      <div v-if="!report.others.length" class="dsm-empty">当天没有定金和欠款回款</div>
-      <div v-else class="dsm-total"><span>合计</span><span class="dsm-num">{{ money(otherTotal) }}</span></div>
+      <div v-if="!group.rows.length" class="dsm-empty">当天没有{{ group.title }}</div>
+      <div class="dsm-total"><span>合计</span><span class="dsm-num">{{ money(sumMoney(group.rows.map(row => row.amount))) }}</span></div>
     </section>
 
     <section class="dsm-sec">

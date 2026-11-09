@@ -33,6 +33,7 @@ interface OrderInput {
   date: string
   ledgerId: number
   customer?: string
+  address?: string
   remark?: string
   type?: 'OUT' | 'RETURN' | 'REVERSAL'
   status?: string
@@ -47,11 +48,11 @@ function order(input: OrderInput) {
   const paid = (input.payments ?? []).reduce((total, [, yuan]) => total + yuan, 0)
   const id = Number(db.prepare(`
     INSERT INTO sales_orders
-      (order_no, date, status, doc_type, customer_name, ledger_id, total_cents, paid_cents, round_off_cents,
+      (order_no, date, status, doc_type, customer_name, address, ledger_id, total_cents, paid_cents, round_off_cents,
        payment_method, remark, reversed_by_id, posted_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
-    input.no, input.date, input.status ?? 'POSTED', input.type ?? 'OUT', input.customer ?? '', input.ledgerId,
+    input.no, input.date, input.status ?? 'POSTED', input.type ?? 'OUT', input.customer ?? '', input.address ?? '', input.ledgerId,
     Math.round(input.total * 100), Math.round(paid * 100), Math.round((input.roundOff ?? 0) * 100),
     input.payments?.[0]?.[0] ?? '', input.remark ?? '', input.reversedBy ?? 0, `${input.date} 10:00:00`, now, now,
   ).lastInsertRowid)
@@ -98,14 +99,14 @@ try {
 
   /* ── 销售单据：单号、金额、定金、欠款取这里；收款看流水 ── */
   // 部分付款 + 欠款
-  order({ no: 'XSCKD-20261018-0001', date: DAY, ledgerId: ledgerA, customer: '张女士', remark: '送货上楼', total: 350, payments: [['微信', 200]] })
+  order({ no: 'XSCKD-20261018-0001', date: DAY, ledgerId: ledgerA, customer: '张女士', address: '甲小区1栋送货地址', remark: '送货上楼', total: 350, payments: [['微信', 200]] })
   debt(ledgerA, 'DEBT', DAY, 150, 'XSCKD-20261018-0001')
   // 定金抵扣 + 抹零（合计已扣掉定金）
-  order({ no: 'XSCKD-20261018-0003', date: DAY, ledgerId: ledgerB, customer: '李先生', total: 80, payments: [['现金', 79]], roundOff: 1, deposit: 50 })
+  order({ no: 'XSCKD-20261018-0003', date: DAY, ledgerId: ledgerB, customer: '李先生', address: '乙小区2栋', total: 80, payments: [['现金', 79]], roundOff: 1, deposit: 50 })
   // 单据上登记的是两种方式，流水里记的是一笔微信：以流水为准
   order({ no: 'XSCKD-20261018-0004', date: DAY, ledgerId: ledgerB, total: 100, payments: [['微信', 60], ['现金', 40]] })
   // 没收钱也没记欠款
-  order({ no: 'XSCKD-20261018-0006', date: DAY, ledgerId: ledgerB, customer: '王师傅', total: 60 })
+  order({ no: 'XSCKD-20261018-0006', date: DAY, ledgerId: ledgerB, customer: '王师傅', address: '丙工地', total: 60 })
   // 当天只收了一部分，剩下的第二天补登
   order({ no: 'XSCKD-20261018-0007', date: DAY, ledgerId: ledgerB, total: 500, payments: [['微信', 500]] })
   order({ no: 'XSCKD-20261018-0009', date: DAY, ledgerId: ledgerB, total: 40 })
@@ -131,7 +132,7 @@ try {
   entry(DAY, '销售单', 'XSCKD-20261018-0009', '现金', 40)
   entry(DAY, '销售单', 'XSTHD-20261018-0001', '微信', -30)
   entry(DAY, '销售单', 'XSCKD-20261017-0001', '微信', 100, { remark: '付款日期 2026-10-17' }) // 补登前一天的单
-  entry(DAY, '定金', '订单号：464，地址：丙花园', '微信', 600, { depositId })
+  entry(DAY, '定金', '订单号：464，地址：丙花园', '微信', 600, { depositId, remark: '待安装' })
   entry(DAY, '欠款入账', '乙小区2栋 · ￥+120', '现金', 120, { ledgerId: ledgerB })
   entry(DAY, '费用', '其他收入', '微信', 30, { remark: '运费' })
   entry(DAY, '费用', '陶壹货款', '微信', -400)
@@ -145,17 +146,17 @@ try {
 
   const report = getDailyReport(db, DAY)
 
-  /* ── 销售单明细：一张单拆成收款（流水）/ 定金抵扣 / 欠款 / 未收款几行 ── */
+  /* ── 销售单明细：一张单拆成收款（流水）/ 定金抵扣 / 欠款几行 ── */
   assert.deepEqual(report.orders.map(row => [row.orderNo, row.via, row.amount, row.remark]), [
-    ['XSCKD-20261018-0001', '微信', 200, '张女士，送货上楼'],
+    ['XSCKD-20261018-0001', '微信', 200, '甲小区1栋送货地址'],
     ['XSCKD-20261018-0001', '欠款', 150, ''],
-    ['XSCKD-20261018-0002', '现金', 80, '销售业务里没有这张单'],
-    ['XSCKD-20261018-0003', '现金', 79, '李先生；抹零 ¥1.00'],
+    ['XSCKD-20261018-0002', '现金', 80, ''],
+    ['XSCKD-20261018-0003', '现金', 79, '乙小区2栋'],
     ['XSCKD-20261018-0003', '定金抵扣', 50, ''],
     ['XSCKD-20261018-0004', '微信', 100, ''],
-    ['XSCKD-20261018-0006', '未收款', 60, '王师傅'],
+    ['XSCKD-20261018-0006', '欠款', 60, '丙工地'],
     ['XSCKD-20261018-0007', '微信', 300, ''],
-    ['XSCKD-20261018-0007', '未收款', 200, ''],
+    ['XSCKD-20261018-0007', '欠款', 200, ''],
     ['XSCKD-20261018-0009', '现金', 40, ''],
     ['XSTHD-20261018-0001', '微信', -30, ''],
   ])
@@ -168,7 +169,8 @@ try {
   assert.equal(report.debtToday, 100, '今日欠款取已过账未付款的出库单合计，不取账本欠款或资金流水')
   assert.equal(report.debtTodayCount, 2)
   assert.equal(report.unrefundedToday, 0, '已登记退款的退货单不计入未退款')
-  assert.equal(report.repaymentToday, 120)
+  assert.equal(report.repaymentToday, 125, '流水回款加地址账本抹零')
+  assert.equal(report.repaymentTodayCount, 2)
   assert.equal(report.writeOffToday, 5)
   assert.equal(report.outstandingDebt, 150 + 300 + 20 - 120 - 5)
   assert.equal(report.owingLedgerCount, 1)
@@ -176,11 +178,12 @@ try {
   assert.equal(report.pendingDepositCount, 1)
   assert.equal(report.newDepositCount, 1)
 
-  /* ── 定金与欠款回款、费用：照流水原样，不归类 ── */
+  /* ── 定金与欠款回款：流水加账本抵扣、减免；费用照流水原样 ── */
   assert.deepEqual(report.others, [
     { kind: '补收货款', detail: 'XSCKD-20261017-0001，10-17 的单（付款日期 2026-10-17）', method: '微信', amount: 100 },
-    { kind: '定金', detail: '#464 丙花园', method: '微信', amount: 600 },
+    { kind: '定金', detail: '丙花园（待安装）', method: '微信', amount: 600 },
     { kind: '欠款回款', detail: '乙小区2栋', method: '现金', amount: 120 },
+    { kind: '抹零', detail: '乙小区2栋', method: '抹零', amount: 5 },
   ])
   assert.deepEqual(report.fees, [
     { detail: '其他收入（运费）', method: '微信', amount: 30 },
@@ -195,7 +198,7 @@ try {
   ])
   // 销售单明细 + 补收货款 = 当天流水里全部「销售单」行
   const nextDay = getDailyReport(db, '2026-10-19')
-  assert.deepEqual(nextDay.orders.map(row => [row.orderNo, row.via, row.amount]), [['XSCKD-20261019-0001', '未收款', 666]])
+  assert.deepEqual(nextDay.orders.map(row => [row.orderNo, row.via, row.amount]), [['XSCKD-20261019-0001', '欠款', 666]])
   assert.deepEqual(nextDay.others, [{ kind: '补收货款', detail: 'XSCKD-20261018-0007，10-18 的单', method: '微信', amount: 200 }])
 
   /* ── 空的一天、乱填的日期 ── */
@@ -269,6 +272,8 @@ try {
   assert.equal(unpaidReport.debtToday, 850.35, '货款 1000 + 运费 50.35 - 定金 200；定金只扣一次，费用保留')
   assert.equal(unpaidReport.debtTodayCount, 1, '只数符合条件的未付款出库单')
   assert.equal(unpaidReport.unrefundedToday, 120.25, '未退款只取当天已过账未退款的有效退货单')
+  assert.deepEqual(unpaidReport.orders.filter(row => row.orderNo === 'XSTHD-20270110-0001').map(row => [row.via, row.amount]),
+    [['未退款', -120.25]], '未退款仍独立展示，不归为欠款')
   db.prepare("UPDATE sales_orders SET payment_method = '现金', paid_cents = total_cents WHERE id IN (?, ?)")
     .run(unpaidOrderId, unpaidReturnId)
   const settledReport = getDailyReport(db, unpaidDay)
@@ -292,6 +297,50 @@ try {
   const linkedReport = getDailyReport(db, repaymentDay)
   assert.equal(linkedReport.repaymentToday, 123.45, '补录每日流水后，只计算一次资金回款')
   assert.equal(linkedReport.repaymentTodayCount, 1)
+
+  /* ── 账本非现金结算进入回款明细和合计，不影响资金结余或增加核对差异 ── */
+  db.prepare(`INSERT INTO debt_transactions
+    (ledger_id, type, amount_cents, date, method, remark, created_at)
+    VALUES (?, 'PAYMENT', 20025, ?, '定金抵扣', '原定金转结款', ?)`)
+    .run(ledgerA, repaymentDay, now)
+  createDebtTransaction(db, { ledgerId: ledgerA, type: 'WRITE_OFF', date: repaymentDay,
+    amount: 0.15, writeOffReason: '抹零', remark: '尾款抹零' })
+  const adjustedReport = getDailyReport(db, repaymentDay)
+  assert.equal(adjustedReport.repaymentToday, 323.85)
+  assert.equal(adjustedReport.repaymentTodayCount, 3)
+  assert.deepEqual(adjustedReport.others, [
+    { kind: '欠款回款', detail: '甲小区1栋', method: '微信', amount: 123.45 },
+    { kind: '定金抵扣', detail: '甲小区1栋（原定金转结款）', method: '定金抵扣', amount: 200.25 },
+    { kind: '抹零', detail: '甲小区1栋（尾款抹零）', method: '抹零', amount: 0.15 },
+  ])
+  assert.equal(Math.round(adjustedReport.others.reduce((total, row) => total + row.amount, 0) * 100), 32385,
+    '回款明细分组的合计包含抵扣和抹零，保留分精度')
+  assert.deepEqual(adjustedReport.methods, linkedReport.methods, '非现金结算不改变各付款方式的收支和结余')
+  assert.deepEqual(adjustedReport.repaymentReconciliation.differences, linkedReport.repaymentReconciliation.differences,
+    '定金抵扣、减免不产生待补流水差异')
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM account_entries WHERE date = ?').get(repaymentDay) as { n: number }).n, 1,
+    '生成日报不为定金抵扣和抹零新增每日流水')
+
+  /* ── 定金抵扣后当天未付款：余款归欠款，定金抵扣仍独立计入小计 ── */
+  const depositDebtDay = '2026-11-03'
+  const depositDebtNo = 'XSCKD-20261103-0017'
+  order({ no: depositDebtNo, date: depositDebtDay, ledgerId: ledgerA,
+    address: '定金余款工地', total: 740, deposit: 1000 })
+  const depositDebtReport = getDailyReport(db, depositDebtDay)
+  assert.deepEqual(depositDebtReport.orders.map(row => [row.orderNo, row.via, row.amount]), [
+    [depositDebtNo, '定金抵扣', 1000],
+    [depositDebtNo, '欠款', 740],
+  ])
+  assert.equal(depositDebtReport.salesToday, 1740, '含定金的实际销售额仍为 1740')
+  assert.equal(depositDebtReport.debtToday, 740, '今日欠款为定金抵扣后的余款')
+  assert.equal(depositDebtReport.orders.filter(row => row.via === '定金抵扣').reduce((sum, row) => sum + row.amount, 0), 1000,
+    '今日定金抵扣小计保留 1000')
+  debt(ledgerA, 'DEBT', depositDebtDay, 300, depositDebtNo)
+  assert.deepEqual(getDailyReport(db, depositDebtDay).orders, depositDebtReport.orders,
+    '部分欠款已登记到账本时，未登记余款合并到同一行欠款，不重复计算')
+  order({ no: 'XSCKD-20261104-0001', date: '2026-11-04', ledgerId: ledgerA, total: 0, deposit: 500 })
+  assert.deepEqual(getDailyReport(db, '2026-11-04').orders.map(row => [row.via, row.amount]), [['定金抵扣', 500]],
+    '全额定金抵扣的单据不产生额外欠款行')
 
   console.log('daily-report: ok')
 } finally {

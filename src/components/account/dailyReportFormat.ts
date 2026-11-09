@@ -43,7 +43,15 @@ export function totalsByVia(report: DailyReport) {
 }
 
 export function repaymentNote(report: DailyReport) {
-  return `${report.repaymentTodayCount} 笔，按每日流水`
+  return `${report.repaymentTodayCount} 笔，含定金抵扣、减免`
+}
+
+/** 回款组保留补收、补退货款和欠款退款，明细仍显示原始类型。 */
+export function otherGroups(report: DailyReport) {
+  return [
+    { title: '定金', rows: report.others.filter(row => row.kind === '定金') },
+    { title: '欠款回款', rows: report.others.filter(row => row.kind !== '定金') },
+  ]
 }
 
 export function feeGroups(report: DailyReport) {

@@ -1,5 +1,5 @@
 import { type AppDatabase, centsToMoney } from '../core'
-import { ACCOUNT_ENTRY_DEBT_SOURCE, ACCOUNT_PAYMENT_REMINDER_SOURCE } from './debt'
+import { ACCOUNT_ENTRY_DEBT_SOURCE, ACCOUNT_PAYMENT_REMINDER_SOURCE, WRITE_OFF_LIKE_METHOD_KEYWORDS } from './debt'
 
 export interface DailyRepaymentDifference {
   key: string
@@ -43,16 +43,14 @@ interface PaymentRow {
   source_type: string; source_key: string; address: string; customer: string; reviewed_at: string
 }
 
-// 只核对现金回款；定金抵扣、旧版按 PAYMENT 记的抹零 / 优惠不作为新收到的钱。
+const DEPOSIT_PAYMENT = `(t.deposit_id IS NOT NULL OR COALESCE(t.method, '') LIKE '%定金%'
+  OR (t.source_type = '${ACCOUNT_ENTRY_DEBT_SOURCE}' AND t.source_key LIKE '%:deposit'))`
+const WRITE_OFF_PAYMENT = `(${WRITE_OFF_LIKE_METHOD_KEYWORDS.map(word => `COALESCE(t.method, '') LIKE '%${word}%'`).join(' OR ')}
+  OR (t.source_type = '${ACCOUNT_ENTRY_DEBT_SOURCE}' AND t.source_key LIKE '%:writeoff'))`
+
+// 现金回款仍按流水与账本核对；定金抵扣和减免直接取账本，不要求补资金流水。
 const CASH_PAYMENT = `t.type = 'PAYMENT' AND COALESCE(t.deleted_at, '') = '' AND t.amount_cents > 0
-  AND t.deposit_id IS NULL
-  AND COALESCE(t.method, '') NOT LIKE '%定金%'
-  AND COALESCE(t.method, '') NOT LIKE '%抹零%'
-  AND COALESCE(t.method, '') NOT LIKE '%优惠%'
-  AND COALESCE(t.method, '') NOT LIKE '%减免%'
-  AND COALESCE(t.method, '') NOT LIKE '%折让%'
-  AND NOT (t.source_type = '${ACCOUNT_ENTRY_DEBT_SOURCE}'
-           AND (t.source_key LIKE '%:deposit' OR t.source_key LIKE '%:writeoff'))`
+  AND NOT ${DEPOSIT_PAYMENT} AND NOT ${WRITE_OFF_PAYMENT}`
 const LINK = `t.source_type IN ('${ACCOUNT_ENTRY_DEBT_SOURCE}', '${ACCOUNT_PAYMENT_REMINDER_SOURCE}')
   AND t.source_key = a.sync_key AND COALESCE(a.sync_key, '') <> ''`
 const sum = (rows: Array<{ amount_cents: number }>) => rows.reduce((total, row) => total + row.amount_cents, 0)
@@ -154,17 +152,36 @@ export function getDailyRepayment(db: AppDatabase, date: string) {
   }
   const todayAccounts = accounts.filter(account => account.date === date)
   const receipts = todayAccounts.filter(account => account.amount_cents > 0)
-  const deposits = db.prepare(`
-    SELECT COALESCE(SUM(amount_cents), 0) AS cents FROM debt_transactions
-    WHERE date = ? AND type = 'PAYMENT' AND COALESCE(deleted_at, '') = '' AND amount_cents > 0
-      AND (deposit_id IS NOT NULL OR COALESCE(method, '') LIKE '%定金%'
-           OR (source_type = ? AND source_key LIKE '%:deposit'))
-  `).get(date, ACCOUNT_ENTRY_DEBT_SOURCE) as { cents: number }
+  const adjustments = db.prepare(`
+    SELECT t.type, t.amount_cents, t.method, t.write_off_reason, t.remark, l.address,
+           CASE WHEN t.type = 'PAYMENT' AND ${DEPOSIT_PAYMENT} THEN 1 ELSE 0 END AS is_deposit
+    FROM debt_transactions t
+    LEFT JOIN debt_ledgers l ON l.id = t.ledger_id
+    WHERE t.date = ? AND COALESCE(t.deleted_at, '') = '' AND t.amount_cents > 0
+      AND (t.type = 'WRITE_OFF' OR (t.type = 'PAYMENT' AND (${DEPOSIT_PAYMENT} OR ${WRITE_OFF_PAYMENT})))
+    ORDER BY t.id
+  `).all(date) as Array<{
+    type: string; amount_cents: number; method: string | null; write_off_reason: string; remark: string; address: string; is_deposit: number
+  }>
+  const nonCashRows = adjustments.map(row => {
+    const legacyReason = row.type === 'PAYMENT'
+      && WRITE_OFF_LIKE_METHOD_KEYWORDS.some(word => String(row.method ?? '').includes(word)) ? row.method : ''
+    const reason = String(row.write_off_reason || legacyReason || '').trim()
+    const kind = row.is_deposit ? '定金抵扣' : reason || '减免'
+    const address = String(row.address || '未指定地址')
+    const remark = String(row.remark ?? '').trim()
+    return { kind, detail: remark ? `${address}（${remark}）` : address, method: kind, amount: centsToMoney(row.amount_cents) }
+  })
   reconciliation.matchedAmount = centsToMoney(matchedCents)
   reconciliation.pendingLedgerAmount = centsToMoney(pendingLedgerCents)
   reconciliation.pendingAccountAmount = centsToMoney(pendingAccountCents)
   reconciliation.mismatchAmount = centsToMoney(mismatchCents)
   reconciliation.refundAmount = centsToMoney(-sum(todayAccounts.filter(account => account.amount_cents < 0)))
-  reconciliation.depositOffsetAmount = centsToMoney(deposits.cents)
-  return { amount: centsToMoney(sum(receipts)), count: receipts.length, reconciliation }
+  reconciliation.depositOffsetAmount = centsToMoney(sum(adjustments.filter(row => row.is_deposit)))
+  return {
+    amount: centsToMoney(sum(receipts) + sum(adjustments)),
+    count: receipts.length + adjustments.length,
+    nonCashRows,
+    reconciliation,
+  }
 }

@@ -21,13 +21,14 @@ function account(key: string, cents: number, options: { date?: string; method?: 
 }
 function payment(cents: number, key = '', options: {
   date?: string; method?: string; ledgerId?: number; deleted?: boolean; ignored?: boolean
-  sourceType?: string; type?: string; depositId?: number
+  sourceType?: string; type?: string; depositId?: number; reason?: string; remark?: string
 } = {}) {
   db.prepare(`INSERT INTO debt_transactions
-    (ledger_id, type, amount_cents, date, method, source_type, source_key, created_at, deleted_at, reviewed_at, deposit_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    (ledger_id, type, amount_cents, date, method, source_type, source_key, created_at, deleted_at, reviewed_at, deposit_id, write_off_reason, remark)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(options.ledgerId ?? ledgerA.id, options.type ?? 'PAYMENT', cents, options.date ?? DAY, options.method ?? '微信',
-      options.sourceType ?? (key ? 'ACCOUNT_PAYMENT_REMINDER' : ''), key, DAY, options.deleted ? DAY : '', options.ignored ? DAY : '', options.depositId ?? null)
+      options.sourceType ?? (key ? 'ACCOUNT_PAYMENT_REMINDER' : ''), key, DAY, options.deleted ? DAY : '', options.ignored ? DAY : '', options.depositId ?? null,
+      options.reason ?? '', options.remark ?? '')
 }
 
 try {
@@ -59,21 +60,33 @@ try {
   payment(1000, '', { depositId })
   payment(2000, '', { method: '定金抵扣' })
   payment(3000, 'legacy:deposit', { sourceType: 'ACCOUNT_ENTRY' })
-  payment(4000, '', { type: 'WRITE_OFF' })
+  payment(4000, '', { type: 'WRITE_OFF', reason: '抹零', remark: '结清尾款' })
   payment(5000, '', { method: '优惠' })
+  payment(6000, 'legacy:writeoff', { sourceType: 'ACCOUNT_ENTRY' })
+  payment(7000, '', { method: '定金抵扣', deleted: true })
+  payment(8000, '', { type: 'WRITE_OFF', date: '2027-03-12' })
+  payment(-9000, '', { method: '定金抵扣' })
   payment(-6000)
   const before = db.prepare('SELECT total_changes() AS n').get() as { n: number }
   const result = getDailyRepayment(db, DAY)
   const after = db.prepare('SELECT total_changes() AS n').get() as { n: number }
   assert.equal(after.n, before.n, '日报核对只读，不自动配对或补写账目')
-  assert.equal(result.amount, 6500, '仅汇总每日流水正数欠款入账，退款和账本单侧收款不混入')
-  assert.equal(result.count, 10)
+  assert.equal(result.amount, 6710, '每日流水正数欠款入账加账本定金抵扣、减免；不含退款、删除和其他日期记录')
+  assert.equal(result.count, 16)
+  assert.deepEqual(result.nonCashRows, [
+    { kind: '定金抵扣', detail: '甲工地', method: '定金抵扣', amount: 10 },
+    { kind: '定金抵扣', detail: '甲工地', method: '定金抵扣', amount: 20 },
+    { kind: '定金抵扣', detail: '甲工地', method: '定金抵扣', amount: 30 },
+    { kind: '抹零', detail: '甲工地（结清尾款）', method: '抹零', amount: 40 },
+    { kind: '优惠', detail: '甲工地', method: '优惠', amount: 50 },
+    { kind: '减免', detail: '甲工地', method: '减免', amount: 60 },
+  ], '支持定金关联、旧版付款方式与来源后缀，保留地址和备注且每笔只显示一次')
   const summary = result.reconciliation
   assert.deepEqual([summary.matchedAmount, summary.matchedCount], [100, 1])
   assert.deepEqual([summary.pendingLedgerAmount, summary.pendingLedgerCount], [3400, 4])
   assert.deepEqual([summary.pendingAccountAmount, summary.pendingAccountCount], [3500, 4])
   assert.deepEqual([summary.mismatchAmount, summary.mismatchCount], [3000, 5])
-  assert.equal(summary.matchedAmount + summary.pendingLedgerAmount + summary.mismatchAmount, result.amount)
+  assert.equal(summary.matchedAmount + summary.pendingLedgerAmount + summary.mismatchAmount + 210, result.amount)
   assert.equal(summary.refundAmount, 50)
   assert.equal(summary.depositOffsetAmount, 60)
   assert.equal(summary.differences.length, 13)
@@ -88,6 +101,10 @@ try {
   assert.equal(priorDay.amount, 0)
   assert.equal(priorDay.reconciliation.mismatchCount, 1, '跨日已关联记录在两天都显示日期差异')
   assert.equal(priorDay.reconciliation.pendingAccountCount, 0, '跨日关联不是缺失记录')
+  const nonCashOnly = getDailyRepayment(db, '2027-03-12')
+  assert.equal(nonCashOnly.amount, 80, '只有账本减免、没有资金流水的日期也显示回款合计')
+  assert.equal(nonCashOnly.count, 1)
+  assert.deepEqual(nonCashOnly.reconciliation.differences, [], '减免无需补每日流水，不阻止日报输出')
   payment(20000, 'account-only')
   const linked = getDailyRepayment(db, DAY)
   assert.equal(linked.amount, result.amount, '账本补录关联后不会重复计算资金回款')

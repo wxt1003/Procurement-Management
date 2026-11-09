@@ -39,6 +39,7 @@ const shift = (days: number) => {
 const ALL_PRESETS: Preset[] = [
   { key: 'today', label: '今天', range: () => ({ from: shift(0), to: shift(0) }) },
   { key: 'yesterday', label: '昨天', range: () => ({ from: shift(-1), to: shift(-1) }) },
+  { key: 'day-before-yesterday', label: '前天', range: () => ({ from: shift(-2), to: shift(-2) }) },
   { key: '3d', label: '近 3 天', range: () => ({ from: shift(-2), to: shift(0) }) },
   { key: '7d', label: '近 7 天', range: () => ({ from: shift(-6), to: shift(0) }) },
   {

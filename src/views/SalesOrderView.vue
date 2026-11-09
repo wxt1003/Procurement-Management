@@ -12,7 +12,7 @@
  * · 顶部统计同后端 getSalesStats：单量按类型分开数（悬停看明细）；销售、退款金额不计红冲单和被红冲的原单；
  *   毛利只给有「看成本」权限的人（后端就脱敏成 null），按过账时的成本快照算，单据费用不计。
  * · 单据日期用 DateRangeFilter（快捷范围 + 自定义起止），按单据日期筛。两个页签默认都是「今天」（2026-10-25 用户定，
- *   之前是近 7 天），点日期标签的 × 看全部日期；「清除筛选」回到默认的今天。页头「未记账」「欠款需人工处理」统计的是全部日期，
+ *   之前是近 7 天），从单据页返回时保留所选范围；点日期标签的 × 看全部日期；「清除筛选」回到默认的今天。页头「未记账」「欠款需人工处理」统计的是全部日期，
  *   点它们筛选时同时去掉日期范围，否则筛出来的张数对不上。
  * · 版式与库存管理同一套（2026-10-01 用户要求统一）：通栏页头（标题 + 副标题、指标、动作，下面是下划线页签）→ 分割线 →
  *   画布上的过滤栏 → 表格卡片（卡片头、表格、分页脚）。样式复用 components/stock/stock-page.css。
@@ -434,7 +434,10 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 
     <!-- ── 2. 过滤栏 ── -->
     <FilterBar aria-label="搜索与筛选" :clearable="hasFilters" @clear="clearFilters">
-      <DateRangeFilter :from="filters.dateFrom" :to="filters.dateTo" @change="setDateRange" />
+      <DateRangeFilter
+        :presets="['today', 'yesterday', 'day-before-yesterday', '7d', 'month', 'last-month', '30d']"
+        :from="filters.dateFrom" :to="filters.dateTo" @change="setDateRange"
+      />
       <FilterTag v-if="filters.status" label="状态" :value="statusLabel ?? ''" @clear="setStatus(undefined)" />
       <FilterTag v-if="filters.debt" label="欠款" :value="debtLabel ?? ''" @clear="setDebt(undefined)" />
       <FilterTag v-if="filters.untracked" label="出货记录" value="含无出货记录" @clear="setUntracked(undefined)" />

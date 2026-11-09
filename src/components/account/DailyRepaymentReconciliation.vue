@@ -17,7 +17,7 @@ const labels = { PENDING_LEDGER: '待补账本', PENDING_ACCOUNT: '待补流水'
   <section v-if="needsReview" class="drr" :class="{ 'drr--mobile': mobile }" aria-label="欠款回款核对">
     <div class="drr-heading">
       <h2>欠款回款核对</h2>
-      <span>今日回款按每日流水统计</span>
+      <span>资金回款按每日流水核对</span>
     </div>
     <dl class="drr-summary">
       <div><dt>已同步</dt><dd>{{ money(summary.matchedAmount) }}<small>{{ summary.matchedCount }} 笔</small></dd></div>
@@ -30,8 +30,8 @@ const labels = { PENDING_LEDGER: '待补账本', PENDING_ACCOUNT: '待补流水'
     </p>
     <p v-if="summary.refundAmount || summary.depositOffsetAmount || report.writeOffToday" class="drr-note drr-adjustments">
       <span v-if="summary.refundAmount">另退欠款 {{ money(summary.refundAmount) }}</span>
-      <span v-if="summary.depositOffsetAmount">定金抵扣 {{ money(summary.depositOffsetAmount) }}</span>
-      <span v-if="report.writeOffToday">减免 {{ money(report.writeOffToday) }}</span>
+      <span v-if="summary.depositOffsetAmount">含定金抵扣 {{ money(summary.depositOffsetAmount) }}</span>
+      <span v-if="report.writeOffToday">含减免 {{ money(report.writeOffToday) }}</span>
     </p>
     <div v-if="summary.differences.length" class="drr-list" role="list">
       <article v-for="row in summary.differences" :key="row.key" class="drr-row" role="listitem">

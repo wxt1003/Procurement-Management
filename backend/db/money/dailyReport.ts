@@ -3,19 +3,19 @@
  *
  * · 销售单明细（2026-10-23 用户定）：单号、金额取销售业务（sales_orders，已过账、未被红冲的出库单 / 退货单，
  *   按单据日期归到当天），付款方式和付款金额以当天流水里科目是这个单号的「销售单」行为准。
- *   一张单拆成几行——流水里每条收款一行（备注用流水备注）、用掉的定金一行「定金抵扣」、
- *   地址账本里记在这个单号上的欠款一行「欠款」、既没收也没记欠款的剩余一行「未收款」。
+ *   一张单拆成几行——流水里每条收款一行（备注在首行显示该单地址）、用掉的定金一行「定金抵扣」、
+ *   地址账本里记在这个单号上的欠款及尚未收款的剩余合并为一行「欠款」。
  *   退货单各行都是负数，没退的剩余记「未退款」。明细用于展示收款拆分。
  *   流水里有、销售业务里没有的单号（2026-10-20 进销存开单之前、或手工记的）照样列出，金额就是流水金额。
  * · 今日 / 本月销售额按销售业务的实际销售金额计算：已过账、未被红冲的出库单（合计加回定金抵扣）减退货单合计。
  *   保留普通单据费用，不扣收款抹零，不受资金流水或账本登记影响；本月从月初累计到所选日期。
  * · 今日欠款 = 所选日期已过账、未被红冲、未登记付款方式的出库单合计（已扣定金，保留普通费用）。
  *   同条件的退货单合计单独作为「未退款」显示，不抵减今日欠款。
- * · 今日欠款回款只汇总当天每日流水的正数「欠款入账」。仅在账本登记的收款不计资金回款；
- *   两侧未关联和已关联的金额 / 日期 / 地址 / 付款方式差异独立列示，退款、定金抵扣和减免另列。
+ * · 今日欠款回款 = 当天每日流水的正数「欠款入账」+ 地址账本当天的定金抵扣、减免。
+ *   现金收款两侧未关联及金额 / 日期 / 地址 / 付款方式差异独立核对；定金抵扣和减免无需补资金流水。
  * · 流水当天收的是别的日期的单（补登往日的收款），不算今天的销售额，列在「定金与欠款回款」里记「补收货款」。
  *   这样销售单明细加上补收货款，正好是当天流水里全部「销售单」行，和付款方式一栏对得上。
- * · 定金与欠款回款 = 当天流水里的「定金」「欠款入账」行；费用收支 = 当天流水里的「费用」行。
+ * · 定金与欠款回款明细含当天流水里的「定金」「欠款入账」，以及账本当天的定金抵扣、减免；费用取流水「费用」行。
  * · 费用详情直接用流水科目，有备注接在括号里——科目是手填的自由文本，不做任何归类。
  * · 各付款方式：昨日结余 = 期初余额 + 当天之前全部流水（和每日流水页顶部同一口径），不是开账初始金额。
  * · 未抵扣定金只能按定金现在的状态算（定金不记抵扣日期），回看旧日报时这一项是今天的状态。
@@ -92,7 +92,7 @@ const NOT_DELETED = "COALESCE(deleted_at, '') = ''"
 function salesOrderRows(db: AppDatabase, from: string, to: string) {
   const orders = db.prepare(`
     SELECT o.id, o.order_no, o.doc_type, o.date, o.total_cents, o.round_off_cents,
-           o.customer_name, o.remark,
+           o.address,
            (SELECT COALESCE(SUM(t.amount_cents), 0) FROM debt_transactions t
              WHERE t.order_no = o.order_no AND t.ledger_id = o.ledger_id AND t.type = 'DEBT'
                AND COALESCE(t.deleted_at, '') = '') AS debt_cents
@@ -137,24 +137,20 @@ function salesOrderRows(db: AppDatabase, from: string, to: string) {
     const payments = entriesByKey.get(key) ?? []
     entriesByKey.delete(key)
 
-    const rows: CentsOrderRow[] = payments.map(entry => ({ date, orderNo, via: entry.method, cents: entry.cents, remark: entry.remark }))
+    const rows: CentsOrderRow[] = payments.map(entry => ({ date, orderNo, via: entry.method, cents: entry.cents, remark: '' }))
     // 定金抵扣是一行负数费用，单据合计已经扣掉了；退货单不能挂定金
     for (const fee of depositsOf.all(order.id) as Array<{ amount_cents: number }>) {
       if (Number(fee.amount_cents) < 0) rows.push({ date, orderNo, via: '定金抵扣', cents: -Number(fee.amount_cents), remark: '' })
     }
-    if (debtCents !== 0) rows.push({ date, orderNo, via: '欠款', cents: debtCents, remark: '' })
     // 抹零在登记收款时才定，当天流水里没有收款就不扣
     const paid = Math.abs(sumCents(payments.map(entry => entry.cents)))
     const unsettled = Number(order.total_cents ?? 0) - (payments.length ? paid + roundOff : 0) - Math.abs(debtCents)
-    if (unsettled > 0) rows.push({ date, orderNo, via: sign > 0 ? '未收款' : '未退款', cents: sign * unsettled, remark: '' })
+    const displayedDebtCents = debtCents + (sign > 0 ? Math.max(unsettled, 0) : 0)
+    if (displayedDebtCents !== 0) rows.push({ date, orderNo, via: '欠款', cents: displayedDebtCents, remark: '' })
+    if (sign < 0 && unsettled > 0) rows.push({ date, orderNo, via: '未退款', cents: -unsettled, remark: '' })
 
-    // 客户和单据备注写在这张单的第一行；收银台生成的流水备注里已经带了客户名，不重复
-    const notes = [order.customer_name, order.remark]
-      .map(text => String(text ?? '').trim())
-      .filter(text => text && !rows.some(row => row.remark.includes(text)))
-    if (rows.length && notes.length) {
-      rows[0].remark = [notes.join('，'), rows[0].remark].filter(Boolean).join('；')
-    }
+    // 日报备注只显示单据保存的地址；同一张单有多行时只在首行填一次。
+    if (rows.length) rows[0].remark = String(order.address ?? '').trim()
     if (rows.length) groups.push(rows)
   }
 
@@ -168,11 +164,11 @@ function salesOrderRows(db: AppDatabase, from: string, to: string) {
     }
     groups.push(payments.map(entry => ({
       date, orderNo, via: entry.method, cents: entry.cents,
-      remark: [entry.remark, '销售业务里没有这张单'].filter(Boolean).join('；'),
+      remark: '',
     })))
   }
 
-  // 按日期、单号排（出库单在前、退货单在后）；同一张单内保持「收款、定金抵扣、欠款、未收款」的顺序
+  // 按日期、单号排（出库单在前、退货单在后）；同一张单内保持「收款、定金抵扣、欠款 / 未退款」的顺序
   groups.sort((a, b) => a[0].date.localeCompare(b[0].date) || (a[0].orderNo < b[0].orderNo ? -1 : a[0].orderNo > b[0].orderNo ? 1 : 0))
   return { rows: groups.flat(), late }
 }
@@ -230,7 +226,7 @@ export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport
 
   const entries = db.prepare(`
     SELECT e.entry_type, e.subject, e.payment_method, e.amount_cents, e.remark,
-           d.order_no AS deposit_order_no, d.address AS deposit_address, l.address AS ledger_address
+           d.address AS deposit_address, l.address AS ledger_address
     FROM account_entries e
     LEFT JOIN deposit_records d ON d.id = e.deposit_id
     LEFT JOIN debt_ledgers l ON l.id = e.debt_ledger_id
@@ -252,8 +248,8 @@ export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport
     const method = String(entry.payment_method ?? '')
     const amount = centsToMoney(Number(entry.amount_cents ?? 0))
     if (type === '定金') {
-      const detail = entry.deposit_order_no != null
-        ? [`#${String(entry.deposit_order_no)}`, String(entry.deposit_address ?? '').trim()].filter(Boolean).join(' ')
+      const detail = entry.deposit_address != null
+        ? String(entry.deposit_address).trim()
         : subject
       others.push({ kind: '定金', detail: withRemark(detail, remark), method, amount })
     } else if (type === '欠款入账') {
@@ -263,6 +259,7 @@ export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport
       fees.push({ detail: withRemark(subject, remark), method, amount })
     }
   }
+  others.push(...repayment.nonCashRows)
 
   const debtDay = db.prepare(`
     SELECT type, COUNT(*) AS n, COALESCE(SUM(amount_cents), 0) AS cents

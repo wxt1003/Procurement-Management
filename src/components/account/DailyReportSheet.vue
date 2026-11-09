@@ -8,7 +8,7 @@ import { sumMoney } from '../../utils/money'
 import type { DailyReport, DailyRepaymentDifference } from '../../types'
 import DailyRepaymentReconciliation from './DailyRepaymentReconciliation.vue'
 import {
-  UNSETTLED_VIAS, feeGroups as groupFees, isReturnNo, money, repaymentNote as noteOfRepayment,
+  UNSETTLED_VIAS, feeGroups as groupFees, otherGroups as groupOthers, isReturnNo, money, repaymentNote as noteOfRepayment,
   reportDateParts, shortOrderNo, totalsByVia,
 } from './dailyReportFormat'
 
@@ -30,7 +30,7 @@ const methodTotals = computed(() => ({
 
 const orderTotal = computed(() => sumMoney(props.report.orders.map(row => row.amount)))
 const byVia = computed(() => totalsByVia(props.report))
-const otherTotal = computed(() => sumMoney(props.report.others.map(row => row.amount)))
+const otherGroups = computed(() => groupOthers(props.report))
 const feeOut = computed(() => props.report.fees.filter(row => row.amount < 0))
 const feeIn = computed(() => props.report.fees.filter(row => row.amount > 0))
 const feeGroups = computed(() => groupFees(props.report))
@@ -147,21 +147,21 @@ const repaymentNote = computed(() => noteOfRepayment(props.report))
           </div>
         </section>
 
-        <section class="dsr-sec">
-          <div class="dsr-sec-h"><h2>定金与欠款回款</h2><span class="dsr-meta">不计销售额</span></div>
+        <section v-for="group in otherGroups" :key="group.title" class="dsr-sec">
+          <div class="dsr-sec-h"><h2>{{ group.title }}</h2><span class="dsr-meta">不计销售额</span></div>
           <table class="dsr-table">
             <thead><tr><th>类型</th><th>详情</th><th>支付方式</th><th class="r">金额</th></tr></thead>
             <tbody>
-              <tr v-for="(row, index) in report.others" :key="index">
+              <tr v-for="(row, index) in group.rows" :key="index">
                 <td class="nowrap">{{ row.kind }}</td>
                 <td>{{ row.detail }}</td>
                 <td class="nowrap">{{ row.method }}</td>
                 <td class="r dsr-num">{{ money(row.amount) }}</td>
               </tr>
-              <tr v-if="!report.others.length"><td colspan="4" class="dim">当天没有定金和欠款回款</td></tr>
+              <tr v-if="!group.rows.length"><td colspan="4" class="dim">当天没有{{ group.title }}</td></tr>
             </tbody>
             <tfoot>
-              <tr><td colspan="3">合计</td><td class="r dsr-num">{{ money(otherTotal) }}</td></tr>
+              <tr><td colspan="3">合计</td><td class="r dsr-num">{{ money(sumMoney(group.rows.map(row => row.amount))) }}</td></tr>
             </tfoot>
           </table>
         </section>
