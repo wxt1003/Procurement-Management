@@ -276,8 +276,12 @@ export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport
   `).all(date) as Array<{ balance: number }>
 
   const pendingDeposit = db.prepare(`
-    SELECT COUNT(*) AS n, COALESCE(SUM(deposit_amount_cents), 0) AS cents
-    FROM deposit_records WHERE status = 'PENDING_DEDUCTION' AND date <= ? AND ${NOT_DELETED}
+    SELECT COUNT(*) AS n, COALESCE(SUM(d.deposit_amount_cents - COALESCE((
+      SELECT SUM(t.amount_cents) FROM debt_transactions t
+      WHERE t.deposit_id = d.id AND COALESCE(t.deleted_at, '') = ''
+    ), 0)), 0) AS cents
+    FROM deposit_records d WHERE d.status IN ('PENDING_DEDUCTION', 'PARTIALLY_DEDUCTED')
+      AND d.date <= ? AND COALESCE(d.deleted_at, '') = ''
   `).get(date) as { n: number; cents: number }
   const newDeposit = db.prepare(`SELECT COUNT(*) AS n FROM deposit_records WHERE date = ? AND ${NOT_DELETED}`)
     .get(date) as { n: number }

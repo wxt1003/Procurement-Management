@@ -21,11 +21,14 @@ const props = withDefaults(defineProps<{
   disabledReason?: (row: DepositRecord) => string
   /** 返回 true 的行标「匹配」 */
   isMatched?: (row: DepositRecord) => boolean
+  /** 账本分次抵扣时显示可用余额，销售单仍显示整笔金额 */
+  showBalance?: boolean
 }>(), {
   subtitle: '优先显示与当前账本匹配的定金记录，双击或选中后点击“填入收款”',
   applyLabel: '填入收款',
   disabledReason: undefined,
   isMatched: undefined,
+  showBalance: false,
 })
 
 const emit = defineEmits<{
@@ -167,7 +170,10 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
           </div>
 
           <div class="deposit-picker-right">
-            <div class="deposit-picker-amount">¥{{ amountText(row.depositAmount) }}</div>
+            <div class="deposit-picker-money">
+              <div class="deposit-picker-amount">{{ props.showBalance ? '可用 ' : '' }}¥{{ amountText(props.showBalance ? row.remainingAmount ?? row.depositAmount : row.depositAmount) }}</div>
+              <small v-if="props.showBalance"><span>原额 ¥{{ amountText(row.depositAmount) }}</span><span>已抵 ¥{{ amountText(row.deductedAmount) }}</span></small>
+            </div>
             <div class="deposit-select-indicator" aria-hidden="true">
               <FluentIcon :name="props.selected?.id === row.id ? 'checkmark-circle' : 'circle'" :filled="props.selected?.id === row.id" :size="16" />
             </div>
@@ -180,7 +186,7 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
       <div class="deposit-ft-left">
         <span v-if="props.selected" class="deposit-selected-info">
           <FluentIcon name="checkmark-circle" :filled="true" :size="14" aria-hidden="true" />
-          已选单号: <strong>{{ props.selected.orderNo || '定金记录' }}</strong> (¥{{ amountText(props.selected.depositAmount) }})
+          已选单号: <strong>{{ props.selected.orderNo || '定金记录' }}</strong> ({{ props.showBalance ? '可用 ' : '' }}¥{{ amountText(props.showBalance ? props.selected.remainingAmount ?? props.selected.depositAmount : props.selected.depositAmount) }})
         </span>
         <span v-else class="deposit-unselected-info">请从列表选择要抵扣的定金</span>
       </div>
@@ -605,6 +611,10 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   justify-content: flex-end;
   gap: 10px;
 }
+
+.deposit-picker-money { min-width: 0; text-align: right; }
+.deposit-picker-money small { color: var(--fui-text-3); font-size: var(--fui-fs-xs); }
+.deposit-picker-money small span { display: block; white-space: nowrap; }
 
 .deposit-picker-amount {
   color: var(--fui-text-1, #242424);

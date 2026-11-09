@@ -219,13 +219,16 @@ export interface AccountPaymentReminderIgnoreResult {
   match?: AccountPaymentLikelyMatch
 }
 
-export type DepositStatus = 'PENDING_DEDUCTION' | 'DEDUCTED' | 'REFUNDED'
+export type DepositStatus = 'PENDING_DEDUCTION' | 'PARTIALLY_DEDUCTED' | 'DEDUCTED' | 'REFUNDED'
 
 export interface DepositRecord {
   id: number
   date: string
   orderNo: string
   depositAmount: number
+  /** 已抵扣与可用余额；原定金金额不随抵扣改变 */
+  deductedAmount?: number
+  remainingAmount?: number
   paymentMethod: string
   address: string
   contact: string
@@ -2090,6 +2093,9 @@ export interface DebtTransaction {
   depositOrderNo?: string
   depositId?: number
   expectedDepositVersion?: number
+  /** 编辑定金抵扣时展示原金额及当前剩余余额 */
+  depositAmount?: number
+  depositRemainingAmount?: number
   sourceType?: string
   sourceKey?: string
   remark?: string

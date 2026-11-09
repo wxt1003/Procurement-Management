@@ -31,13 +31,14 @@ import {
   writeLog,
 } from '../log'
 import { PERMISSION_KEYS, createForbiddenError, userHasPermission } from '../permission'
-import {
-  normalizeDepositStatus,
-} from './deposit'
 import { recordSalesDebtEvent } from '../salesEvents'
 
 export const ACCOUNT_ENTRY_DEBT_SOURCE = 'ACCOUNT_ENTRY'
 export const ACCOUNT_PAYMENT_REMINDER_SOURCE = 'ACCOUNT_PAYMENT_REMINDER'
+
+const DEBT_DEPOSIT_BALANCE_SELECT = `d.deposit_amount_cents AS deposit_total_cents,
+  d.deposit_amount_cents - COALESCE((SELECT SUM(dt.amount_cents) FROM debt_transactions dt
+    WHERE dt.deposit_id = t.deposit_id AND COALESCE(dt.deleted_at, '') = ''), 0) AS deposit_remaining_cents`
 
 /* ── 账本复核（防私收） ──────────────────────────────────────────────────
  *
@@ -373,7 +374,7 @@ export function getDebtLedgersByCustomer(db: AppDatabase, customerId: number) {
 
 export function getDebtLedgerTransactions(db: AppDatabase, ledgerId: number) {
   return (db.prepare(`
-    SELECT t.*, d.version AS deposit_version,
+    SELECT t.*, d.version AS deposit_version, ${DEBT_DEPOSIT_BALANCE_SELECT},
       CASE WHEN ${DEBT_TX_NEEDS_REVIEW_SQL} THEN 1 ELSE 0 END AS needs_review,
       CASE WHEN t.reviewed_at = '' AND ${DEBT_PAYMENT_MISSING_ACCOUNT_SQL} THEN 1 ELSE 0 END AS missing_account_entry
     FROM debt_transactions t
@@ -868,15 +869,15 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
     }
     if (previousDepositId === clean.depositId && previousDepositId) {
       const previousMethod = before.method == null ? null : String(before.method)
-      if (Number(before.amount_cents) !== clean.amountCents || previousMethod !== clean.method) {
-        throw createValidationError('定金抵扣流水的支付方式和金额不可修改')
+      if (previousMethod !== clean.method) {
+        throw createValidationError('定金抵扣流水的支付方式不可修改')
       }
     }
     if (previousDepositId !== clean.depositId) {
-      if (previousDepositId) releaseDepositFromDebtTransaction(db, previousDepositId)
+      if (previousDepositId) releaseDepositFromDebtTransaction(db, previousDepositId, id)
       claimDepositForDebtTransaction(db, clean)
     } else if (previousDepositId) {
-      assertDebtTransactionDepositStillValid(db, previousDepositId, clean.amountCents)
+      claimDepositForDebtTransaction(db, clean, id)
     }
     const beforeType = String(before.type ?? '')
     const beforeAmountCents = Number(before.amount_cents ?? 0)
@@ -944,7 +945,7 @@ export function deleteDebtTransaction(db: AppDatabase, ledgerId: number, txId: n
       assertCanReduceDebt(db, operatorId, '删除欠款')
     }
     const depositId = readPositiveInteger(before.deposit_id)
-    if (depositId) releaseDepositFromDebtTransaction(db, depositId)
+    if (depositId) releaseDepositFromDebtTransaction(db, depositId, id)
     db.prepare("UPDATE debt_transactions SET deleted_at = ? WHERE id = ? AND COALESCE(deleted_at, '') = ''").run(nowLocal(), id)
     recomputeDebtLedger(db, rawLedgerId)
     recordSalesDebtEvent(db, 'DEBT_DELETE', {
@@ -960,7 +961,7 @@ export type NormalizedDebtTransaction = ReturnType<typeof normalizeDebtTransacti
 
 export function getDebtTransactionRow(db: AppDatabase, id: number) {
   return db.prepare(`
-    SELECT t.*, d.version AS deposit_version,
+    SELECT t.*, d.version AS deposit_version, ${DEBT_DEPOSIT_BALANCE_SELECT},
       CASE WHEN ${DEBT_TX_NEEDS_REVIEW_SQL} THEN 1 ELSE 0 END AS needs_review,
       CASE WHEN t.reviewed_at = '' AND ${DEBT_PAYMENT_MISSING_ACCOUNT_SQL} THEN 1 ELSE 0 END AS missing_account_entry
     FROM debt_transactions t
@@ -969,54 +970,65 @@ export function getDebtTransactionRow(db: AppDatabase, id: number) {
   `).get(...debtReviewParams(db), ...debtMissingAccountParams(db), id) as Record<string, unknown>
 }
 
-export function claimDepositForDebtTransaction(db: AppDatabase, transaction: NormalizedDebtTransaction) {
+export function claimDepositForDebtTransaction(db: AppDatabase, transaction: NormalizedDebtTransaction, excludeTxId = 0) {
   if (!transaction.depositId) return
   const deposit = db.prepare(`
-    SELECT deposit_amount_cents, status, version, deleted_at
+    SELECT deposit_amount_cents, status, version, deleted_at, payment_method, order_no
     FROM deposit_records
     WHERE id = ?
   `).get(transaction.depositId) as Record<string, unknown> | undefined
   if (!deposit || String(deposit.deleted_at ?? '') !== '') {
     throw createValidationError('所选定金不存在或已删除')
   }
-  if (Number(deposit.deposit_amount_cents) !== transaction.amountCents) {
-    throw createValidationError('欠款台账中的定金必须按整笔金额抵扣')
+  assertNoOtherDepositOwner(db, transaction.depositId)
+  const own = excludeTxId ? db.prepare(`SELECT 1 FROM debt_transactions
+    WHERE id = ? AND deposit_id = ? AND COALESCE(deleted_at, '') = ''`).get(excludeTxId, transaction.depositId) : null
+  if (Number(deposit.version) !== transaction.expectedDepositVersion
+    || !(['PENDING_DEDUCTION', 'PARTIALLY_DEDUCTED'].includes(String(deposit.status)) || (own && deposit.status === 'DEDUCTED'))) {
+    throw createConflictError('所选定金已被其他流水使用或已被修改，请刷新后重新选择', 'DEPOSIT_ALREADY_USED')
   }
+  const used = debtDepositUsedCents(db, transaction.depositId, excludeTxId)
+  const total = Number(deposit.deposit_amount_cents)
+  if (transaction.amountCents <= 0 || transaction.amountCents > total - used) {
+    throw createValidationError(`本次抵扣金额须大于 0 且不能超过可用余额 ¥${centsToMoney(total - used).toFixed(2)}`)
+  }
+  transaction.depositOrderNo = String(deposit.order_no)
   const result = db.prepare(`
     UPDATE deposit_records
-    SET status = 'DEDUCTED', version = version + 1, updated_at = ?
-    WHERE id = ? AND version = ? AND status = 'PENDING_DEDUCTION' AND COALESCE(deleted_at, '') = ''
-  `).run(nowLocal(), transaction.depositId, transaction.expectedDepositVersion)
+    SET status = ?, version = version + 1, updated_at = ?
+    WHERE id = ? AND version = ? AND COALESCE(deleted_at, '') = ''
+  `).run(used + transaction.amountCents === total ? 'DEDUCTED' : 'PARTIALLY_DEDUCTED', nowLocal(), transaction.depositId, transaction.expectedDepositVersion)
   if (result.changes !== 1) {
     throw createConflictError('所选定金已被其他流水使用或已被修改', 'DEPOSIT_ALREADY_USED')
   }
 }
 
-export function assertDebtTransactionDepositStillValid(db: AppDatabase, depositId: number, amountCents: number) {
-  const deposit = db.prepare(`
-    SELECT deposit_amount_cents, status, deleted_at
-    FROM deposit_records
-    WHERE id = ?
-  `).get(depositId) as Record<string, unknown> | undefined
-  if (!deposit || String(deposit.deleted_at ?? '') !== '' || normalizeDepositStatus(deposit.status) !== 'DEDUCTED') {
-    throw createConflictError('抵扣定金状态与欠款流水不一致，请刷新后重试', 'DEPOSIT_EDIT_CONFLICT')
-  }
-  if (Number(deposit.deposit_amount_cents) !== amountCents) {
-    throw createValidationError('欠款台账中的定金必须按整笔金额抵扣')
+function debtDepositUsedCents(db: AppDatabase, depositId: number, excludeTxId = 0) {
+  return Number((db.prepare(`SELECT COALESCE(SUM(amount_cents), 0) AS cents FROM debt_transactions
+    WHERE deposit_id = ? AND id <> ? AND COALESCE(deleted_at, '') = ''`)
+    .get(depositId, excludeTxId) as { cents: number }).cents)
+}
+
+function assertNoOtherDepositOwner(db: AppDatabase, depositId: number) {
+  const accountOwner = db.prepare('SELECT sync_key FROM account_entries WHERE settlement_deposit_id = ? LIMIT 1')
+    .get(depositId)
+  const salesOwner = db.prepare(`SELECT 1 FROM sales_order_fees f JOIN sales_orders o ON o.id = f.order_id
+    WHERE f.deposit_id = ? AND o.status IN ('DRAFT', 'POSTED') AND o.reversed_by_id = 0 LIMIT 1`).get(depositId)
+  if (accountOwner || salesOwner) {
+    throw createConflictError('该定金已被资金流水或销售单占用，不能在欠款台账抵扣或释放', 'DEPOSIT_EDIT_CONFLICT')
   }
 }
 
-export function releaseDepositFromDebtTransaction(db: AppDatabase, depositId: number) {
-  const accountOwner = db.prepare('SELECT sync_key FROM account_entries WHERE settlement_deposit_id = ? LIMIT 1')
-    .get(depositId)
-  if (accountOwner) {
-    throw createConflictError('该定金同时被资金流水占用，不能从欠款台账释放', 'DEPOSIT_EDIT_CONFLICT')
-  }
+export function releaseDepositFromDebtTransaction(db: AppDatabase, depositId: number, excludeTxId: number) {
+  assertNoOtherDepositOwner(db, depositId)
+  const used = debtDepositUsedCents(db, depositId, excludeTxId)
   const result = db.prepare(`
     UPDATE deposit_records
-    SET status = 'PENDING_DEDUCTION', version = version + 1, updated_at = ?
-    WHERE id = ? AND status = 'DEDUCTED' AND COALESCE(deleted_at, '') = ''
-  `).run(nowLocal(), depositId)
+    SET status = CASE WHEN ? = 0 THEN 'PENDING_DEDUCTION'
+      WHEN ? = deposit_amount_cents THEN 'DEDUCTED' ELSE 'PARTIALLY_DEDUCTED' END,
+      version = version + 1, updated_at = ?
+    WHERE id = ? AND status IN ('DEDUCTED', 'PARTIALLY_DEDUCTED') AND COALESCE(deleted_at, '') = ''
+  `).run(used, used, nowLocal(), depositId)
   if (result.changes !== 1) {
     throw createConflictError('抵扣定金状态已变化，请刷新后重试', 'DEPOSIT_EDIT_CONFLICT')
   }
@@ -1149,6 +1161,8 @@ export function rowToDebtTx(row: Record<string, unknown>) {
     depositOrderNo: row.deposit_order_no == null ? undefined : String(row.deposit_order_no),
     depositId,
     expectedDepositVersion: depositVersion,
+    depositAmount: depositId ? centsToMoney(Number(row.deposit_total_cents ?? 0)) : undefined,
+    depositRemainingAmount: depositId ? centsToMoney(Number(row.deposit_remaining_cents ?? 0)) : undefined,
     sourceType: row.source_type == null ? undefined : String(row.source_type),
     sourceKey: row.source_key == null ? undefined : String(row.source_key),
     remark: row.remark ? String(row.remark) : undefined,

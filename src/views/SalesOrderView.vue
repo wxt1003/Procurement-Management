@@ -125,7 +125,7 @@ const stats = ref<SalesStats>({
   trackOverdueCount: 0, trackDays: 3,
 })
 
-/* 调货开单追踪（2026-10-29）：入库满天数还没对上销售单的调货，横幅点进去看清单、逐条忽略 */
+/* 调货开单追踪：页头常驻入口随时看清单；超时未开单时额外显示提醒横幅。 */
 const trackVisible = ref(false)
 
 const {
@@ -391,6 +391,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         </div>
 
         <div class="sk-actions">
+          <Button size="small" severity="secondary" outlined @click="trackVisible = true">调货开单追踪</Button>
           <SplitButton
             size="small" :model="createMenuItems"
             :menu-button-props="{ 'aria-label': '新建其他单据', title: '新建销售退货单' }"

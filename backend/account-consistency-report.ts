@@ -6,6 +6,7 @@ import {
   type AppDatabase,
 } from './db'
 import { centsToMoney } from '../src/utils/money'
+import { INVALID_DEBT_DEPOSIT_APPLICATIONS_SQL, DEBT_DEPOSIT_STATUS_MISMATCHES_SQL } from './db/audit'
 
 export type AccountConsistencyIssueCode = keyof AccountDepositConsistencyAudit
 
@@ -102,7 +103,7 @@ const ISSUE_TITLES: Record<AccountConsistencyIssueCode, string> = {
   invalidSettlementRelations: '抵扣定金 ID 与抵扣金额关系不一致',
   negativeSettlementAmounts: '抵扣或抹零金额为负数',
   invalidDepositRecords: '定金基础字段或约束值无效',
-  duplicateDebtDepositApplications: '同一笔定金被多条欠款交易抵扣',
+  duplicateDebtDepositApplications: '定金的欠款抵扣累计超额或明细无效',
   orphanDebtTransactionDeposits: '欠款交易引用不存在的定金',
   crossModuleDepositApplications: '同一笔定金同时被账户流水和欠款交易抵扣',
   debtDepositStatusMismatches: '欠款抵扣关系与定金状态不一致',
@@ -259,16 +260,11 @@ export function collectAccountConsistencyIssueDetails(db: AppDatabase) {
          OR TRIM(order_no) = ''
          OR typeof(deposit_amount_cents) <> 'integer' OR deposit_amount_cents <= 0
          OR TRIM(payment_method) = ''
-         OR status NOT IN ('PENDING_DEDUCTION', 'DEDUCTED', 'REFUNDED')
+         OR status NOT IN ('PENDING_DEDUCTION', 'PARTIALLY_DEDUCTED', 'DEDUCTED', 'REFUNDED')
          OR origin NOT IN ('MANUAL', 'ACCOUNT_ENTRY')
          OR typeof(version) <> 'integer' OR version < 1
     `),
-    ...issueRows(db, 'duplicateDebtDepositApplications', `
-      SELECT deposit_id, GROUP_CONCAT(id) AS debt_transaction_ids, COUNT(*) AS reference_count
-      FROM debt_transactions
-      WHERE deposit_id IS NOT NULL AND COALESCE(deleted_at, '') = ''
-      GROUP BY deposit_id HAVING COUNT(*) > 1
-    `),
+    ...issueRows(db, 'duplicateDebtDepositApplications', INVALID_DEBT_DEPOSIT_APPLICATIONS_SQL),
     ...issueRows(db, 'orphanDebtTransactionDeposits', `
       SELECT t.id AS debt_transaction_id, t.deposit_id, t.ledger_id, t.date,
              t.type, t.amount_cents, t.deleted_at
@@ -284,14 +280,7 @@ export function collectAccountConsistencyIssueDetails(db: AppDatabase) {
       JOIN account_entries a ON a.settlement_deposit_id = t.deposit_id
       WHERE t.deposit_id IS NOT NULL AND COALESCE(t.deleted_at, '') = ''
     `),
-    ...issueRows(db, 'debtDepositStatusMismatches', `
-      SELECT t.id AS debt_transaction_id, t.deposit_id, t.ledger_id, t.date,
-             t.deposit_order_no, d.status AS deposit_status, d.deleted_at AS deposit_deleted_at
-      FROM debt_transactions t
-      LEFT JOIN deposit_records d ON d.id = t.deposit_id
-      WHERE t.deposit_id IS NOT NULL AND COALESCE(t.deleted_at, '') = ''
-        AND (d.id IS NULL OR COALESCE(d.deleted_at, '') <> '' OR d.status <> 'DEDUCTED')
-    `),
+    ...issueRows(db, 'debtDepositStatusMismatches', DEBT_DEPOSIT_STATUS_MISMATCHES_SQL),
     ...(db.pragma('foreign_key_check') as AuditRow[]).map(row => ({
       code: 'foreignKeyViolations' as const,
       title: ISSUE_TITLES.foreignKeyViolations,

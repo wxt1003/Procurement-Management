@@ -81,6 +81,8 @@ const {
                    @save="onSaveTx" @close="closeTxModal"
                    @open-deposit-picker="handleOpenDepositPicker" />
   <DepositPickerDialog
+    show-balance
+    subtitle="选择定金后填写本次抵扣金额，剩余定金可在账本继续使用"
     :visible="depositPickerVisible"
     v-model:search="depositSearch"
     v-model:selected="selectedDeposit"

@@ -819,15 +819,45 @@ export function assertDebtDepositUniqueness(db: AppDatabase) {
   if (!tableExists(db, 'debt_transactions')) return
   const row = db.prepare(`
     SELECT COUNT(*) AS count FROM (
-      SELECT deposit_id
-      FROM debt_transactions
-      WHERE deposit_id IS NOT NULL AND COALESCE(deleted_at, '') = ''
-      GROUP BY deposit_id
-      HAVING COUNT(*) > 1
+      SELECT t.deposit_id
+      FROM debt_transactions t JOIN deposit_records d ON d.id = t.deposit_id
+      WHERE t.deposit_id IS NOT NULL AND COALESCE(t.deleted_at, '') = ''
+      GROUP BY t.deposit_id
+      HAVING SUM(t.amount_cents) > MAX(d.deposit_amount_cents)
+        OR MIN(t.amount_cents) <= 0 OR MIN(t.type) <> 'PAYMENT' OR MAX(t.type) <> 'PAYMENT'
     )
   `).get() as { count?: number }
   if (Number(row.count ?? 0) > 0) {
-    throw new Error(`欠款抵扣迁移前检查失败：${row.count} 笔定金被多条欠款流水重复使用`)
+    throw new Error(`欠款抵扣检查失败：${row.count} 笔定金存在超额或无效抵扣`)
+  }
+}
+
+/** 扩充状态约束并移除整笔占用的唯一索引。启动前已有版本备份。 */
+export function migratePartialDebtDeposits(db: AppDatabase, indexesSql: string) {
+  const schema = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'deposit_records'")
+    .get() as { sql: string } | undefined
+  const rebuild = schema && !schema.sql.includes('PARTIALLY_DEDUCTED')
+  const foreignKeysEnabled = Number(db.pragma('foreign_keys', { simple: true })) === 1
+  if (rebuild) db.pragma('foreign_keys = OFF')
+  try {
+    db.transaction(() => {
+      if (rebuild) {
+        db.exec(CREATE_DEPOSIT_RECORDS_TABLE_SQL.replace('deposit_records (', 'deposit_records_partial ('))
+        const columns = (db.pragma('table_info(deposit_records_partial)') as Array<{ name: string }>).map(row => `"${row.name}"`).join(', ')
+        db.exec(`INSERT INTO deposit_records_partial (${columns}) SELECT ${columns} FROM deposit_records;
+          DROP TABLE deposit_records;
+          ALTER TABLE deposit_records_partial RENAME TO deposit_records;`)
+      }
+      const index = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_debt_transactions_deposit_id'")
+        .get() as { sql: string } | undefined
+      if (index?.sql.includes('UNIQUE')) db.exec('DROP INDEX idx_debt_transactions_deposit_id')
+      db.exec(indexesSql)
+      if (rebuild && (db.pragma('foreign_key_check') as Array<{ parent: string }>).some(row => row.parent === 'deposit_records')) {
+        throw new Error('定金分次抵扣迁移失败：存在外键异常，已回滚')
+      }
+    })()
+  } finally {
+    if (rebuild && foreignKeysEnabled) db.pragma('foreign_keys = ON')
   }
 }
 

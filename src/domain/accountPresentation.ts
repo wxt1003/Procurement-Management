@@ -13,6 +13,7 @@ export const DEPOSIT_STATUS_OPTIONS: { label: string, value: DepositStatus }[] =
 
 export const DEPOSIT_STATUS_FILTER_OPTIONS: { label: string, value: DepositStatus | '' }[] = [
   { label: '全部', value: '' },
+  { label: '部分抵扣', value: 'PARTIALLY_DEDUCTED' },
   ...DEPOSIT_STATUS_OPTIONS,
 ]
 
@@ -68,6 +69,7 @@ export function entryTypePillStyle(_type?: AccountEntryType | string) {
 }
 
 export function normalizeDepositStatus(status: unknown): DepositStatus {
+  if (status === 'PARTIALLY_DEDUCTED') return 'PARTIALLY_DEDUCTED'
   if (status === 'DEDUCTED') return 'DEDUCTED'
   if (status === 'REFUNDED') return 'REFUNDED'
   return 'PENDING_DEDUCTION'
@@ -75,6 +77,7 @@ export function normalizeDepositStatus(status: unknown): DepositStatus {
 
 export function depositStatusLabel(status: unknown) {
   const clean = normalizeDepositStatus(status)
+  if (clean === 'PARTIALLY_DEDUCTED') return '部分抵扣'
   if (clean === 'DEDUCTED') return '已抵扣'
   if (clean === 'REFUNDED') return '已退款'
   return '待抵扣'
@@ -109,6 +112,7 @@ export function depositStatusIcon(status: unknown): IconName {
 
 export function depositStatusPillStyle(status: unknown) {
   const palette: Record<DepositStatus, { bg: string, border: string, text: string, icon: string }> = {
+    PARTIALLY_DEDUCTED: { bg: '#FFF7ED', border: '#FED7AA', text: '#C2410C', icon: '#EA580C' },
     PENDING_DEDUCTION: { bg: '#FFF7ED', border: '#FED7AA', text: '#C2410C', icon: '#EA580C' },
     DEDUCTED: { bg: '#F0FDF4', border: '#DCFCE7', text: '#15803D', icon: '#16A34A' },
     REFUNDED: { bg: '#F3F4F6', border: '#E5E7EB', text: '#4B5563', icon: '#6B7280' },

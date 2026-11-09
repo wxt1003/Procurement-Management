@@ -30,6 +30,7 @@ import {
 } from './core'
 import {
   assertDebtDepositUniqueness,
+  migratePartialDebtDeposits,
   backfillAccountEntrySyncKeys,
   backfillDebtTransactionDepositIds,
   repairDebtLinkedDepositStatus,
@@ -257,8 +258,9 @@ export function runApiMigrations(
   relaxSalesItemUniqueness(db)
   releaseRejectedPurchaseRecords(db)
   migrateSpecProfileUnits(db)
-  assertDebtDepositUniqueness(db)
   migrateAccountMoneyToCents(db, dbPath, existingSchemaVersion, migrationBackupPath, indexesSql)
+  migratePartialDebtDeposits(db, indexesSql)
+  assertDebtDepositUniqueness(db)
   migrateAccountPaymentSeparation(db, existingSchemaVersion)
   // 要在金额换成分（migrateAccountMoneyToCents）之后：比对的是 deposit_amount_cents
   repairDebtLinkedDepositStatus(db)

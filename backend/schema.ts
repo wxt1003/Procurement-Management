@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261024
+export const CURRENT_SCHEMA_VERSION = 20261108
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -86,7 +86,7 @@ export const CREATE_DEPOSIT_RECORDS_TABLE_SQL = `
       CHECK (TRIM(order_no) <> ''),
       CHECK (typeof(deposit_amount_cents) = 'integer' AND deposit_amount_cents > 0),
       CHECK (TRIM(payment_method) <> ''),
-      CHECK (status IN ('PENDING_DEDUCTION', 'DEDUCTED', 'REFUNDED')),
+      CHECK (status IN ('PENDING_DEDUCTION', 'PARTIALLY_DEDUCTED', 'DEDUCTED', 'REFUNDED')),
       CHECK (origin IN ('MANUAL', 'ACCOUNT_ENTRY')),
       CHECK (typeof(version) = 'integer' AND version >= 1)
     );
@@ -1470,7 +1470,7 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
     CREATE INDEX IF NOT EXISTS idx_debt_transactions_date ON debt_transactions(date);
     CREATE INDEX IF NOT EXISTS idx_debt_transactions_deleted_at ON debt_transactions(deleted_at);
     CREATE INDEX IF NOT EXISTS idx_debt_transactions_deposit_order_no ON debt_transactions(deposit_order_no);
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_transactions_deposit_id ON debt_transactions(deposit_id)
+    CREATE INDEX IF NOT EXISTS idx_debt_transactions_deposit_id ON debt_transactions(deposit_id)
       WHERE deposit_id IS NOT NULL AND COALESCE(deleted_at, '') = '';
     CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_transactions_source ON debt_transactions(source_type, source_key) WHERE source_type <> '' AND source_key <> '';
     CREATE INDEX IF NOT EXISTS idx_quotes_quote_no ON quotes(quote_no);

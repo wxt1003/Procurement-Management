@@ -10,6 +10,7 @@ import InputNumber from 'primevue/inputnumber'
 import Textarea from 'primevue/textarea'
 import DatePicker from 'primevue/datepicker'
 import Button from 'primevue/button'
+import ToggleSwitch from 'primevue/toggleswitch'
 import { getPaymentMethods } from '../../services/settingsService'
 import { getDebtWriteOffSettings } from '../../services/debtService'
 import { DEBT_WRITE_OFF_REASONS } from '../../domain/ledgerPresentation'
@@ -24,6 +25,8 @@ interface PaymentPrefill {
   depositOrderNo?: string
   depositId?: number
   expectedDepositVersion?: number
+  depositAmount?: number
+  depositRemainingAmount?: number
   remark: string
 }
 
@@ -56,6 +59,8 @@ interface FormState {
   depositOrderNo: string
   depositId: number | null
   expectedDepositVersion: number | null
+  depositAmount: number
+  depositAvailable: number
   date: Date
   remark: string
   /** 减免原因（固定选项） */
@@ -70,17 +75,24 @@ interface FormState {
 const form = reactive<FormState>({
   debtType: 'order', orderSeq: '', orderDate: new Date(), expenseCategory: '运费',
   amount: null, method: '微信', depositOrderNo: '', depositId: null, expectedDepositVersion: null,
+  depositAmount: 0, depositAvailable: 0,
   date: new Date(), remark: '', writeOffReason: '抹零',
   settle: 'keep', waiveAmount: null, waiveTouched: false,
 })
 // Internal tab state - initialized from prop, but user can switch freely
 const currentMode = ref<DebtTxType>(props.mode)
+const depositEnabled = ref(false)
+const depositPickerErr = ref(false)
 const isReminderEdit = computed(() => props.editingTx?.sourceType === 'ACCOUNT_PAYMENT_REMINDER')
-const isDepositDeduction = computed(() => Boolean(
-  props.editingTx
-  && props.editingTx.type === 'PAYMENT'
-  && (props.editingTx.depositId || props.editingTx.depositOrderNo),
-))
+const isDepositDeduction = computed(() => currentMode.value === 'PAYMENT' && Boolean(form.depositId || form.depositOrderNo))
+const depositAvailableCents = computed(() => moneyToCents(form.depositAvailable))
+const editingSameDeposit = computed(() => Boolean(props.editingTx?.depositId && props.editingTx.depositId === form.depositId))
+const depositUsedCents = computed(() => moneyToCents(form.depositAmount) - depositAvailableCents.value
+  + (editingSameDeposit.value ? moneyToCents(props.editingTx?.amount) : 0))
+const depositLeftCents = computed(() => depositAvailableCents.value - moneyToCents(form.amount))
+const depositAmountError = computed(() => !isDepositDeduction.value ? ''
+  : moneyToCents(form.amount) <= 0 ? '本次抵扣金额须大于 0'
+    : depositLeftCents.value < 0 ? `不能超过可用余额 ¥${formatYuan(depositAvailableCents.value)}` : '')
 const amountInput = ref<any>(null)
 const orderSeqInput = ref<any>(null)
 const remarkInput = ref<any>(null)
@@ -140,6 +152,8 @@ function resetForm(resetMode = false) {
   methodErr.value = false
   writeOffRemarkErr.value = false
   waiveErr.value = ''
+  depositEnabled.value = false
+  depositPickerErr.value = false
   form.settle = 'keep'
   form.waiveAmount = null
   form.waiveTouched = false
@@ -159,6 +173,8 @@ function resetForm(resetMode = false) {
     form.depositOrderNo = props.editingTx.depositOrderNo || ''
     form.depositId = props.editingTx.depositId ?? null
     form.expectedDepositVersion = props.editingTx.expectedDepositVersion ?? null
+    form.depositAmount = props.editingTx.depositAmount ?? props.editingTx.amount
+    form.depositAvailable = centsToMoney(moneyToCents(props.editingTx.depositRemainingAmount ?? 0) + moneyToCents(props.editingTx.amount))
     form.date = new Date(`${props.editingTx.date}T00:00:00`)
     form.remark = props.editingTx.remark || ''
     form.writeOffReason = props.editingTx.writeOffReason || writeOffReasons.value[0] || '抹零'
@@ -173,6 +189,8 @@ function resetForm(resetMode = false) {
     form.depositOrderNo = ''
     form.depositId = null
     form.expectedDepositVersion = null
+    form.depositAmount = 0
+    form.depositAvailable = 0
     form.date = new Date()
     form.remark = ''
     form.writeOffReason = writeOffReasons.value[0] || '抹零'
@@ -203,6 +221,7 @@ function saveExpenseCategory() {
 }
 
 function onAmountInput(event: any) {
+  amountErr.value = false
   const val = event?.value ?? event?.target?.value
   if (val === undefined || val === null || val === '') {
     form.amount = null
@@ -240,9 +259,9 @@ function focusAmount(force = false) {
 function focusNextTxInput(current: 'amount' | 'orderSeq' | 'waive' | 'remark') {
   if (current === 'amount') {
     if (currentMode.value === 'DEBT' && form.debtType === 'order') focusInput(orderSeqInput)
-    // 收款还差钱：先停在「留作欠款 / 减免掉」，一回车就能决定剩下的钱
-    else if (currentMode.value === 'PAYMENT' && settleState.value === 'owing') {
-      nextTick(() => document.querySelector<HTMLButtonElement>('.dtx-settle-choice [aria-checked="true"]')?.focus())
+    // 收款还差钱：下一步可选择是否启用减免。
+    else if (currentMode.value === 'PAYMENT' && !props.editingTx && settleState.value === 'owing') {
+      nextTick(() => document.getElementById('dtx-waive-enabled')?.focus())
     } else focusInput(remarkInput)
     return
   }
@@ -263,7 +282,13 @@ function applyPaymentPrefill() {
   if (prefill.date) form.date = new Date(`${prefill.date}T00:00:00`)
   form.depositOrderNo = prefill.depositOrderNo || ''
   form.depositId = prefill.depositId ?? null
+  depositPickerErr.value = false
   form.expectedDepositVersion = prefill.expectedDepositVersion ?? null
+  form.depositAmount = prefill.depositAmount ?? prefill.amount
+  form.depositAvailable = prefill.depositRemainingAmount ?? prefill.amount
+  if (prefill.depositId) {
+    if (form.method && !paymentMethods.value.includes(form.method)) paymentMethods.value.push(form.method)
+  }
   form.remark = prefill.remark
   return true
 }
@@ -317,8 +342,30 @@ watch(() => props.paymentPrefill?.key, () => {
 // Switching tabs resets the volatile fields but keeps date/remark/amount for convenience
 function switchMode(m: DebtTxType) {
   if (isReminderEdit.value && m !== 'PAYMENT') return
+  if (props.editingTx?.depositId && m !== 'PAYMENT') return
   if (currentMode.value === m) return
+  if (isDepositDeduction.value) clearDeposit()
+  depositEnabled.value = false
+  selectSettle('keep')
   currentMode.value = m
+}
+
+function setDepositEnabled(enabled: boolean) {
+  depositEnabled.value = enabled
+  depositPickerErr.value = false
+}
+
+function clearDeposit() {
+  if (props.editingTx?.depositId) return
+  if (form.remark === `订单号：${form.depositOrderNo}`) form.remark = ''
+  form.depositId = null
+  form.depositOrderNo = ''
+  form.expectedDepositVersion = null
+  form.depositAmount = 0
+  form.depositAvailable = 0
+  form.amount = null
+  form.method = paymentMethods.value[0] || ''
+  amountErr.value = false
 }
 
 /** 页签只有记欠款 / 记收款；减免并进了收款，只在编辑一条减免时单独出现 */
@@ -362,18 +409,6 @@ function onWaiveInput(event: any) {
   waiveErr.value = ''
 }
 
-const SETTLE_OPTIONS = [
-  { value: 'keep', label: '保留欠款' },
-  { value: 'waive', label: '记减免' },
-] as const
-const SETTLE_VALUES = SETTLE_OPTIONS.map(option => option.value as string)
-function selectSettleValue(value: string) {
-  selectSettle(value === 'waive' ? 'waive' : 'keep')
-}
-
-/** 一次收款里减免超过这个数，除了复核再提醒一句「确认是坏账」 */
-const BIG_WRITE_OFF_CENTS = 50000
-
 /* ── 收款：这次收完账本还剩多少、剩下的怎么处理（结余条） ── */
 /** 记这笔之前账本还欠多少（分）；编辑时先把原来那笔撤掉 */
 const paymentBaseCents = computed(() => {
@@ -403,40 +438,14 @@ const settleState = computed<'edit' | 'owing' | 'done' | 'credit'>(() => {
 /** 减免金额输入框没改过时显示的数：等于还差的 */
 const waiveDisplay = computed(() =>
   form.waiveTouched ? form.waiveAmount : centsToMoney(Math.max(remainderCents.value, 0)))
-const waiveLeftCents = computed(() => remainderCents.value - waiveCents.value)
-/** 减免金额右边的一句说明（结果 / 复核 / 出错），单行定高，输数字时结余条高度不变 */
-const waiveFoot = computed(() => {
-  if (waiveErr.value) return { text: waiveErr.value, tone: 'error' }
-  if (waiveCents.value > remainderCents.value) {
-    return { text: `减免不能超过还差的 ¥${formatYuan(remainderCents.value)}`, tone: 'error' }
-  }
-  // 这行挨在减免金额输入框右边，地方只够一句：要复核就只说复核，结果看左上角的圆点和顶部「变动后」
-  if (waiveCents.value > BIG_WRITE_OFF_CENTS) return { text: '大额减免，确认是坏账；保存后要复核', tone: 'warn' }
-  if (writeOffThreshold.value != null && waiveCents.value > moneyToCents(writeOffThreshold.value)) {
-    return { text: `超过 ¥${writeOffThreshold.value.toLocaleString()}，保存后要管理员复核`, tone: 'warn' }
-  }
-  if (waiveLeftCents.value <= 0) return { text: '减免后账本清零', tone: '' }
-  return { text: waiveCents.value > 0 ? `减免后仍欠 ¥${formatYuan(waiveLeftCents.value)}` : '', tone: '' }
-})
 
-/**
- * 结余条左边的状态圆点，按「保存后账本」的结果着色：还欠 = 橙、清零 = 绿、结余 = 蓝。
- * 2026-10-28 按 ERPNext 的做法改：底色不再随状态变（以前选减免整条变橙），颜色只落在这一个圆点上
- */
-const settleTone = computed<'warn' | 'ok' | 'info'>(() => {
-  if (waiving.value) return waiveLeftCents.value <= 0 ? 'ok' : 'warn'
-  if (settleState.value === 'done') return 'ok'
-  if (settleState.value === 'credit') return 'info'
-  if (settleState.value === 'edit') return previewBalance.value === 0 ? 'ok' : previewBalance.value < 0 ? 'info' : 'warn'
-  return 'warn'
-})
 const settleNote = computed(() => {
   if (settleState.value === 'edit') return '编辑一次只改这一条收款；要补减免，回账本新记一笔'
   if (settleState.value === 'done') return '没有剩下的钱要处理'
   if (settleState.value === 'credit') return '多收的钱留在账本上，显示为客户结余'
   return paidCents.value > 0
     ? `保存后账本还欠 ¥${formatYuan(remainderCents.value)}，下次收款再结`
-    : '先输入实收；不收钱、只减免（坏账、整单折让）就选「记减免」'
+    : '不收钱、只减免时，可直接填写减免金额和原因'
 })
 
 function formatYuan(cents: number) {
@@ -524,7 +533,7 @@ const currentTabKey = computed(() => {
 })
 
 const amountLabel = computed(() =>
-  currentMode.value === 'PAYMENT' ? '实收金额' : currentMode.value === 'WRITE_OFF' ? '减免金额' : '金额')
+  isDepositDeduction.value ? '本次抵扣' : currentMode.value === 'PAYMENT' ? '实收金额' : currentMode.value === 'WRITE_OFF' ? '减免金额' : '金额')
 const remarkRequired = computed(() =>
   (currentMode.value === 'WRITE_OFF' || waiving.value) && form.writeOffReason === '其他')
 const remarkPlaceholder = computed(() => {
@@ -567,15 +576,21 @@ function toIsoDate(d: Date) {
 
 function doSave(closeAfterSave: boolean) {
   if (!props.ledger) return
+  depositPickerErr.value = currentMode.value === 'PAYMENT' && depositEnabled.value && !isDepositDeduction.value
+  if (depositPickerErr.value) {
+    nextTick(() => document.querySelector<HTMLButtonElement>('.dtx-deposit-pick')?.focus())
+    return
+  }
   const amt = Number(form.amount) || 0
   const mode = currentMode.value
   amountErr.value = (mode === 'DEBT' && amt === 0)
     || (mode === 'WRITE_OFF' && amt <= 0)
     || (mode === 'PAYMENT' && amt <= 0 && !waiving.value)
+    || Boolean(depositAmountError.value)
   orderSeqErr.value = mode === 'DEBT' && form.debtType === 'order' && !form.orderSeq.trim()
   methodErr.value = mode === 'PAYMENT' && amt > 0 && !form.method
   waiveErr.value = !waiving.value ? ''
-    : waiveCents.value <= 0 ? '减免金额要大于 0；不减免就选「保留欠款」'
+    : waiveCents.value <= 0 ? '减免金额要大于 0；不减免可关闭减免开关'
       : waiveCents.value > remainderCents.value ? `减免不能超过还差的 ¥${formatYuan(remainderCents.value)}`
         : ''
   writeOffRemarkErr.value = remarkRequired.value && !form.remark.trim()
@@ -709,7 +724,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                   :aria-selected="currentMode === 'DEBT'"
                   :tabindex="currentMode === 'DEBT' ? 0 : -1"
                   :class="{ active: currentMode === 'DEBT' }"
-                  :disabled="isReminderEdit"
+                  :disabled="isReminderEdit || Boolean(editingTx?.depositId)"
                   @keydown="onModeTabKeydown"
                   @click="switchMode('DEBT')">
             <FluentIcon name="receipt" :size="16" class="dtx-tab-icon" />
@@ -728,18 +743,26 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
       </div>
 
       <!-- Amount Input (Big) -->
-      <div class="dtx-field">
+      <div class="dtx-field dtx-amount-field">
         <div class="dtx-lbl-row">
-          <label class="dtx-lbl">{{ amountLabel }}</label>
-          <span v-if="onlyWaive" class="dtx-lbl-aside">只减免，不收钱</span>
+          <div class="dtx-lbl-left">
+            <label class="dtx-lbl">{{ amountLabel }}</label>
+            <span v-if="onlyWaive" class="dtx-lbl-aside">只减免，不收钱</span>
+          </div>
+          <div v-if="currentMode === 'PAYMENT' && (!editingTx || isDepositDeduction)" class="dtx-feature-toggle">
+            <label for="dtx-deposit-enabled">定金分次抵扣</label>
+            <ToggleSwitch :model-value="depositEnabled" input-id="dtx-deposit-enabled"
+                          aria-controls="dtx-deposit-card"
+                          @update:model-value="setDepositEnabled" />
+          </div>
         </div>
-        <div class="dtx-amount-wrap" :class="{ 'is-invalid': amountErr }">
+        <div class="dtx-amount-wrap" :class="{ 'is-invalid': amountErr || Boolean(depositAmountError) }">
           <span class="dtx-amount-yen">¥</span>
           <InputNumber ref="amountInput" v-model="form.amount"
                        :min="currentMode !== 'DEBT' ? 0 : undefined" :max-fraction-digits="2"
                        :placeholder="onlyWaive ? '不收钱可以不填' : '输入金额'" mode="decimal" :use-grouping="false"
                        :show-buttons="false" class="dtx-amount-num"
-                       :disabled="isReminderEdit || isDepositDeduction"
+                       :disabled="isReminderEdit"
                        :update-on-input="true"
                        @input="onAmountInput"
                        :pt="{ pcInputText: { root: { autofocus: true } } }"
@@ -750,11 +773,120 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
             <span>{{ form.debtType === 'order' ? '费用' : '单据号' }}</span>
           </button>
           <button v-if="currentMode === 'PAYMENT' && (!editingTx || isDepositDeduction)"
-                  type="button" class="dtx-deposit-btn"
+                  type="button" class="dtx-deposit-btn" :class="{ 'is-active': isDepositDeduction }"
                   @click="emit('openDepositPicker')">
             <FluentIcon name="money" :size="12" />
-            <span>{{ isDepositDeduction ? '更换定金' : '定金' }}</span>
+            <span>定金</span>
           </button>
+        </div>
+
+        <!-- 右侧吸附式黄色信息框：单个信息框承载定金分次抵扣与减免，双开时合并展示并平滑向下展开 -->
+        <div v-if="currentMode === 'PAYMENT' && (depositEnabled || (!editingTx && form.settle === 'waive'))"
+             class="dtx-side-dock"
+             :class="{ 'is-waive-only': !depositEnabled && form.settle === 'waive' }">
+          <div class="dtx-subdialog" aria-live="polite">
+            <!-- 分区 1：定金分次抵扣（无标题栏，超链接按钮） -->
+            <Transition name="dtx-callout-expand">
+              <div v-if="depositEnabled" id="dtx-deposit-card" class="dtx-callout-sec">
+                <div class="dtx-callout-sec-inner">
+                  <div v-if="!isDepositDeduction" class="dtx-deposit-empty">
+                    <span>选择一笔定金，填写本次抵扣金额</span>
+                    <button type="button" class="dtx-deposit-pick dtx-link-btn" @click="emit('openDepositPicker')">选择定金</button>
+                    <small v-if="depositPickerErr" class="dtx-feature-error">请先选择用于抵扣的定金</small>
+                  </div>
+                  <div v-else class="dtx-deposit-summary">
+                    <div class="dtx-callout-row" role="group" aria-label="原定金信息">
+                      <span class="dtx-deposit-source">
+                        <span :title="form.depositOrderNo">定金 <b>{{ form.depositOrderNo || '定金记录' }}</b></span>
+                        <span v-if="form.method" class="dtx-deposit-method">（{{ form.method }}）</span>
+                      </span>
+                      <span class="dtx-callout-links">
+                        <button type="button" class="dtx-deposit-change dtx-link-btn" @click="emit('openDepositPicker')">更换定金</button>
+                        <button v-if="!editingTx" type="button" class="dtx-link-btn is-muted" @click="clearDeposit">取消抵扣</button>
+                      </span>
+                    </div>
+
+                    <div class="dtx-callout-row" role="group" aria-label="本次抵扣余额">
+                      <span>
+                        本次可用{{ editingSameDeposit ? '（含原抵扣）' : '' }}
+                        <b class="dtx-callout-em">¥{{ formatYuan(depositAvailableCents) }}</b>
+                      </span>
+                      <span class="dtx-callout-links" role="group" aria-label="快捷填入抵扣金额">
+                        <button v-if="paymentBaseCents > 0 && paymentBaseCents < depositAvailableCents"
+                                type="button" class="dtx-link-btn"
+                                :class="{ active: moneyToCents(form.amount) === paymentBaseCents }"
+                                @click="form.amount = centsToMoney(paymentBaseCents); amountErr = false">
+                          抵完欠款
+                        </button>
+                        <button type="button" class="dtx-link-btn"
+                                :class="{ active: moneyToCents(form.amount) === depositAvailableCents }"
+                                @click="form.amount = form.depositAvailable; amountErr = false">
+                          使用全部余额
+                        </button>
+                      </span>
+                    </div>
+
+                    <div class="dtx-callout-row is-sub">
+                      <span>原额 ¥{{ formatYuan(moneyToCents(form.depositAmount)) }} · 已抵 ¥{{ formatYuan(Math.max(0, depositUsedCents)) }}</span>
+                      <span :class="{ 'dtx-callout-err': Boolean(depositAmountError) }">
+                        {{ depositAmountError || (depositLeftCents === 0 ? '抵扣后定金池清零' : `抵扣后余 ¥${formatYuan(depositLeftCents)}`) }}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </Transition>
+
+            <!-- 分区 2：减免（双开时合并在同一个黄色信息框内平滑向下展开） -->
+            <Transition name="dtx-callout-expand">
+              <div v-if="!editingTx && form.settle === 'waive'"
+                   id="dtx-waive-card"
+                   class="dtx-callout-sec"
+                   :class="{ 'is-merged': depositEnabled }">
+                <div class="dtx-callout-sec-inner dtx-settle">
+                  <div class="dtx-callout-row">
+                    <span class="dtx-settle-msg">
+                      <template v-if="settleState === 'owing'">
+                        {{ paidCents > 0 ? '还差' : '账本待收' }} <b>¥{{ formatYuan(remainderCents) }}</b> 没收
+                      </template>
+                      <template v-else-if="settleState === 'done'"><b>收齐了</b>，保存后账本清零</template>
+                      <template v-else-if="settleState === 'credit'">多收 <b>¥{{ formatYuan(remainderCents) }}</b>，保存后形成客户结余</template>
+                      <template v-else-if="previewBalance === 0">改完后账本<b>清零</b></template>
+                      <template v-else-if="previewBalance < 0">改完后形成客户结余 <b>¥{{ Math.abs(previewBalance).toLocaleString() }}</b></template>
+                      <template v-else>改完后账本还欠 <b>¥{{ previewBalance.toLocaleString() }}</b></template>
+                    </span>
+                  </div>
+                  <div v-if="waiving" class="dtx-waive">
+                    <div class="dtx-waive-row">
+                      <label class="dtx-waive-lbl" for="dtx-waive-amount">减免金额</label>
+                      <span class="dtx-waive-amt" :class="{ 'is-invalid': waiveErr || waiveCents > remainderCents }" title="默认等于还差的数，可以改小">
+                        <span class="dtx-waive-yen">¥</span>
+                        <InputNumber ref="waiveInput" :model-value="waiveDisplay" :min="0" :max-fraction-digits="2"
+                                     mode="decimal" :use-grouping="false" :update-on-input="true"
+                                     input-id="dtx-waive-amount" class="dtx-waive-num"
+                                     @input="onWaiveInput"
+                                     @keydown.enter.prevent="focusNextTxInput('waive')" />
+                      </span>
+                    </div>
+                    <div class="dtx-waive-row">
+                      <span class="dtx-waive-lbl">减免原因</span>
+                      <span class="dtx-waive-reasons" role="radiogroup" aria-label="减免原因">
+                        <button v-for="r in writeOffReasons" :key="r" type="button"
+                                :class="['dtx-waive-reason', 'dtx-link-btn', { active: form.writeOffReason === r }]"
+                                role="radio" :aria-checked="form.writeOffReason === r"
+                                :tabindex="form.writeOffReason === r ? 0 : -1"
+                                @keydown="onOptionRadioKeydown($event, writeOffReasons, r, selectWriteOffReason, '.dtx-waive-reason')"
+                                @click="selectWriteOffReason(r)">
+                          {{ r }}
+                        </button>
+                      </span>
+                    </div>
+                  </div>
+                  <span v-else class="dtx-settle-note">{{ settleNote }}</span>
+                </div>
+              </div>
+            </Transition>
+          </div>
         </div>
       </div>
 
@@ -849,90 +981,41 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
             </div>
           </div>
 
-          <!-- Panel 3: Payment Methods (收款方式) + 结余条：和收款方式一起切进切出，不分两步跳 -->
+          <!-- Panel 3: Payment Methods (收款方式)：右上角挂「减免」开关，展开内容在右侧副弹窗 -->
           <div v-else-if="currentTabKey === 'payment'" key="tab-payment" class="dtx-tab-panel is-payment">
             <div class="dtx-field">
-            <label class="dtx-lbl">
-              收款方式（可以在系统设置中管理）
-              <span v-if="onlyWaive" class="dtx-lbl-hint">只减免不用选</span>
-              <span v-else class="dtx-req">*</span>
-            </label>
-            <div class="dtx-pill-grid" role="radiogroup" aria-label="收款方式">
-              <button v-for="m in paymentMethods" :key="m" type="button"
-                      :class="['dtx-pill', 'payment-pill', { active: form.method === m && !onlyWaive }]"
-                      role="radio" :aria-checked="form.method === m && !onlyWaive"
-                      :tabindex="form.method === m ? 0 : -1"
-                      :disabled="isDepositDeduction || onlyWaive"
-                      @keydown="onOptionRadioKeydown($event, paymentMethods, m, selectPaymentMethod, '.payment-pill')"
-                      @click="selectPaymentMethod(m)">
-                {{ m }}
-                <span v-if="isMethodMismatch(m)" v-tooltip.top="'和每日流水付款方式不一致'"
-                      class="dtx-pill-mismatch" aria-label="和每日流水付款方式不一致">!</span>
-              </button>
-              <span v-if="!paymentMethods.length" class="dtx-pill-empty">未配置付款方式，请前往系统设置添加</span>
-            </div>
-            <small v-if="methodErr" class="dtx-order-error">
-              <FluentIcon name="warning" :size="12" />请选择收款方式
-            </small>
-            </div>
-
-          <!-- 结余条：这次收完账本还剩多少、剩下的怎么处理（留作欠款 / 一并减免） -->
-          <div class="dtx-settle">
-            <div class="dtx-settle-top">
-              <span class="dtx-settle-dot" :class="`is-${settleTone}`" aria-hidden="true" />
-              <span class="dtx-settle-msg">
-                <template v-if="settleState === 'owing'">
-                  {{ paidCents > 0 ? '还差' : '账本待收' }} <b>¥{{ formatYuan(remainderCents) }}</b> 没收
-                </template>
-                <template v-else-if="settleState === 'done'"><b>收齐了</b>，保存后账本清零</template>
-                <template v-else-if="settleState === 'credit'">多收 <b>¥{{ formatYuan(remainderCents) }}</b>，保存后形成客户结余</template>
-                <template v-else-if="previewBalance === 0">改完后账本<b>清零</b></template>
-                <template v-else-if="previewBalance < 0">改完后形成客户结余 <b>¥{{ Math.abs(previewBalance).toLocaleString() }}</b></template>
-                <template v-else>改完后账本还欠 <b>¥{{ previewBalance.toLocaleString() }}</b></template>
-              </span>
-              <span v-if="settleState === 'owing'" class="dtx-settle-choice" role="radiogroup" aria-label="剩下的钱怎么处理">
-                <button v-for="option in SETTLE_OPTIONS" :key="option.value" type="button"
-                        :class="['dtx-settle-opt', `opt-${option.value}`]"
-                        role="radio" :aria-checked="form.settle === option.value"
-                        :tabindex="form.settle === option.value ? 0 : -1"
-                        @keydown="onOptionRadioKeydown($event, SETTLE_VALUES, form.settle, selectSettleValue, '.dtx-settle-opt')"
-                        @click="selectSettle(option.value)">
-                  {{ option.label }}
+              <div class="dtx-lbl-row">
+                <label class="dtx-lbl">
+                  {{ isDepositDeduction ? '原定金收款方式' : '收款方式（可以在系统设置中管理）' }}
+                  <span v-if="onlyWaive" class="dtx-lbl-hint">只减免不用选</span>
+                  <span v-else class="dtx-req">*</span>
+                </label>
+                <div v-if="!editingTx" class="dtx-feature-toggle">
+                  <label for="dtx-waive-enabled">减免</label>
+                  <ToggleSwitch :model-value="form.settle === 'waive'" input-id="dtx-waive-enabled"
+                                aria-controls="dtx-waive-card"
+                                :disabled="remainderCents <= 0 && form.settle !== 'waive'"
+                                @update:model-value="selectSettle($event ? 'waive' : 'keep')" />
+                </div>
+              </div>
+              <div class="dtx-pill-grid" role="radiogroup" aria-label="收款方式">
+                <button v-for="m in paymentMethods" :key="m" type="button"
+                        :class="['dtx-pill', 'payment-pill', { active: form.method === m && !onlyWaive }]"
+                        role="radio" :aria-checked="form.method === m && !onlyWaive"
+                        :tabindex="form.method === m ? 0 : -1"
+                        :disabled="isDepositDeduction || onlyWaive"
+                        @keydown="onOptionRadioKeydown($event, paymentMethods, m, selectPaymentMethod, '.payment-pill')"
+                        @click="selectPaymentMethod(m)">
+                  {{ m }}
+                  <span v-if="isMethodMismatch(m)" v-tooltip.top="'和每日流水付款方式不一致'"
+                        class="dtx-pill-mismatch" aria-label="和每日流水付款方式不一致">!</span>
                 </button>
-              </span>
-            </div>
-            <!-- 记减免：像 ERPNext 的表单一样一行一个字段，左边是字段名，右边是控件 -->
-            <div v-if="waiving" class="dtx-waive">
-              <div class="dtx-waive-row">
-                <label class="dtx-waive-lbl" for="dtx-waive-amount">减免金额</label>
-                <span class="dtx-waive-amt" :class="{ 'is-invalid': waiveErr }" title="默认等于还差的数，可以改小">
-                  <span class="dtx-waive-yen">¥</span>
-                  <InputNumber ref="waiveInput" :model-value="waiveDisplay" :min="0" :max-fraction-digits="2"
-                               mode="decimal" :use-grouping="false" :update-on-input="true"
-                               input-id="dtx-waive-amount" class="dtx-waive-num"
-                               @input="onWaiveInput"
-                               @keydown.enter.prevent="focusNextTxInput('waive')" />
-                </span>
-                <span class="dtx-waive-foot" :class="waiveFoot.tone ? `is-${waiveFoot.tone}` : ''" :title="waiveFoot.text">
-                  {{ waiveFoot.text }}
-                </span>
+                <span v-if="!paymentMethods.length" class="dtx-pill-empty">未配置付款方式，请前往系统设置添加</span>
               </div>
-              <div class="dtx-waive-row">
-                <span class="dtx-waive-lbl">减免原因</span>
-                <span class="dtx-waive-reasons" role="radiogroup" aria-label="减免原因">
-                  <button v-for="r in writeOffReasons" :key="r" type="button"
-                          :class="['dtx-waive-reason', { active: form.writeOffReason === r }]"
-                          role="radio" :aria-checked="form.writeOffReason === r"
-                          :tabindex="form.writeOffReason === r ? 0 : -1"
-                          @keydown="onOptionRadioKeydown($event, writeOffReasons, r, selectWriteOffReason, '.dtx-waive-reason')"
-                          @click="selectWriteOffReason(r)">
-                    {{ r }}
-                  </button>
-                </span>
-              </div>
+              <small v-if="methodErr" class="dtx-order-error">
+                <FluentIcon name="warning" :size="12" />请选择收款方式
+              </small>
             </div>
-            <span v-else class="dtx-settle-note">{{ settleNote }}</span>
-          </div>
           </div>
         </Transition>
       </div>
@@ -945,7 +1028,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
           <span v-else class="dtx-lbl-hint">(选填)</span>
         </label>
         <Textarea ref="remarkInput" v-model="form.remark"
-                  :placeholder="remarkPlaceholder" rows="3"
+                  :placeholder="remarkPlaceholder" rows="1"
                   :auto-resize="Boolean(editingTx)" class="dtx-full dtx-remark" :class="{ 'p-invalid': writeOffRemarkErr }"
                   @keydown.enter.prevent="focusNextTxInput('remark')" />
         <small v-if="writeOffRemarkErr" class="dtx-order-error">
@@ -981,6 +1064,228 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 </template>
 
 <style scoped>
+/* ── Label 行右侧内联 Switch 开关与右侧吸附式副弹窗（定金分次抵扣 / 减免） ── */
+.dtx-amount-field {
+  position: relative;
+}
+
+.dtx-lbl-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dtx-feature-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.dtx-feature-toggle label {
+  color: var(--fui-text-2);
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  line-height: 16px;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* 右侧吸附式黄色信息框容器：
+   · 默认 top: 0 与「实收金额 / 定金分次抵扣」Switch 行平齐；
+   · 仅开启减免时（.is-waive-only），top: 88px 与下方「收款方式 / 减免」Switch 行平齐；
+   · 两个开关同时开启时，合并在同一个 .dtx-subdialog 内，新开启的一块通过 grid-template-rows (0fr -> 1fr) 缓缓向下展开。 */
+.dtx-side-dock {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 32px);
+  z-index: var(--fui-z-popover);
+  width: 348px;
+  transition: top 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dtx-side-dock.is-waive-only {
+  top: 88px;
+}
+
+.dtx-subdialog {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--fui-warning-stroke);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-warning-bg);
+  box-shadow: var(--fui-shadow-flyout);
+  color: var(--fui-text-2);
+  font-size: var(--fui-fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 左上角指向主弹窗的尖角 */
+.dtx-subdialog::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: -5px;
+  width: 8px;
+  height: 8px;
+  background-color: var(--fui-warning-bg);
+  border-left: 1px solid var(--fui-warning-stroke);
+  border-bottom: 1px solid var(--fui-warning-stroke);
+  transform: rotate(45deg);
+}
+
+/* 合并信息框内的可展开分区（0fr -> 1fr 平滑高度过渡） */
+.dtx-callout-sec {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    margin-top 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    padding-top 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.24s ease;
+}
+
+.dtx-callout-sec.is-merged {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--fui-warning-stroke);
+}
+
+.dtx-callout-sec-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.dtx-callout-expand-enter-active,
+.dtx-callout-expand-leave-active {
+  transition:
+    grid-template-rows 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.2s ease,
+    margin-top 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    padding-top 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.2s ease;
+}
+
+.dtx-callout-expand-enter-from,
+.dtx-callout-expand-leave-to {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: 0;
+  padding-top: 0;
+  border-top-color: transparent;
+}
+
+.dtx-deposit-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--fui-text-2);
+  font-size: var(--fui-fs-sm);
+}
+
+.dtx-feature-error {
+  flex-basis: 100%;
+  color: var(--fui-danger-fg);
+  font-size: var(--fui-fs-xs);
+}
+
+/* ── 黄色信息框通用行与超链接按钮 ── */
+.dtx-deposit-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dtx-callout-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.dtx-callout-row.is-sub {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+.dtx-deposit-source {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dtx-deposit-source b {
+  font-weight: 600;
+  font-family: var(--fui-font-number);
+  color: var(--fui-text-1);
+}
+
+.dtx-deposit-method {
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+}
+
+.dtx-callout-em {
+  color: var(--fui-text-1);
+  font-weight: 600;
+  font-family: var(--fui-font-number);
+}
+
+.dtx-callout-err {
+  color: var(--fui-danger-fg);
+  font-weight: 500;
+}
+
+.dtx-callout-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dtx-link-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fui-brand);
+  font-family: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dtx-link-btn:hover,
+.dtx-link-btn.active {
+  color: var(--fui-brand-hover);
+  font-weight: 600;
+}
+
+.dtx-link-btn.is-muted {
+  color: var(--fui-text-3);
+}
+
+.dtx-link-btn.is-muted:hover {
+  color: var(--fui-danger-fg);
+}
+
+.dtx-link-btn:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
+  border-radius: var(--fui-radius-sm);
+}
 /* ═══════════════════════════════════════════════════
    FLUENT 2 DEBT TRANSACTION MODAL SPECIFICATION STYLES
 ═══════════════════════════════════════════════════ */
@@ -988,7 +1293,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 /* ── 1. Dialog Container Overrides (portal-rendered) ── */
 :global(.tx-dialog) {
   border-radius: var(--fui-radius-lg, 8px);
-  overflow: hidden;
+  overflow: visible;
   box-shadow: var(--fui-shadow-dialog, 0 0 8px rgba(0, 0, 0, 0.12), 0 16px 32px rgba(0, 0, 0, 0.16));
   border: 1px solid var(--fui-stroke-2, #E0E0E0);
   background-color: var(--fui-neutral-bg-1, #FFFFFF);
@@ -998,6 +1303,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 :global(.dtx-hd) {
   padding: 16px 24px 12px !important;
   border-bottom: none;
+  border-top-left-radius: var(--fui-radius-lg);
+  border-top-right-radius: var(--fui-radius-lg);
   background-color: var(--fui-neutral-bg-1, #FFFFFF);
 }
 
@@ -1029,7 +1336,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   padding: 0;
   margin: 0;
   width: 100%;
-  overflow-x: hidden;
+  overflow: visible;
   background-color: var(--fui-neutral-bg-1, #FFFFFF);
 }
 
@@ -1040,6 +1347,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   gap: 12px;
   padding: 12px 24px !important;
   border-top: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border-bottom-left-radius: var(--fui-radius-lg);
+  border-bottom-right-radius: var(--fui-radius-lg);
   background-color: var(--fui-neutral-bg-2, #FAFAFA);
 }
 
@@ -1251,24 +1560,18 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   gap: 12px;
 }
 
-/* 新建时能切「记欠款 / 记收款」、点「减免掉」：正文至少有最高那种（收款 + 减免）的高度，
-   内容少的状态由备注框拉长补齐，切换时弹窗不忽高忽低。编辑时不能切，按内容走。 */
+/* 固定主弹窗与中部页签区高度：【记欠款】【记收款】来回切换时弹窗高度与下方备注框位置保持恒定 */
 .dtx-body.is-fixed {
-  min-height: 458px;
-}
-
-.dtx-body.is-fixed .dtx-remark-field {
-  flex: 1 1 auto;
+  min-height: 400px;
 }
 
 .dtx-body.is-fixed :deep(.dtx-remark) {
-  flex: 1 1 auto;
-  min-height: 64px;
   resize: none;
 }
 
 .dtx-tab-container {
   position: relative;
+  min-height: 102px;
 }
 
 .dtx-tab-panel {
@@ -1277,6 +1580,12 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   flex-direction: column;
   justify-content: flex-start;
   gap: 6px;
+}
+
+.dtx-tab-panel > .dtx-lbl {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 
 .dtx-tab-panel.is-payment {
@@ -1582,20 +1891,26 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   width: 104px;
   flex-shrink: 0;
   padding: 0 12px;
-  background-color: var(--fui-success-bg, #DFF6DD);
+  background-color: var(--fui-neutral-bg-2);
   border: none;
-  border-left: 1px solid var(--fui-success-stroke, #B1E5AF);
-  color: var(--fui-success-fg, #0E700E);
+  border-left: 1px solid var(--fui-stroke-2);
+  color: var(--fui-brand);
   font-family: inherit;
   font-size: var(--fui-fs-sm);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.dtx-deposit-btn.is-active {
+  color: var(--fui-text-2);
+  font-weight: 500;
 }
 
 .dtx-deposit-btn:hover {
-  background-color: var(--fui-success-stroke);
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
 }
 
 .dtx-deposit-btn i {
@@ -1613,7 +1928,9 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 16px;
+  gap: 8px;
+  height: 24px;
+  min-height: 24px;
 }
 
 .dtx-lbl {
@@ -1628,44 +1945,17 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   color: var(--fui-text-3, #616161);
 }
 
-/* ── 结余条：收完这笔账本还剩多少、剩下的怎么处理（2026-10-23，原型 debt-tx-v4.html） ──
-   2026-10-28 按 ERPNext 的表单思路重排：
-   · 底色始终中性，状态只用左上角一个圆点表示（ERPNext 的 indicator），不再整条变橙 / 变绿；
-   · 「保留欠款 / 记减免」是普通分段开关，两个选项选中时样子一样，不用颜色暗示哪个「危险」；
-   · 记减免时展开成两行字段：左边字段名、右边控件，金额右对齐、等宽数字，说明紧跟在金额后面。 */
+/* ── 减免黄色信息框（与定金分次抵扣共用 .dtx-subdialog 外壳，吸附在主弹窗右侧） ── */
 .dtx-settle {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 12px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background-color: var(--fui-neutral-bg-2);
 }
-
-.dtx-settle-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  min-width: 0;
-}
-
-.dtx-settle-dot {
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--fui-radius-full);
-  background-color: var(--fui-warning-fg);
-}
-
-.dtx-settle-dot.is-ok { background-color: var(--fui-success-fg); }
-.dtx-settle-dot.is-info { background-color: var(--fui-info-fg); }
 
 .dtx-settle-msg {
   flex: 1;
   min-width: 0;
-  font-size: var(--fui-fs-base);
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-2);
   white-space: nowrap;
   overflow: hidden;
@@ -1679,74 +1969,30 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   color: var(--fui-text-1);
 }
 
-/* 分段开关：灰色轨道，选中的一格是白底实字 */
-.dtx-settle-choice {
-  display: inline-flex;
-  flex-shrink: 0;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--fui-radius-md);
-  background-color: var(--fui-neutral-bg-4);
-}
-
-.dtx-settle-opt {
-  height: 24px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: var(--fui-radius-sm);
-  background: transparent;
-  color: var(--fui-text-3);
-  font-family: inherit;
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-
-.dtx-settle-opt:hover:not([aria-checked="true"]) {
-  color: var(--fui-text-1);
-}
-
-.dtx-settle-opt[aria-checked="true"] {
-  border-color: var(--fui-stroke-2);
-  background-color: var(--fui-neutral-bg-1);
-  color: var(--fui-text-1);
-  font-weight: 600;
-}
-
-/* 说明文字和状态文字左对齐（让出圆点 + 间距的 16px） */
 .dtx-settle-note {
-  padding-left: 16px;
-  font-size: var(--fui-fs-sm);
-  line-height: 16px;
+  font-size: var(--fui-fs-xs);
+  line-height: 1.4;
   color: var(--fui-text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .dtx-waive {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--fui-stroke-2);
 }
 
 .dtx-waive-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 28px;
+  min-height: 24px;
   min-width: 0;
 }
 
 .dtx-waive-lbl {
   flex-shrink: 0;
-  width: 56px;
-  padding-left: 16px;
-  box-sizing: content-box;
-  font-size: var(--fui-fs-sm);
+  width: 52px;
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
@@ -1754,11 +2000,11 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  width: 120px;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-md);
+  width: 108px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--fui-warning-stroke);
+  border-radius: var(--fui-radius-sm);
   background-color: var(--fui-neutral-bg-1);
   box-sizing: border-box;
   transition: border-color 0.12s ease;
@@ -1769,7 +2015,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 .dtx-waive-yen {
   margin-right: 4px;
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
@@ -1793,62 +2039,34 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   text-align: right;
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
-  font-size: var(--fui-fs-base);
+  font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-1);
 }
 
-.dtx-waive-foot {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fui-fs-xs);
-  color: var(--fui-text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dtx-waive-foot.is-warn { color: var(--fui-warning-fg); font-weight: 500; }
-.dtx-waive-foot.is-error { color: var(--fui-danger-fg); font-weight: 500; }
-
 .dtx-waive-reasons {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 
-/* 原因是次要选择：选中用浅底 + 主色描边，不用实心填充，免得比上面的收款方式还抢眼 */
-.dtx-waive-reason {
-  height: 24px;
-  padding: 0 10px;
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-md);
-  background-color: var(--fui-neutral-bg-1);
+/* 减免原因超链接样式：未选中低饱和，选中加粗带下划线 */
+.dtx-waive-reason.dtx-link-btn {
   color: var(--fui-text-2);
-  font-family: inherit;
-  font-size: var(--fui-fs-sm);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+  text-decoration: none;
 }
 
-.dtx-waive-reason:hover:not(.active) {
-  border-color: var(--fui-brand);
+.dtx-waive-reason.dtx-link-btn:hover {
   color: var(--fui-brand);
+  text-decoration: underline;
 }
 
-.dtx-waive-reason.active {
-  border-color: var(--fui-brand);
-  background-color: var(--fui-brand-subtle);
+.dtx-waive-reason.dtx-link-btn.active {
   color: var(--fui-brand);
   font-weight: 600;
-}
-
-.dtx-settle-opt:focus-visible,
-.dtx-waive-reason:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1);
-  outline-offset: 1px;
+  text-decoration: underline;
 }
 
 .dtx-calc-split {
@@ -2219,16 +2437,19 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 /* ── 10. Remarks Field ── */
-:deep(textarea.p-inputtextarea) {
+:deep(textarea.p-inputtextarea),
+:deep(textarea.p-textarea),
+:deep(textarea.dtx-remark) {
   border: 1px solid var(--fui-stroke-1, #D1D1D1) !important;
   border-radius: var(--fui-radius-md, 4px) !important;
   color: var(--fui-text-1, #242424) !important;
   background-color: var(--fui-neutral-bg-1, #FFFFFF) !important;
   font-size: var(--fui-fs-base) !important;
   font-weight: 400 !important;
-  padding: 8px 12px !important;
-  min-height: 72px;
-  line-height: 1.5;
+  padding: 6px 12px !important;
+  height: 96px;
+  min-height: 96px;
+  line-height: 1.4;
   resize: vertical;
   box-shadow: none !important;
   transition: border-color 0.12s ease;
@@ -2396,6 +2617,15 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 /* ── 13. Responsive ── */
+@media (max-width: 1180px) {
+  .dtx-side-dock,
+  .dtx-side-dock.is-waive-only {
+    position: static;
+    width: 100%;
+    margin-top: 6px;
+  }
+}
+
 @media (max-width: 680px) {
   :global(.dtx-hd) { padding: 12px 16px 10px !important; }
   :global(.dtx-ft) { padding: 12px 16px !important; flex-wrap: wrap; }

@@ -1,4 +1,4 @@
-export type DepositStatus = 'PENDING_DEDUCTION' | 'DEDUCTED' | 'REFUNDED'
+export type DepositStatus = 'PENDING_DEDUCTION' | 'PARTIALLY_DEDUCTED' | 'DEDUCTED' | 'REFUNDED'
 export type TodoStatus = 'TODO' | 'IN_PROGRESS' | 'DONE'
 export type TodoPriority = 'HIGH' | 'MEDIUM' | 'LOW'
 export type AttendanceStatus = 'FULL' | 'HALF' | 'REST'

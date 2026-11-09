@@ -66,10 +66,10 @@ export function createDeposits(deps: DepositsDeps) {
   const depositEditorGuard = new LatestRequestGuard()
   const depositTargetRow = computed(() => findRowBySyncKey(depositTargetSyncKey.value))
   const activeDeposits = computed(() =>
-    deposits.value.filter(item => normalizeDepositStatus(item.status) === 'PENDING_DEDUCTION'),
+    deposits.value.filter(item => ['PENDING_DEDUCTION', 'PARTIALLY_DEDUCTED'].includes(normalizeDepositStatus(item.status))),
   )
   const depositTotal = computed(() =>
-    sumMoney(activeDeposits.value.map(item => item.depositAmount)),
+    sumMoney(activeDeposits.value.map(item => item.remainingAmount ?? item.depositAmount)),
   )
   const depositDialogTitle = computed(() => depositEditingId.value ? '编辑定金信息' : '新增定金')
   async function openDepositDialog(row: EntryRow) {

@@ -78,37 +78,37 @@ export function reconcileLinkedDeposits(
           if (!isNoOp) {
             throw createValidationError(`第 ${index + 1} 行只有待抵扣定金才能编辑`, { rowIndex: index })
           }
-          // 数据无变更，跳过 UPDATE 直接设置 depositId
+          // 数据无变更，跳过 UPDATE；仍须经过下方的来源去重和保留检查。
           row.depositId = linkedId
-          continue
+        } else {
+          const previousDepositId = Number(previousByKey.get(row.syncKey)?.deposit_id ?? 0)
+          if (row.depositId !== linkedId || (previousDepositId > 0 && previousDepositId !== linkedId)) {
+            throw createValidationError(`第 ${index + 1} 行不能更换来源定金`, { rowIndex: index })
+          }
+          const expectedVersion = requirePositiveVersion(row.linkedDeposit.expectedVersion, `第 ${index + 1} 行定金版本`)
+          const result = db.prepare(`
+            UPDATE deposit_records
+            SET date = ?, order_no = ?, deposit_amount_cents = ?, payment_method = ?, address = ?, contact = ?,
+                contact_phone = ?, remark = ?, origin = 'ACCOUNT_ENTRY', version = version + 1, updated_at = ?
+            WHERE id = ? AND version = ? AND COALESCE(deleted_at, '') = ''
+          `).run(
+            clean.date,
+            clean.orderNo,
+            clean.depositAmountCents,
+            clean.paymentMethod,
+            clean.address,
+            clean.contact,
+            clean.contactPhone,
+            clean.remark,
+            now,
+            linkedId,
+            expectedVersion,
+          )
+          if (result.changes !== 1) {
+            throw createConflictError(`第 ${index + 1} 行定金已被其他客户端修改`, 'DEPOSIT_EDIT_CONFLICT')
+          }
+          row.depositId = linkedId
         }
-        const previousDepositId = Number(previousByKey.get(row.syncKey)?.deposit_id ?? 0)
-        if (row.depositId !== linkedId || (previousDepositId > 0 && previousDepositId !== linkedId)) {
-          throw createValidationError(`第 ${index + 1} 行不能更换来源定金`, { rowIndex: index })
-        }
-        const expectedVersion = requirePositiveVersion(row.linkedDeposit.expectedVersion, `第 ${index + 1} 行定金版本`)
-        const result = db.prepare(`
-          UPDATE deposit_records
-          SET date = ?, order_no = ?, deposit_amount_cents = ?, payment_method = ?, address = ?, contact = ?,
-              contact_phone = ?, remark = ?, origin = 'ACCOUNT_ENTRY', version = version + 1, updated_at = ?
-          WHERE id = ? AND version = ? AND COALESCE(deleted_at, '') = ''
-        `).run(
-          clean.date,
-          clean.orderNo,
-          clean.depositAmountCents,
-          clean.paymentMethod,
-          clean.address,
-          clean.contact,
-          clean.contactPhone,
-          clean.remark,
-          now,
-          linkedId,
-          expectedVersion,
-        )
-        if (result.changes !== 1) {
-          throw createConflictError(`第 ${index + 1} 行定金已被其他客户端修改`, 'DEPOSIT_EDIT_CONFLICT')
-        }
-        row.depositId = linkedId
       } else {
         if (row.depositId) {
           throw createValidationError(`第 ${index + 1} 行新增定金不能携带已有定金 ID`, { rowIndex: index })

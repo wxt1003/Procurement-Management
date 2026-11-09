@@ -658,12 +658,6 @@ watch(warehouseId, () => { void load(true) })
             <span>今日入库单（{{ todayOrders.length }}）</span>
           </Button>
         </div>
-        <div v-else-if="canApproveInbound && canViewCost" class="sk-actions">
-          <Button size="small" severity="secondary" outlined title="查看费用分摊历史记录" @click="freightVisible = true">
-            <FluentIcon name="vehicle-truck" :size="14" />
-            <span>费用分摊</span>
-          </Button>
-        </div>
       </div>
       <PageTabs v-model="tab" :tabs="tabs" aria-label="采购入库页签" />
     </header>

@@ -265,6 +265,7 @@ async function copyText(text: string | null | undefined, label: string) {
               </span>
 
               <PaymentMethodPill :method="data.paymentMethod" class="deposit-payment-subtle" />
+              <small v-if="data.status === 'PARTIALLY_DEDUCTED'">已抵 ¥{{ formatMoney(data.deductedAmount ?? 0) }} · 剩余 ¥{{ formatMoney(data.remainingAmount ?? 0) }}</small>
             </div>
           </div>
 
@@ -346,6 +347,10 @@ async function copyText(text: string | null | undefined, label: string) {
                 <span>待抵扣</span>
               </div>
 
+              <div v-else-if="data.status === 'PARTIALLY_DEDUCTED'" class="deposit-status-badge" title="请在欠款账本继续抵扣或修改抵扣明细">
+                <span class="deposit-status-dot status-dot--pending"></span>
+                <span>部分抵扣</span>
+              </div>
               <!-- 已抵扣 静态Badge (不可修改) -->
               <div
                 v-else-if="normalizeDepositStatus(data.status) === 'DEDUCTED'"

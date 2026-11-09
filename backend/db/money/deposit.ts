@@ -29,7 +29,7 @@ export function getDepositRecord(db: AppDatabase, id: number) {
     WHERE id = ? AND COALESCE(deleted_at, '') = ''
   `).get(id) as Record<string, unknown> | undefined
   if (!row) throw createValidationError('定金记录不存在')
-  return attachDepositStatusChangeReasons(db, [rowToDepositRecord(row)])[0]
+  return attachDepositBalances(db, attachDepositStatusChangeReasons(db, [rowToDepositRecord(row)]))[0]
 }
 
 export function getDepositSourceDates(db: AppDatabase, id: number) {
@@ -64,6 +64,7 @@ export function getDepositRecords(db: AppDatabase, filters: DepositRecordFilters
     ORDER BY
       CASE status
         WHEN 'PENDING_DEDUCTION' THEN 0
+        WHEN 'PARTIALLY_DEDUCTED' THEN 0
         WHEN 'DEDUCTED' THEN 1
         WHEN 'REFUNDED' THEN 2
         ELSE 0
@@ -71,11 +72,12 @@ export function getDepositRecords(db: AppDatabase, filters: DepositRecordFilters
       date DESC,
       id DESC
   `).all(...params) as Record<string, unknown>[]).map(rowToDepositRecord)
-  return attachDepositStatusChangeReasons(db, records)
+  return attachDepositBalances(db, attachDepositStatusChangeReasons(db, records))
 }
 
 export function createDepositRecord(db: AppDatabase, data: DepositRecordInput) {
   const clean = normalizeDepositRecordInput(data)
+  assertManualDepositStatus(clean.status)
   if (clean.depositAmountCents <= 0) throw createValidationError('定金金额必须大于 0')
   if (!clean.paymentMethod) throw createValidationError('定金付款方式不能为空')
   if (clean.status !== 'PENDING_DEDUCTION' && !clean.statusChangeReason) {
@@ -96,6 +98,7 @@ export function createDepositRecord(db: AppDatabase, data: DepositRecordInput) {
 
 export function updateDepositRecord(db: AppDatabase, id: number, data: DepositRecordInput) {
   const clean = normalizeDepositRecordInput(data)
+  assertManualDepositStatus(clean.status)
   if (clean.depositAmountCents <= 0) throw createValidationError('定金金额必须大于 0')
   if (!clean.paymentMethod) throw createValidationError('定金付款方式不能为空')
   const expectedVersion = requirePositiveVersion(data.expectedVersion, '定金版本')
@@ -212,7 +215,7 @@ export function getActiveDepositRecords(db: AppDatabase, ids: number[]) {
     `).get(id) as Record<string, unknown> | undefined)
     .filter((row): row is Record<string, unknown> => Boolean(row))
     .map(rowToDepositRecord)
-  return attachDepositStatusChangeReasons(db, records)
+  return attachDepositBalances(db, attachDepositStatusChangeReasons(db, records))
 }
 
 export function buildDepositEntrySubject(orderNo: string, address: string) {
@@ -295,12 +298,34 @@ export function normalizeDepositRecordInput(data: DepositRecordInput) {
   }
 }
 
+function assertManualDepositStatus(status: DepositStatus) {
+  if (status === 'PARTIALLY_DEDUCTED') {
+    throw createValidationError('部分抵扣状态由账本抵扣明细自动计算，不能手工设置')
+  }
+}
+
 
 export function normalizeDepositStatus(status: unknown): DepositStatus {
   const value = String(status ?? '').trim()
+  if (value === 'PARTIALLY_DEDUCTED') return 'PARTIALLY_DEDUCTED'
   if (value === 'DEDUCTED') return 'DEDUCTED'
   if (value === 'REFUNDED') return 'REFUNDED'
   return 'PENDING_DEDUCTION'
+}
+
+/** 账本可分次使用；其他模块及手工已抵扣状态仍按整笔占用。 */
+function attachDepositBalances<T extends { id: number, depositAmount: number, status: DepositStatus }>(db: AppDatabase, records: T[]) {
+  const used = new Map((db.prepare(`
+    SELECT deposit_id, SUM(amount_cents) AS cents FROM debt_transactions
+    WHERE deposit_id IS NOT NULL AND COALESCE(deleted_at, '') = ''
+    GROUP BY deposit_id
+  `).all() as Array<{ deposit_id: number, cents: number }>).map(row => [row.deposit_id, row.cents]))
+  return records.map(record => {
+    const total = moneyToCents(record.depositAmount)
+    const deducted = used.get(record.id) ?? (record.status === 'DEDUCTED' ? total : 0)
+    const available = record.status === 'PENDING_DEDUCTION' || record.status === 'PARTIALLY_DEDUCTED'
+    return { ...record, deductedAmount: centsToMoney(deducted), remainingAmount: available ? centsToMoney(Math.max(0, total - deducted)) : 0 }
+  })
 }
 
 export function normalizeOptionalDepositStatus(status: unknown): DepositStatus | '' {

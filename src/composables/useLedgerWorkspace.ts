@@ -12,7 +12,7 @@ import {
 import { ApiError } from '../services/api'
 import { getDeposits } from '../services/depositService'
 import { errMsg } from '../utils/errors'
-import { moneyToCents, sumMoney } from '../utils/money'
+import { centsToMoney, moneyToCents, sumMoney } from '../utils/money'
 import { copyTextToClipboard } from '../utils/clipboard'
 import { useLedgerFilters } from './useLedgerFilters'
 import { useLedgerPrint } from './useLedgerPrint'
@@ -298,6 +298,8 @@ function createLedgerWorkspaceController() {
     depositOrderNo?: string
     depositId?: number
     expectedDepositVersion?: number
+    depositAmount?: number
+    depositRemainingAmount?: number
     remark: string
   } | null>(null)
 
@@ -533,7 +535,9 @@ function createLedgerWorkspaceController() {
     if (!inlineLedger.value) return
     depositPickerLoading.value = true
     try {
-      depositRows.value = await getDeposits('', 'PENDING_DEDUCTION')
+      const rows = await getDeposits()
+      depositRows.value = rows.filter(row => (row.status === 'PENDING_DEDUCTION' || row.status === 'PARTIALLY_DEDUCTED')
+        && (row.remainingAmount ?? row.depositAmount) > 0)
     } catch (error) {
       showToast({ severity: 'error', summary: '定金列表加载失败', detail: errMsg(error), life: 3500 })
     } finally {
@@ -549,13 +553,18 @@ function createLedgerWorkspaceController() {
   function applyDeposit(row = selectedDeposit.value) {
     if (!row) return
     selectedDeposit.value = row
+    const availableCents = moneyToCents(row.remainingAmount ?? row.depositAmount)
+    const dueCents = moneyToCents(txModalLedger.value?.total ?? 0)
+      + (editingTx.value?.type === 'PAYMENT' ? moneyToCents(editingTx.value.amount) : 0)
     paymentPrefill.value = {
       key: Date.now(),
-      amount: Number(row.depositAmount || 0),
+      amount: centsToMoney(Math.min(availableCents, Math.max(0, dueCents))),
       method: row.paymentMethod || '',
       depositOrderNo: row.orderNo,
       depositId: row.id,
       expectedDepositVersion: row.version,
+      depositAmount: row.depositAmount,
+      depositRemainingAmount: row.remainingAmount ?? row.depositAmount,
       remark: `订单号：${row.orderNo || ''}`,
     }
     closeDepositPicker()

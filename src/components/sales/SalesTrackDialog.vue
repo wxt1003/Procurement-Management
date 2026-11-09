@@ -79,7 +79,8 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
 <template>
   <Dialog
     :visible="visible" modal :draggable="false" :dismissable-mask="true"
-    :style="{ width: '1000px', maxWidth: 'calc(100vw - 32px)' }"
+    :style="{ width: '1000px', maxWidth: 'calc(100vw - 32px)', height: '600px', maxHeight: 'calc(100dvh - 32px)' }"
+    :pt="{ content: { style: { display: 'flex', flexDirection: 'column', flex: '1', minHeight: '0', overflow: 'hidden' } } }"
     @update:visible="value => { if (!value) emit('close') }"
   >
     <template #header>
@@ -118,8 +119,8 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
             <th style="width: 72px">色号</th>
             <th style="width: 90px" class="num">数量</th>
             <th style="width: 200px">送货地址</th>
-            <th style="width: 170px">{{ tab === 'done' ? '结果' : '已过' }}</th>
-            <th v-if="canCreateOutbound" style="width: 84px"></th>
+            <th :style="{ width: tab === 'done' && canCreateOutbound ? '206px' : '170px' }">{{ tab === 'done' ? '结果' : '已过' }}</th>
+            <th v-if="canCreateOutbound" :style="{ width: tab === 'done' ? '48px' : '84px' }"></th>
           </tr>
         </thead>
         <tbody>
@@ -146,8 +147,11 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
               >忽略</Button>
               <Button
                 v-else-if="row.status === 'IGNORED'" size="small" severity="secondary" text
+                v-tooltip.top="'恢复追踪'" aria-label="恢复追踪"
                 :disabled="busyId === row.id" @click="act(row, 'restore')"
-              >恢复追踪</Button>
+              >
+                <template #icon><FluentIcon name="arrow-undo" :size="16" /></template>
+              </Button>
             </td>
           </tr>
         </tbody>
@@ -166,7 +170,7 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
 .tk-title { font-size: var(--fui-fs-lg); font-weight: 600; line-height: 22px; color: var(--fui-text-1); }
 .tk-desc { margin: 2px 0 0; font-size: var(--fui-fs-sm); line-height: 18px; color: var(--fui-text-3); }
 
-.tk-seg { display: inline-flex; gap: 2px; padding: 2px; margin-bottom: 12px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-3); }
+.tk-seg { display: inline-flex; align-self: flex-start; flex-shrink: 0; gap: 2px; padding: 2px; margin-bottom: 12px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-3); }
 .tk-seg button {
   height: 24px; padding: 0 10px; border: 0; border-radius: var(--fui-radius-sm); background: transparent;
   color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-sm); cursor: pointer; white-space: nowrap;
@@ -175,7 +179,7 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
 .tk-n { margin-left: 4px; color: var(--fui-text-3); font-weight: 400; }
 .tk-n.is-warn { color: var(--fui-warning-fg); font-weight: 600; }
 
-.tk-scroll { max-height: 420px; overflow-y: auto; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); }
+.tk-scroll { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); }
 .tk-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--fui-fs-sm); }
 .tk-table th {
   position: sticky; top: 0; z-index: 1; height: 28px; padding: 0 8px; text-align: left;
@@ -197,8 +201,8 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
 .tk-st--hit { background: var(--fui-success-bg); color: var(--fui-success-fg); }
 .tk-st--ign { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
 .tk-empty {
-  display: flex; align-items: center; justify-content: center; gap: 8px; height: 160px;
+  display: flex; align-items: center; justify-content: center; gap: 8px; height: 100%;
   font-size: var(--fui-fs-sm); color: var(--fui-text-3);
 }
-.tk-foot { margin: 10px 0 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.tk-foot { flex-shrink: 0; margin: 10px 0 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 </style>

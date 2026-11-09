@@ -14,6 +14,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { searchByCode } from '../../services/goodsService'
 import { formatMoney } from '../../utils/money'
+import { useSalesConversion } from '../../composables/useSalesConversion'
 import { draftFromGoods, lineFee, lineGoods, num, type PurchaseDraftItem } from './purchaseDraft'
 import type { Goods } from '../../types'
 
@@ -33,6 +34,8 @@ const props = defineProps<{
 const frozen = computed(() => Boolean(props.readonly || props.locked))
 
 const items = defineModel<PurchaseDraftItem[]>({ required: true })
+const { conversionOf, conversionTip } = useSalesConversion()
+const conversions = computed(() => items.value.map(item => num(item.qty) > 0 ? conversionOf(item) : null))
 
 const emit = defineEmits<{
   pick: [item: PurchaseDraftItem, anchor: HTMLElement]
@@ -254,8 +257,8 @@ function onCodeBlur(event: FocusEvent) {
     <fieldset class="ro-fieldset" :disabled="readonly">
     <div ref="tableRef" class="sd-table-scroll"><table class="sd-table" :class="opened ? 'is-opened' : 'is-draft'">
       <colgroup>
-        <col style="width: 40px"><col :style="{ width: opened ? '140px' : '150px' }"><col><col :style="{ width: opened ? '90px' : '96px' }">
-        <col :style="{ width: opened ? '110px' : '120px' }">
+        <col style="width: 40px"><col :style="{ width: opened ? '140px' : '150px' }"><col><col :style="{ width: opened ? '72px' : '78px' }">
+        <col :style="{ width: opened ? '128px' : '138px' }">
         <col v-if="opened" style="width: 140px">
         <col :style="{ width: opened ? '96px' : '104px' }"><col :style="{ width: opened ? '88px' : '96px' }">
         <col :style="{ width: opened ? '104px' : '110px' }"><col :style="{ width: opened ? '130px' : '180px' }">
@@ -288,16 +291,21 @@ function onCodeBlur(event: FocusEvent) {
             >
           </td>
           <td class="num">
-            <span v-if="frozen" class="ro-cell tnum">{{ item.qty ?? 0 }}</span>
-            <input
-              v-else
-              class="sd-cell-input qty-input"
-              :class="{ 'is-err': num(item.qty) < item.pickedQty }"
-              :value="item.qty ?? ''" placeholder="0" inputmode="decimal"
-              :title="num(item.qty) < item.pickedQty ? `已提货 ${item.pickedQty}，开单量不能小于已提量` : undefined"
-              @input="item.qty = readNumber($event)" @keydown.enter.prevent="enterNext(item, 'qty')"
-            >
-            <span class="muted unit">{{ item.unit }}</span>
+            <div class="qty-main">
+              <span v-if="frozen" class="ro-cell tnum">{{ item.qty ?? 0 }}</span>
+              <input
+                v-else
+                class="sd-cell-input qty-input"
+                :class="{ 'is-err': num(item.qty) < item.pickedQty }"
+                :value="item.qty ?? ''" placeholder="0" inputmode="decimal"
+                :title="num(item.qty) < item.pickedQty ? `已提货 ${item.pickedQty}，开单量不能小于已提量` : undefined"
+                @input="item.qty = readNumber($event)" @keydown.enter.prevent="enterNext(item, 'qty')"
+              >
+              <span class="muted unit">{{ item.unit }}</span>
+              <FluentIcon v-if="conversions[index]" name="error-circle" :size="14" class="sd-conv-icon"
+                          :aria-label="`数量换算：${conversions[index]!.boxText}`"
+                          v-tooltip.top="conversionTip(conversions[index])" />
+            </div>
           </td>
           <td v-if="opened" class="num tnum" :class="{ 'is-done-text': item.id && allDone(item) }">
             <template v-if="item.id">
@@ -443,6 +451,7 @@ function onCodeBlur(event: FocusEvent) {
 .sd-table.is-draft { min-width: 1090px; }
 .sd-table.is-opened { min-width: 1180px; }
 .qty-input { width: 64px; }
+.qty-main { white-space: nowrap; }
 .price-input { width: 72px; }
 .fee-input { width: 56px; }
 .color-input { width: 100%; }
