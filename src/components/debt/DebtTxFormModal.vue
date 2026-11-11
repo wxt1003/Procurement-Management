@@ -1166,15 +1166,18 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
     opacity 0.2s ease,
     margin-top 0.24s cubic-bezier(0.16, 1, 0.3, 1),
     padding-top 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    border-top-width 0.24s cubic-bezier(0.16, 1, 0.3, 1),
     border-color 0.2s ease;
 }
 
-.dtx-callout-expand-enter-from,
-.dtx-callout-expand-leave-to {
+/* 与 .dtx-callout-sec.is-merged 保持相同优先级，避免收起后残留 17px 再突然消失。 */
+.dtx-callout-sec.dtx-callout-expand-enter-from,
+.dtx-callout-sec.dtx-callout-expand-leave-to {
   grid-template-rows: 0fr;
   opacity: 0;
   margin-top: 0;
   padding-top: 0;
+  border-top-width: 0;
   border-top-color: transparent;
 }
 

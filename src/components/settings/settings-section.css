@@ -1,11 +1,6 @@
 /*
- * 设置页各区块共用的样式（卡片、标题、表单字段、弹窗表单）。
+ * 设置页各区块共用的样式（ERPNext 直展面板、设置行、标题、表单字段、弹窗表单）。
  * 每个区块组件以 <style scoped src> 引入，作用域仍限定在各自组件内。
- */
-
-/* Section
- * 2026-10-14 按 DESIGN.md 统一：卡片不加阴影、不做悬停变色，靠 --fui-stroke-2 边框区分；
- * 卡片宽度由设置页的两列版面决定（SettingsView 的 .settings-content），卡片自己不限宽、不拉高。
  */
 
 .settings-section {
@@ -48,6 +43,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  flex: 1;
+  min-width: 0;
 }
 
 .section-title {
@@ -64,36 +61,151 @@
   margin: 0;
 }
 
-/* 折叠（useSectionCollapse）：默认收起，点标题行展开。
- * 收起时只剩标题行，去掉它下面的分隔线和留白；内容层 display: contents，展开时版面不变。 */
-.section-header--toggle {
-  cursor: pointer;
-  user-select: none;
-  border-radius: var(--fui-radius-md);
+.section-body {
+  display: contents;
 }
 
-.section-header--toggle:focus-visible {
-  outline: 1px solid var(--fui-stroke-focus-1);
-  outline-offset: 4px;
+/* ── ERPNext 风格直展设置面板与设置行 (Scheme 1) ──────────────────────── */
+
+.erp-panel-box {
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.section-header--toggle:hover .section-title { color: var(--fui-brand); }
+.erp-panel-box-head {
+  padding: 10px 16px;
+  background: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
 
-.section-chevron {
-  flex-shrink: 0;
-  margin-left: auto;
+.erp-panel-box-title {
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.erp-panel-box-sub {
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
+  font-weight: 400;
 }
 
-.section-header--toggle:hover .section-chevron { color: var(--fui-text-1); }
-
-.settings-section.is-collapsed .section-header {
-  margin-bottom: 0;
-  padding-bottom: 0;
-  border-bottom: 0;
+.erp-panel-box-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.section-body { display: contents; }
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+
+.setting-row:last-child {
+  border-bottom: none;
+}
+
+.setting-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.setting-row-title {
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.setting-row-desc {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+  margin-top: 2px;
+  line-height: 1.5;
+}
+
+.setting-row-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+/* 状态圆点徽章 */
+.status-dot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fui-fs-sm);
+  padding: 2px 8px;
+  border-radius: var(--fui-radius-full);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.status-dot-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--fui-radius-full);
+}
+
+.status-dot-badge.ok {
+  background: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+}
+
+.status-dot-badge.ok::before {
+  background: var(--fui-success-fg);
+}
+
+.status-dot-badge.brand {
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+.status-dot-badge.brand::before {
+  background: var(--fui-brand);
+}
+
+.status-dot-badge.neutral {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2);
+}
+
+.status-dot-badge.neutral::before {
+  background: var(--fui-text-3);
+}
+
+.tnum {
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 通用表单字段与弹窗 ──────────────────────────────────────────────── */
 
 .password-form {
   display: flex;
@@ -150,50 +262,4 @@
 .req {
   color: var(--fui-danger-fg);
   font-weight: 600;
-}
-
-/* 展开即「选中」（2026-10-21）：卡片一多，光看折叠箭头分不清当下开着哪张。
- * 展开的卡片换品牌色边框、左侧加一道色条，图标填满品牌色，标题 / 箭头变蓝，内容淡入。
- * 只认带折叠标题行的卡片（:has），数据库管理等不折叠的卡片不受影响。
- * 左侧色条用 inset 描边画，不是投影，不违反「卡片不加阴影」。 */
-.settings-section {
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.settings-section:has(> .section-header--toggle):not(.is-collapsed) {
-  border-color: var(--fui-brand);
-  box-shadow: inset 3px 0 0 var(--fui-brand);
-}
-
-.settings-section:not(.is-collapsed) > .section-header--toggle {
-  border-bottom-color: var(--fui-brand-border);
-}
-
-.settings-section:not(.is-collapsed) > .section-header--toggle .section-icon {
-  background: var(--fui-brand);
-  color: var(--fui-on-brand);
-}
-
-.settings-section:not(.is-collapsed) > .section-header--toggle .section-icon i {
-  color: var(--fui-on-brand);
-}
-
-.settings-section:not(.is-collapsed) > .section-header--toggle .section-title,
-.settings-section:not(.is-collapsed) > .section-header--toggle .section-chevron {
-  color: var(--fui-brand);
-}
-
-.section-icon,
-.section-title,
-.section-chevron {
-  transition: background-color 0.18s ease, color 0.18s ease;
-}
-
-.settings-section:not(.is-collapsed) > .section-body > * {
-  animation: section-open-in 0.2s ease;
-}
-
-@keyframes section-open-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: none; }
 }

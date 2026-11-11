@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
- * 系统设置：三个标签页，每个区块一个组件（src/components/settings/）。
- * 以前 2100 多行全写在这一个文件里，三个名称字典（付款方式、库位、单据费用名称）
- * 各抄了一遍模板和逻辑；现在共用 DictionarySection。
+ * 系统设置（Scheme 1 · ERPNext 风格左侧分组导航 + 右侧直展画布）：
+ * - 左侧 220px 二级模块导航，按「主数据与业务规则」「系统与连接」分组直达；
+ * - 右侧画布直接铺开当前分组配置，消除双列瀑布流跨列跳动与盲盒式手风琴折叠；
+ * - 「基础字典与价位」采用方案 A1（统一面板 · 左标题右胶囊行），每行高度完全贴合自身胶囊数，零留白。
  */
 import { ref } from 'vue'
 import {
@@ -26,10 +27,10 @@ import DatabaseBackupSection from '../components/settings/DatabaseBackupSection.
 import DatabaseMaintenanceSection from '../components/settings/DatabaseMaintenanceSection.vue'
 import { sortStorageLocations } from '../domain/storageLocationOrder'
 
-const activeTab = ref<'general' | 'fields' | 'print' | 'database'>('general')
-/* 系统安全码、数据库备份 / 重建只给系统管理员（后端同样拦截）。
-   远程连接是每台电脑自己的设置，版本升级只在主机显示，字典是日常维护，这些所有人都能用 */
+type SettingsPanelKey = 'dict' | 'rules' | 'print' | 'system' | 'ai' | 'db'
+
 const isAdmin = isSystemAdmin()
+const activePanel = ref<SettingsPanelKey>('dict')
 
 const paymentMethodApi: DictionaryApi = {
   // 设置页要看到停用的，才能重新启用
@@ -71,232 +72,435 @@ const purchaseFeeNameApi: DictionaryApi = {
 
 <template>
   <div class="settings-page">
-    <!-- Tabs Header -->
-    <div class="settings-tabs-bar">
-      <button
-        type="button"
-        class="tab-btn"
-        :class="{ active: activeTab === 'general' }"
-        @click="activeTab = 'general'"
-      >
-        <FluentIcon name="settings" :size="16" />
-        <span>系统配置</span>
-      </button>
+    <div class="scheme1-layout">
+      <!-- 左侧设置二级导航 (220px) -->
+      <aside class="s1-sidebar">
+        <div class="s1-sidebar-header">
+          <div class="s1-sidebar-title">系统设置</div>
+        </div>
 
-      <button
-        type="button"
-        class="tab-btn"
-        :class="{ active: activeTab === 'fields' }"
-        @click="activeTab = 'fields'"
-      >
-        <FluentIcon name="checklist" :size="16" />
-        <span>系统字段管理</span>
-      </button>
+        <div class="s1-nav-group">
+          <div class="s1-nav-group-label">主数据与业务规则</div>
+          <button
+            type="button"
+            class="s1-nav-item"
+            :class="{ active: activePanel === 'dict' }"
+            @click="activePanel = 'dict'"
+          >
+            <span class="s1-nav-item-main">
+              <FluentIcon name="checklist" :size="15" />
+              <span>基础字典与价位</span>
+            </span>
+            <span class="s1-nav-count">5 项</span>
+          </button>
 
-      <button
-        type="button"
-        class="tab-btn"
-        :class="{ active: activeTab === 'print' }"
-        @click="activeTab = 'print'"
-      >
-        <FluentIcon name="print" :size="16" />
-        <span>单据打印</span>
-      </button>
+          <button
+            v-if="isAdmin"
+            type="button"
+            class="s1-nav-item"
+            :class="{ active: activePanel === 'rules' }"
+            @click="activePanel = 'rules'"
+          >
+            <span class="s1-nav-item-main">
+              <FluentIcon name="receipt" :size="15" />
+              <span>对账与历史规则</span>
+            </span>
+            <span class="s1-nav-count">3 项</span>
+          </button>
 
-      <button
-        v-if="isAdmin"
-        type="button"
-        class="tab-btn"
-        :class="{ active: activeTab === 'database' }"
-        @click="activeTab = 'database'"
-      >
-        <FluentIcon name="database" :size="16" />
-        <span>数据库管理</span>
-      </button>
-    </div>
+          <button
+            type="button"
+            class="s1-nav-item"
+            :class="{ active: activePanel === 'print' }"
+            @click="activePanel = 'print'"
+          >
+            <span class="s1-nav-item-main">
+              <FluentIcon name="print" :size="15" />
+              <span>单据打印排版</span>
+            </span>
+            <span class="s1-nav-count">针式/A4</span>
+          </button>
+        </div>
 
-    <!-- Tab 1: 系统设置 -->
-    <div v-if="activeTab === 'general'" class="settings-content">
-      <RemoteConnectionSection />
-      <!-- 只在主机上显示（组件自己判断）；不限管理员，主机上登录的往往是普通账号 -->
-      <ClientUpdateSection />
-      <SecurityCodeSection v-if="isAdmin" />
-      <DebtReviewSection v-if="isAdmin" />
-      <Lk361SalesSection v-if="isAdmin" />
-      <AiSettingsSection v-if="isAdmin" />
-    </div>
+        <div class="s1-nav-group">
+          <div class="s1-nav-group-label">系统与连接</div>
+          <button
+            type="button"
+            class="s1-nav-item"
+            :class="{ active: activePanel === 'system' }"
+            @click="activePanel = 'system'"
+          >
+            <span class="s1-nav-item-main">
+              <FluentIcon name="desktop" :size="15" />
+              <span>本机连接与安全</span>
+            </span>
+            <span class="s1-nav-count">{{ isAdmin ? '3 项' : '本机' }}</span>
+          </button>
 
-    <!-- Tab 2: 系统字段管理 -->
-    <div v-else-if="activeTab === 'fields'" class="settings-content">
-      <DictionarySection
-        noun="付款方式"
-        title="付款方式管理"
-        desc="全系统共用的付款方式；拖动可调整各处显示顺序，已产生往来记录或期初余额的不能删除，不再使用可以停用"
-        icon="payment"
-        placeholder="输入新付款方式"
-        unused-text="暂无往来记录，可以删除"
-        delete-effect="删除后新记录不能再选择它。"
-        :keep-open-after-add="false"
-        :api="paymentMethodApi"
-        :hints="[
-          '这里的先后顺序会同步到每日流水、进货记录和地址账本里的付款方式选项，排在第一位的是新记录的默认付款方式。',
-          '带锁的付款方式已被每日流水、定金、欠款流水或进货付款引用（或已记过期初余额）， 删除会让这些记录失去对应账户，因此不允许删除。',
-          '不再使用的可以停用：新记录里不再出现，已有记录照旧显示原来的名字，随时可以重新启用。账上还有余额的要先在每日流水里转到别的账户再停用。',
-          '抹零、优惠、折让不是付款方式，不要在这里新建；地址账本里请用「记减免」登记。',
-        ]"
-      />
+          <button
+            v-if="isAdmin"
+            type="button"
+            class="s1-nav-item"
+            :class="{ active: activePanel === 'ai' }"
+            @click="activePanel = 'ai'"
+          >
+            <span class="s1-nav-item-main">
+              <FluentIcon name="chart" :size="15" />
+              <span>AI 接口配置</span>
+            </span>
+            <span class="s1-nav-count">大模型</span>
+          </button>
 
-      <!-- 地址账本减免的审核金额：只给管理员 -->
-      <DebtWriteOffSection v-if="isAdmin" />
+          <button
+            v-if="isAdmin"
+            type="button"
+            class="s1-nav-item"
+            :class="{ active: activePanel === 'db' }"
+            @click="activePanel = 'db'"
+          >
+            <span class="s1-nav-item-main">
+              <FluentIcon name="database" :size="15" />
+              <span>数据库备份与维护</span>
+            </span>
+            <span class="s1-nav-count">备份</span>
+          </button>
+        </div>
+      </aside>
 
-      <!-- 库位：入库审核时给每行选 -->
-      <DictionarySection
-        noun="库位"
-        title="库位管理"
-        desc="入库审核时选择货放在哪个库位；拖动可调整下拉里的顺序，已被入库单或批次用过的不能删除"
-        icon="box"
-        placeholder="如 A-01、二楼东"
-        delete-effect="删除后入库时不能再选择它。"
-        :api="storageLocationApi"
-        :auto-sort="storageLocationSort"
-        :hints="['入库时库位选填；不选则沿用这批货现在的库位。入库后库存台账会显示每个批次放在哪。']"
-      />
+      <!-- 右侧直展设置画布 -->
+      <main class="s1-main">
+        <!-- Panel 1: 基础字典与价位（方案 A1：统一面板 · 左标题右胶囊行） -->
+        <div v-if="activePanel === 'dict'" class="s1-panel">
+          <div class="s1-panel-header">
+            <div>
+              <h1 class="s1-panel-title">基础字典与价位</h1>
+              <p class="s1-panel-desc">拖拽胶囊即可调整下拉候选顺序；已被历史单据引用的词条支持停用隐藏，不可物理删除。</p>
+            </div>
+            <span class="s1-status-badge">自动保存 · 即改即生效</span>
+          </div>
 
-      <!-- 单据费用名称：销售出库单 / 退货单的「单据费用」从这里选 -->
-      <DictionarySection
-        noun="费用名称"
-        title="单据费用名称"
-        desc="销售出库单、退货单上可添加的费用（运费、搬运费等）；拖动可调整下拉里的顺序，已被单据用过的不能删除"
-        icon="money"
-        placeholder="如 运费、搬运费、上楼费"
-        delete-effect="删除后开单时不能再选择它。"
-        :api="feeNameApi"
-        :hints="['费用金额可正可负，按单据方向计入金额合计：出库单上正数是向客户多收、负数是优惠； 退货单上正数是多退给客户、负数是从退款里扣。']"
-      />
+          <section class="erp-panel-box">
+            <div class="erp-panel-box-head">
+              <h2 class="erp-panel-box-title">
+                <span>业务单据与仓储字典</span>
+                <span class="erp-panel-box-sub">悬停或点击「?」可查看引用与删除规则；点击右侧「+ 添加」可录入新词条</span>
+              </h2>
+            </div>
 
-      <!-- 采购单费用名称：采购单「整单费用」从这里选，和销售的单据费用分开 -->
-      <DictionarySection
-        noun="费用名称"
-        title="采购单费用名称"
-        desc="采购单上整单收取的费用（送货费、卸车费等）；拖动可调整下拉里的顺序，已被采购单用过的不能删除"
-        icon="money"
-        placeholder="如 送货费、卸车费、抹零"
-        delete-effect="删除后开采购单时不能再选择它。"
-        :api="purchaseFeeNameApi"
-        :hints="['金额可正可负：正数计入应付，负数是抹零或优惠。按编号收的上车费不在这里，填在采购单明细里。']"
-      />
+            <DictionarySection
+              noun="付款方式"
+              title="付款方式"
+              rule-tag="首位默认"
+              :first-is-default="true"
+              desc="全系统共用的付款方式；拖动可调整各处显示顺序，已产生往来记录或期初余额的不能删除，不再使用可以停用"
+              icon="payment"
+              placeholder="新增付款方式..."
+              unused-text="暂无往来记录，可以删除"
+              delete-effect="删除后新记录不能再选择它。"
+              :keep-open-after-add="false"
+              :api="paymentMethodApi"
+              :hints="[
+                '这里的先后顺序会同步到每日流水、进货记录和地址账本里的付款方式选项，排在第一位的是新记录的默认付款方式。',
+                '带锁的付款方式已被每日流水、定金、欠款流水或进货付款引用（或已记过期初余额），删除会让这些记录失去对应账户，因此不允许删除。',
+                '不再使用的可以停用：新记录里不再出现，已有记录照旧显示原来的名字，随时可以重新启用。账上还有余额的要先在每日流水里转到别的账户再停用。',
+                '抹零、优惠、折让不是付款方式，不要在这里新建；地址账本里请用「记减免」登记。',
+              ]"
+            />
 
-      <!-- 进销存参数：销售价位（负库存策略在 库存管理 › 库存预警 › 预警规则） -->
-      <InventorySettingsPanel />
-    </div>
+            <DictionarySection
+              noun="费用名称"
+              title="销售单据费用"
+              rule-tag="销售/退货"
+              desc="销售出库单、退货单上可添加的费用（运费、搬运费等）；拖动可调整下拉里的顺序，已被单据用过的不能删除"
+              icon="money"
+              placeholder="如 运费、搬运费..."
+              delete-effect="删除后开单时不能再选择它。"
+              :keep-open-after-add="false"
+              :api="feeNameApi"
+              :hints="['费用金额可正可负，按单据方向计入金额合计：出库单上正数是向客户多收、负数是优惠；退货单上正数是多退给客户、负数是从退款里扣。']"
+            />
 
-    <!-- Tab 3: 单据打印：左边四联针式排版，右边设置卡片（字段 / 选中字段 / 单据打印 A4、A5 三个页签） -->
-    <div v-else-if="activeTab === 'print'" class="settings-content settings-content--print">
-      <DotMatrixLayoutEditor />
-    </div>
+            <DictionarySection
+              noun="费用名称"
+              title="采购整单费用"
+              rule-tag="采购分摊"
+              desc="采购单上整单收取的费用（送货费、卸车费等）；拖动可调整下拉里的顺序，已被采购单用过的不能删除"
+              icon="money"
+              placeholder="如 送货费、卸车费..."
+              delete-effect="删除后开采购单时不能再选择它。"
+              :keep-open-after-add="false"
+              :api="purchaseFeeNameApi"
+              :hints="['金额可正可负：正数计入应付，负数是抹零或优惠。按编号收的上车费不在这里，填在采购单明细里。']"
+            />
 
-    <!-- Tab 4: 数据库管理 -->
-    <div v-else-if="activeTab === 'database' && isAdmin" class="settings-content">
-      <DatabaseBackupSection />
-      <DatabaseMaintenanceSection />
+            <DictionarySection
+              noun="库位"
+              title="库位管理"
+              rule-tag="内置 TMP"
+              desc="入库审核时选择货放在哪个库位；拖动可调整下拉里的顺序，已被入库单或批次用过的不能删除"
+              icon="box"
+              placeholder="如 A-01、二楼东..."
+              delete-effect="删除后入库时不能再选择它。"
+              :keep-open-after-add="false"
+              :api="storageLocationApi"
+              :auto-sort="storageLocationSort"
+              :hints="['入库时库位选填；不选则沿用这批货现在的库位。入库后库存台账会显示每个批次放在哪。']"
+            />
+          </section>
+
+          <InventorySettingsPanel />
+        </div>
+
+        <!-- Panel 2: 对账与历史规则 -->
+        <div v-else-if="activePanel === 'rules' && isAdmin" class="s1-panel">
+          <div class="s1-panel-header">
+            <div>
+              <h1 class="s1-panel-title">对账与历史规则</h1>
+              <p class="s1-panel-desc">集中管理地址账本复核起止日、单笔减免审核阈值及 lk361 历史销售过渡期边界。</p>
+            </div>
+          </div>
+
+          <DebtReviewSection />
+          <DebtWriteOffSection />
+          <Lk361SalesSection />
+        </div>
+
+        <!-- Panel 3: 单据打印排版 -->
+        <div v-else-if="activePanel === 'print'" class="s1-panel s1-panel--print">
+          <div class="s1-panel-header">
+            <div>
+              <h1 class="s1-panel-title">单据打印排版</h1>
+              <p class="s1-panel-desc">可视化调整四联针式打印与 A4/A5 销售发货单版面字段。</p>
+            </div>
+          </div>
+
+          <div class="settings-content--print">
+            <DotMatrixLayoutEditor />
+          </div>
+        </div>
+
+        <!-- Panel 4: 本机连接与安全 -->
+        <div v-else-if="activePanel === 'system'" class="s1-panel">
+          <div class="s1-panel-header">
+            <div>
+              <h1 class="s1-panel-title">本机连接与安全</h1>
+              <p class="s1-panel-desc">配置客户端运行模式（本机服务端 / 局域网远程客户端）、软件安装包更新与管理员安全码。</p>
+            </div>
+          </div>
+
+          <RemoteConnectionSection />
+          <ClientUpdateSection />
+          <SecurityCodeSection v-if="isAdmin" />
+        </div>
+
+        <!-- Panel 5: AI 接口配置 -->
+        <div v-else-if="activePanel === 'ai' && isAdmin" class="s1-panel">
+          <div class="s1-panel-header">
+            <div>
+              <h1 class="s1-panel-title">AI 接口配置</h1>
+              <p class="s1-panel-desc">用于数据分析看板的经营简报与问数据，支持一键切换主流大模型预设。</p>
+            </div>
+          </div>
+
+          <AiSettingsSection />
+        </div>
+
+        <!-- Panel 6: 数据库备份与维护 -->
+        <div v-else-if="activePanel === 'db' && isAdmin" class="s1-panel">
+          <div class="s1-panel-header">
+            <div>
+              <h1 class="s1-panel-title">数据库备份与维护</h1>
+              <p class="s1-panel-desc">管理本地 SQLite 压缩快照备份、自动留存份数与高危数据库重建。</p>
+            </div>
+          </div>
+
+          <DatabaseBackupSection />
+          <DatabaseMaintenanceSection />
+        </div>
+      </main>
     </div>
   </div>
 </template>
 
+<style scoped src="../components/settings/settings-section.css"></style>
 <style scoped>
 .settings-page {
   display: flex;
   flex-direction: column;
   height: 100%;
   background: var(--fui-page-bg);
-  overflow-y: auto;
+  overflow: hidden;
   font-family: var(--fui-font-base);
 }
 
-/* Tabs Bar */
-
-.settings-tabs-bar {
+.scheme1-layout {
+  flex: 1;
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 24px;
-  background: var(--fui-neutral-bg-1);
-  /* 底线用内阴影画在背景层，选中页签的 2px 下划线直接盖在上面，不用负边距 */
-  box-shadow: inset 0 -1px 0 var(--fui-stroke-2);
-  flex-shrink: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.tab-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 16px;
-  border: none;
-  background: transparent;
-  border-bottom: 2px solid transparent;
-  font-family: var(--fui-font-base);
+/* ── 左侧二级导航栏 (220px) ─────────────────────────────────────────── */
+
+.s1-sidebar {
+  width: 220px;
+  background: var(--fui-neutral-bg-1);
+  border-right: 1px solid var(--fui-stroke-2);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 10px;
+  gap: 16px;
+  flex-shrink: 0;
+  overflow-y: auto;
+}
+
+.s1-sidebar-header {
+  padding: 0 8px 10px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+
+.s1-sidebar-title {
   font-size: var(--fui-fs-md);
   font-weight: 600;
-  color: var(--fui-text-3);
-  cursor: pointer;
-  transition: all 0.18s ease;
-}
-
-.tab-btn i {
-  font-size: var(--fui-fs-lg);
-  color: var(--fui-text-3);
-  transition: color 0.18s ease;
-}
-
-.tab-btn:hover {
   color: var(--fui-text-1);
 }
 
-.tab-btn:hover i {
-  color: var(--fui-text-2);
+.s1-sidebar-sub {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  margin-top: 2px;
 }
 
-.tab-btn.active {
+.s1-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.s1-nav-group-label {
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+  color: var(--fui-text-3);
+  padding: 0 8px 4px;
+}
+
+.s1-nav-item {
+  appearance: none;
+  border: none;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: var(--fui-radius-md);
+  font-family: inherit;
+  font-size: var(--fui-fs-base);
+  color: var(--fui-text-2);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.s1-nav-item:hover {
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-1);
+}
+
+.s1-nav-item.active {
+  background: var(--fui-brand-subtle);
   color: var(--fui-brand);
-  border-bottom-color: var(--fui-brand);
   font-weight: 600;
 }
 
-.tab-btn.active i {
+.s1-nav-item-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.s1-nav-count {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.s1-nav-item.active .s1-nav-count {
   color: var(--fui-brand);
 }
 
-.settings-content {
-  width: 100%;
-  max-width: 1120px;
+/* ── 右侧直展设置画布 ───────────────────────────────────────────────── */
+
+.s1-main {
+  flex: 1;
+  overflow-y: auto;
   padding: 20px 24px 32px;
-  box-sizing: border-box;
+  min-width: 0;
 }
 
-/*
- * 版面（2026-10-14 重排）：两列瀑布流，卡片按各自内容高度从上往下排。
- * 以前用 auto-fit 网格：一个页签只有一张卡片时它会撑满整行（看着像样式失效），
- * 同一行又被拉成等高，矮的卡片下面空一大截。现在每张卡片永远只占一列宽、高度跟内容走；
- * 窗口窄到放不下两列（每列至少 400px）时自动变成一列。
- * 需要整行宽的卡片（如 AI 接口带调用记录表）在自己组件里写 column-span: all。
- */
-.settings-content:not(.settings-content--print) {
-  columns: 2 400px;
-  column-gap: 16px;
+.s1-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1040px;
 }
 
-.settings-content:not(.settings-content--print) > * {
-  break-inside: avoid;
-  margin-bottom: 16px;
-}
-
-/* 单据打印：左边排版画布要宽（7 pt 的字放大了才看得清），右边设置卡片定宽；这一页放宽到 1600 */
-.settings-content--print {
+.s1-panel--print {
   max-width: 1600px;
+}
+
+.s1-panel-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  flex-wrap: wrap;
+}
+
+.s1-panel-title {
+  font-size: var(--fui-fs-lg);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  margin: 0;
+}
+
+.s1-panel-desc {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+  margin: 2px 0 0;
+}
+
+.s1-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fui-fs-sm);
+  padding: 2px 8px;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-weight: 500;
+}
+
+.s1-status-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-brand);
+}
+
+/* 单据打印：左边排版画布要宽，右边属性卡片定宽 360px */
+.settings-content--print {
   display: grid;
   gap: 16px;
   grid-template-columns: minmax(0, 1fr) 360px;
   align-items: start;
 }
-
 </style>

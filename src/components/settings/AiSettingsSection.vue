@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * AI 接口配置（数据分析看板第二期）。只给系统管理员（父组件控制，后端同样拦截）。
+ * AI 接口配置（Scheme 1 直展面板，数据分析看板第二期）。只给系统管理员。
  * 供应商未定 → 两种接口格式 + 常用预设，地址和模型名都能改。
  * API Key 只存服务端（加密），这里读不回明文，只显示末 4 位；留空保存 = 不改。
  */
@@ -17,11 +17,9 @@ import {
 } from '../../services/analyticsService'
 import { useAppToast } from '../../composables/useAppToast'
 import { errMsg } from '../../utils/errors'
-import { useSectionCollapse } from './useSectionCollapse'
 
 type Provider = AiSettingsView['provider']
 
-const { sectionOpen, toggleSection } = useSectionCollapse()
 const PRESETS: Record<Provider, Array<{ label: string; baseUrl: string; model: string }>> = {
   openai: [
     { label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
@@ -75,10 +73,7 @@ async function load() {
 }
 onMounted(load)
 
-function applyPreset(event: Event) {
-  const index = Number((event.target as HTMLSelectElement).value)
-  const preset = PRESETS[form.provider][index]
-  if (!preset) return
+function selectPreset(preset: { label: string; baseUrl: string; model: string }) {
   form.baseUrl = preset.baseUrl
   form.model = preset.model
 }
@@ -136,135 +131,323 @@ const PURPOSE_LABEL: Record<AiCallLog['purpose'], string> = { brief: '经营简�
 </script>
 
 <template>
-  <section class="settings-section ai-section" :class="{ 'is-collapsed': !sectionOpen }">
-    <div class="section-header section-header--toggle" role="button" tabindex="0" :aria-expanded="sectionOpen" @click="toggleSection" @keydown.enter.prevent="toggleSection" @keydown.space.prevent="toggleSection">
-      <div class="section-icon"><FluentIcon name="chart" :size="20" /></div>
-      <div class="section-info">
-        <h2 class="section-title">AI 接口</h2>
-        <p class="section-desc">数据分析看板的经营简报和问数据。只发汇总数字，电话、地址、单据明细永远不发</p>
+  <form class="ai-stack" @submit.prevent="save">
+    <section class="erp-panel-box">
+      <div class="erp-panel-box-head">
+        <div class="erp-panel-box-title">
+          <span>模型与端点设置</span>
+          <span class="status-dot-badge" :class="form.enabled ? 'ok' : 'neutral'">
+            {{ form.enabled ? `已启用 · ${form.model || '未指定模型'}` : '未启用' }}
+          </span>
+          <span class="status-dot-badge brand tnum">
+            今日已调用 {{ view?.usedToday ?? 0 }} / {{ form.dailyLimit }} 次
+          </span>
+        </div>
+
+        <div class="ai-head-actions">
+          <span class="ai-preset-label">快速预设：</span>
+          <button
+            v-for="preset in PRESETS[form.provider]"
+            :key="preset.label"
+            type="button"
+            class="ai-preset-btn"
+            :class="{ active: form.baseUrl === preset.baseUrl && form.model === preset.model }"
+            @click="selectPreset(preset)"
+          >
+            {{ preset.label }}
+          </button>
+        </div>
       </div>
-      <FluentIcon :name="sectionOpen ? 'chevron-down' : 'chevron-right'" :size="16" class="section-chevron" />
-    </div>
-    <!-- display: contents：展开时版面和没有这层一样；收起时 v-show 整块藏掉 -->
-    <div v-show="sectionOpen" class="section-body">
 
-      <form class="settings-body" @submit.prevent="save">
-        <label class="ai-check"><input v-model="form.enabled" type="checkbox"> 启用 AI 分析（关掉后简报退回规则模板，问数据不可用）</label>
+      <div class="erp-panel-box-body">
+        <div class="ai-top-switch">
+          <label class="ai-check">
+            <input v-model="form.enabled" type="checkbox">
+            <strong>启用 AI 分析</strong>
+            <span>（关闭后经营简报退回规则模板，问数据不可用）</span>
+          </label>
+        </div>
 
-        <div class="field-row ai-row">
+        <div class="ai-grid-3">
           <div class="field">
-            <label class="field-label">接口类型</label>
+            <label class="field-label">协议类型</label>
             <select v-model="form.provider" class="ai-select" @change="onProviderChange">
-              <option value="openai">OpenAI 兼容（DeepSeek / 通义千问 / Kimi / 智谱 / Ollama）</option>
+              <option value="openai">OpenAI 兼容接口</option>
               <option value="anthropic">Anthropic Claude</option>
             </select>
           </div>
           <div class="field">
-            <label class="field-label">预设</label>
-            <select class="ai-select" @change="applyPreset">
-              <option value="">选一个预设填入地址和模型…</option>
-              <option v-for="(preset, index) in PRESETS[form.provider]" :key="preset.label" :value="index">{{ preset.label }}</option>
-            </select>
-          </div>
-        </div>
-        <div class="field-row ai-row">
-          <div class="field">
-            <label class="field-label">接口地址 <span class="req">*</span></label>
-            <InputText v-model="form.baseUrl" size="small" class="full" />
+            <label class="field-label">接口地址 (Base URL) <span class="req">*</span></label>
+            <InputText v-model="form.baseUrl" size="small" class="full tnum" />
           </div>
           <div class="field">
-            <label class="field-label">模型名称 <span class="req">*</span></label>
-            <InputText v-model="form.model" size="small" class="full" />
+            <label class="field-label">模型名称 (Model) <span class="req">*</span></label>
+            <InputText v-model="form.model" size="small" class="full tnum" />
           </div>
-        </div>
-        <div class="field">
-          <label class="field-label">API Key</label>
-          <div class="ai-key">
-            <InputText v-model="apiKey" type="password" size="small" class="full" :placeholder="keyPlaceholder" autocomplete="off" />
-            <span v-if="view?.keySet" class="ai-key-btn">
-              <Button type="button" size="small" severity="secondary" outlined :disabled="busy" @click="clearKey">清除</Button>
-            </span>
-          </div>
-          <small class="ai-hint">加密存在服务端，保存后读不回来；换电脑恢复备份后需要重新填。本地 Ollama 可以不填。</small>
-        </div>
-        <div class="field-row ai-row">
+
           <div class="field">
-            <label class="field-label">超时（秒）</label>
-            <input v-model.number="form.timeoutSec" type="number" min="5" max="300" class="ai-select">
+            <label class="field-label">API Key（服务端加密存储）</label>
+            <div class="ai-key">
+              <InputText v-model="apiKey" type="password" size="small" class="full tnum" :placeholder="keyPlaceholder" autocomplete="off" />
+              <span v-if="view?.keySet" class="ai-key-btn">
+                <Button type="button" size="small" severity="secondary" outlined :disabled="busy" @click="clearKey">清除</Button>
+              </span>
+            </div>
           </div>
+
           <div class="field">
-            <label class="field-label">每日调用上限（整个门店）</label>
-            <input v-model.number="form.dailyLimit" type="number" min="1" class="ai-select">
-            <small class="ai-hint">今天已用 {{ view?.usedToday ?? 0 }} 次；到上限后当天只显示规则模板</small>
+            <label class="field-label">超时（秒） / 每日上限</label>
+            <div class="ai-inline-pair">
+              <input v-model.number="form.timeoutSec" type="number" min="5" max="300" class="ai-select tnum" title="请求超时秒数">
+              <input v-model.number="form.dailyLimit" type="number" min="1" class="ai-select tnum" title="整个门店每日调用上限">
+            </div>
           </div>
-        </div>
-        <div class="field">
-          <label class="field-label">允许发送</label>
-          <label class="ai-check"><input type="checkbox" checked disabled> 汇总指标（销售额、单数、库存量等）——必须</label>
-          <label class="ai-check"><input v-model="form.allowGoodsCodes" type="checkbox"> 商品编号、规格</label>
-          <label class="ai-check"><input v-model="form.allowCost" type="checkbox"> 毛利、成本（只在有「查看成本」权限的人使用时发）</label>
-          <label class="ai-check"><input v-model="form.allowCustomerNames" type="checkbox"> 客户名称（关着时发「客户 #12」这样的代号）</label>
-          <label class="ai-check"><input type="checkbox" disabled> 电话、地址、单据明细——永远不发</label>
+
+          <div class="field">
+            <label class="field-label">数据脱敏与发送授权（电话、地址、明细永不发送）</label>
+            <div class="ai-privacy-checks">
+              <label class="ai-check"><input v-model="form.allowGoodsCodes" type="checkbox"> 商品编号与规格</label>
+              <label class="ai-check"><input v-model="form.allowCost" type="checkbox"> 毛利与成本</label>
+              <label class="ai-check"><input v-model="form.allowCustomerNames" type="checkbox"> 客户名称</label>
+            </div>
+          </div>
         </div>
 
         <small v-if="error" class="form-err">{{ error }}</small>
-        <div class="ai-actions">
-          <Button type="submit" size="small" :loading="busy">
-            <FluentIcon name="checkmark" :size="14" />
-            <span>保存</span>
-          </Button>
-          <Button type="button" size="small" severity="secondary" outlined :loading="testing" :disabled="!view?.keySet && form.provider === 'anthropic'" @click="test">测试连接</Button>
-          <span v-if="testResult" class="ai-test" :class="testResult.ok ? 'is-ok' : 'is-bad'">{{ testResult.text }}</span>
-        </div>
-        <small class="ai-hint">测试用的是已保存的配置，改了先保存再测。</small>
 
-        <div v-if="logs.length" class="ai-logs">
-          <div class="field-label">最近的调用（不存发送和返回的内容）</div>
-          <table class="ai-table">
-            <thead><tr><th>时间</th><th>账号</th><th>用途</th><th>模型</th><th class="num">输入 / 输出 token</th><th class="num">耗时</th><th>结果</th></tr></thead>
-            <tbody>
-              <tr v-for="log in logs.slice(0, 20)" :key="log.id">
-                <td class="num">{{ log.createdAt.slice(5, 16) }}</td>
-                <td>{{ log.userName || '—' }}</td>
-                <td>{{ PURPOSE_LABEL[log.purpose] ?? log.purpose }}</td>
-                <td>{{ log.model }}</td>
-                <td class="num">{{ log.inputTokens }} / {{ log.outputTokens }}</td>
-                <td class="num">{{ (log.durationMs / 1000).toFixed(1) }} 秒</td>
-                <td :class="log.ok ? 'is-ok' : 'is-bad'" :title="log.error">{{ log.ok ? '成功' : log.error || '失败' }}</td>
-              </tr>
-            </tbody>
-          </table>
+        <div class="ai-footer-bar">
+          <small class="ai-hint">提示：测试连接使用的是已保存的配置，修改地址或 Key 后请先点击「保存配置」。</small>
+          <div class="ai-actions">
+            <span v-if="testResult" class="ai-test" :class="testResult.ok ? 'is-ok' : 'is-bad'">{{ testResult.text }}</span>
+            <Button
+              type="button"
+              size="small"
+              severity="secondary"
+              outlined
+              :loading="testing"
+              :disabled="!view?.keySet && form.provider === 'anthropic'"
+              @click="test"
+            >
+              <span>测试连通性</span>
+            </Button>
+            <Button type="submit" size="small" :loading="busy">
+              <FluentIcon name="checkmark" :size="14" />
+              <span>保存配置</span>
+            </Button>
+          </div>
         </div>
-      </form>
-    </div>
-  </section>
+      </div>
+    </section>
+
+    <section v-if="logs.length" class="erp-panel-box">
+      <div class="erp-panel-box-head">
+        <h2 class="erp-panel-box-title">
+          <span>最近调用记录</span>
+          <span class="erp-panel-box-sub">仅记录调用耗时与 Token 消耗，不存发送和返回正文</span>
+        </h2>
+      </div>
+      <table class="ai-table">
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>账号</th>
+            <th>用途</th>
+            <th>模型</th>
+            <th class="num">输入 / 输出 Token</th>
+            <th class="num">耗时</th>
+            <th>结果</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="log in logs.slice(0, 20)" :key="log.id">
+            <td class="num">{{ log.createdAt.slice(5, 16) }}</td>
+            <td>{{ log.userName || '—' }}</td>
+            <td>{{ PURPOSE_LABEL[log.purpose] ?? log.purpose }}</td>
+            <td>{{ log.model }}</td>
+            <td class="num">{{ log.inputTokens }} / {{ log.outputTokens }}</td>
+            <td class="num">{{ (log.durationMs / 1000).toFixed(1) }} 秒</td>
+            <td :class="log.ok ? 'is-ok' : 'is-bad'" :title="log.error">{{ log.ok ? '成功' : log.error || '失败' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </form>
 </template>
 
 <style scoped src="./settings-section.css"></style>
 <style scoped>
-/* 带调用记录表，在设置页的两列版面里占整行 */
-/* 带调用记录表，展开时占满两列；收起时和别的卡片一样只占一列 */
-.ai-section:not(.is-collapsed) { column-span: all; }
-.ai-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.ai-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ai-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ai-preset-label {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+.ai-preset-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-sm);
+  border: 1px solid var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  font-family: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.ai-preset-btn:hover {
+  background: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
+}
+
+.ai-preset-btn.active {
+  border-color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-weight: 600;
+}
+
+.ai-top-switch {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+
+.ai-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 960px) {
+  .ai-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .ai-select {
-  width: 100%; height: 30px; padding: 0 8px;
-  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base);
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font: inherit;
+  font-size: var(--fui-fs-base);
 }
-.ai-key { display: flex; gap: 8px; }
-.ai-key-btn { flex-shrink: 0; white-space: nowrap; }
-.ai-check { display: flex; align-items: center; gap: 6px; font-size: var(--fui-fs-base); color: var(--fui-text-2); }
-.ai-hint { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
-.ai-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ai-test { font-size: var(--fui-fs-sm); }
-.is-ok { color: var(--fui-success-fg); }
-.is-bad { color: var(--fui-danger-fg); }
-.ai-logs { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-.ai-table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); }
+
+.ai-inline-pair {
+  display: flex;
+  gap: 8px;
+}
+
+.ai-key {
+  display: flex;
+  gap: 8px;
+}
+
+.ai-key-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.ai-privacy-checks {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  flex-wrap: wrap;
+}
+
+.ai-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+  cursor: pointer;
+}
+
+.ai-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fui-stroke-subtle);
+  flex-wrap: wrap;
+}
+
+.ai-hint {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+.ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.ai-test {
+  font-size: var(--fui-fs-sm);
+}
+
+.is-ok {
+  color: var(--fui-success-fg);
+}
+
+.is-bad {
+  color: var(--fui-danger-fg);
+}
+
+.ai-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fui-fs-sm);
+}
+
 .ai-table th {
-  padding: 6px 8px; text-align: left; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3);
-  border-bottom: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2);
+  padding: 8px 16px;
+  text-align: left;
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+  color: var(--fui-text-3);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
 }
-.ai-table td { padding: 6px 8px; border-bottom: 1px solid var(--fui-stroke-subtle); white-space: nowrap; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
-.ai-table .num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+
+.ai-table td {
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  white-space: nowrap;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-table tr:last-child td {
+  border-bottom: none;
+}
+
+.ai-table .num {
+  text-align: right;
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+}
 </style>

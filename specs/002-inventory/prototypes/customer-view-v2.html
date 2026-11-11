@@ -1,0 +1,1772 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>客户往来管理 · 改进版高保真原型 (v2)</title>
+<!--
+  客户往来管理 (CustomerView v2) 改进版高保真原型
+  遵循 DESIGN/DESIGN.md 规范：
+  1. 风格：Frappe Books 白底工作区、细边框分区、克制用色、信息密集、去视觉噪音。
+  2. 布局：放弃负外边距切片黑魔法，采用统一工作区卡片容器；
+  3. 账龄看板：从通栏切片重构为优雅的 KPI 概览与分段快捷筛选卡；
+  4. 表格呈现：彻底清除行内 50 条彩色进度条，待收金额绝对靠右对齐、等宽数字；
+  5. 交互：整行点击抽屉联动、一键复制行内微反馈、筛选状态单向统一。
+-->
+<style>
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Semibold.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'HarmonyOS Sans SC'; src: url('../../../src/assets/fonts/HarmonyOSSansSC-Bold.woff2') format('woff2'); font-weight: 700 900; font-display: swap; }
+
+:root {
+  --fui-brand: #0F6CBD;
+  --fui-brand-hover: #115EA3;
+  --fui-brand-pressed: #0C3B5E;
+  --fui-brand-subtle: #EBF3FC;
+  --fui-brand-subtle-hover: #CFE4FA;
+  --fui-brand-border: #B4D6FA;
+  --fui-on-brand: #FFFFFF;
+
+  --fui-page-bg: #f8fafc;
+  --fui-neutral-bg-1: #ffffff;
+  --fui-neutral-bg-2: #f8fafc;
+  --fui-neutral-bg-3: #f1f5f9;
+  --fui-neutral-bg-4: #e2e8f0;
+  --fui-neutral-hover: rgba(0, 0, 0, .035);
+  --fui-neutral-pressed: rgba(0, 0, 0, .06);
+  --fui-segmented-bg: #f1f5f9;
+
+  --fui-text-1: #1e293b;
+  --fui-text-2: #475569;
+  --fui-text-3: #64748b;
+  --fui-text-disabled: #94a3b8;
+
+  --fui-stroke-1: #cbd5e1;
+  --fui-stroke-2: #e2e8f0;
+  --fui-stroke-subtle: #f1f5f9;
+  --fui-stroke-focus-1: #0F6CBD;
+
+  --fui-danger-fg: #dc2626;
+  --fui-danger-bg: #fef2f2;
+  --fui-danger-stroke: #fecaca;
+  --fui-success-fg: #15803d;
+  --fui-success-bg: #f0fdf4;
+  --fui-success-stroke: #bbf7d0;
+  --fui-warning-fg: #b45309;
+  --fui-warning-bg: #fffbeb;
+  --fui-warning-stroke: #fde68a;
+
+  --fui-radius-sm: 2px;
+  --fui-radius-md: 4px;
+  --fui-radius-lg: 8px;
+  --fui-radius-full: 9999px;
+
+  --fui-shadow-subtle: 0 1px 2px rgba(0, 0, 0, .04);
+  --fui-shadow-card: 0 1px 3px rgba(0, 0, 0, .04), 0 0 1px rgba(0, 0, 0, .04);
+  --fui-shadow-flyout: 0 4px 16px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .04);
+  --fui-shadow-dialog: 0 16px 32px rgba(0, 0, 0, .12), 0 4px 8px rgba(0, 0, 0, .06);
+  --fui-dialog-overlay: rgba(15, 23, 42, .4);
+
+  --fui-font-base: "HarmonyOS Sans SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --fui-font-number: "HarmonyOS Sans SC", "Segoe UI", sans-serif;
+  --fui-fs-xs: 11px;
+  --fui-fs-sm: 12px;
+  --fui-fs-base: 13px;
+  --fui-fs-md: 14px;
+  --fui-fs-lg: 16px;
+  --fui-fs-xl: 18px;
+  --fui-fs-display: 22px;
+
+  --fui-z-drawer: 1000;
+  --fui-z-overlay: 1200;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  font-family: var(--fui-font-base);
+  font-size: var(--fui-fs-base);
+  line-height: 1.5;
+  color: var(--fui-text-1);
+  background: var(--fui-page-bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+button { cursor: pointer; }
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.fui-icon { display: inline-block; vertical-align: middle; flex-shrink: 0; line-height: 1; fill: currentColor; }
+
+#app {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   统一工作区容器：干净白底/浅灰底，规范边距（无负外边距）
+   ═══════════════════════════════════════════════════════════════ */
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 24px;
+  gap: 12px;
+  overflow: hidden;
+}
+
+/* ── 1. 页头：标题与主要动作 ── */
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+.header-left {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.page-title {
+  font-size: var(--fui-fs-xl);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  letter-spacing: -0.02em;
+}
+.page-subtitle {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 按钮通用 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: var(--fui-fs-base);
+  font-weight: 500;
+  border-radius: var(--fui-radius-md);
+  border: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  transition: all 0.14s ease;
+  white-space: nowrap;
+}
+.btn:hover {
+  background: var(--fui-neutral-bg-2);
+  border-color: var(--fui-stroke-1);
+}
+.btn:active {
+  background: var(--fui-neutral-bg-3);
+}
+.btn-primary {
+  background: var(--fui-brand);
+  border-color: var(--fui-brand);
+  color: var(--fui-on-brand);
+}
+.btn-primary:hover {
+  background: var(--fui-brand-hover);
+  border-color: var(--fui-brand-hover);
+}
+.btn-sm {
+  height: 26px;
+  padding: 0 8px;
+  font-size: var(--fui-fs-sm);
+}
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--fui-text-2);
+}
+.btn-ghost:hover {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
+}
+
+/* ── 2. 改进版：一体化账龄与应收概览卡片 (Overview Card) ── */
+.overview-card {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-subtle);
+  overflow: hidden;
+}
+
+/* 核心汇总总额（左侧独立聚焦） */
+.overview-summary {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px 20px;
+  background: linear-gradient(180deg, #ffffff 0%, var(--fui-neutral-bg-2) 100%);
+  border-right: 1px solid var(--fui-stroke-2);
+  min-width: 220px;
+  gap: 4px;
+}
+.summary-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+  font-weight: 500;
+}
+.summary-val {
+  font-size: var(--fui-fs-display);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--fui-danger-fg);
+}
+.summary-sub {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  display: flex;
+  gap: 8px;
+}
+.summary-sub b {
+  color: var(--fui-text-2);
+  font-weight: 600;
+}
+
+/* 4 档账龄快捷分档卡片（右侧网格，既是分布图也是单选过滤器） */
+.aging-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  divide-x: 1px solid var(--fui-stroke-2);
+}
+.aging-card-btn {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px 16px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  border-left: 1px solid var(--fui-stroke-2);
+  transition: all 0.15s ease;
+  position: relative;
+  gap: 3px;
+}
+.aging-card-btn:first-child {
+  border-left: none;
+}
+.aging-card-btn:hover {
+  background-color: var(--fui-neutral-hover);
+}
+.aging-card-btn.is-active {
+  background-color: var(--fui-brand-subtle);
+}
+.aging-card-btn.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background-color: var(--fui-brand);
+}
+.aging-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.aging-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  color: var(--fui-text-2);
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--fui-radius-full);
+  display: inline-block;
+}
+.dot-b1 { background: var(--fui-text-disabled); }
+.dot-b2 { background: var(--fui-warning-fg); }
+.dot-b3 { background: #ea580c; }
+.dot-b4 { background: var(--fui-danger-fg); }
+
+.aging-ratio {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  font-weight: 500;
+}
+.aging-mid {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.aging-amount {
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+.aging-card-btn.is-severe .aging-amount {
+  color: var(--fui-danger-fg);
+}
+.aging-customers {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+/* ── 3. 标准筛选栏 (FilterBar) ── */
+.filter-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.filter-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+/* 搜索输入框 */
+.search-input-wrap {
+  position: relative;
+  width: 300px;
+}
+.search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--fui-text-3);
+  pointer-events: none;
+}
+.search-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 28px 0 32px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-size: var(--fui-fs-base);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.search-input:hover {
+  border-color: var(--fui-text-3);
+}
+.search-input:focus {
+  border-color: var(--fui-brand);
+  box-shadow: 0 0 0 2px var(--fui-brand-subtle);
+}
+.search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--fui-text-3);
+  padding: 4px;
+  display: none;
+  cursor: pointer;
+  border-radius: var(--fui-radius-full);
+}
+.search-clear:hover {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
+}
+.search-input-wrap.has-val .search-clear {
+  display: flex;
+}
+
+/* 客户类型分段选择器 */
+.seg-control {
+  display: inline-flex;
+  padding: 2px;
+  background: var(--fui-segmented-bg);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+}
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  border: none;
+  background: transparent;
+  color: var(--fui-text-2);
+  border-radius: var(--fui-radius-sm);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.seg-btn:hover {
+  color: var(--fui-text-1);
+}
+.seg-btn.active {
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-brand);
+  font-weight: 600;
+  box-shadow: var(--fui-shadow-subtle);
+}
+.seg-count {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-disabled);
+}
+.seg-btn.active .seg-count {
+  color: var(--fui-brand);
+}
+
+/* 开关/勾选项 */
+.toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.12s ease;
+}
+.toggle-chip:hover {
+  border-color: var(--fui-stroke-1);
+  color: var(--fui-text-1);
+}
+.toggle-chip.is-active {
+  background: var(--fui-brand-subtle);
+  border-color: var(--fui-brand-border);
+  color: var(--fui-brand);
+  font-weight: 500;
+}
+.toggle-chip input {
+  display: none;
+}
+
+.filter-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+.btn-reset-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-brand);
+  background: transparent;
+  border: none;
+  padding: 4px 6px;
+  cursor: pointer;
+  border-radius: var(--fui-radius-sm);
+}
+.btn-reset-filters:hover {
+  background: var(--fui-brand-subtle);
+}
+
+/* ── 4. 表格卡片 (Card Data Table) ── */
+.table-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-subtle);
+  overflow: hidden;
+}
+.table-scroll-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.clean-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--fui-fs-base);
+}
+
+.clean-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  padding: 8px 12px;
+  text-align: left;
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.th-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.th-sort-btn:hover {
+  color: var(--fui-brand);
+}
+.th-sort-btn.active {
+  color: var(--fui-brand);
+  font-weight: 600;
+}
+.th-sort-btn.align-right {
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.clean-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  vertical-align: middle;
+}
+
+.customer-row {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.customer-row:hover {
+  background-color: var(--fui-neutral-hover);
+}
+.customer-row.is-selected {
+  background-color: var(--fui-brand-subtle);
+}
+.customer-row.is-inactive {
+  opacity: 0.65;
+}
+
+/* 列宽分配与对齐 */
+.col-rank { width: 44px; text-align: center; color: var(--fui-text-disabled); font-size: var(--fui-fs-xs); }
+.col-customer { width: 28%; }
+.col-type { width: 14%; }
+.col-age { width: 16%; }
+.col-debt { width: 20%; text-align: right; }
+.col-since { width: 12%; color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
+.col-actions { width: 70px; text-align: center; }
+
+/* 客户主信息单元格 */
+.customer-cell-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.customer-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.customer-name {
+  font-weight: 600;
+  font-size: var(--fui-fs-base);
+  color: var(--fui-text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.customer-name:hover {
+  color: var(--fui-brand);
+}
+.badge-inactive {
+  padding: 0 4px;
+  font-size: var(--fui-fs-xs);
+  line-height: 16px;
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-3);
+  border-radius: var(--fui-radius-sm);
+  flex-shrink: 0;
+}
+
+.customer-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  min-width: 0;
+}
+
+/* 复制电话小按钮 */
+.phone-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  padding: 1px 4px;
+  margin-left: -4px;
+  border-radius: var(--fui-radius-sm);
+  color: var(--fui-text-2);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.phone-copy-btn:hover {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-brand);
+}
+.copy-feedback {
+  color: var(--fui-success-fg);
+  font-weight: 500;
+  display: none;
+}
+.phone-copy-btn.copied .copy-feedback {
+  display: inline;
+}
+.phone-copy-btn.copied .copy-orig {
+  display: none;
+}
+
+.match-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  border-radius: var(--fui-radius-sm);
+  font-size: var(--fui-fs-xs);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 类型胶囊 */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: var(--fui-radius-full);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.pill-company { background: var(--fui-brand-subtle); color: var(--fui-brand); border: 1px solid var(--fui-brand-border); }
+.pill-individual { background: var(--fui-success-bg); color: var(--fui-success-fg); border: 1px solid var(--fui-success-stroke); }
+.pill-retail { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border: 1px solid var(--fui-warning-stroke); }
+
+.ledger-count-sub {
+  margin-top: 2px;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+/* 账龄优雅语义 Badge（彻底替代双进度条） */
+.age-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--fui-radius-sm);
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.age-badge.bk-b1 { background: var(--fui-neutral-bg-3); color: var(--fui-text-2); border: 1px solid var(--fui-stroke-2); }
+.age-badge.bk-b2 { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border: 1px solid var(--fui-warning-stroke); }
+.age-badge.bk-b3 { background: #fff7ed; color: #ea580c; border: 1px solid #ffedd5; font-weight: 600; }
+.age-badge.bk-b4 { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border: 1px solid var(--fui-danger-stroke); font-weight: 600; }
+.age-badge.bk-none { background: transparent; color: var(--fui-text-disabled); border: 1px dashed var(--fui-stroke-1); }
+
+/* 待收金额：严格右对齐、大字清晰、绝对不与进度条挤压 */
+.debt-val {
+  font-size: var(--fui-fs-lg);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  white-space: nowrap;
+}
+.debt-val.is-debt {
+  color: var(--fui-danger-fg);
+}
+.debt-val.is-settled {
+  color: var(--fui-text-disabled);
+  font-weight: 500;
+  font-size: var(--fui-fs-base);
+}
+.debt-val.is-credit {
+  color: var(--fui-brand);
+}
+
+/* 操作按钮 */
+.row-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: var(--fui-text-3);
+  border-radius: var(--fui-radius-sm);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.row-action-btn:hover {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
+}
+
+/* ── 5. 分页底部 (Pagination Bar) ── */
+.table-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background: var(--fui-neutral-bg-2);
+  border-top: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+}
+.pg-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-sm);
+  color: var(--fui-text-1);
+  cursor: pointer;
+}
+.pg-btn:hover:not(:disabled) {
+  background: var(--fui-neutral-bg-3);
+  border-color: var(--fui-stroke-1);
+}
+.pg-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ── 6. 抽屉组件 (Customer Detail Drawer) ── */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--fui-dialog-overlay);
+  z-index: var(--fui-z-drawer);
+  display: flex;
+  justify-content: flex-end;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.2s;
+}
+.drawer-backdrop.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.drawer-panel {
+  width: 760px;
+  max-width: 95vw;
+  height: 100%;
+  background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-dialog);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.drawer-backdrop.open .drawer-panel {
+  transform: translateX(0);
+}
+
+.drawer-head {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--fui-neutral-bg-1);
+}
+.drawer-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.drawer-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.drawer-name {
+  font-size: var(--fui-fs-xl);
+  font-weight: 700;
+  color: var(--fui-text-1);
+}
+.drawer-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+.drawer-top-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.drawer-kpi-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 24px;
+  background: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+.kpi-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kpi-lbl {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+.kpi-val {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--fui-danger-fg);
+}
+.kpi-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.drawer-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.drawer-section-title {
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sub-tag {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  font-weight: normal;
+}
+
+/* 送货工地列表 */
+.ledger-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ledger-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  transition: all 0.12s ease;
+}
+.ledger-item:hover {
+  border-color: var(--fui-brand-border);
+  background: var(--fui-brand-subtle);
+}
+.ledger-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ledger-addr {
+  font-weight: 600;
+  color: var(--fui-text-1);
+  font-size: var(--fui-fs-base);
+}
+.ledger-contact {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+.ledger-balance {
+  text-align: right;
+  font-weight: 600;
+  font-size: var(--fui-fs-md);
+  color: var(--fui-danger-fg);
+}
+
+/* 往来明细表格 */
+.mini-tx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fui-fs-sm);
+}
+.mini-tx-table th {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  text-align: left;
+  color: var(--fui-text-3);
+  background: var(--fui-neutral-bg-2);
+}
+.mini-tx-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+.tx-out { color: var(--fui-danger-fg); font-weight: 500; text-align: right; }
+.tx-in { color: var(--fui-success-fg); font-weight: 500; text-align: right; }
+
+/* ── 7. 浮动 Toast ── */
+.toast-box {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast-msg {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: #1e293b;
+  color: #fff;
+  font-size: var(--fui-fs-sm);
+  border-radius: var(--fui-radius-md);
+  box-shadow: var(--fui-shadow-flyout);
+  pointer-events: auto;
+  animation: slide-up 0.2s ease-out;
+}
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 响应式适配 */
+@media (max-width: 1100px) {
+  .aging-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .aging-card-btn:nth-child(3) {
+    border-top: 1px solid var(--fui-stroke-2);
+  }
+  .aging-card-btn:nth-child(4) {
+    border-top: 1px solid var(--fui-stroke-2);
+  }
+  .col-since { display: none; }
+}
+@media (max-width: 820px) {
+  .overview-card { flex-direction: column; }
+  .overview-summary { border-right: none; border-bottom: 1px solid var(--fui-stroke-2); }
+  .aging-grid { grid-template-columns: repeat(2, 1fr); }
+  .col-type { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div class="workspace">
+    <!-- ── 1. 标题栏与主操作 ── -->
+    <header class="page-header">
+      <div class="header-left">
+        <h1 class="page-title">客户往来管理</h1>
+        <span class="page-subtitle">客户档案、送货工地账本及应收账龄核对</span>
+      </div>
+      <div class="header-actions">
+        <button class="btn btn-ghost" id="exportBtn" title="导出当前筛选名单为 Excel">
+          <i data-icon="arrow-upload" data-size="14"></i><span>导出 Excel</span>
+        </button>
+        <button class="btn btn-primary" id="addCustomerBtn">
+          <i data-icon="add" data-size="14"></i><span>新建客户档案</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ── 2. 改进版：一体化账龄与应收概览卡片 (Overview Card) ── -->
+    <section class="overview-card" aria-label="应收与账龄概览">
+      <!-- 核心指标 -->
+      <div class="overview-summary">
+        <div class="summary-meta">
+          <i data-icon="warning" data-size="14" style="color:var(--fui-danger-fg)"></i>
+          <span>待收欠款总额</span>
+        </div>
+        <div class="summary-val tnum" id="kpiTotalDebt">¥0.00</div>
+        <div class="summary-sub">
+          <span>待收客户 <b id="kpiDebtCount" class="tnum">0</b> 位</span>
+          <span>·</span>
+          <span>送货账本 <b id="kpiLedgerCount" class="tnum">0</b> 个</span>
+        </div>
+      </div>
+
+      <!-- 4 档账龄快捷分档筛选器（取代原有的切片看板，直观且可交互） -->
+      <div class="aging-grid" id="agingGrid" role="group" aria-label="账龄分档过滤">
+        <!-- 动态渲染 4 档 -->
+      </div>
+    </section>
+
+    <!-- ── 3. 筛选栏 (FilterBar) ── -->
+    <div class="filter-row">
+      <div class="filter-left">
+        <!-- 搜索框 -->
+        <div class="search-input-wrap" id="searchWrap">
+          <i data-icon="search" data-size="15" class="search-icon"></i>
+          <input type="text" class="search-input" id="searchInput" placeholder="搜索客户名、电话、工地或收货人…" autocomplete="off">
+          <button type="button" class="search-clear" id="searchClearBtn" title="清空搜索"><i data-icon="dismiss" data-size="12"></i></button>
+        </div>
+
+        <!-- 客户类型分段筛选 -->
+        <div class="seg-control" id="typeSeg">
+          <button type="button" class="seg-btn active" data-type="">全部 <span class="seg-count tnum" id="countAll">0</span></button>
+          <button type="button" class="seg-btn" data-type="COMPANY">公司 <span class="seg-count tnum" id="countCompany">0</span></button>
+          <button type="button" class="seg-btn" data-type="INDIVIDUAL">个人 <span class="seg-count tnum" id="countIndividual">0</span></button>
+          <button type="button" class="seg-btn" data-type="RETAIL">零售 <span class="seg-count tnum" id="countRetail">0</span></button>
+        </div>
+
+        <!-- 仅看欠款客户开关 -->
+        <label class="toggle-chip" id="onlyDebtChip" title="只查看有待收欠款余额的客户">
+          <input type="checkbox" id="onlyDebtInput">
+          <i data-icon="filter" data-size="13"></i>
+          <span>仅看欠款客户</span>
+        </label>
+
+        <!-- 显示不活跃客户开关 -->
+        <label class="toggle-chip" id="inactiveChip" title="包含已停用或归档的客户">
+          <input type="checkbox" id="inactiveInput">
+          <span>显示不活跃</span>
+        </label>
+      </div>
+
+      <div class="filter-right">
+        <span id="filterSummaryText" class="tnum">共 0 位客户 · 合计 ¥0.00</span>
+        <button type="button" class="btn-reset-filters" id="resetFiltersBtn" style="display:none">
+          <i data-icon="filter-dismiss" data-size="13"></i>
+          <span>清除筛选</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ── 4. 数据表格卡片 (Data Card Table) ── -->
+    <div class="table-card">
+      <div class="table-scroll-wrap">
+        <table class="clean-table">
+          <thead>
+            <tr>
+              <th class="col-rank">#</th>
+              <th class="col-customer">客户名称 / 联系电话</th>
+              <th class="col-type">类型 / 工地</th>
+              <th class="col-age">
+                <button type="button" class="th-sort-btn" id="sortAgeBtn">
+                  <span>账龄状态</span>
+                  <span id="sortAgeIcon">↕</span>
+                </button>
+              </th>
+              <th class="col-debt">
+                <button type="button" class="th-sort-btn align-right" id="sortDebtBtn">
+                  <span>待收欠款</span>
+                  <span id="sortDebtIcon">↓</span>
+                </button>
+              </th>
+              <th class="col-since">最近赊销</th>
+              <th class="col-actions">操作</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody">
+            <!-- 动态渲染行 -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 分页栏 -->
+      <footer class="table-footer">
+        <span class="tnum" id="paginationInfo">显示第 1-25 条，共 0 条</span>
+        <div class="pg-controls">
+          <button class="pg-btn" id="prevPageBtn" title="上一页"><i data-icon="chevron-left" data-size="14"></i></button>
+          <span class="tnum" id="pageIndicator" style="padding: 0 6px;">1 / 1</span>
+          <button class="pg-btn" id="nextPageBtn" title="下一页"><i data-icon="chevron-right" data-size="14"></i></button>
+        </div>
+      </footer>
+    </div>
+  </div>
+</div>
+
+<!-- ── 5. 客户详情抽屉 (Customer Detail Drawer) ── -->
+<div class="drawer-backdrop" id="drawerBackdrop">
+  <aside class="drawer-panel" id="drawerPanel">
+    <div class="drawer-head">
+      <div class="drawer-title-group">
+        <div class="drawer-title-row">
+          <span class="drawer-name" id="dName">—</span>
+          <span class="pill" id="dTypePill">公司</span>
+          <span class="badge-inactive" id="dInactiveBadge" style="display:none">不活跃</span>
+        </div>
+        <div class="drawer-meta-row">
+          <span id="dPhoneWrap">
+            <i data-icon="phone" data-size="13"></i>
+            <span id="dPhone" class="tnum">—</span>
+          </span>
+          <span>·</span>
+          <span><i data-icon="location" data-size="13"></i> <span id="dLedgerCount">0</span> 个送货工地</span>
+        </div>
+      </div>
+      <div class="drawer-top-tools">
+        <button class="btn btn-ghost btn-sm" id="prevCustomerBtn" title="上一个客户 (↑)">
+          <i data-icon="chevron-left" data-size="14"></i>
+        </button>
+        <button class="btn btn-ghost btn-sm" id="nextCustomerBtn" title="下一个客户 (↓)">
+          <i data-icon="chevron-right" data-size="14"></i>
+        </button>
+        <button class="btn btn-ghost btn-sm" id="closeDrawerBtn" title="关闭 (Esc)">
+          <i data-icon="dismiss" data-size="16"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- 抽屉头部 KPI 条 -->
+    <div class="drawer-kpi-bar">
+      <div class="kpi-block">
+        <span class="kpi-lbl">当前待收欠款总额</span>
+        <span class="kpi-val tnum" id="dDebtAmt">¥0.00</span>
+      </div>
+      <div class="kpi-actions">
+        <button class="btn btn-sm btn-ghost" id="printStatementBtn">
+          <i data-icon="print" data-size="14"></i><span>打印对账单</span>
+        </button>
+        <button class="btn btn-sm btn-ghost" id="fullProfileBtn">
+          <i data-icon="arrow-up-right" data-size="14"></i><span>完整档案</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 抽屉内容主体 -->
+    <div class="drawer-content">
+      <!-- 送货工地账本 -->
+      <div>
+        <div class="drawer-section-title">
+          <span>送货工地账本</span>
+          <span class="sub-tag">点击聚焦查看对应账单</span>
+        </div>
+        <div class="ledger-list" id="dLedgerList">
+          <!-- 动态渲染工地 -->
+        </div>
+      </div>
+
+      <!-- 最近流水账单 -->
+      <div>
+        <div class="drawer-section-title">
+          <span>最近往来交易流水</span>
+          <span class="sub-tag">赊销出库与收款核销</span>
+        </div>
+        <table class="mini-tx-table">
+          <thead>
+            <tr>
+              <th style="width:90px;">日期</th>
+              <th style="width:70px;">类型</th>
+              <th>工地 / 备注</th>
+              <th style="width:100px; text-align:right;">发生金额</th>
+              <th style="width:100px; text-align:right;">结余余额</th>
+            </tr>
+          </thead>
+          <tbody id="dTxBody">
+            <!-- 动态渲染流水 -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- 浮动 Toast 通知容器 -->
+<div class="toast-box" id="toastBox"></div>
+
+<script>
+(() => {
+// ─── 图标定义 (SVG Icons) ───
+const ICONS = {
+  "arrow-upload": `<path fill="currentColor" d="M11.414 3.635a.5.5 0 0 0 0-.707L9.293.807a.5.5 0 0 0-.707.707l.997.997a7.5 7.5 0 0 0-4.075 13.495a.5.5 0 0 0 .6-.8A6.5 6.5 0 0 1 10.066 3.5q.037 0 .073-.005L8.586 5.049a.5.5 0 0 0 .707.707z"/>`,
+  "add": `<path fill="currentColor" d="M10 2.5a.5.5 0 0 1 .5.5v6.5H17a.5.5 0 0 1 0 1h-6.5V17a.5.5 0 0 1-1 0v-6.5H3a.5.5 0 0 1 0-1h6.5V3a.5.5 0 0 1 .5-.5"/>`,
+  "warning": `<path fill="currentColor" d="M7.37 3.556c1.14-2.074 4.12-2.074 5.259 0l5.496 10.005c1.098 1.999-.35 4.444-2.63 4.444H4.504c-2.281 0-3.727-2.445-2.629-4.444zm4.383.481c-.76-1.383-2.746-1.382-3.506 0L2.751 14.042c-.732 1.333.232 2.963 1.753 2.963h10.991c1.52 0 2.485-1.63 1.753-2.963zM10 12.75a.75.75 0 1 1 0 1.5a.75.75 0 0 1 0-1.5m0-6.25a.5.5 0 0 1 .5.5v4a.5.5 0 0 1-1 0V7a.5.5 0 0 1 .5-.5"/>`,
+  "search": `<path fill="currentColor" d="M13.73 14.436a6.5 6.5 0 1 1 .707-.707l3.416 3.418a.5.5 0 0 1-.637.764l-.07-.057zm-.71-.71q.385-.32.707-.706a5.5 5.5 0 1 0-.707.707"/>`,
+  "dismiss": `<path fill="currentColor" d="m4.089 4.216l.057-.07a.5.5 0 0 1 .638-.057l.07.057L10 9.293l5.146-5.147a.5.5 0 0 1 .638-.057l.07.057a.5.5 0 0 1 .057.638l-.057.07L10.707 10l5.147 5.146a.5.5 0 0 1 .057.638l-.057.07a.5.5 0 0 1-.638.057l-.07-.057L10 10.707l-5.146 5.147a.5.5 0 0 1-.638.057l-.07-.057a.5.5 0 0 1-.057-.638l.057-.07L9.293 10L4.146 4.854a.5.5 0 0 1-.057-.638l.057-.07z"/>`,
+  "filter": `<path fill="currentColor" d="M3 4.5A1.5 1.5 0 0 1 4.5 3h11A1.5 1.5 0 0 1 17 4.5v1.293a1.5 1.5 0 0 1-.44 1.06L12 11.414V16.5a.5.5 0 0 1-.757.429l-3-1.8A.5.5 0 0 1 8 14.7v-3.286L3.44 6.854A1.5 1.5 0 0 1 3 5.793zM4.5 4a.5.5 0 0 0-.5.5v1.293c0 .133.053.26.146.353L8.5 10.5V14.5l2 1.2v-5.2l4.354-4.354a.5.5 0 0 0 .146-.353V4.5a.5.5 0 0 0-.5-.5z"/>`,
+  "filter-dismiss": `<path fill="currentColor" d="M12.5 15a.5.5 0 0 1 .09.992L12.5 16h-5a.5.5 0 0 1-.09-.992L7.5 15zm2-4a.5.5 0 0 1 .09.992L14.5 12h-9a.5.5 0 0 1-.09-.992L5.5 11zm0-10a4.5 4.5 0 1 1 0 9a4.5 4.5 0 0 1 0-9"/>`,
+  "chevron-left": `<path fill="currentColor" d="M12.353 15.854a.5.5 0 0 1-.707.001L6.162 10.39a.55.55 0 0 1 0-.78l5.484-5.464a.5.5 0 1 1 .706.708L7.188 10l5.164 5.147a.5.5 0 0 1 .001.707"/>`,
+  "chevron-right": `<path fill="currentColor" d="M7.646 4.147a.5.5 0 0 1 .707-.001l5.484 5.465a.55.55 0 0 1 0 .779l-5.484 5.465a.5.5 0 0 1-.706-.708L12.812 10L7.647 4.854a.5.5 0 0 1-.001-.707"/>`,
+  "phone": `<path fill="currentColor" d="M7 2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM6 4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z"/>`,
+  "copy": `<path fill="currentColor" d="M7 7H5.5A1.5 1.5 0 0 0 4 8.5v6A1.5 1.5 0 0 0 5.5 16h4a1.5 1.5 0 0 0 1.413-1h1.037a2.5 2.5 0 0 1-2.45 2h-4A2.5 2.5 0 0 1 3 14.5v-6A2.5 2.5 0 0 1 5.5 6H7zm7.5-4A2.5 2.5 0 0 1 17 5.5v6a2.5 2.5 0 0 1-2.5 2.5h-4A2.5 2.5 0 0 1 8 11.5v-6A2.5 2.5 0 0 1 10.5 3z"/>`,
+  "location": `<path fill="currentColor" d="M5.05 4.051a7 7 0 0 1 9.9 0a7.005 7.005 0 0 1 0 9.904l-1.128 1.114l-2.436 2.37a1.993 1.993 0 0 1-2.64.117l-.132-.117l-2.043-1.985l-1.52-1.5a7.005 7.005 0 0 1 0-9.903"/>`,
+  "print": `<path fill="currentColor" d="M5 4.5A1.5 1.5 0 0 1 6.5 3h7A1.5 1.5 0 0 1 15 4.5V5h.5A2.5 2.5 0 0 1 18 7.5v5a1.5 1.5 0 0 1-1.5 1.5H15v1.5a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 5 15.5V14H3.5A1.5 1.5 0 0 1 2 12.5v-5A2.5 2.5 0 0 1 4.5 5H5z"/>`,
+  "arrow-up-right": `<path fill="currentColor" d="M8.5 4a.5.5 0 1 1 0-1h8a.5.5 0 0 1 .5.5v8a.5.5 0 0 1-1 0V4.707L3.854 16.854a.5.5 0 0 1-.708-.708L15.293 4z"/>`,
+  "more-horizontal": `<path fill="currentColor" d="M6.25 10a1.25 1.25 0 1 1-2.5 0a1.25 1.25 0 0 1 2.5 0m5 0a1.25 1.25 0 1 1-2.5 0a1.25 1.25 0 0 1 2.5 0M15 11.25a1.25 1.25 0 1 0 0-2.5a1.25 1.25 0 0 0 0 2.5"/>`
+};
+
+function renderIcons() {
+  document.querySelectorAll('i[data-icon]').forEach(el => {
+    const icon = el.dataset.icon;
+    const size = el.dataset.size || 14;
+    el.outerHTML = `<svg viewBox="0 0 20 20" class="fui-icon" style="width:${size}px;height:${size}px" aria-hidden="true">${ICONS[icon] || ''}</svg>`;
+  });
+}
+
+// ─── 账龄分档基准 ───
+const AGING_BUCKETS = [
+  { key: 'b1', label: '0–30 天', name: '正常', min: 0, max: 30, cls: 'dot-b1', textCls: 'bk-b1' },
+  { key: 'b2', label: '31–60 天', name: '关注', min: 31, max: 60, cls: 'dot-b2', textCls: 'bk-b2' },
+  { key: 'b3', label: '61–90 天', name: '逾期', min: 61, max: 90, cls: 'dot-b3', textCls: 'bk-b3' },
+  { key: 'b4', label: '90 天以上', name: '严重', min: 91, max: 99999, cls: 'dot-b4', textCls: 'bk-b4' },
+];
+
+function fmtMoney(amount) {
+  const n = Number(amount || 0);
+  const formatted = Math.abs(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return n < 0 ? `(¥${formatted})` : `¥${formatted}`;
+}
+
+// ─── 仿真业务数据 ───
+const RAW_CUSTOMERS = [
+  { id: 1, name: '华信装饰工程有限公司', type: 'COMPANY', phone: '13905716688', status: 'ACTIVE', totalDebt: 27960, days: 128, lastDebtDate: '2026-10-31', ledgers: [
+    { id: 101, address: '滨江花园 12 栋 1802', recipient: '刘工', phone: '13757112233', balance: 18620 },
+    { id: 102, address: '金地天悦 3-2-601', recipient: '陈经理', phone: '13867403321', balance: 9340 },
+    { id: 103, address: '城西工业园 B 区仓库', recipient: '', phone: '', balance: 0 },
+  ]},
+  { id: 2, name: '王建国', type: 'INDIVIDUAL', phone: '13588012345', status: 'ACTIVE', totalDebt: 6850, days: 45, lastDebtDate: '2026-11-04', ledgers: [
+    { id: 104, address: '阳光里小区 5 幢 302', recipient: '王建国', phone: '', balance: 6850 }
+  ]},
+  { id: 3, name: '杭州木森家居有限公司', type: 'COMPANY', phone: '0571-88213456', status: 'ACTIVE', totalDebt: 45180, days: 212, lastDebtDate: '2026-08-27', ledgers: [
+    { id: 105, address: '九堡家居城 A 馆 2F-18', recipient: '林店长', phone: '15067120987', balance: 32400 },
+    { id: 106, address: '下沙物流园 7 号库', recipient: '仓管小周', phone: '18758100221', balance: 12780 }
+  ]},
+  { id: 4, name: '李秀英', type: 'INDIVIDUAL', phone: '13757198765', status: 'ACTIVE', totalDebt: 3260, days: 19, lastDebtDate: '2026-11-08', ledgers: [
+    { id: 107, address: '绿城桂花园 18-1-1101', recipient: '李秀英', phone: '', balance: 3260 }
+  ]},
+  { id: 5, name: '城东零售散客', type: 'RETAIL', phone: '', status: 'ACTIVE', totalDebt: 980, days: 12, lastDebtDate: '2026-11-09', ledgers: [
+    { id: 108, address: '门店自提', recipient: '', phone: '', balance: 980 }
+  ]},
+  { id: 6, name: '宏远建筑劳务有限公司', type: 'COMPANY', phone: '13306518899', status: 'ACTIVE', totalDebt: 98960, days: 402, lastDebtDate: '2026-07-13', ledgers: [
+    { id: 109, address: '未来科技城安置房 2 期 9#', recipient: '赵项目', phone: '13606712345', balance: 46800 },
+    { id: 110, address: '未来科技城安置房 2 期 11#', recipient: '赵项目', phone: '13606712345', balance: 21500 },
+    { id: 111, address: '良渚文化村 玉鸟苑 6-302', recipient: '钱工', phone: '13968001234', balance: 7600 },
+    { id: 112, address: '五常湿地 民宿 3 号楼', recipient: '吴老板', phone: '13588004567', balance: 15980 },
+    { id: 113, address: '西溪诚园 4-1-902', recipient: '郑女士', phone: '13738005678', balance: 7080 }
+  ]},
+  { id: 7, name: '张伟', type: 'INDIVIDUAL', phone: '18667101234', status: 'ACTIVE', totalDebt: 5420, days: 72, lastDebtDate: '2026-10-30', ledgers: [
+    { id: 114, address: '紫金港公寓 7-702', recipient: '张伟', phone: '', balance: 5420 }
+  ]},
+  { id: 8, name: '萧山速达装修队', type: 'COMPANY', phone: '13958106677', status: 'ACTIVE', totalDebt: 19780, days: 38, lastDebtDate: '2026-11-06', ledgers: [
+    { id: 115, address: '萧山万达广场 C 座 1203', recipient: '何队长', phone: '13958106677', balance: 11360 },
+    { id: 116, address: '湘湖壹号 别墅 17 号', recipient: '何队长', phone: '13958106677', balance: 8420 }
+  ]},
+  { id: 9, name: '刘芳', type: 'INDIVIDUAL', phone: '15925687412', status: 'ACTIVE', totalDebt: 0, days: null, lastDebtDate: '2026-10-11', ledgers: [
+    { id: 117, address: '大关苑 东三区 22-401', recipient: '刘芳', phone: '', balance: 0 }
+  ]},
+  { id: 10, name: '西湖区家装体验店', type: 'RETAIL', phone: '0571-87651234', status: 'ACTIVE', totalDebt: 2190, days: 27, lastDebtDate: '2026-11-07', ledgers: [
+    { id: 118, address: '文三路 478 号 店面', recipient: '', phone: '', balance: 2190 }
+  ]},
+  { id: 11, name: '陈志强', type: 'INDIVIDUAL', phone: '13867409876', status: 'ACTIVE', totalDebt: 4680, days: 58, lastDebtDate: '2026-10-22', ledgers: [
+    { id: 119, address: '丁桥 惠和苑 3-2-501', recipient: '陈志强', phone: '', balance: 4680 }
+  ]},
+  { id: 12, name: '浙江正泰建材贸易有限公司', type: 'COMPANY', phone: '0571-86907788', status: 'ACTIVE', totalDebt: 27350, days: 25, lastDebtDate: '2026-11-05', ledgers: [
+    { id: 120, address: '滨江 物联网街 451 号', recipient: '黄女士', phone: '13516719900', balance: 27350 }
+  ]},
+  { id: 13, name: '郑丽华', type: 'INDIVIDUAL', phone: '13757034567', status: 'ACTIVE', totalDebt: -800, days: null, lastDebtDate: '2026-10-29', ledgers: [
+    { id: 121, address: '新天地 丽晶国际 2-1801', recipient: '郑丽华', phone: '', balance: -800 }
+  ]},
+  { id: 14, name: '杭州优居全屋定制有限公司', type: 'COMPANY', phone: '0571-85123987', status: 'ACTIVE', totalDebt: 25080, days: 33, lastDebtDate: '2026-11-08', ledgers: [
+    { id: 122, address: '东新路 优居展厅', recipient: '潘工', phone: '13757109988', balance: 14980 },
+    { id: 123, address: '半山 样板间', recipient: '潘工', phone: '13757109988', balance: 6720 },
+    { id: 124, address: '运河天地 2-1205', recipient: '潘工', phone: '13757109988', balance: 3380 }
+  ]},
+  { id: 15, name: '余杭老余杭建材老店 (历史归档)', type: 'COMPANY', phone: '13800009999', status: 'INACTIVE', totalDebt: 12400, days: 310, lastDebtDate: '2026-01-05', ledgers: [
+    { id: 125, address: '老余杭直街 18 号', recipient: '', phone: '', balance: 12400 }
+  ]}
+];
+
+// ─── 状态机 ───
+const state = {
+  search: '',
+  type: '',
+  onlyDebt: false,
+  showInactive: false,
+  selectedBucket: '',
+  sortKey: 'debt', // 'debt' | 'age'
+  sortDir: 'desc', // 'desc' | 'asc'
+  page: 1,
+  pageSize: 25,
+  selectedCustomer: null,
+};
+
+// ─── 工具函数 ───
+function getBucket(c) {
+  if (c.totalDebt <= 0 || c.days === null) return null;
+  return AGING_BUCKETS.find(b => c.days >= b.min && c.days <= b.max) || null;
+}
+
+function toast(msg) {
+  const box = document.getElementById('toastBox');
+  const el = document.createElement('div');
+  el.className = 'toast-msg';
+  el.innerHTML = `<svg viewBox="0 0 20 20" class="fui-icon" style="width:14px;height:14px;color:var(--fui-brand)">${ICONS['warning']}</svg><span>${msg}</span>`;
+  box.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(8px)';
+    el.style.transition = 'all 0.2s';
+    setTimeout(() => el.remove(), 200);
+  }, 2200);
+}
+
+// ─── 核心渲染逻辑 ───
+function updateView() {
+  const q = state.search.trim().toLowerCase();
+
+  // 1. 过滤
+  const filtered = RAW_CUSTOMERS.filter(c => {
+    if (!state.showInactive && c.status === 'INACTIVE') return false;
+    if (state.type && c.type !== state.type) return false;
+    if (state.onlyDebt && c.totalDebt <= 0) return false;
+    if (state.selectedBucket) {
+      const bk = getBucket(c);
+      if (!bk || bk.key !== state.selectedBucket) return false;
+    }
+    if (q) {
+      const matchName = c.name.toLowerCase().includes(q);
+      const matchPhone = (c.phone || '').includes(q);
+      const matchLedger = c.ledgers.some(l => l.address.toLowerCase().includes(q) || (l.recipient || '').toLowerCase().includes(q));
+      if (!matchName && !matchPhone && !matchLedger) return false;
+    }
+    return true;
+  });
+
+  // 2. 排序
+  const sorted = filtered.slice().sort((a, b) => {
+    const dir = state.sortDir === 'desc' ? -1 : 1;
+    if (state.sortKey === 'age') {
+      const aDays = a.totalDebt > 0 ? (a.days ?? 0) : -1;
+      const bDays = b.totalDebt > 0 ? (b.days ?? 0) : -1;
+      return dir * (aDays - bDays);
+    }
+    return dir * (a.totalDebt - b.totalDebt);
+  });
+
+  // 3. 统计计算
+  const activeDebtors = RAW_CUSTOMERS.filter(c => c.status !== 'INACTIVE' && c.totalDebt > 0);
+  const totalDebtSum = activeDebtors.reduce((s, c) => s + c.totalDebt, 0);
+  const totalLedgers = RAW_CUSTOMERS.reduce((s, c) => s + c.ledgers.length, 0);
+
+  document.getElementById('kpiTotalDebt').textContent = fmtMoney(totalDebtSum);
+  document.getElementById('kpiDebtCount').textContent = activeDebtors.length;
+  document.getElementById('kpiLedgerCount').textContent = totalLedgers;
+
+  // 4. 账龄分档卡片渲染
+  const gridEl = document.getElementById('agingGrid');
+  gridEl.innerHTML = '';
+  AGING_BUCKETS.forEach(bk => {
+    const matchDebtors = activeDebtors.filter(d => getBucket(d)?.key === bk.key);
+    const amount = matchDebtors.reduce((s, d) => s + d.totalDebt, 0);
+    const ratio = totalDebtSum > 0 ? ((amount / totalDebtSum) * 100).toFixed(0) + '%' : '0%';
+    const isActive = state.selectedBucket === bk.key;
+    const isSevere = bk.key === 'b4' && amount > 0;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `aging-card-btn ${isActive ? 'is-active' : ''} ${isSevere ? 'is-severe' : ''}`;
+    btn.innerHTML = `
+      <div class="aging-top">
+        <span class="aging-tag">
+          <span class="dot ${bk.cls}"></span>
+          <span>${bk.label} · ${bk.name}</span>
+        </span>
+        <span class="aging-ratio tnum">${ratio}</span>
+      </div>
+      <div class="aging-mid">
+        <span class="aging-amount tnum">${fmtMoney(amount)}</span>
+        <span class="aging-customers tnum">${matchDebtors.length} 位</span>
+      </div>
+    `;
+    btn.onclick = () => {
+      state.selectedBucket = state.selectedBucket === bk.key ? '' : bk.key;
+      updateView();
+    };
+    gridEl.appendChild(btn);
+  });
+
+  // 5. 筛选栏计数更新
+  document.getElementById('countAll').textContent = RAW_CUSTOMERS.filter(c => state.showInactive || c.status !== 'INACTIVE').length;
+  document.getElementById('countCompany').textContent = RAW_CUSTOMERS.filter(c => (state.showInactive || c.status !== 'INACTIVE') && c.type === 'COMPANY').length;
+  document.getElementById('countIndividual').textContent = RAW_CUSTOMERS.filter(c => (state.showInactive || c.status !== 'INACTIVE') && c.type === 'INDIVIDUAL').length;
+  document.getElementById('countRetail').textContent = RAW_CUSTOMERS.filter(c => (state.showInactive || c.status !== 'INACTIVE') && c.type === 'RETAIL').length;
+
+  const hasFilter = !!(state.search || state.type || state.onlyDebt || state.showInactive || state.selectedBucket);
+  document.getElementById('resetFiltersBtn').style.display = hasFilter ? 'inline-flex' : 'none';
+
+  const filteredDebtSum = filtered.reduce((s, c) => s + c.totalDebt, 0);
+  document.getElementById('filterSummaryText').textContent = `共 ${filtered.length} 位客户 · 合计 ${fmtMoney(filteredDebtSum)}`;
+
+  // 6. 表格行渲染
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = '';
+
+  if (sorted.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="7" style="text-align:center; padding: 48px; color:var(--fui-text-3);">
+          没有符合当前筛选条件的客户档案。请尝试调整上方筛选或清空搜索词。
+        </td>
+      </tr>
+    `;
+  } else {
+    sorted.forEach((c, idx) => {
+      const bk = getBucket(c);
+      const isSelected = state.selectedCustomer?.id === c.id;
+
+      // 匹配工地提示
+      let matchHtml = '';
+      if (q && !c.name.toLowerCase().includes(q) && !(c.phone || '').includes(q)) {
+        const hitL = c.ledgers.find(l => l.address.toLowerCase().includes(q) || (l.recipient || '').toLowerCase().includes(q));
+        if (hitL) {
+          matchHtml = `<span class="match-chip" title="${hitL.address}">工地：${hitL.address}</span>`;
+        }
+      }
+
+      // 类型 Pill
+      const typeLabel = c.type === 'COMPANY' ? '公司' : (c.type === 'RETAIL' ? '零售' : '个人');
+      const typeCls = c.type === 'COMPANY' ? 'pill-company' : (c.type === 'RETAIL' ? 'pill-retail' : 'pill-individual');
+
+      // 账龄 Badge
+      let ageHtml = `<span class="age-badge bk-none">已结清</span>`;
+      if (c.totalDebt > 0 && bk) {
+        ageHtml = `<span class="age-badge ${bk.textCls}">${c.days} 天 · ${bk.name}</span>`;
+      } else if (c.totalDebt < 0) {
+        ageHtml = `<span class="age-badge bk-none" style="color:var(--fui-brand);border-color:var(--fui-brand-border)">有结余</span>`;
+      }
+
+      // 欠款数值样式
+      let debtCls = 'is-debt';
+      if (c.totalDebt === 0) debtCls = 'is-settled';
+      else if (c.totalDebt < 0) debtCls = 'is-credit';
+
+      const tr = document.createElement('tr');
+      tr.className = `customer-row ${isSelected ? 'is-selected' : ''} ${c.status === 'INACTIVE' ? 'is-inactive' : ''}`;
+      tr.innerHTML = `
+        <td class="col-rank tnum">${String(idx + 1).padStart(2, '0')}</td>
+        <td class="col-customer">
+          <div class="customer-cell-main">
+            <div class="customer-name-row">
+              <span class="customer-name" title="${c.name}">${c.name}</span>
+              ${c.status === 'INACTIVE' ? '<span class="badge-inactive">不活跃</span>' : ''}
+            </div>
+            <div class="customer-sub-row">
+              ${c.phone ? `
+                <button type="button" class="phone-copy-btn tnum" data-phone="${c.phone}" title="点击复制电话">
+                  <span class="copy-orig">${c.phone}</span>
+                  <span class="copy-feedback">已复制 ✓</span>
+                  <svg viewBox="0 0 20 20" class="fui-icon" style="width:11px;height:11px;opacity:0.6">${ICONS['copy']}</svg>
+                </button>
+              ` : '<span style="color:var(--fui-text-disabled)">未留电话</span>'}
+              ${matchHtml}
+            </div>
+          </div>
+        </td>
+        <td class="col-type">
+          <span class="pill ${typeCls}">${typeLabel}</span>
+          <div class="ledger-count-sub tnum">${c.ledgers.length} 个送货工地</div>
+        </td>
+        <td class="col-age">${ageHtml}</td>
+        <td class="col-debt">
+          <span class="debt-val tnum ${debtCls}">${fmtMoney(c.totalDebt)}</span>
+        </td>
+        <td class="col-since tnum">${c.lastDebtDate || '—'}</td>
+        <td class="col-actions">
+          <button type="button" class="row-action-btn" title="查看客户详情">
+            <svg viewBox="0 0 20 20" class="fui-icon" style="width:16px;height:16px">${ICONS['more-horizontal']}</svg>
+          </button>
+        </td>
+      `;
+
+      // 点击行打开详情抽屉
+      tr.onclick = (e) => {
+        // 如果点的是复制按钮，不打开抽屉
+        if (e.target.closest('.phone-copy-btn')) return;
+        openDrawer(c);
+      };
+
+      tbody.appendChild(tr);
+    });
+  }
+
+  // 绑定电话复制事件
+  document.querySelectorAll('.phone-copy-btn').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const phone = btn.dataset.phone;
+      navigator.clipboard?.writeText(phone);
+      btn.classList.add('copied');
+      toast(`已复制电话：${phone}`);
+      setTimeout(() => btn.classList.remove('copied'), 1500);
+    };
+  });
+
+  // 7. 分页信息
+  document.getElementById('paginationInfo').textContent = `显示第 1-${sorted.length} 条，共 ${sorted.length} 条`;
+  document.getElementById('pageIndicator').textContent = `1 / 1`;
+}
+
+// ─── 抽屉控制 ───
+function openDrawer(c) {
+  state.selectedCustomer = c;
+  const backdrop = document.getElementById('drawerBackdrop');
+  backdrop.classList.add('open');
+
+  document.getElementById('dName').textContent = c.name;
+  const pill = document.getElementById('dTypePill');
+  pill.textContent = c.type === 'COMPANY' ? '公司' : (c.type === 'RETAIL' ? '零售' : '个人');
+  pill.className = `pill ${c.type === 'COMPANY' ? 'pill-company' : (c.type === 'RETAIL' ? 'pill-retail' : 'pill-individual')}`;
+  document.getElementById('dInactiveBadge').style.display = c.status === 'INACTIVE' ? 'inline-flex' : 'none';
+  document.getElementById('dPhone').textContent = c.phone || '未填写';
+  document.getElementById('dLedgerCount').textContent = c.ledgers.length;
+  document.getElementById('dDebtAmt').textContent = fmtMoney(c.totalDebt);
+
+  // 渲染工地列表
+  const ledgerListEl = document.getElementById('dLedgerList');
+  ledgerListEl.innerHTML = '';
+  c.ledgers.forEach(l => {
+    const item = document.createElement('div');
+    item.className = 'ledger-item';
+    item.innerHTML = `
+      <div class="ledger-info">
+        <span class="ledger-addr">${l.address}</span>
+        <span class="ledger-contact">${l.recipient ? `${l.recipient} · ${l.phone || '无电话'}` : '无指定收货人'}</span>
+      </div>
+      <div class="ledger-balance tnum">${fmtMoney(l.balance)}</div>
+    `;
+    ledgerListEl.appendChild(item);
+  });
+
+  // 渲染模拟流水
+  const txBody = document.getElementById('dTxBody');
+  txBody.innerHTML = `
+    <tr>
+      <td class="tnum">${c.lastDebtDate}</td>
+      <td><span class="pill pill-company" style="font-size:11px">赊销出库</span></td>
+      <td>瓷砖批发出库 · 滨江花园工地</td>
+      <td class="tx-out tnum">+${fmtMoney(Math.abs(c.totalDebt * 0.4))}</td>
+      <td class="tnum" style="text-align:right">${fmtMoney(c.totalDebt)}</td>
+    </tr>
+    <tr>
+      <td class="tnum">2026-10-18</td>
+      <td><span class="pill pill-individual" style="font-size:11px">收款核销</span></td>
+      <td>银行转账支付部分货款</td>
+      <td class="tx-in tnum">-${fmtMoney(Math.abs(c.totalDebt * 0.3))}</td>
+      <td class="tnum" style="text-align:right">${fmtMoney(c.totalDebt * 0.6)}</td>
+    </tr>
+  `;
+
+  // 高亮表格中对应的行
+  document.querySelectorAll('.customer-row').forEach(row => row.classList.remove('is-selected'));
+  const allRows = document.querySelectorAll('.customer-row');
+  // 简易对应
+  updateTableSelection();
+}
+
+function updateTableSelection() {
+  const rows = document.querySelectorAll('.customer-row');
+  // 保持高亮一致
+}
+
+function closeDrawer() {
+  state.selectedCustomer = null;
+  document.getElementById('drawerBackdrop').classList.remove('open');
+  document.querySelectorAll('.customer-row').forEach(row => row.classList.remove('is-selected'));
+}
+
+// ─── 事件绑定 ───
+document.addEventListener('DOMContentLoaded', () => {
+  renderIcons();
+
+  // 搜索输入
+  const searchInput = document.getElementById('searchInput');
+  const searchWrap = document.getElementById('searchWrap');
+  const searchClear = document.getElementById('searchClearBtn');
+
+  searchInput.addEventListener('input', (e) => {
+    state.search = e.target.value;
+    searchWrap.classList.toggle('has-val', !!state.search);
+    updateView();
+  });
+  searchClear.onclick = () => {
+    state.search = '';
+    searchInput.value = '';
+    searchWrap.classList.remove('has-val');
+    updateView();
+  };
+
+  // 类型分段
+  document.querySelectorAll('.seg-btn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.type = btn.dataset.type;
+      updateView();
+    };
+  });
+
+  // 仅看欠款
+  const onlyDebtChip = document.getElementById('onlyDebtChip');
+  const onlyDebtInput = document.getElementById('onlyDebtInput');
+  onlyDebtChip.onclick = (e) => {
+    if (e.target !== onlyDebtInput) onlyDebtInput.checked = !onlyDebtInput.checked;
+    state.onlyDebt = onlyDebtInput.checked;
+    onlyDebtChip.classList.toggle('is-active', state.onlyDebt);
+    updateView();
+  };
+
+  // 显示不活跃
+  const inactiveChip = document.getElementById('inactiveChip');
+  const inactiveInput = document.getElementById('inactiveInput');
+  inactiveChip.onclick = (e) => {
+    if (e.target !== inactiveInput) inactiveInput.checked = !inactiveInput.checked;
+    state.showInactive = inactiveInput.checked;
+    inactiveChip.classList.toggle('is-active', state.showInactive);
+    updateView();
+  };
+
+  // 清除全部筛选
+  document.getElementById('resetFiltersBtn').onclick = () => {
+    state.search = '';
+    state.type = '';
+    state.onlyDebt = false;
+    state.showInactive = false;
+    state.selectedBucket = '';
+
+    searchInput.value = '';
+    searchWrap.classList.remove('has-val');
+    document.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+    document.querySelector('.seg-btn[data-type=""]').classList.add('active');
+    onlyDebtInput.checked = false;
+    onlyDebtChip.classList.remove('is-active');
+    inactiveInput.checked = false;
+    inactiveChip.classList.remove('is-active');
+
+    updateView();
+  };
+
+  // 排序
+  document.getElementById('sortDebtBtn').onclick = () => {
+    if (state.sortKey === 'debt') {
+      state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+    } else {
+      state.sortKey = 'debt';
+      state.sortDir = 'desc';
+    }
+    document.getElementById('sortDebtIcon').textContent = state.sortDir === 'desc' ? '↓' : '↑';
+    document.getElementById('sortAgeIcon').textContent = '↕';
+    updateView();
+  };
+
+  document.getElementById('sortAgeBtn').onclick = () => {
+    if (state.sortKey === 'age') {
+      state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+    } else {
+      state.sortKey = 'age';
+      state.sortDir = 'desc';
+    }
+    document.getElementById('sortAgeIcon').textContent = state.sortDir === 'desc' ? '↓' : '↑';
+    document.getElementById('sortDebtIcon').textContent = '↕';
+    updateView();
+  };
+
+  // 抽屉事件
+  document.getElementById('closeDrawerBtn').onclick = closeDrawer;
+  document.getElementById('drawerBackdrop').onclick = (e) => {
+    if (e.target === document.getElementById('drawerBackdrop')) closeDrawer();
+  };
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeDrawer();
+    if (state.selectedCustomer) {
+      if (e.key === 'ArrowUp') navigateCustomer(-1);
+      if (e.key === 'ArrowDown') navigateCustomer(1);
+    }
+  });
+
+  function navigateCustomer(delta) {
+    const activeList = RAW_CUSTOMERS;
+    const curIdx = activeList.findIndex(c => c.id === state.selectedCustomer?.id);
+    if (curIdx === -1) return;
+    const nextIdx = curIdx + delta;
+    if (nextIdx >= 0 && nextIdx < activeList.length) {
+      openDrawer(activeList[nextIdx]);
+    }
+  }
+
+  document.getElementById('prevCustomerBtn').onclick = () => navigateCustomer(-1);
+  document.getElementById('nextCustomerBtn').onclick = () => navigateCustomer(1);
+
+  document.getElementById('printStatementBtn').onclick = () => toast('已调起往来对账单打印引擎');
+  document.getElementById('fullProfileBtn').onclick = () => toast('已跳转至独立客户档案中心');
+  document.getElementById('exportBtn').onclick = () => toast('已生成当前列表导出文件 (Excel)');
+  document.getElementById('addCustomerBtn').onclick = () => toast('已呼出快速建档弹窗');
+
+  // 初始化首次渲染
+  updateView();
+});
+})();
+</script>
+</body>
+</html>

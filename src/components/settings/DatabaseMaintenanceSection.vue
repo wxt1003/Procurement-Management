@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 数据库维护：首次设置重建密码、输入密码重建。只给系统管理员（父组件控制显示，后端同样拦截） */
+/** 数据库维护（Scheme 1 直展设置行）：首次设置重建密码、输入密码重建。只给系统管理员 */
 import { onMounted, ref } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import InputText from 'primevue/inputtext'
@@ -69,7 +69,6 @@ async function doRebuildDatabase() {
     await rebuildDatabase(rebuildPassword.value)
     rebuildVisible.value = false
     rebuildPassword.value = ''
-    // 以前这里顺手刷新付款方式；拆分后各字典区块在切到「系统字段管理」时自己重新加载
     toast.add({ severity: 'success', summary: '数据库已重建', detail: '业务数据已清空并恢复默认基础项', life: 3500 })
   } catch (error) {
     rebuildErr.value = errMsg(error)
@@ -82,26 +81,31 @@ onMounted(loadRebuildStatus)
 </script>
 
 <template>
-  <section class="settings-section danger-section">
-    <div class="section-header">
-      <div class="section-icon danger-icon"><FluentIcon name="database" :size="20" /></div>
-      <div class="section-info">
-        <h2 class="section-title">数据库维护</h2>
-        <p class="section-desc">重建数据库会清空供应商、商品、进货记录、客户账本与操作日志，并恢复默认基础项</p>
-      </div>
+  <section class="erp-panel-box danger-box">
+    <div class="erp-panel-box-head danger-head">
+      <h2 class="erp-panel-box-title">
+        <span>高危维护操作</span>
+        <span class="erp-panel-box-sub">清空业务数据并重置为基础初始状态，执行前需验证独立重建密码</span>
+      </h2>
+      <span class="status-dot-badge neutral">
+        {{ rebuildPasswordSet ? '已配置重建密码' : '首次使用需设置密码' }}
+      </span>
     </div>
 
-    <div class="danger-panel">
-      <div class="danger-copy">
-        <div class="danger-title">数据库重建</div>
-        <div class="danger-text">
-          {{ rebuildPasswordSet ? '执行前必须输入重建密码。' : '首次使用前需要先设置重建密码。' }}
+    <div class="setting-row">
+      <div class="setting-row-info">
+        <div class="setting-row-title danger-title">重建数据库（清空业务数据）</div>
+        <div class="setting-row-desc">
+          将清空供应商、商品、进货记录、销售与库存流水、客户账本及操作日志，仅恢复默认基础字典项，操作不可撤销
         </div>
       </div>
-      <Button size="small" severity="danger" outlined @click="openRebuildFlow">
-        <FluentIcon name="delete" :size="14" />
-        <span>重建数据库</span>
-      </Button>
+
+      <div class="setting-row-control">
+        <Button size="small" severity="danger" outlined @click="openRebuildFlow">
+          <FluentIcon name="delete" :size="14" />
+          <span>重建数据库</span>
+        </Button>
+      </div>
     </div>
   </section>
 
@@ -153,42 +157,16 @@ onMounted(loadRebuildStatus)
 
 <style scoped src="./settings-section.css"></style>
 <style scoped>
-.danger-section {
+.danger-box {
   border-color: var(--fui-danger-stroke);
 }
 
-.danger-icon {
+.danger-head {
   background: var(--fui-danger-bg);
-}
-
-.danger-icon i {
-  color: var(--fui-danger-fg);
-}
-
-.danger-panel {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 16px;
-  border: 1px solid var(--fui-danger-stroke);
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-danger-bg);
-}
-
-.danger-copy {
-  min-width: 0;
+  border-bottom-color: var(--fui-danger-stroke);
 }
 
 .danger-title {
-  font-size: var(--fui-fs-md);
-  font-weight: 600;
-  color: var(--fui-danger-fg);
-}
-
-.danger-text {
-  margin-top: 4px;
-  font-size: var(--fui-fs-sm);
   color: var(--fui-danger-fg);
 }
 
@@ -203,11 +181,5 @@ onMounted(loadRebuildStatus)
   color: var(--fui-danger-fg);
   font-size: var(--fui-fs-base);
   line-height: 1.5;
-}
-
-.rebuild-warning i {
-  margin-top: 2px;
-  font-size: var(--fui-fs-lg);
-  flex-shrink: 0;
 }
 </style>

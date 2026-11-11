@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 地址账本复核的起始日期。只给系统管理员（父组件控制显示，后端同样拦截）。
+ * 地址账本复核的起始日期（Scheme 1 设置行面板）。只给系统管理员（父组件控制显示，后端同样拦截）。
  *
  * 只管「功能上线前」的老数据从哪天的流水开始查；上线之后录入、或改过金额的流水
  * 不论流水日期一律进复核 —— 那条线不开放修改，否则倒填日期就能绕过去。
@@ -13,9 +13,7 @@ import Button from 'primevue/button'
 import DatePicker from 'primevue/datepicker'
 import { getDebtReviewWindow, setDebtReviewDates, type DebtReviewWindow } from '../../services/debtService'
 import { errMsg } from '../../utils/errors'
-import { useSectionCollapse } from './useSectionCollapse'
 
-const { sectionOpen, toggleSection } = useSectionCollapse()
 const toast = useToast()
 const reviewWindow = ref<DebtReviewWindow | null>(null)
 const startDate = ref<Date | null>(null)
@@ -61,77 +59,64 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="settings-section" :class="{ 'is-collapsed': !sectionOpen }">
-    <div class="section-header section-header--toggle" role="button" tabindex="0" :aria-expanded="sectionOpen" @click="toggleSection" @keydown.enter.prevent="toggleSection" @keydown.space.prevent="toggleSection">
-      <div class="section-icon"><FluentIcon name="receipt" :size="20" /></div>
-      <div class="section-info">
-        <h2 class="section-title">地址账本复核</h2>
-        <p class="section-desc">对不上销售退货单金额的退货冲减，需要有「复核地址账本」权限的人确认；账本收款在每日流水里没有对应进账的，在每日流水页提醒补记</p>
-      </div>
-      <FluentIcon :name="sectionOpen ? 'chevron-down' : 'chevron-right'" :size="16" class="section-chevron" />
+  <form class="erp-panel-box" @submit.prevent="save">
+    <div class="erp-panel-box-head">
+      <h2 class="erp-panel-box-title">
+        <span>地址账本对账复核范围</span>
+        <span class="erp-panel-box-sub">控制历史旧账与外部进销存单据的待复核扫描边界</span>
+      </h2>
+      <span v-if="reviewWindow" class="status-dot-badge neutral tnum">
+        复核机制启用日：{{ reviewWindow.enabledAt }}
+      </span>
     </div>
-    <!-- display: contents：展开时版面和没有这层一样；收起时 v-show 整块藏掉 -->
-    <div v-show="sectionOpen" class="section-body">
 
-      <form class="settings-body" @submit.prevent="save">
-        <div class="field">
-          <label class="field-label" for="debt-review-start">历史数据起始日期</label>
-          <DatePicker
-            v-model="startDate"
-            input-id="debt-review-start"
-            date-format="yy-mm-dd"
-            size="small"
-            show-icon
-            class="drs-date"
-          />
-          <small class="drs-hint">
-            功能启用前录入的账本流水，只复核 / 提醒流水日期在这天及之后的。
-            <template v-if="reviewWindow">
-              {{ reviewWindow.enabledAt }} 启用之后新录入、或改过金额的流水，不论日期一律纳入。
-            </template>
-          </small>
+    <div class="setting-row">
+      <div class="setting-row-info">
+        <label class="setting-row-title" for="debt-review-start">历史数据起始日期</label>
+        <div class="setting-row-desc">
+          功能启用前录入的旧账本流水，仅复核 / 提醒流水日期在此日及之后的记录；启用后新录入或改过金额的流水一律纳入复核
         </div>
-        <div class="field">
-          <label class="field-label" for="debt-review-sales-start">进销存启用日期</label>
-          <DatePicker
-            v-model="salesStartDate"
-            input-id="debt-review-sales-start"
-            date-format="yy-mm-dd"
-            size="small"
-            show-icon
-            class="drs-date"
-          />
-          <small class="drs-hint">
-            这天之前的退货冲减，单号来自外部进销存，本系统里没有退货单可对，不进复核。
-            这天及之后的，要和销售业务里的退货单（同单号、同地址、金额一致）对上才免复核。
-          </small>
-        </div>
-        <div class="drs-actions">
-          <Button type="submit" size="small" :loading="saving" :disabled="!startDate || !salesStartDate">
-            <FluentIcon name="checkmark" :size="14" />
-            <span>保存</span>
-          </Button>
-        </div>
-      </form>
+      </div>
+      <div class="setting-row-control">
+        <DatePicker
+          v-model="startDate"
+          input-id="debt-review-start"
+          date-format="yy-mm-dd"
+          size="small"
+          show-icon
+          class="drs-date"
+        />
+      </div>
     </div>
-  </section>
+
+    <div class="setting-row">
+      <div class="setting-row-info">
+        <label class="setting-row-title" for="debt-review-sales-start">进销存启用日期</label>
+        <div class="setting-row-desc">
+          此日之前的退货冲减单号来自外部进销存，免复核；此日及之后的需与本系统销售退货单（同单号、同地址、金额一致）核对
+        </div>
+      </div>
+      <div class="setting-row-control">
+        <DatePicker
+          v-model="salesStartDate"
+          input-id="debt-review-sales-start"
+          date-format="yy-mm-dd"
+          size="small"
+          show-icon
+          class="drs-date"
+        />
+        <Button type="submit" size="small" :loading="saving" :disabled="!startDate || !salesStartDate">
+          <FluentIcon name="checkmark" :size="14" />
+          <span>保存日期</span>
+        </Button>
+      </div>
+    </div>
+  </form>
 </template>
 
 <style scoped src="./settings-section.css"></style>
 <style scoped>
-.drs-date { width: 200px; }
-
-.drs-hint {
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-  line-height: 1.6;
-}
-
-.drs-actions {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px solid var(--fui-stroke-2);
+.drs-date {
+  width: 168px;
 }
 </style>

@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>系统设置重构对比原型 — SettingsView v2 (含字典防留白布局对比)</title>
+  <style>
+    :root {
+      --fui-bg-canvas: #f8f9fa;
+      --fui-bg-surface: #ffffff;
+      --fui-bg-subtle: #f3f5f7;
+      --fui-bg-hover: #edf1f5;
+      --fui-bg-selected: #e6f0fa;
+
+      --fui-text-1: #1f2328;
+      --fui-text-2: #59636e;
+      --fui-text-3: #8c959f;
+
+      --fui-stroke-1: #d0d7de;
+      --fui-stroke-2: #e6eaef;
+      --fui-stroke-divider: #eef1f4;
+
+      --fui-brand: #0f6cbd;
+      --fui-brand-hover: #115ea3;
+      --fui-brand-tint: #ebf3fc;
+      --fui-brand-stroke: #b4d6fa;
+
+      --fui-success-fg: #1a7f37;
+      --fui-success-tint: #dafbe1;
+      --fui-warning-fg: #9a6700;
+      --fui-warning-tint: #fff8c5;
+      --fui-danger-fg: #cf222e;
+      --fui-danger-tint: #ffebe9;
+
+      --fui-radius-sm: 4px;
+      --fui-radius-md: 6px;
+      --fui-radius-lg: 8px;
+
+      --fui-font-family: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      --fui-font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--fui-font-family);
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--fui-text-1);
+      background: var(--fui-bg-canvas);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .tnum {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==========================================================
+       顶部原型切换横幅 (Prototype Switcher Bar)
+       ========================================================== */
+    .proto-bar {
+      background: #181d23;
+      color: #e6edf3;
+      padding: 8px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid #30363d;
+      flex-shrink: 0;
+      z-index: 100;
+    }
+
+    .proto-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .proto-badge {
+      background: var(--fui-brand);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+
+    .proto-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .proto-switcher {
+      display: inline-flex;
+      background: #0d1117;
+      padding: 3px;
+      border-radius: var(--fui-radius-md);
+      border: 1px solid #30363d;
+      gap: 4px;
+    }
+
+    .proto-mode-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #8b949e;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 12px;
+      border-radius: var(--fui-radius-sm);
+      cursor: pointer;
+      transition: all 0.12s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .proto-mode-btn:hover {
+      color: #e6edf3;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .proto-mode-btn.active {
+      background: var(--fui-brand);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .proto-mode-btn.active-warn {
+      background: #9a6700;
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .proto-hint {
+      font-size: 12px;
+      color: #8b949e;
+      white-space: nowrap;
+    }
+
+    /* ==========================================================
+       模拟宿主 App 外框 (左侧主导航 + 右侧设置工作区)
+       ========================================================== */
+    .app-shell {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .app-rail {
+      width: 56px;
+      background: #f1f3f6;
+      border-right: 1px solid var(--fui-stroke-2);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 0;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .rail-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--fui-radius-md);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--fui-text-2);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .rail-icon.active {
+      background: var(--fui-brand-tint);
+      color: var(--fui-brand);
+    }
+
+    .workspace {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: var(--fui-bg-canvas);
+    }
+
+    /* ==========================================================
+       通用基础控件 (Buttons, Inputs, Pills, Badges)
+       ========================================================== */
+    .btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: var(--fui-radius-sm);
+      border: 1px solid var(--fui-stroke-1);
+      background: var(--fui-bg-surface);
+      color: var(--fui-text-1);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s;
+    }
+
+    .btn:hover {
+      background: var(--fui-bg-hover);
+    }
+
+    .btn-primary {
+      background: var(--fui-brand);
+      border-color: var(--fui-brand);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--fui-brand-hover);
+    }
+
+    .btn-subtle {
+      border-color: transparent;
+      background: transparent;
+      color: var(--fui-text-2);
+    }
+
+    .btn-subtle:hover {
+      background: var(--fui-bg-subtle);
+      color: var(--fui-text-1);
+    }
+
+    .input, .select {
+      height: 28px;
+      padding: 0 8px;
+      border: 1px solid var(--fui-stroke-1);
+      border-radius: var(--fui-radius-sm);
+      background: var(--fui-bg-surface);
+      color: var(--fui-text-1);
+      font-family: inherit;
+      font-size: 12px;
+      outline: none;
+      transition: border-color 0.12s;
+    }
+
+    .input:focus, .select:focus {
+      border-color: var(--fui-brand);
+      box-shadow: 0 0 0 2px rgba(15, 108, 189, 0.12);
+    }
+
+    .status-dot-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 500;
+    }
+
+    .status-dot-badge::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+
+    .status-dot-badge.ok {
+      background: var(--fui-success-tint);
+      color: var(--fui-success-fg);
+    }
+    .status-dot-badge.ok::before {
+      background: var(--fui-success-fg);
+    }
+
+    .status-dot-badge.brand {
+      background: var(--fui-brand-tint);
+      color: var(--fui-brand);
+    }
+    .status-dot-badge.brand::before {
+      background: var(--fui-brand);
+    }
+
+    .status-dot-badge.neutral {
+      background: var(--fui-bg-subtle);
+      color: var(--fui-text-2);
+    }
+    .status-dot-badge.neutral::before {
+      background: var(--fui-text-3);
+    }
+
+    /* 字典胶囊 (Dictionary Pills) */
+    .pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .dict-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 26px;
+      padding: 0 8px;
+      background: var(--fui-bg-subtle);
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-sm);
+      font-size: 12px;
+      color: var(--fui-text-1);
+      user-select: none;
+      transition: border-color 0.12s, background 0.12s;
+    }
+
+    .dict-pill:hover {
+      border-color: var(--fui-stroke-1);
+      background: #eef2f6;
+    }
+
+    .dict-pill .grip {
+      color: var(--fui-text-3);
+      font-size: 11px;
+      cursor: grab;
+    }
+
+    .dict-pill .tag-default {
+      font-size: 10px;
+      color: var(--fui-brand);
+      background: var(--fui-brand-tint);
+      padding: 0 4px;
+      border-radius: 3px;
+      font-weight: 600;
+    }
+
+    .dict-pill .pill-act {
+      color: var(--fui-text-3);
+      cursor: pointer;
+      font-size: 11px;
+      margin-left: 2px;
+    }
+
+    .dict-pill .pill-act:hover {
+      color: var(--fui-danger-fg);
+    }
+
+    .dict-pill.disabled {
+      opacity: 0.55;
+      text-decoration: line-through;
+    }
+
+    .dict-inline-add {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .dict-inline-add .input {
+      height: 26px;
+      width: 128px;
+      font-size: 12px;
+    }
+
+    .dict-inline-add .btn {
+      height: 26px;
+      padding: 0 8px;
+    }
+
+    /* ==========================================================
+       左侧分组导航 + 右侧直展设置画布
+       ========================================================== */
+    .scheme1-layout {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .s1-sidebar {
+      width: 220px;
+      background: var(--fui-bg-surface);
+      border-right: 1px solid var(--fui-stroke-2);
+      display: flex;
+      flex-direction: column;
+      padding: 14px 10px;
+      gap: 14px;
+      flex-shrink: 0;
+      overflow-y: auto;
+    }
+
+    .s1-sidebar-header {
+      padding: 0 8px 8px;
+      border-bottom: 1px solid var(--fui-stroke-divider);
+    }
+
+    .s1-sidebar-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--fui-text-1);
+    }
+
+    .s1-sidebar-sub {
+      font-size: 11px;
+      color: var(--fui-text-3);
+      margin-top: 2px;
+    }
+
+    .s1-nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .s1-nav-group-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--fui-text-3);
+      padding: 0 8px 4px;
+      letter-spacing: 0.03em;
+    }
+
+    .s1-nav-item {
+      appearance: none;
+      border: none;
+      background: transparent;
+      width: 100%;
+      text-align: left;
+      padding: 7px 10px;
+      border-radius: var(--fui-radius-sm);
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--fui-text-2);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: all 0.1s;
+    }
+
+    .s1-nav-item:hover {
+      background: var(--fui-bg-subtle);
+      color: var(--fui-text-1);
+    }
+
+    .s1-nav-item.active {
+      background: var(--fui-brand-tint);
+      color: var(--fui-brand);
+      font-weight: 600;
+    }
+
+    .s1-nav-count {
+      font-size: 11px;
+      color: var(--fui-text-3);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .s1-nav-item.active .s1-nav-count {
+      color: var(--fui-brand);
+    }
+
+    .s1-main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 28px 40px;
+    }
+
+    .s1-panel {
+      display: flex;
+      max-width: 1020px;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .s1-panel-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--fui-stroke-2);
+    }
+
+    .s1-panel-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--fui-text-1);
+    }
+
+    .s1-panel-desc {
+      font-size: 12px;
+      color: var(--fui-text-2);
+      margin-top: 2px;
+    }
+
+    .erp-panel-box {
+      background: var(--fui-bg-surface);
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-md);
+      overflow: hidden;
+    }
+
+    .erp-panel-box-head {
+      padding: 10px 16px;
+      background: #fafbfc;
+      border-bottom: 1px solid var(--fui-stroke-divider);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .erp-panel-box-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fui-text-1);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .erp-panel-box-sub {
+      font-size: 12px;
+      color: var(--fui-text-2);
+      font-weight: 400;
+    }
+
+    .dict-rule-tip {
+      font-size: 11px;
+      color: var(--fui-text-3);
+      border-bottom: 1px dashed var(--fui-stroke-1);
+      cursor: help;
+      font-weight: 400;
+    }
+
+    /* ==========================================================
+       字典布局子方案切换视图
+       ========================================================== */
+    .dict-layout-view {
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .dict-layout-view.active {
+      display: flex;
+    }
+
+    .layout-explain-banner {
+      background: var(--fui-brand-tint);
+      border: 1px solid var(--fui-brand-stroke);
+      color: #0c3b5e;
+      padding: 8px 14px;
+      border-radius: var(--fui-radius-md);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .layout-explain-banner.warn {
+      background: var(--fui-warning-tint);
+      border-color: #ebcd6e;
+      color: #734c00;
+    }
+
+    /* ----------------------------------------------------------
+       方案 A1（最推荐）：统一面板 · 左标题栏 + 中间自适应胶囊流 + 右侧内联添加
+       ---------------------------------------------------------- */
+    .dict-unified-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--fui-stroke-divider);
+      background: var(--fui-bg-surface);
+    }
+
+    .dict-unified-row:last-child {
+      border-bottom: none;
+    }
+
+    .dict-unified-label {
+      width: 168px;
+      flex-shrink: 0;
+      padding-top: 2px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .dict-unified-label-top {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fui-text-1);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dict-unified-label-meta {
+      font-size: 11px;
+      color: var(--fui-text-3);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dict-unified-pills {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .dict-unified-actions {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ----------------------------------------------------------
+       方案 A2：单栏全宽独立横条卡片（每张卡片高度严格包住自身胶囊）
+       ---------------------------------------------------------- */
+    .dict-fullwidth-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .dict-card-compact {
+      background: var(--fui-bg-surface);
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-md);
+      padding: 10px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .dict-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .dict-card-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fui-text-1);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ----------------------------------------------------------
+       方案 B：非对称网格（上三短字典并排 + 下方库位独占整行）
+       ---------------------------------------------------------- */
+    .dict-grid-asymmetric {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .dict-grid-asymmetric .span-full {
+      grid-column: 1 / -1;
+    }
+
+    /* ----------------------------------------------------------
+       问题复现：2×2 对称网格（当库位有 30 个时，左边的付款方式下面大片空白）
+       ---------------------------------------------------------- */
+    .dict-grid-2col-problem {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .wasted-space-indicator {
+      flex: 1;
+      min-height: 80px;
+      margin-top: 6px;
+      border: 1px dashed #ebcd6e;
+      background: rgba(255, 248, 197, 0.45);
+      border-radius: var(--fui-radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #9a6700;
+      font-size: 12px;
+    }
+
+    /* 价格档位精简表格 */
+    .erp-mini-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .erp-mini-table th {
+      text-align: left;
+      font-weight: 600;
+      color: var(--fui-text-2);
+      padding: 7px 16px;
+      background: var(--fui-bg-subtle);
+      border-bottom: 1px solid var(--fui-stroke-2);
+    }
+
+    .erp-mini-table td {
+      padding: 7px 16px;
+      border-bottom: 1px solid var(--fui-stroke-divider);
+      color: var(--fui-text-1);
+    }
+
+    .erp-mini-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .code-badge {
+      font-family: var(--fui-font-mono);
+      font-size: 11px;
+      background: var(--fui-bg-subtle);
+      border: 1px solid var(--fui-stroke-2);
+      padding: 1px 6px;
+      border-radius: 3px;
+      color: var(--fui-text-2);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 顶部原型切换器：专门对比「基础字典与价位」解决高度不一与留白的 3 种布局 -->
+  <header class="proto-bar">
+    <div class="proto-bar-left">
+      <span class="proto-badge">DEMO</span>
+      <span class="proto-title">「基础字典与价位」防留白布局对比（模拟 30 个库位 vs 5 个付款方式）</span>
+      <div class="proto-switcher">
+        <button class="proto-mode-btn active" onclick="switchDictLayout('a1', this)">
+          方案 A1（最推荐：统一面板 · 左标题右胶囊行）
+        </button>
+        <button class="proto-mode-btn" onclick="switchDictLayout('a2', this)">
+          方案 A2（单栏全宽独立横条卡片）
+        </button>
+        <button class="proto-mode-btn" onclick="switchDictLayout('b', this)">
+          方案 B（非对称：3 短字典并排 + 库位独占整行）
+        </button>
+        <button class="proto-mode-btn" onclick="switchDictLayout('problem', this)">
+          ⚠️ 原 2×2 网格留白问题复现
+        </button>
+      </div>
+    </div>
+    <div class="proto-hint" id="protoHint">
+      当前展示：方案 A1 — 4 个字典收纳于同一面板，每行高度严格贴合自身胶囊数，零留白
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <!-- 模拟应用最左侧主导航栏 -->
+    <aside class="app-rail">
+      <div class="rail-icon">采</div>
+      <div class="rail-icon">销</div>
+      <div class="rail-icon">库</div>
+      <div class="rail-icon">账</div>
+      <div style="flex: 1;"></div>
+      <div class="rail-icon active">设</div>
+    </aside>
+
+    <main class="workspace">
+      <div class="scheme1-layout">
+        <!-- 左侧设置二级导航 (220px) -->
+        <aside class="s1-sidebar">
+          <div class="s1-sidebar-header">
+            <div class="s1-sidebar-title">系统设置</div>
+            <div class="s1-sidebar-sub">按模块直达，无需展开卡片</div>
+          </div>
+
+          <div class="s1-nav-group">
+            <div class="s1-nav-group-label">主数据与业务规则</div>
+            <button class="s1-nav-item active">
+              <span>基础字典与价位</span>
+              <span class="s1-nav-count">5 项</span>
+            </button>
+            <button class="s1-nav-item">
+              <span>对账与历史规则</span>
+              <span class="s1-nav-count">3 项</span>
+            </button>
+            <button class="s1-nav-item">
+              <span>单据打印排版</span>
+              <span class="s1-nav-count">针式/A4</span>
+            </button>
+          </div>
+
+          <div class="s1-nav-group">
+            <div class="s1-nav-group-label">系统与连接</div>
+            <button class="s1-nav-item">
+              <span>本机连接与安全</span>
+              <span class="s1-nav-count">3 项</span>
+            </button>
+            <button class="s1-nav-item">
+              <span>AI 接口配置</span>
+              <span class="s1-nav-count">大模型</span>
+            </button>
+            <button class="s1-nav-item">
+              <span>数据库备份与维护</span>
+              <span class="s1-nav-count">备份</span>
+            </button>
+          </div>
+        </aside>
+
+        <!-- 右侧直展画布 -->
+        <div class="s1-main">
+          <div class="s1-panel">
+            <div class="s1-panel-header">
+              <div>
+                <div class="s1-panel-title">基础字典与价位</div>
+                <div class="s1-panel-desc">拖拽胶囊即可调整下拉候选顺序；已被历史单据引用的词条支持停用隐藏，不可物理删除。</div>
+              </div>
+              <span class="status-dot-badge brand">自动保存 · 即改即生效</span>
+            </div>
+
+            <!-- ======================================================
+                 VIEW A1（最推荐）：统一面板 · 左标题栏 + 中间胶囊流 + 右侧添加
+                 ====================================================== -->
+            <div id="layout-a1" class="dict-layout-view active">
+              <div class="layout-explain-banner">
+                <span><strong>💡 方案 A1（统一面板 · 左标题右胶囊行）：</strong> 像表格行一样，左边固定 168px 放字典名与规则，中间自适应铺开胶囊，右边对齐「+ 添加」输入框。少词条字典仅占 1 行（约 50px 高），30 个库位在宽行下仅需 3 行，彻底消灭留白且视觉最整洁！</span>
+              </div>
+
+              <div class="erp-panel-box">
+                <div class="erp-panel-box-head">
+                  <div class="erp-panel-box-title">
+                    业务单据与仓储字典
+                    <span class="erp-panel-box-sub">悬停「?」可查看引用与删除规则；拖动胶囊手柄可调整各处下拉顺序</span>
+                  </div>
+                </div>
+
+                <!-- 行 1：付款方式 (5 项 -> 仅占 1 行高度) -->
+                <div class="dict-unified-row">
+                  <div class="dict-unified-label">
+                    <div class="dict-unified-label-top">
+                      <span>付款方式</span>
+                      <span class="code-badge tnum">5</span>
+                    </div>
+                    <div class="dict-unified-label-meta">
+                      <span class="dict-rule-tip" title="收款、付款、快速收款下拉候选；排第 1 位为默认付款方式">? 首位默认</span>
+                    </div>
+                  </div>
+                  <div class="dict-unified-pills">
+                    <div class="pill-list">
+                      <span class="dict-pill"><span class="grip">⋮⋮</span> 微信 <span class="tag-default">默认</span></span>
+                      <span class="dict-pill"><span class="grip">⋮⋮</span> 支付宝</span>
+                      <span class="dict-pill"><span class="grip">⋮⋮</span> 银行转账</span>
+                      <span class="dict-pill"><span class="grip">⋮⋮</span> 现金</span>
+                      <span class="dict-pill disabled" title="已停用"><span class="grip">⋮⋮</span> 承兑汇票</span>
+                    </div>
+                  </div>
+                  <div class="dict-unified-actions">
+                    <div class="dict-inline-add">
+                      <input class="input" placeholder="新增付款方式..." />
+                      <button class="btn">+ 添加</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 行 2：销售单据费用名称 (4 项 -> 仅占 1 行高度) -->
+                <div class="dict-unified-row">
+                  <div class="dict-unified-label">
+                    <div class="dict-unified-label-top">
+                      <span>销售单据费用</span>
+                      <span class="code-badge tnum">4</span>
+                    </div>
+                    <div class="dict-unified-label-meta">
+                      <span class="dict-rule-tip" title="销售出库单、退货单附加费用名称候选">? 销售/退货</span>
+                    </div>
+                  </div>
+                  <div class="dict-unified-pills">
+                    <div class="pill-list">
+                      <span class="dict-pill"><span class="grip">⋮⋮</span> 运费</span>
+                      <span class="dict-pill"><span class="grip">⋮⋮</span> 搬运费</span>
+                      <span class="dict-pill"><span class="grip">⋮⋮</span> 上楼费</span>
+                      <span class="dict-pill"><span class="grip">⋮⋮</span> 加工费 <span class="pill-act">×</span></span>
+                    </div>
+                  </div>
+                  <div class="dict-unified-actions">
+                    <div class="dict-inline-add">
+                      <input class="input" placeholder="如 运费、搬运费..." />
+                      <button class="btn">+ 添加</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 行 3：采购整单费用名称 (4 项 -> 仅占 1 行高度) -->
+                <div class="dict-unified-row">
+                  <div class="dict-unified-label">
+                    <div class="dict-unified-label-top">
+                      <span>采购整单费用</span>
+                      <span class="code-badge tnum">4</span>
+                    </div>
+                    <div class="dict-unified-label-meta">
+                      <span class="dict-rule-tip" title="采购单整单收取的费用名称候选">? 采购分摊</span>
+                    </div>
+                  </div>
+                  <div class="dict-unified-pills">
+                    <div class="pill-list">
+                      <span class="dict-pill"><span class="grip">⋮⋮</span> 送货费</span>
+                      <span class="dict-pill"><span class="grip">⋮⋮</span> 卸车费</span>
+                      <span class="dict-pill"><span class="grip">⋮⋮</span> 木架费</span>
+                      <span class="dict-pill"><span class="grip">⋮⋮</span> 抹零</span>
+                    </div>
+                  </div>
+                  <div class="dict-unified-actions">
+                    <div class="dict-inline-add">
+                      <input class="input" placeholder="如 送货费、抹零..." />
+                      <button class="btn">+ 添加</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 行 4：库位管理 (30 项 -> 全宽自然折行，绝不拉高其他字典) -->
+                <div class="dict-unified-row">
+                  <div class="dict-unified-label">
+                    <div class="dict-unified-label-top">
+                      <span>库位管理</span>
+                      <span class="code-badge tnum">30</span>
+                    </div>
+                    <div class="dict-unified-label-meta">
+                      <span class="dict-rule-tip" title="TMP 为系统内置临时库位">? 内置 TMP</span>
+                      <button class="btn btn-subtle" style="height: 20px; padding: 0 4px; font-size: 11px; color: var(--fui-brand);">↕ 按编号排序</button>
+                    </div>
+                  </div>
+                  <div class="dict-unified-pills">
+                    <div class="pill-list" id="loc-pills-a1"></div>
+                  </div>
+                  <div class="dict-unified-actions">
+                    <div class="dict-inline-add">
+                      <input class="input" placeholder="如 A-01、二楼东..." />
+                      <button class="btn">+ 添加</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ======================================================
+                 VIEW A2：单栏全宽独立横条卡片
+                 ====================================================== -->
+            <div id="layout-a2" class="dict-layout-view">
+              <div class="layout-explain-banner">
+                <span><strong>💡 方案 A2（单栏全宽独立横条卡片）：</strong> 保持每个字典独立卡片外观，但改为单列 100% 全宽叠放。每张卡片只包裹自己的胶囊，5 个付款方式只占 1 行，30 个库位在全宽下占 2～3 行，互不干扰。</span>
+              </div>
+
+              <div class="dict-fullwidth-stack">
+                <div class="dict-card-compact">
+                  <div class="dict-card-head">
+                    <div class="dict-card-title">付款方式 <span class="dict-rule-tip">? 首位默认</span></div>
+                    <div class="dict-inline-add"><input class="input" placeholder="新增付款方式..." /><button class="btn">+ 添加</button></div>
+                  </div>
+                  <div class="pill-list">
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 微信 <span class="tag-default">默认</span></span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 支付宝</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 银行转账</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 现金</span>
+                    <span class="dict-pill disabled"><span class="grip">⋮⋮</span> 承兑汇票</span>
+                  </div>
+                </div>
+
+                <div class="dict-card-compact">
+                  <div class="dict-card-head">
+                    <div class="dict-card-title">销售单据费用名称 <span class="dict-rule-tip">? 销售/退货</span></div>
+                    <div class="dict-inline-add"><input class="input" placeholder="新增销售费用..." /><button class="btn">+ 添加</button></div>
+                  </div>
+                  <div class="pill-list">
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 运费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 搬运费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 上楼费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 加工费 <span class="pill-act">×</span></span>
+                  </div>
+                </div>
+
+                <div class="dict-card-compact">
+                  <div class="dict-card-head">
+                    <div class="dict-card-title">采购整单费用名称 <span class="dict-rule-tip">? 采购分摊</span></div>
+                    <div class="dict-inline-add"><input class="input" placeholder="新增采购费用..." /><button class="btn">+ 添加</button></div>
+                  </div>
+                  <div class="pill-list">
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 送货费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 卸车费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 木架费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 抹零</span>
+                  </div>
+                </div>
+
+                <div class="dict-card-compact">
+                  <div class="dict-card-head">
+                    <div class="dict-card-title">库位管理 <span class="dict-rule-tip">? 内置 TMP</span></div>
+                    <div class="dict-inline-add">
+                      <button class="btn btn-subtle">↕ 按编号排序</button>
+                      <input class="input" placeholder="如 A-01、二楼东..." />
+                      <button class="btn">+ 添加</button>
+                    </div>
+                  </div>
+                  <div class="pill-list" id="loc-pills-a2"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ======================================================
+                 VIEW B：非对称网格（上三短字典并排 + 下方库位独占整行）
+                 ====================================================== -->
+            <div id="layout-b" class="dict-layout-view">
+              <div class="layout-explain-banner">
+                <span><strong>💡 方案 B（非对称网格）：</strong> 把词条数固定很少的 3 个字典（付款方式、销售费用、采购费用）并排放在第一行；词条数很多的「库位管理」独占第二行整宽。</span>
+              </div>
+
+              <div class="dict-grid-asymmetric">
+                <div class="dict-card-compact">
+                  <div class="dict-card-head">
+                    <div class="dict-card-title">付款方式</div>
+                    <div class="dict-inline-add"><input class="input" placeholder="新增..." style="width: 90px;" /><button class="btn">+ 添加</button></div>
+                  </div>
+                  <div class="pill-list">
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 微信 <span class="tag-default">默认</span></span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 支付宝</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 银行转账</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 现金</span>
+                    <span class="dict-pill disabled"><span class="grip">⋮⋮</span> 承兑汇票</span>
+                  </div>
+                </div>
+
+                <div class="dict-card-compact">
+                  <div class="dict-card-head">
+                    <div class="dict-card-title">销售单据费用</div>
+                    <div class="dict-inline-add"><input class="input" placeholder="新增..." style="width: 90px;" /><button class="btn">+ 添加</button></div>
+                  </div>
+                  <div class="pill-list">
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 运费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 搬运费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 上楼费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 加工费</span>
+                  </div>
+                </div>
+
+                <div class="dict-card-compact">
+                  <div class="dict-card-head">
+                    <div class="dict-card-title">采购整单费用</div>
+                    <div class="dict-inline-add"><input class="input" placeholder="新增..." style="width: 90px;" /><button class="btn">+ 添加</button></div>
+                  </div>
+                  <div class="pill-list">
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 送货费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 卸车费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 木架费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 抹零</span>
+                  </div>
+                </div>
+
+                <!-- 库位独占整行 -->
+                <div class="dict-card-compact span-full">
+                  <div class="dict-card-head">
+                    <div class="dict-card-title">库位管理 (独占整行全宽) <span class="dict-rule-tip">? 内置 TMP</span></div>
+                    <div class="dict-inline-add">
+                      <button class="btn btn-subtle">↕ 按编号排序</button>
+                      <input class="input" placeholder="如 A-01、二楼东..." />
+                      <button class="btn">+ 添加</button>
+                    </div>
+                  </div>
+                  <div class="pill-list" id="loc-pills-b"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ======================================================
+                 VIEW PROBLEM：原 2×2 网格留白问题复现
+                 ====================================================== -->
+            <div id="layout-problem" class="dict-layout-view">
+              <div class="layout-explain-banner warn">
+                <span><strong>⚠️ 原 2×2 网格问题复现：</strong> 当右边的「库位管理」有 30 个库位时，卡片被撑高到 6 行；左边的「付款方式」只有 5 个词条，为了和右边等高，下方出现了一大块无意义的空白区域（黄色虚线框处）。</span>
+              </div>
+
+              <div class="dict-grid-2col-problem">
+                <div class="dict-card-compact">
+                  <div class="dict-card-head">
+                    <div class="dict-card-title">付款方式 <span class="dict-rule-tip">? 首位默认</span></div>
+                    <div class="dict-inline-add"><input class="input" placeholder="新增..." /><button class="btn">+ 添加</button></div>
+                  </div>
+                  <div class="pill-list">
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 微信 <span class="tag-default">默认</span></span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 支付宝</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 银行转账</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 现金</span>
+                    <span class="dict-pill disabled"><span class="grip">⋮⋮</span> 承兑汇票</span>
+                  </div>
+                  <div class="wasted-space-indicator">
+                    ↑ 付款方式只有 1 行，因右侧库位过多被强行拉高，导致此处大片留白 ↓
+                  </div>
+                </div>
+
+                <div class="dict-card-compact">
+                  <div class="dict-card-head">
+                    <div class="dict-card-title">库位管理 (30 项) <span class="dict-rule-tip">? 内置 TMP</span></div>
+                    <div class="dict-inline-add">
+                      <button class="btn btn-subtle">按编号排序</button>
+                      <input class="input" placeholder="如 A-01..." style="width: 96px;" />
+                      <button class="btn">+ 添加</button>
+                    </div>
+                  </div>
+                  <div class="pill-list" id="loc-pills-problem"></div>
+                </div>
+
+                <div class="dict-card-compact">
+                  <div class="dict-card-head">
+                    <div class="dict-card-title">销售单据费用名称</div>
+                    <div class="dict-inline-add"><input class="input" placeholder="新增..." /><button class="btn">+ 添加</button></div>
+                  </div>
+                  <div class="pill-list">
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 运费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 搬运费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 上楼费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 加工费</span>
+                  </div>
+                </div>
+
+                <div class="dict-card-compact">
+                  <div class="dict-card-head">
+                    <div class="dict-card-title">采购整单费用名称</div>
+                    <div class="dict-inline-add"><input class="input" placeholder="新增..." /><button class="btn">+ 添加</button></div>
+                  </div>
+                  <div class="pill-list">
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 送货费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 卸车费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 木架费</span>
+                    <span class="dict-pill"><span class="grip">⋮⋮</span> 抹零</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 下方常驻：销售价位档位表 -->
+            <div class="erp-panel-box">
+              <div class="erp-panel-box-head">
+                <div class="erp-panel-box-title">
+                  销售价位档位 (Price Tiers)
+                  <span class="erp-panel-box-sub">定义商品可维护的多套销售价格档位，客户可绑定默认价位</span>
+                </div>
+                <div class="dict-inline-add">
+                  <input class="input" placeholder="编码 (如 C)" style="width: 96px;" />
+                  <input class="input" placeholder="档位名称 (如 工程价)" style="width: 140px;" />
+                  <button class="btn btn-primary">+ 新增价位</button>
+                </div>
+              </div>
+              <table class="erp-mini-table">
+                <thead>
+                  <tr>
+                    <th style="width: 120px;">价位编码</th>
+                    <th>显示名称（点击可直接改名）</th>
+                    <th style="width: 180px;">引用统计</th>
+                    <th style="width: 110px;">状态</th>
+                    <th style="width: 140px; text-align: right;">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="code-badge">RETAIL</span></td>
+                    <td><strong>零售价</strong></td>
+                    <td class="tnum" style="color: var(--fui-text-3);">128 个商品 · 42 个客户</td>
+                    <td><span class="status-dot-badge ok">启用中</span></td>
+                    <td style="text-align: right;"><button class="btn btn-subtle">停用</button></td>
+                  </tr>
+                  <tr>
+                    <td><span class="code-badge">VIP</span></td>
+                    <td>大客户价</td>
+                    <td class="tnum" style="color: var(--fui-text-3);">96 个商品 · 15 个客户</td>
+                    <td><span class="status-dot-badge ok">启用中</span></td>
+                    <td style="text-align: right;"><button class="btn btn-subtle">停用</button></td>
+                  </tr>
+                  <tr>
+                    <td><span class="code-badge">WHOLESALE</span></td>
+                    <td>批发价</td>
+                    <td class="tnum" style="color: var(--fui-text-3);">85 个商品 · 8 个客户</td>
+                    <td><span class="status-dot-badge ok">启用中</span></td>
+                    <td style="text-align: right;"><button class="btn btn-subtle">停用</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // 生成 30 个真实感库位胶囊，用于直观对比多词条时的排版表现
+    const sampleLocations = [
+      'TMP',
+      'A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'A-06', 'A-07', 'A-08', 'A-09', 'A-10', 'A-11', 'A-12',
+      'B-01', 'B-02', 'B-03', 'B-04', 'B-05', 'B-06', 'B-07', 'B-08',
+      'C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'C-06',
+      '二楼东', '二楼西', '样品间'
+    ];
+
+    const pillsHtml = sampleLocations.map(loc => {
+      if (loc === 'TMP') {
+        return `<span class="dict-pill"><span class="grip">⋮⋮</span> TMP <span class="tag-default">系统</span></span>`;
+      }
+      return `<span class="dict-pill"><span class="grip">⋮⋮</span> ${loc}</span>`;
+    }).join('');
+
+    ['loc-pills-a1', 'loc-pills-a2', 'loc-pills-b', 'loc-pills-problem'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = pillsHtml;
+    });
+
+    const hints = {
+      a1: '当前展示：方案 A1 — 4 个字典收纳于同一面板，左标题 + 中间胶囊流 + 右侧添加，零留白',
+      a2: '当前展示：方案 A2 — 单栏全宽独立横条卡片，每张卡片高度严格贴合自身胶囊行数',
+      b: '当前展示：方案 B — 3 个短字典并排在第一行，词条最多的「库位管理」独占第二行全宽',
+      problem: '当前展示：原 2×2 网格留白问题复现（右侧 30 个库位把左侧 5 个付款方式拉出大片留白）'
+    };
+
+    function switchDictLayout(layout, btn) {
+      document.querySelectorAll('.dict-layout-view').forEach(el => el.classList.remove('active'));
+      document.getElementById('layout-' + layout).classList.add('active');
+
+      document.querySelectorAll('.proto-mode-btn').forEach(b => {
+        b.classList.remove('active', 'active-warn');
+      });
+      btn.classList.add(layout === 'problem' ? 'active-warn' : 'active');
+      document.getElementById('protoHint').textContent = hints[layout];
+    }
+  </script>
+</body>
+</html>

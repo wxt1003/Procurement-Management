@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /**
- * 设置页「版本升级」卡片（2026-10-27）：只在主机（本机运行数据服务）上显示。
+ * 设置页「版本升级」直展面板（Scheme 1）：只在主机（本机运行数据服务）上显示。
  * 微信收到的新版安装包在这里导入：本机用它给局域网客户端自动升级；比本机新的还能直接升级本机。
- * 本机已经手动装好新版的，也要在这里再导入一次同版本的安装包，客户端才有得下载。
  */
 import { computed, onMounted, ref } from 'vue'
 import { useToast } from 'primevue/usetoast'
@@ -17,9 +16,7 @@ import {
   type ClientUpdateHostState,
 } from '../../services/clientUpdateService'
 import { errMsg } from '../../utils/errors'
-import { useSectionCollapse } from './useSectionCollapse'
 
-const { sectionOpen, toggleSection } = useSectionCollapse()
 const toast = useToast()
 
 const state = ref<ClientUpdateHostState | null>(null)
@@ -82,58 +79,43 @@ onMounted(load)
 </script>
 
 <template>
-  <section v-if="state?.isHost" class="settings-section" :class="{ 'is-collapsed': !sectionOpen }">
-    <div class="section-header section-header--toggle" role="button" tabindex="0" :aria-expanded="sectionOpen" @click="toggleSection" @keydown.enter.prevent="toggleSection" @keydown.space.prevent="toggleSection">
-      <div class="section-icon"><FluentIcon name="arrow-download" :size="20" /></div>
-      <div class="section-info">
-        <h2 class="section-title">版本升级</h2>
-        <p class="section-desc">导入新版本安装包后，本机升级，局域网里的客户端发现版本不一致会自动下载安装</p>
+  <section v-if="state?.isHost" class="erp-panel-box">
+    <div class="erp-panel-box-head">
+      <h2 class="erp-panel-box-title">
+        <span>客户端版本升级</span>
+        <span class="erp-panel-box-sub">导入新版安装包后本机可一键升级，局域网客户端打开软件时自动下载同步</span>
+      </h2>
+      <div class="cu-badges">
+        <span class="status-dot-badge brand tnum">本机版本 {{ state.currentVersion }}</span>
+        <span v-if="pkgMatches" class="status-dot-badge ok tnum">已备好客户端包 {{ pkg?.version }}</span>
+        <span v-else-if="pkgIsNewer" class="status-dot-badge neutral tnum">待升级到 {{ pkg?.version }}</span>
       </div>
-      <FluentIcon :name="sectionOpen ? 'chevron-down' : 'chevron-right'" :size="16" class="section-chevron" />
     </div>
 
-    <div v-show="sectionOpen" class="section-body">
-      <div class="settings-body">
-        <div class="cu-rows">
-          <div class="cu-row">
-            <span class="cu-label">本机版本</span>
-            <span class="cu-value">{{ state.currentVersion }}</span>
-          </div>
-          <div class="cu-row">
-            <span class="cu-label">已导入的安装包</span>
-            <span v-if="pkg" class="cu-value">
-              {{ pkg.version }}
-              <span class="cu-meta">{{ formatBytes(pkg.size) }} · {{ formatDateTime(pkg.importedAt) }} 导入 · {{ pkg.fileName }}</span>
-            </span>
-            <span v-else class="cu-value is-empty">未导入</span>
-          </div>
+    <div class="setting-row">
+      <div class="setting-row-info">
+        <div class="setting-row-title">
+          <span>已导入的安装包：</span>
+          <span v-if="pkg" class="tnum">{{ pkg.version }} ({{ formatBytes(pkg.size) }} · {{ formatDateTime(pkg.importedAt) }} · {{ pkg.fileName }})</span>
+          <span v-else class="cu-empty">尚未导入安装包</span>
         </div>
-
-        <div v-if="pkgMatches" class="cu-note is-ok">
-          <FluentIcon name="checkmark-circle" :size="16" />
-          <span>客户端可以从本机下载 {{ pkg?.version }}，打开软件后会自动升级。</span>
+        <div class="setting-row-desc">
+          <template v-if="pkgMatches">客户端可以从本机下载 {{ pkg?.version }}，打开软件后会自动升级。</template>
+          <template v-else-if="pkgIsNewer">已导入 {{ pkg?.version }}，本机还没升级。升级本机后客户端才会跟着升级。</template>
+          <template v-else>还没有和本机同版本的安装包，客户端无法自动升级。请导入 {{ state.currentVersion }} 或更新的安装包。</template>
         </div>
-        <div v-else-if="pkgIsNewer" class="cu-note is-warn">
-          <FluentIcon name="warning" :size="16" />
-          <span>已导入 {{ pkg?.version }}，本机还没升级。升级本机后客户端才会跟着升级。</span>
-        </div>
-        <div v-else class="cu-note is-warn">
-          <FluentIcon name="info" :size="16" />
-          <span>还没有和本机同版本的安装包，客户端没法自动升级。请导入 {{ state.currentVersion }} 或更新的安装包。</span>
-        </div>
-
         <small v-if="errorText" class="form-err">{{ errorText }}</small>
+      </div>
 
-        <div class="cu-actions">
-          <Button v-if="pkgIsNewer" size="small" severity="secondary" outlined :disabled="installing" @click="confirmVisible = true">
-            <FluentIcon name="arrow-clockwise" :size="14" />
-            <span>升级本机到 {{ pkg?.version }}</span>
-          </Button>
-          <Button size="small" :loading="importing" :disabled="importing || installing" @click="doImport">
-            <FluentIcon :name="importing ? 'sync' : 'folder-open'" :size="14" :class="{ spin: importing }" />
-            <span>{{ importing ? '正在导入…' : '导入安装包' }}</span>
-          </Button>
-        </div>
+      <div class="setting-row-control">
+        <Button v-if="pkgIsNewer" size="small" severity="secondary" outlined :disabled="installing" @click="confirmVisible = true">
+          <FluentIcon name="arrow-clockwise" :size="14" />
+          <span>升级本机到 {{ pkg?.version }}</span>
+        </Button>
+        <Button size="small" :loading="importing" :disabled="importing || installing" @click="doImport">
+          <FluentIcon :name="importing ? 'sync' : 'folder-open'" :size="14" :class="{ spin: importing }" />
+          <span>{{ importing ? '正在导入…' : '导入安装包' }}</span>
+        </Button>
       </div>
     </div>
 
@@ -157,78 +139,15 @@ onMounted(load)
 
 <style scoped src="./settings-section.css"></style>
 <style scoped>
-.cu-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-2);
+.cu-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-.cu-row {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.cu-label {
-  width: 96px;
-  flex-shrink: 0;
-  font-size: var(--fui-fs-sm);
-  font-weight: 600;
-  color: var(--fui-text-2);
-}
-
-.cu-value {
-  min-width: 0;
-  font-family: var(--fui-font-number);
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  word-break: break-all;
-}
-.cu-value.is-empty {
+.cu-empty {
   font-weight: 400;
   color: var(--fui-text-3);
-}
-
-.cu-meta {
-  margin-left: 8px;
-  font-size: var(--fui-fs-sm);
-  font-weight: 400;
-  color: var(--fui-text-3);
-}
-
-.cu-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid;
-  border-radius: var(--fui-radius-lg);
-  font-size: var(--fui-fs-base);
-  line-height: 1.5;
-}
-.cu-note i { margin-top: 2px; flex-shrink: 0; }
-.cu-note.is-ok {
-  border-color: var(--fui-success-stroke);
-  background: var(--fui-success-bg);
-  color: var(--fui-success-fg);
-}
-.cu-note.is-warn {
-  border-color: var(--fui-warning-stroke);
-  background: var(--fui-warning-bg);
-  color: var(--fui-warning-fg);
-}
-
-.cu-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px solid var(--fui-stroke-2);
 }
 </style>
