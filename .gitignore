@@ -40,6 +40,8 @@ backups/
 
 # Local config
 client-config.json
+print-only-info.txt
+print-only-info.txt.*.tmp
 
 # Credentials / login sessions (never commit)
 lk361/lk361_cookies.json

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, defineAsyncComponent, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppTopBar from './components/layout/AppTopBar.vue'
 import Toast from 'primevue/toast'
@@ -12,10 +12,24 @@ import ClientUpdateNotice from './components/layout/ClientUpdateNotice.vue'
 import { useCommandPalette } from './composables/useCommandPalette'
 import { useCurrentWarehouse } from './composables/useCurrentWarehouse'
 import { prefetchRouteComponents } from './router'
+import { isPrintOnlyMode, setPrintOnlyMode } from './services/printOnlyMode'
+import { clearAuthSession } from './services/authSession'
+import { stopDataSync } from './services/dataSync'
+import { closeLegacyWindow } from './services/legacyWindow'
+
+const PrintOnlyView = defineAsyncComponent(() => import('./views/PrintOnlyView.vue'))
+const router = useRouter()
+watch(isPrintOnlyMode, active => {
+  document.title = active ? '单据打印助手' : 'AIO DataCenter'
+  if (!active) return
+  clearAuthSession()
+  stopDataSync()
+  void closeLegacyWindow()
+}, { immediate: true, flush: 'sync' })
 
 const { paletteOpen: isPaletteOpen } = useCommandPalette()
 /** 当前门店没有启用的仓库：页面只会显示空表，所以在顶栏下统一说清楚 */
-const { noWarehouse } = useCurrentWarehouse()
+const { noWarehouse } = useCurrentWarehouse(!isPrintOnlyMode.value)
 const route = useRoute()
 const isAuthView = computed(() => Boolean(route.meta?.public || route.path === '/login' || route.path === '/setup'))
 /** 不带侧边栏和顶栏的独立窗口（老系统单据浮窗） */
@@ -61,6 +75,30 @@ function clearPointerPatch() {
 }
 
 function handleGlobalKeydown(e: KeyboardEvent) {
+  if (e.key === 'F5' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    // F5 enters this mode once; pressing it again must not reload or discard the current document.
+    if (!e.repeat && !isPrintOnlyMode.value) {
+      isPaletteOpen.value = false
+      setPrintOnlyMode(true)
+      // Dispose normal pages and their leave/save guards before navigating, as with the command menu.
+      void nextTick().then(() => router.replace('/print-only'))
+    }
+    return
+  }
+  if (isPrintOnlyMode.value && e.ctrlKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    if (e.altKey && !e.shiftKey && !e.repeat) {
+      clearAuthSession()
+      stopDataSync()
+      isPaletteOpen.value = false
+      setPrintOnlyMode(false)
+      void router.replace('/login')
+    }
+    return
+  }
   // Ctrl+K 由 FbCommandPalette 自己处理（它同时负责打开后聚焦输入框）。
   // 这里曾经也监听过一次，两个 window 监听器叠加导致：子组件先把 visible
   // 置 true，父组件紧接着 !isPaletteOpen 又翻回 false，面板开了立刻关。
@@ -98,7 +136,7 @@ onMounted(() => {
   focusGuardStyle = document.createElement('style')
   focusGuardStyle.textContent = FOCUS_GUARD_CSS
   document.head.appendChild(focusGuardStyle)
-  window.addEventListener('keydown', handleGlobalKeydown)
+  window.addEventListener('keydown', handleGlobalKeydown, true)
   window.addEventListener('pointerdown', handleGlobalPointerDown, true)
 })
 
@@ -106,14 +144,15 @@ onBeforeUnmount(() => {
   clearPointerPatch()
   focusGuardStyle?.remove()
   focusGuardStyle = null
-  window.removeEventListener('keydown', handleGlobalKeydown)
+  window.removeEventListener('keydown', handleGlobalKeydown, true)
   window.removeEventListener('pointerdown', handleGlobalPointerDown, true)
 })
 </script>
 
 <template>
-  <template v-if="isAuthView || isBareView">
-    <router-view />
+  <PrintOnlyView v-if="isPrintOnlyMode" />
+  <template v-else-if="isAuthView || isBareView">
+    <router-view v-if="route.path !== '/print-only'" />
   </template>
 
   <template v-else>
@@ -156,18 +195,18 @@ onBeforeUnmount(() => {
   </Toast>
   <!-- 全站确认框都是警示类，统一用 Fluent 的 warning 图标（以前是 primeicons 字体图标）。
        不传 size：宽高由 PrimeVue 的 .p-confirmdialog-icon 决定 -->
-  <ConfirmDialog>
+  <ConfirmDialog v-if="!isPrintOnlyMode">
     <template #icon>
       <FluentIcon name="warning" size="" class="p-confirmdialog-icon" />
     </template>
   </ConfirmDialog>
   <!-- 销售业务的确认框（group = sales），样式与内容结构见组件 -->
-  <SalesConfirmDialog />
-  <FbCommandPalette v-model:visible="isPaletteOpen" />
+  <SalesConfirmDialog v-if="!isPrintOnlyMode" />
+  <FbCommandPalette v-if="!isPrintOnlyMode" v-model:visible="isPaletteOpen" />
   <!-- 老系统单据浮窗收起后，主窗口右下角的小条 -->
-  <LegacyWindowPill v-if="!isAuthView && !isBareView" />
+  <LegacyWindowPill v-if="!isPrintOnlyMode && !isAuthView && !isBareView" />
   <!-- 客户端自动升级：登录页上也要显示（版本不一致时登录不进去） -->
-  <ClientUpdateNotice v-if="!isBareView" />
+  <ClientUpdateNotice v-if="!isPrintOnlyMode && !isBareView" />
 </template>
 
 <style scoped>

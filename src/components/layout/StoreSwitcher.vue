@@ -79,7 +79,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--fui-stroke-2);
+  border: none;
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
@@ -90,8 +90,6 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .ss-trigger:disabled { cursor: default; }
-.ss-trigger:not(:disabled):hover,
-.ss-trigger.is-open { border-color: var(--fui-brand); }
 .ss-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 .ss-caret { opacity: .7; }
 

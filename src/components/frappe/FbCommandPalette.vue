@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import type { IconName } from '../common/icons'
+import { isPrintOnlyMode, setPrintOnlyMode } from '../../services/printOnlyMode'
 
 const props = withDefaults(defineProps<{
   visible: boolean
@@ -31,6 +32,15 @@ export interface CommandItem {
 }
 
 const DEFAULT_COMMANDS: CommandItem[] = [
+  {
+    id: 'print-only', title: '切换到打单模式', category: 'Action', icon: 'receipt', badge: 'F5',
+    action: async () => {
+      setPrintOnlyMode(true)
+      // Unmount normal pages (including their leave/save guards) before changing routes.
+      await nextTick()
+      void router.replace('/print-only')
+    },
+  },
   { id: 'nav-purchase', title: '跳转至：进货采购记录', category: 'Navigation', icon: 'receipt', badge: 'Nav', path: '/purchase' },
   { id: 'nav-account', title: '跳转至：流水与定金对账', category: 'Navigation', icon: 'wallet', badge: 'Nav', path: '/account' },
   { id: 'nav-todo', title: '跳转至：待办事项 (To-Do)', category: 'Navigation', icon: 'checklist', badge: 'Nav', path: '/todo' },
@@ -79,6 +89,7 @@ function handleSelect(item: CommandItem) {
 }
 
 function handleKeydown(e: KeyboardEvent) {
+  if (isPrintOnlyMode.value || e.altKey || e.shiftKey) return
   if (!props.visible) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault()
@@ -176,7 +187,8 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   background-color: var(--fui-dialog-overlay);
-  z-index: var(--fui-z-palette);
+  /* Also usable from the login screen, which sits above the ordinary shell overlays. */
+  z-index: max(var(--fui-z-palette), calc(var(--fui-z-auth) + 1));
   display: flex;
   align-items: flex-start;
   justify-content: center;

@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { startApiServer, type ApiServerHandle } from '../backend/server'
 import {
   BACKUP_DIR_CHANNELS,
+  PRINT_ONLY_INFO_CHANNELS,
   LOCAL_API_BASE_URL,
   REMOTE_CONFIG_CHANNELS,
   WINDOW_CONTROL_CHANNELS,
@@ -13,6 +14,7 @@ import {
   type RemoteConfigState,
 } from './remoteConfigContract'
 import { registerPrintIpc } from './printIpc'
+import { readPrintOnlyInfoFile, savePrintOnlyInfoFile } from './printOnlyInfoFile'
 import { registerLegacyWindowIpc } from './legacyWindow'
 import { launchPendingInstaller, registerClientUpdateIpc, resolveUpdatesDir } from './clientUpdater'
 
@@ -346,6 +348,8 @@ app.whenReady().then(async () => {
     registerWindowControlIpc()
     registerBackupDirIpc()
     registerPrintIpc()
+    ipcMain.handle(PRINT_ONLY_INFO_CHANNELS.get, () => readPrintOnlyInfoFile(resolveRuntimeDir()))
+    ipcMain.handle(PRINT_ONLY_INFO_CHANNELS.save, (_event, info: unknown) => savePrintOnlyInfoFile(resolveRuntimeDir(), info))
     registerLegacyWindowIpc({ getMainWindow: () => win, load: loadRenderer, preload: preloadPath(), icon: appIconPath() })
     registerClientUpdateIpc({
       getMainWindow: () => win,

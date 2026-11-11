@@ -28,14 +28,17 @@ import {
 import { paymentLabel } from '../../domain/salesPresentation'
 import { useColorLabel } from '../../composables/useColorLabel'
 import { formatMoney, rmbUpper } from '../../utils/money'
-import type { QuoteCompanyInfo, SalesOrder, SalesOrderItem } from '../../types'
+import type { QuoteCompanyInfo, SalesOrderItem } from '../../types'
+import type { SalesPrintData } from '../../domain/salesPrintData'
 
 const props = withDefaults(defineProps<{
   layout: DotMatrixLayout
   kind: DotMatrixKind
-  order: SalesOrder
+  order: SalesPrintData
   company: QuoteCompanyInfo
   mode?: 'print' | 'design'
+  /** Manual printing must not load colour names from stock settings. */
+  manual?: boolean
   /** design：选中的字段 */
   selected?: DotMatrixFieldId | ''
 }>(), { mode: 'print', selected: '' })
@@ -46,7 +49,7 @@ const emit = defineEmits<{
   overflow: [ids: DotMatrixFieldId[]]
 }>()
 
-const { colorLabel } = useColorLabel()
+const colorLabel = props.manual ? (code: string) => code : useColorLabel().colorLabel
 const root = ref<HTMLElement | null>(null)
 
 const items = computed<SalesOrderItem[]>(() => props.order.items ?? [])

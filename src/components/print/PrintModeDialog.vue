@@ -23,6 +23,8 @@ const props = defineProps<{
   pageCount: number
   choice: PrintChoice
   busy?: boolean
+  /** Independent printing: choices live in memory, no persistence UI or placeholders. */
+  ephemeral?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -54,7 +56,7 @@ const cards = computed<ModeCard[]>(() => [
     title: '四联（针式打印机）',
     desc: `241 × 93 mm 连续纸，按「四联针式排版」打，一次出四联 · 共 ${props.pageCount} 页`,
   },
-  { mode: 'pdf', title: 'PDF', desc: '现在的 A4 / A5 样式（设置 → 单据打印），选保存位置' },
+  { mode: 'pdf', title: 'PDF', desc: props.ephemeral ? 'A4 单据，选择保存位置；浏览器中使用系统打印窗口' : '现在的 A4 / A5 样式（设置 → 单据打印），选保存位置' },
   {
     mode: 'jpg',
     title: 'JPG 图片',
@@ -103,7 +105,7 @@ function confirm() {
             <template v-if="silent">
               <label class="pm-row">
                 <span>打印机</span>
-                <Select v-model="draft.printer" :options="printerOptions" option-label="label" option-value="value" size="small" class="pm-select" placeholder="选择打印机" />
+                <Select v-model="draft.printer" :options="printerOptions" option-label="label" option-value="value" size="small" class="pm-select" :placeholder="ephemeral ? undefined : '选择打印机'" />
               </label>
               <span class="pm-hint">直接送到打印机，不再弹系统打印对话框</span>
             </template>
@@ -115,7 +117,7 @@ function confirm() {
 
     <template #footer>
       <div class="pm-footer">
-        <label class="pm-remember"><input v-model="draft.skipDialog" type="checkbox"> 下次直接用这个方式，不再询问</label>
+        <label v-if="!ephemeral" class="pm-remember"><input v-model="draft.skipDialog" type="checkbox"> 下次直接用这个方式，不再询问</label>
         <span class="pm-gap" />
         <Button size="small" severity="secondary" outlined :disabled="busy" @click="emit('update:visible', false)">取消</Button>
         <Button size="small" :loading="busy" @click="confirm">{{ confirmLabel }}</Button>

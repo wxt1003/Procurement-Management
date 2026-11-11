@@ -2,6 +2,7 @@ import packageJson from '../../package.json'
 import { getAuthToken, clearAuthSession } from './authSession'
 import { getCurrentStoreId, resetMissingStore, storeScopedKey } from './storeSession'
 import { readStorage, writeStorage } from '../utils/safeStorage'
+import { isPrintOnlyMode } from './printOnlyMode'
 
 type ApiSuccess<T> = {
   ok: true
@@ -122,6 +123,7 @@ async function apiRequest<T>(
   path: string,
   options: { method?: string; body?: unknown; timeoutMs?: number } = {},
 ): Promise<T> {
+  assertBackendAvailable()
   const method = options.method ?? 'GET'
   const requestId = createRequestId()
   const token = getAuthToken()
@@ -143,6 +145,8 @@ async function apiRequest<T>(
       const databaseGeneration = await getMutationDatabaseGeneration()
       if (databaseGeneration) headers['X-Database-Generation'] = databaseGeneration
     }
+    // A mutation may have been waiting for database generation while the mode changed.
+    assertBackendAvailable()
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers: Object.keys(headers).length > 0 ? headers : undefined,
@@ -150,6 +154,7 @@ async function apiRequest<T>(
       signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS),
     })
   } catch (error) {
+    if (error instanceof ApiError && error.code === 'PRINT_ONLY_MODE') throw error
     const message = error instanceof Error ? error.message : String(error)
     const timedOut = error instanceof DOMException && error.name === 'TimeoutError'
     recordApiClientDiagnostic({
@@ -192,6 +197,10 @@ async function apiRequest<T>(
     throw new ApiError(error.message || `API request failed: ${response.status}`, response.status, error.code, error.details)
   }
   return payload.data
+}
+
+function assertBackendAvailable() {
+  if (isPrintOnlyMode.value) throw new ApiError('打单模式不访问后台数据', 0, 'PRINT_ONLY_MODE')
 }
 
 function getApiError(payload: unknown) {

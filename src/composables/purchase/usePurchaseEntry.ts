@@ -1,4 +1,4 @@
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import type { ToastMessageOptions } from 'primevue/toast'
 import type { PurchaseEntryPanelExpose } from '../../components/purchase/PurchaseEntryPanel.vue'
 import { createPurchaseRecord, getPurchaseAddresses, updatePurchaseRecord } from '../../services/purchaseService'
@@ -28,27 +28,49 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     '华东保税中转仓',
   ]
   const addressSuggestions = ref<string[]>([...DEFAULT_ADDRESSES])
+  let addressRequestId = 0
+  let addressSearchTimer: ReturnType<typeof setTimeout> | undefined
+
+  function clearAddressSearchTimer() {
+    clearTimeout(addressSearchTimer)
+    addressSearchTimer = undefined
+  }
+
+  onBeforeUnmount(() => {
+    clearAddressSearchTimer()
+    addressRequestId++
+  })
 
   async function loadAddressSuggestions() {
+    clearAddressSearchTimer()
+    const requestId = ++addressRequestId
     try {
       const addresses = await getPurchaseAddresses()
+      if (requestId !== addressRequestId) return
       const merged = Array.from(new Set([...addresses.filter(Boolean), ...DEFAULT_ADDRESSES]))
       addressSuggestions.value = merged
     } catch {
+      if (requestId !== addressRequestId) return
       addressSuggestions.value = [...DEFAULT_ADDRESSES]
     }
   }
 
-  async function searchAddresses(event: { query: string }) {
+  function searchAddresses(event: { query: string }) {
+    clearAddressSearchTimer()
+    // Invalidate in-flight responses immediately, including during the debounce delay.
+    const requestId = ++addressRequestId
     // Pull matching distinct addresses from existing purchase records.
     const query = event.query?.trim()
     if (!query) {
-      await loadAddressSuggestions()
-      return
+      return loadAddressSuggestions()
     }
-    const dbAddresses = await getPurchaseAddresses(query)
-    const matchedDefaults = DEFAULT_ADDRESSES.filter(a => a.toLowerCase().includes(query.toLowerCase()))
-    addressSuggestions.value = Array.from(new Set([...dbAddresses.filter(Boolean), ...matchedDefaults]))
+    addressSearchTimer = setTimeout(async () => {
+      addressSearchTimer = undefined
+      const dbAddresses = await getPurchaseAddresses(query)
+      if (requestId !== addressRequestId) return
+      const matchedDefaults = DEFAULT_ADDRESSES.filter(a => a.toLowerCase().includes(query.toLowerCase()))
+      addressSuggestions.value = Array.from(new Set([...dbAddresses.filter(Boolean), ...matchedDefaults]))
+    }, 300)
   }
 
   // ─── Form ──────────────────────────────────────────────────────────────────

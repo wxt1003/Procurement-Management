@@ -3,6 +3,7 @@ import { serverStatus } from '../services/serverStatus'
 import { isAuthenticated, isSystemAdmin } from '../services/authSession'
 import { PURCHASE_PERMISSIONS, ensurePermissions, hasAnyPermission } from '../composables/usePermissions'
 import type { PermissionKey } from '../types'
+import { isPrintOnlyMode, printOnlyRedirect } from '../services/printOnlyMode'
 
 /*
  * 页面全部按需加载：以前 20 多个页面（含 2000+ 行的考勤、设置、报价编辑）同步打进首包。
@@ -37,6 +38,11 @@ const SetupView = () => import('../views/SetupView.vue')
 const UserManagementView = () => import('../views/UserManagementView.vue')
 
 const routes = [
+  {
+    path: '/print-only',
+    component: () => import('../views/PrintOnlyView.vue'),
+    meta: { title: '打单模式', bare: true },
+  },
   // 登录后的首页是数据分析看板（2026-10-12 用户定）
   { path: '/', redirect: '/analytics' },
   {
@@ -235,6 +241,9 @@ const router = createRouter({
 // 不在这里等服务端：每次启动都没有会话、必然先到登录页，登录页在后台查连接状态，
 // 查到还没初始化就跳 /setup。以前首次导航要等这次请求，连不上时启动页会一直转圈
 router.beforeEach((to, _from, next) => {
+  const printRedirect = printOnlyRedirect(to.path)
+  if (printRedirect) return next({ path: printRedirect, replace: true })
+  if (isPrintOnlyMode.value) return next()
   if (serverStatus.setupRequired) {
     if (to.path !== '/setup') {
       return next({ path: '/setup' })
@@ -295,6 +304,7 @@ export function prefetchRouteComponents() {
     'requestIdleCallback' in window ? window.requestIdleCallback(cb, { timeout: 2000 }) : setTimeout(cb, 200)
 
   const next = () => {
+    if (isPrintOnlyMode.value) return
     const load = queue.shift()
     if (!load) return
     load().catch(() => {}).finally(() => idle(next))

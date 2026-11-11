@@ -105,6 +105,7 @@ declare module 'vue' {
     PaymentMethodDropdown: typeof import('./components/account/PaymentMethodDropdown.vue')['default']
     PaymentMethodPill: typeof import('./components/account/PaymentMethodPill.vue')['default']
     PrintModeDialog: typeof import('./components/print/PrintModeDialog.vue')['default']
+    PrintOnlySheet: typeof import('./components/print/PrintOnlySheet.vue')['default']
     ProcurementTopNav: typeof import('./components/layout/ProcurementTopNav.vue')['default']
     ProfileDialog: typeof import('./components/user/ProfileDialog.vue')['default']
     PurchaseCopyDialog: typeof import('./components/purchase/PurchaseCopyDialog.vue')['default']

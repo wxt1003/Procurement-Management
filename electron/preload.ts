@@ -4,6 +4,7 @@ import {
   CLIENT_UPDATE_CHANNELS,
   LEGACY_WINDOW_CHANNELS,
   PRINT_CHANNELS,
+  PRINT_ONLY_INFO_CHANNELS,
   REMOTE_CONFIG_CHANNELS,
   WINDOW_CONTROL_CHANNELS,
   type ClientUpdateDownload,
@@ -15,10 +16,14 @@ import {
   type LegacyWindowContext,
   type LegacyWindowVisibility,
   type PrintPageSize,
+  type PrintOnlyInfo,
+  type PrintOnlyInfoFile,
   type RemoteConfigState,
 } from './remoteConfigContract'
 
 const bridge: DesktopBridge = {
+  getPrintOnlyInfo: () => ipcRenderer.invoke(PRINT_ONLY_INFO_CHANNELS.get) as Promise<PrintOnlyInfoFile>,
+  savePrintOnlyInfo: (info: PrintOnlyInfo) => ipcRenderer.invoke(PRINT_ONLY_INFO_CHANNELS.save, info) as Promise<PrintOnlyInfoFile>,
   getRemoteConfig: () => ipcRenderer.invoke(REMOTE_CONFIG_CHANNELS.get) as Promise<RemoteConfigState>,
   saveRemoteConfig: (apiBaseUrl: string) =>
     ipcRenderer.invoke(REMOTE_CONFIG_CHANNELS.save, apiBaseUrl) as Promise<RemoteConfigState>,

@@ -13,6 +13,22 @@ export const BACKUP_DIR_CHANNELS = {
   reveal: 'backup-dir:reveal',
 } as const
 
+export const PRINT_ONLY_INFO_CHANNELS = {
+  get: 'print-only-info:get',
+  save: 'print-only-info:save',
+} as const
+
+export interface PrintOnlyInfo {
+  company: string
+  contact: string
+  companyAddress: string
+}
+
+export interface PrintOnlyInfoFile {
+  configPath: string
+  info: PrintOnlyInfo
+}
+
 export const WINDOW_CONTROL_CHANNELS = {
   minimize: 'window-control:minimize',
   toggleMaximize: 'window-control:toggle-maximize',
@@ -169,6 +185,8 @@ export interface RemoteConfigState {
 }
 
 export interface DesktopBridge {
+  getPrintOnlyInfo?(): Promise<PrintOnlyInfoFile>
+  savePrintOnlyInfo?(info: PrintOnlyInfo): Promise<PrintOnlyInfoFile>
   getRemoteConfig(): Promise<RemoteConfigState>
   saveRemoteConfig(apiBaseUrl: string): Promise<RemoteConfigState>
   relaunch(): Promise<void>

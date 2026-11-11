@@ -104,8 +104,8 @@ export function useWarehouseSwitchGuard(blocked: SwitchGuard) {
   onBeforeUnmount(remove)
 }
 
-export function useCurrentWarehouse() {
-  void load()
+export function useCurrentWarehouse(autoload = true) {
+  if (autoload) void load()
   const currentWarehouse = computed(() => warehouses.value.find(w => w.id === currentWarehouseId.value) ?? null)
   return {
     warehouses,

@@ -238,6 +238,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
             aria-label="收货地址"
             :options="addressSuggestions"
             placeholder="输入或下拉选择地址..."
+            @change="emit('searchAddresses', { query: $event })"
             @enter="focusNextEntryInput('address')"
           />
         </div>
