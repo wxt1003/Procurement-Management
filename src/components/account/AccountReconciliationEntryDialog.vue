@@ -112,13 +112,19 @@ async function save() {
 </script>
 
 <template>
-  <Dialog :visible="visible" modal :header="entry ? '修改流水草稿' : '补录流水'" class="reconciliation-edit-dialog"
-    :style="{ width: '520px', maxWidth: 'calc(100vw - 24px)' }" :draggable="false" @update:visible="!$event && emit('close')">
+  <Dialog :visible="visible" modal :header="entry ? '修改流水信息' : '补录一笔流水到对账助手'" class="reconciliation-edit-dialog"
+    :style="{ width: '480px', maxWidth: 'calc(100vw - 24px)' }" :draggable="false" @update:visible="!$event && emit('close')">
+    <template #header>
+      <div class="reconciliation-edit-header">
+        <FluentIcon :name="entry ? 'edit' : 'add'" :size="16" />
+        <span>{{ entry ? '修改流水信息' : '补录一笔流水到对账助手' }}</span>
+      </div>
+    </template>
     <form v-if="draft" class="reconciliation-form" @submit.prevent="save">
       <p v-if="lockedSale" class="reconciliation-hint">销售单自动收款仅可修改备注。删除会撤销该单付款状态及同单其他收款流水。</p>
       <div v-if="error" class="reconciliation-error" role="alert">{{ error }}</div>
       <fieldset :disabled="loading">
-        <label for="reconcile-type">类型</label>
+        <label for="reconcile-type">业务类型</label>
         <Select input-id="reconcile-type" v-model="draft.entryType" :options="typeOptions" :disabled="lockedSale" />
         <template v-if="draft.entryType === '定金' && deposit">
           <label for="reconcile-deposit-order">定金订单号</label>
@@ -136,19 +142,19 @@ async function save() {
           <small>沿用地址账本关联；同步后仍由原有待办流程核对收款。</small>
         </template>
         <template v-else>
-          <label for="reconcile-subject">{{ draft.entryType === '销售单' ? '销售 / 退货单号' : '科目' }}</label>
-          <InputText id="reconcile-subject" v-model="draft.subject" :disabled="lockedSale" maxlength="200" autofocus />
+          <label for="reconcile-subject">{{ draft.entryType === '销售单' ? '销售 / 退货单号' : '科目 / 单号 / 客户' }}</label>
+          <InputText id="reconcile-subject" v-model="draft.subject" :disabled="lockedSale" maxlength="200" placeholder="如：XS-20261113-0009 或 汇福居 3-201" autofocus />
         </template>
-        <label for="reconcile-payment">收付款方式</label>
+        <label for="reconcile-payment">收款/付款方式</label>
         <Select input-id="reconcile-payment" v-model="draft.paymentMethod" :options="paymentOptions" :disabled="lockedSale" />
-        <label for="reconcile-amount">发生金额（元，收入为正，支出为负）</label>
-        <InputNumber input-id="reconcile-amount" v-model="amount" :min-fraction-digits="2" :max-fraction-digits="2" :disabled="lockedSale" />
-        <label for="reconcile-remark">备注</label>
-        <Textarea id="reconcile-remark" v-model="draft.remark" rows="3" maxlength="2000" />
+        <label for="reconcile-amount">金额 (元，收入为正数，支出为负数)</label>
+        <InputNumber input-id="reconcile-amount" v-model="amount" :min-fraction-digits="2" :max-fraction-digits="2" :disabled="lockedSale" placeholder="如 1500.00 或 -800.00" />
+        <label for="reconcile-remark">核对备注</label>
+        <Textarea id="reconcile-remark" v-model="draft.remark" rows="2" maxlength="2000" placeholder="如：银行到账补录单据" />
       </fieldset>
       <div class="reconciliation-form-actions">
         <button type="button" class="reconciliation-button" @click="emit('close')">取消</button>
-        <button type="submit" class="reconciliation-button reconciliation-primary" :disabled="loading || sourceError">保存到助手草稿</button>
+        <button type="submit" class="reconciliation-button reconciliation-primary" :disabled="loading || sourceError">确认保存</button>
       </div>
     </form>
   </Dialog>

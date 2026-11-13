@@ -55,17 +55,16 @@ export function createReconciliation(deps: ReconciliationDeps) {
   const completed = ref<Progress['completed']>({})
   const request = ref<SyncRequest | null>(null)
   const outdated = ref(false)
+  const refreshRequired = ref(false)
   const date = ref('')
   const busy = computed(() => opening.value || syncing.value)
-  const locked = computed(() => busy.value || Boolean(request.value) || outdated.value)
+  const locked = computed(() => busy.value || Boolean(request.value) || outdated.value || refreshRequired.value)
   const storageKey = () => storeScopedKey(`account.reconciliation.v1.${getAuthUser()?.id ?? 0}.${date.value}`)
-  const methods = computed(() => [...new Set([
-    ...deps.paymentMethods.value, ...Object.keys(openingBalances.value),
-    ...rows.value.map(row => row.entry.paymentMethod),
-  ])].filter(Boolean))
+  // The settings list contains enabled accounts only; historical data may include disabled ones.
+  const methods = computed(() => [...new Set(deps.paymentMethods.value)].filter(Boolean))
   const actual = computed({
-    get: () => actuals.value[method.value] ?? null,
-    set: (value: number | null) => { actuals.value[method.value] = value },
+    get: () => method.value ? actuals.value[method.value] ?? null : null,
+    set: (value: number | null) => { if (method.value) actuals.value[method.value] = value },
   })
   const metrics = computed(() => reconciliationMetrics(rows.value, baseline.value, openingBalances.value, method.value, actual.value))
   const changes = computed(() => {
@@ -76,18 +75,33 @@ export function createReconciliation(deps: ReconciliationDeps) {
     }
     return result
   })
+  const blockedAccounts = computed(() => {
+    if (request.value) return []
+    const enabled = new Set(methods.value)
+    const originals = new Map(baseline.value.map(entry => [entry.syncKey, entry]))
+    const blocked = new Set<string>()
+    for (const row of rows.value) {
+      if (!reconciliationChange(row, baseline.value)) continue
+      const original = originals.get(row.entry.syncKey)
+      for (const account of [row.entry.paymentMethod, ...(original ? [original.paymentMethod] : [])]) {
+        if (!enabled.has(account)) blocked.add(account || '未选择账户')
+      }
+    }
+    return [...blocked]
+  })
   function scopeSignature() {
     return JSON.stringify([
       metrics.value.openingCents, actual.value,
-      rows.value.filter(row => !row.deleted && (!method.value || row.entry.paymentMethod === method.value))
+      rows.value.filter(row => !row.deleted && method.value && row.entry.paymentMethod === method.value)
         .map(row => [row.entry.syncKey, reconciliationFingerprint(row.entry), row.checked]),
     ])
   }
   const completedAt = computed(() => {
+    if (!method.value || refreshRequired.value) return ''
     const mark = completed.value[method.value]
     return mark?.signature === scopeSignature() && changes.value.total === 0 ? mark.at : ''
   })
-  const canFinish = computed(() => !deps.readOnly.value && !locked.value && changes.value.total === 0
+  const canFinish = computed(() => methods.value.includes(method.value) && !deps.readOnly.value && !locked.value && changes.value.total === 0
     && metrics.value.differenceCents === 0 && metrics.value.pending === 0)
 
   function saveDraft() {
@@ -145,12 +159,11 @@ export function createReconciliation(deps: ReconciliationDeps) {
       completed.value = {}
       request.value = null
       outdated.value = false
-      method.value = deps.paymentMethods.value[0] || snapshot.rows[0]?.paymentMethod || ''
+      refreshRequired.value = false
       const draft = restore ? readDraft() : null
       if (draft) {
         actuals.value = draft.actuals
         completed.value = draft.completed
-        method.value = typeof draft.method === 'string' ? draft.method : method.value
         const hasChanges = draft.rows.some(row => reconciliationChange(row, draft.baseline))
         if (hasChanges || draft.request) {
           baseline.value = draft.baseline
@@ -166,6 +179,8 @@ export function createReconciliation(deps: ReconciliationDeps) {
           notice.value = '已恢复本机核对进度；发生变化的流水已转为待核对。'
         }
       }
+      method.value = typeof draft?.method === 'string' && methods.value.includes(draft.method)
+        ? draft.method : methods.value[0] || ''
       deps.applySnapshot(snapshot, balances)
       visible.value = true
     } catch (cause) {
@@ -176,13 +191,13 @@ export function createReconciliation(deps: ReconciliationDeps) {
   }
 
   function stage(entry: ReconciliationRow['entry']) {
-    if (deps.readOnly.value || locked.value) return
+    if (deps.readOnly.value || locked.value || !method.value) return
     const row = rows.value.find(row => row.entry.syncKey === entry.syncKey)
     if (row) { row.entry = entry; row.checked = false }
     else rows.value.push({ entry, checked: true, deleted: false })
   }
   function toggle(row: ReconciliationRow) {
-    if (!locked.value && !row.deleted) row.checked = !row.checked
+    if (!locked.value && !row.deleted && method.value && row.entry.paymentMethod === method.value) row.checked = !row.checked
   }
   function markDeleted(keys: string[]) {
     if (deps.readOnly.value || locked.value) return
@@ -196,6 +211,14 @@ export function createReconciliation(deps: ReconciliationDeps) {
 
   async function sync() {
     if (deps.readOnly.value || busy.value) return false
+    // An already-sent command must be confirmed even when its account has since been disabled.
+    if (!request.value && !refreshRequired.value) {
+      if (blockedAccounts.value.length) {
+        error.value = `草稿涉及未启用账户「${blockedAccounts.value.join('、')}」，请重新启用后检查，或重新载入流水以放弃未同步草稿。`
+        return false
+      }
+      if (!methods.value.includes(method.value)) { error.value = '请选择具体账户后再对账。'; return false }
+    }
     syncing.value = true
     error.value = ''
     try {
@@ -206,12 +229,14 @@ export function createReconciliation(deps: ReconciliationDeps) {
         throw new Error('数据库版本已变化，请重新载入流水。当前助手草稿不会写入新数据库。')
       }
       if (!request.value) {
-        if (changes.value.total === 0) {
+        if (changes.value.total === 0 || refreshRequired.value) {
           const balances = await getPaymentBalancesBeforeDate(date.value)
           rows.value = refreshReconciliationRows(latest.rows, rows.value)
           baseline.value = latest.rows
           openingBalances.value = balances
           deps.applySnapshot(latest, balances)
+          refreshRequired.value = false
+          notice.value = '已刷新最新流水和余额，请继续核对。'
           return true
         }
         request.value = {
@@ -227,24 +252,33 @@ export function createReconciliation(deps: ReconciliationDeps) {
         outdated.value = true
         throw new Error('数据库版本已变化，请重新载入流水并核对最新结果。')
       }
+      refreshRequired.value = true
       request.value = null
       rows.value = refreshReconciliationRows(snapshot.rows, rows.value)
       baseline.value = snapshot.rows
       generation.value = snapshot.databaseGeneration
-      // The write already succeeded. A failed balance refresh must not restore the old command.
-      let balances = openingBalances.value
-      try { balances = await getPaymentBalancesBeforeDate(date.value) }
-      catch { notice.value = '流水已同步，期初余额刷新失败，请重新载入后完成平账。'; return false }
+      // A replay receipt describes the first write, not necessarily the current server data.
+      const current = snapshot.idempotentReplay ? await getAccountEntries(date.value) : snapshot
+      if (current.databaseGeneration !== generation.value) {
+        outdated.value = true
+        throw new Error('数据库版本已变化，请重新载入流水。')
+      }
+      const balances = await getPaymentBalancesBeforeDate(date.value)
+      rows.value = refreshReconciliationRows(current.rows, rows.value)
+      baseline.value = current.rows
       openingBalances.value = balances
-      deps.applySnapshot(snapshot, balances)
-      if (metrics.value.differenceCents === 0 && metrics.value.pending === 0) {
+      deps.applySnapshot(current, balances)
+      refreshRequired.value = false
+      if (methods.value.includes(method.value) && metrics.value.differenceCents === 0 && metrics.value.pending === 0) {
         completed.value[method.value] = { signature: scopeSignature(), at: new Date().toISOString() }
       }
       notice.value = '变更已同步到每日流水，余额已重新计算。'
       return true
     } catch (cause) {
       if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500) request.value = null
-      error.value = errMsg(cause) + (request.value ? ' 请求结果暂未确认，请点击重试同步；重试不会重复记账。' : '')
+      error.value = refreshRequired.value
+        ? `流水写入已确认，最新数据刷新失败：${errMsg(cause)} 请重试刷新或重新载入流水后再平账。`
+        : errMsg(cause) + (request.value ? ' 请求结果暂未确认，请点击重试同步；重试不会重复记账。' : '')
       return false
     } finally {
       syncing.value = false
@@ -276,7 +310,7 @@ export function createReconciliation(deps: ReconciliationDeps) {
   onBeforeUnmount(() => { saveDraft(); stop(); window.removeEventListener('beforeunload', beforeUnload) })
 
   return {
-    visible, opening, syncing, error, notice, baseline, rows, method, methods, actual, metrics, changes,
-    busy, locked, outdated, date, completedAt, canFinish, request, open, close, saveDraft, stage, toggle, markDeleted, sync, finish,
+    visible, opening, syncing, error, notice, baseline, rows, method, methods, actual, metrics, changes, blockedAccounts,
+    busy, locked, outdated, refreshRequired, date, completedAt, canFinish, request, open, close, saveDraft, stage, toggle, markDeleted, sync, finish,
   }
 }

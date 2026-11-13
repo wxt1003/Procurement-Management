@@ -215,15 +215,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="ledger-actionbar-right">
-        <button
-          type="button"
-          class="reconciliation-trigger"
-          :disabled="loading || saving || reconciliation.opening.value || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey)"
-          @click="reconciliation.open()"
-        >
-          <FluentIcon name="calculator" :size="14" />
-          <span>{{ reconciliation.opening.value ? '正在打开…' : '对账助手' }}</span>
-        </button>
         <div class="balance-strip">
           <!-- 放在余额条里、紧挨收款方式：余额条靠右对齐，图标位置不随左侧保存状态文字的长短漂移 -->
           <AccountMissingEntryPanel />
@@ -268,6 +259,15 @@ onBeforeUnmount(() => {
             >
               <FluentIcon name="money" :size="14" />
               <span>{{ initialBalanceLocked ? '初始已设' : '设置初始' }}</span>
+            </button>
+            <button
+              type="button"
+              class="reconciliation-trigger"
+              :disabled="loading || saving || reconciliation.opening.value || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey)"
+              @click="reconciliation.open()"
+            >
+              <FluentIcon name="scales" :size="14" />
+              <span>{{ reconciliation.opening.value ? '正在打开…' : '对账助手' }}</span>
             </button>
           </div>
         </div>

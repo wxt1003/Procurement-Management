@@ -30,19 +30,18 @@ export function reconciliationMetrics(
   rows: ReconciliationRow[], baseline: AccountEntry[], opening: Record<string, number>,
   method: string, actual: number | null,
 ) {
-  const inScope = (entry: AccountEntryDraft) => !method || entry.paymentMethod === method
+  const inScope = (entry: AccountEntryDraft) => Boolean(method) && entry.paymentMethod === method
   const active = rows.filter(row => !row.deleted && inScope(row.entry))
   const checked = active.filter(row => row.checked)
-  const openingCents = method ? moneyToCents(opening[method] ?? 0)
-    : Object.values(opening).reduce((sum, value) => sum + moneyToCents(value), 0)
+  const openingCents = method ? moneyToCents(opening[method] ?? 0) : 0
   const originalBookCents = openingCents + baseline.filter(inScope).reduce((sum, entry) => sum + moneyToCents(entry.amount), 0)
   const bookCents = openingCents + active.reduce((sum, row) => sum + moneyToCents(row.entry.amount), 0)
   return {
     total: active.length, checked: checked.length, pending: active.length - checked.length,
     checkedCents: checked.reduce((sum, row) => sum + moneyToCents(row.entry.amount), 0),
     openingCents, originalBookCents, bookCents,
-    initialDifferenceCents: actual === null ? null : moneyToCents(actual) - originalBookCents,
-    differenceCents: actual === null ? null : moneyToCents(actual) - bookCents,
+    initialDifferenceCents: !method || actual === null ? null : moneyToCents(actual) - originalBookCents,
+    differenceCents: !method || actual === null ? null : moneyToCents(actual) - bookCents,
   }
 }
 
