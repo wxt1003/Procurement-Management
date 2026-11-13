@@ -106,5 +106,5 @@ export function normalizeAccountEntryType(value: unknown) {
   const text = String(value ?? '').trim()
   if (text === '定金') return '定金'
   if (text === '单据号') return '销售单'
-  return ['费用', '销售单', '欠款入账', '其他'].includes(text) ? text : '费用'
+  return ['费用', '成本', '销售单', '欠款入账', '其他'].includes(text) ? text : '费用'
 }

@@ -18,6 +18,8 @@ declare module 'vue' {
     AccountLedgerPanel: typeof import('./components/account/AccountLedgerPanel.vue')['default']
     AccountMissingEntryBar: typeof import('./components/account/AccountMissingEntryBar.vue')['default']
     AccountMissingEntryPanel: typeof import('./components/account/AccountMissingEntryPanel.vue')['default']
+    AccountReconciliationDialog: typeof import('./components/account/AccountReconciliationDialog.vue')['default']
+    AccountReconciliationEntryDialog: typeof import('./components/account/AccountReconciliationEntryDialog.vue')['default']
     AccountReportPanel: typeof import('./components/account/AccountReportPanel.vue')['default']
     AccountSettlementEditor: typeof import('./components/account/AccountSettlementEditor.vue')['default']
     AccountSubnav: typeof import('./components/account/AccountSubnav.vue')['default']

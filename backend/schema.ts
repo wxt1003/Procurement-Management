@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261108
+export const CURRENT_SCHEMA_VERSION = 20261113
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -45,7 +45,7 @@ export const CREATE_ACCOUNT_ENTRIES_TABLE_SQL = `
       FOREIGN KEY (settlement_deposit_id) REFERENCES deposit_records(id),
       CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
       CHECK (direction IN ('INCOME', 'EXPENSE')),
-      CHECK (entry_type IN ('费用', '销售单', '定金', '欠款入账', '其他')),
+      CHECK (entry_type IN ('费用', '成本', '销售单', '定金', '欠款入账', '其他')),
       CHECK (typeof(amount_cents) = 'integer'),
       CHECK (order_amount_cents IS NULL OR (typeof(order_amount_cents) = 'integer' AND order_amount_cents > 0)),
       CHECK (typeof(deposit_deduction_cents) = 'integer' AND deposit_deduction_cents >= 0),

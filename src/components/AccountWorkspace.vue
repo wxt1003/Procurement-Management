@@ -6,6 +6,7 @@ import AccountReportPanel from './account/AccountReportPanel.vue'
 import AccountDepositDialogs from './account/AccountDepositDialogs.vue'
 import AccountDebtPickerDialog from './account/AccountDebtPickerDialog.vue'
 import AccountBalanceDialogs from './account/AccountBalanceDialogs.vue'
+import AccountReconciliationDialog from './account/AccountReconciliationDialog.vue'
 import { provideAccountWorkspace } from '../composables/useAccountWorkspace'
 
 const {
@@ -51,6 +52,8 @@ const {
     <AccountDebtPickerDialog />
 
     <AccountBalanceDialogs />
+
+    <AccountReconciliationDialog />
 
   </main>
 </template>

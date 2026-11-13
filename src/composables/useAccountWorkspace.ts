@@ -41,6 +41,7 @@ import { createDeposits } from './account/deposits'
 import { createBalances } from './account/balances'
 import { createEntryCells } from './account/entryCells'
 import { createMissingAccountEntries } from './account/missingAccountEntries'
+import { createReconciliation } from './account/reconciliation'
 
 function createAccountWorkspaceController() {
 const AUTO_SAVE_DELAY = 800
@@ -227,6 +228,18 @@ const {
 const incomeRowCount = computed(() => validRows.value.filter(r => Number(r.amount || 0) > 0).length)
 const expenseRowCount = computed(() => validRows.value.filter(r => Number(r.amount || 0) < 0).length)
 const incompleteRowCount = computed(() => rows.value.filter(isIncompleteRow).length)
+const reconciliation = createReconciliation({
+  activeDate, readOnly, paymentMethods,
+  flush: () => flushAutoSave(true),
+  applySnapshot: (snapshot, opening) => {
+    accountDatabaseGeneration.value = snapshot.databaseGeneration
+    inheritedBalances.value = opening
+    replaceRows(mapSavedRows(snapshot.rows), activeDate.value, true)
+    scheduleMissingEntriesRefresh()
+    void loadDeposits(true).catch(() => undefined)
+  },
+  onClose: () => accountSync.refreshIfNeeded(),
+})
 const currentSnapshot = computed(() => serializeRows(activeDate.value))
 const hasPendingChanges = computed(() => currentSnapshot.value !== savedSnapshot.value)
 const {
@@ -997,7 +1010,7 @@ function waitUntil(predicate: () => boolean, timeoutMs: number) {
 
 /** 日报对账入口：只打开并定位原流水，补记仍由用户在现有提醒里处理。 */
 async function openReportAccountEntry(date: string, entryId: number | null) {
-  if (depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
+  if (reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
     toast.add({ severity: 'warn', summary: '请先完成或取消当前编辑', life: 2600 })
     return false
   }
@@ -1022,7 +1035,7 @@ async function openReportAccountEntry(date: string, entryId: number | null) {
  */
 async function fillMissingAccountEntry(item: MissingAccountEntry) {
   if (readOnly.value) return false
-  if (depositDialogVisible.value || debtOrderDialogVisible.value || destructiveEditSyncKey.value) {
+  if (reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || destructiveEditSyncKey.value) {
     toast.add({ severity: 'warn', summary: '请先完成或取消当前编辑', life: 2600 })
     return false
   }
@@ -1322,7 +1335,7 @@ const accountSync = useDataSyncRefresh(
   ['account', 'deposits', 'settings', 'debt-ledgers'],
   refreshAccountData,
   {
-    canRefresh: () => !hasPendingChanges.value
+    canRefresh: () => !reconciliation.visible.value && !reconciliation.opening.value && !hasPendingChanges.value
       && !saving.value
       && !loading.value
       && !depositDialogVisible.value
@@ -1347,7 +1360,7 @@ onBeforeUnmount(() => {
 })
 
 onBeforeRouteLeave(async () => {
-  if (depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
+  if (reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
     toast.add({ severity: 'warn', summary: '请先完成或取消当前编辑', life: 2600 })
     return false
   }
@@ -1381,6 +1394,7 @@ watch(accountSubView, (view) => {
 })
 
   return {
+    reconciliation,
     ...missingAccountEntries,
     openReportAccountEntry,
     selectedDate,

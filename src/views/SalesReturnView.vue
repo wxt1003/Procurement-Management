@@ -41,6 +41,7 @@ import {
   updateSalesReturn,
 } from '../services/salesService'
 import { getCustomers } from '../services/debtService'
+import { apiGet } from '../services/api'
 import { getPaymentMethods, getStorageLocations } from '../services/settingsService'
 import { usePermissions } from '../composables/usePermissions'
 import { useCurrentWarehouse, useWarehouseSwitchGuard } from '../composables/useCurrentWarehouse'
@@ -51,6 +52,7 @@ import { todayIso } from '../utils/date'
 import type {
   AttendanceEmployee,
   Customer,
+  Ledger,
   LedgerReturnable,
   LedgerReturnableLine,
   SalesCashierValue,
@@ -244,6 +246,32 @@ const customerOptions = computed(() => customers.value.map(c => ({ label: c.name
  * 归档的账本只是不能再记账，退货本身没问题（冲减欠款那一步会失败并说明）。
  */
 const selectedCustomerName = computed(() => customers.value.find(c => c.id === customerId.value)?.name ?? '')
+const accountLedgers = ref<Ledger[]>([])
+const accountLoading = ref(false)
+const accountError = ref(false)
+const accountDebt = computed(() => accountLedgers.value.reduce((sum, ledger) => sum + Math.max(0, Math.round(ledger.total * 100)), 0))
+const accountCredit = computed(() => accountLedgers.value.reduce((sum, ledger) => sum + Math.max(0, -Math.round(ledger.total * 100)), 0))
+const debtAddressCount = computed(() => accountLedgers.value.filter(ledger => Math.round(ledger.total * 100) > 0).length)
+const addressBalance = computed(() => accountLedgers.value.find(ledger => ledger.id === ledgerId.value)?.total ?? null)
+let accountRequest = 0
+async function loadCustomerAccount() {
+  const request = ++accountRequest
+  const id = customerId.value
+  accountLedgers.value = []
+  accountError.value = false
+  accountLoading.value = false
+  if (!id || isWalkIn.value) return
+  accountLoading.value = true
+  try {
+    const ledgers = await apiGet<Ledger[]>(`/api/debt/ledgers?customerId=${id}`)
+    if (request === accountRequest) accountLedgers.value = ledgers
+  } catch {
+    if (request === accountRequest) accountError.value = true
+  } finally {
+    if (request === accountRequest) accountLoading.value = false
+  }
+}
+watch([customerId, isWalkIn], () => { void loadCustomerAccount() }, { immediate: true })
 /** 收货人 / 电话只读：新建时取地址账本（后端建单也是从账本带）；编辑草稿时取单上已存的那份，改账本不会回写 */
 const recipient = computed(() => (editing.value ? editing.value.recipient : selectedLedger.value?.recipient) || '—')
 const recipientPhone = computed(() => (editing.value ? editing.value.recipientPhone : selectedLedger.value?.recipientPhone) || '—')
@@ -411,7 +439,7 @@ function onCodeInput() {
 async function onSearchEnter() {
   clearTimeout(searchTimer)
   if (!ledgerId.value) {
-    appToast.warn('请先选择客户和送货地址', '选好地址后再输入编号查找要退的货', 2500)
+    appToast.warn('请先选择客户和退货地址', '选好地址后再输入编号查找要退的货', 2500)
     return
   }
   const option = goodsOptions.value[highlight.value]
@@ -1041,21 +1069,29 @@ onBeforeUnmount(() => {
       <aside class="sd-side">
         <div class="sd-side-card">
           <div class="sd-side-item">
-            <span class="sd-lbl">怎么退</span>
-            <div class="sd-side-val">选地址 → 输入编号查这个工地卖出过的货（查不到的从商品库添加，比如老系统时期卖的货）→ 填退多少，核对单价。从出库单点「开销售退货」进来，只带那张单的商品。</div>
+            <span class="sd-lbl">客户账务</span>
+            <div class="sd-side-val">{{ isWalkIn ? '散客不记欠款' : selectedCustomerName || '请选择退货客户' }}</div>
           </div>
-          <div class="sd-side-item">
-            <span class="sd-lbl">可退量</span>
-            <div class="sd-side-val">按地址汇总：累计已售 − 已退。不分摊到具体出库单。超出的部分也能退，记为无出货记录，不占可退量。</div>
+          <div v-if="accountLoading" class="sd-side-item sd-side-val" role="status">正在查询账务…</div>
+          <div v-else-if="accountError" class="sd-side-item">
+            <div class="sd-side-val" role="status">账务查询失败</div>
+            <button type="button" class="sd-link-btn" @click="loadCustomerAccount">重新查询</button>
           </div>
-          <div class="sd-side-item">
-            <span class="sd-lbl">单价</span>
-            <div class="sd-side-val">默认取这个地址最近一次出货的单价；这个地址没卖过的取客户现在的售价。都可改。</div>
-          </div>
-          <div class="sd-side-item">
-            <span class="sd-lbl">库存</span>
-            <div class="sd-side-val">过账后回补</div>
-          </div>
+          <template v-else-if="customerId && !isWalkIn">
+            <div class="sd-side-item">
+              <span class="sd-lbl">客户总欠款</span>
+              <div class="sd-account-amount tnum" :class="{ 'has-debt': accountDebt > 0 }">¥{{ formatMoney(accountDebt / 100) }}</div>
+              <div class="sd-side-val">{{ debtAddressCount ? `${debtAddressCount} 个地址有欠款` : '当前无欠款' }}</div>
+            </div>
+            <div v-if="accountCredit > 0" class="sd-side-item">
+              <span class="sd-lbl">地址贷方余额</span>
+              <div class="sd-side-val tnum">¥{{ formatMoney(accountCredit / 100) }}</div>
+            </div>
+            <div class="sd-side-item">
+              <span class="sd-lbl">当前退货地址{{ addressBalance !== null && addressBalance < 0 ? '贷方余额' : '欠款' }}</span>
+              <div class="sd-side-val tnum">{{ !ledgerId ? '请选择送货地址' : addressBalance === null ? '未查到账务余额' : `¥${formatMoney(Math.abs(addressBalance))}` }}</div>
+            </div>
+          </template>
         </div>
         <SalesCashierCard
           v-model="cashier" doc-type="RETURN"
@@ -1143,16 +1179,14 @@ onBeforeUnmount(() => {
                   walk-in-hint="零散现退 · 不建档、不冲欠款"
                   @change="onCustomerChange" @walk-in="switchToWalkIn" @customer="switchToCustomer"
                 />
-                <span v-if="isWalkIn" class="sd-desc">散客不限是否买过、不限数量，请核对实物；</span>
-                <span v-else-if="ledgerId" class="sd-desc">出货记录里查不到时从商品库添加，记为无出货记录；</span>
               </div>
               <!-- 散客的地址现场填（不建档，地址只记在这张单上） -->
               <div v-if="isWalkIn" class="sd-field">
-                <label>送货地址</label>
-                <input v-model="walkInAddress" class="sd-input" maxlength="100" placeholder="送货地址">
+                <label>退货地址</label>
+                <input v-model="walkInAddress" class="sd-input" maxlength="100" placeholder="退货地址">
               </div>
               <div v-else class="sd-field">
-                <label>送货地址 <span class="sd-req">*</span></label>
+                <label>退货地址 <span class="sd-req">*</span></label>
                 <SalesLedgerSelect
                   ref="ledgerSelectRef" :selected="selectedLedger" :customer-id="customerId" :customer-name="selectedCustomerName"
                   include-archived exclude-walk-in :disabled="Boolean(editing)"
@@ -1160,8 +1194,6 @@ onBeforeUnmount(() => {
                 />
                 <span v-if="selectedLedger?.status === 'ARCHIVED'" class="sd-desc is-warn">已归档：可以退货，但不能冲减这个地址的欠款</span>
                 <span v-else-if="editing" class="sd-desc">退货单的地址不能改；要换地址请作废后重开</span>
-                <span v-else-if="customerId" class="sd-desc">退货按地址开，一个工地的余料一次退完</span>
-                <span v-else class="sd-desc">可直接搜地址、电话、收货人，客户自动带出</span>
               </div>
               <div class="sd-field">
                 <label>日期 <span class="sd-req">*</span></label>
@@ -1304,7 +1336,7 @@ onBeforeUnmount(() => {
                   <td>
                     <span class="sd-code-select" :class="{ 'is-open': activeKey === keyOf(line) }">
                       <input
-                        v-if="activeKey === keyOf(line)" v-model="search" class="code-input is-active tnum" placeholder="输入编号搜索"
+                        v-if="activeKey === keyOf(line)" v-model="search" class="code-input is-active tnum"
                         @input="onCodeInput" @keydown.enter.prevent="onSearchEnter" @keydown.esc.prevent="onCodeEsc"
                         @keydown.down.prevent="moveHighlight(1)" @keydown.up.prevent="moveHighlight(-1)"
                         @blur="closeCandidatesUnlessInside(($event as FocusEvent).relatedTarget)"
@@ -1401,7 +1433,6 @@ onBeforeUnmount(() => {
                     <span class="sd-code-select" :class="{ 'is-open': activeKey === BLANK }">
                       <input
                         :value="activeKey === BLANK ? search : ''" class="code-input tnum" :class="{ 'is-active': activeKey === BLANK }"
-                        placeholder="输入编号搜索"
                         @focus="startEdit(BLANK)" @input="search = ($event.target as HTMLInputElement).value; onCodeInput()"
                         @keydown.enter.prevent="onSearchEnter" @keydown.esc.prevent="onCodeEsc"
                         @keydown.down.prevent="moveHighlight(1)" @keydown.up.prevent="moveHighlight(-1)"
@@ -1422,7 +1453,6 @@ onBeforeUnmount(() => {
                 <FluentIcon name="add" :size="12" />
                 <span>新增行</span>
               </button>
-              <span class="sd-hint">{{ isWalkIn ? '' : '先在该地址出货记录里查，查不到的从商品库添加；' }}点编号可换商品；数量、单价在行里修改</span>
             </div>
           </section>
 
@@ -1465,6 +1495,8 @@ onBeforeUnmount(() => {
 
 <style scoped src="../components/sales/sales-doc.css"></style>
 <style scoped>
+.sd-account-amount { font-size: 24px; font-weight: 600; line-height: 1.4; }
+.sd-account-amount.has-debt { color: var(--fui-warning-fg); }
 /* 电话旁的「老系统 N 张」；本门店没有老系统数据时按钮不渲染，这一格不占高度 */
 .sd-legacy { display: flex; }
 .sd-legacy:empty { display: none; }

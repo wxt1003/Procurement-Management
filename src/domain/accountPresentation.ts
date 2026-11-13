@@ -3,7 +3,7 @@ import type { AccountEntryType, DepositStatus } from '../types'
 import type { DepositRecord } from '../types'
 import type { IconName } from '../components/common/icons'
 
-export const ACCOUNT_ENTRY_TYPE_OPTIONS: AccountEntryType[] = ['费用', '销售单', '定金', '欠款入账', '其他']
+export const ACCOUNT_ENTRY_TYPE_OPTIONS: AccountEntryType[] = ['费用', '销售单', '定金', '欠款入账', '成本', '其他', ]
 
 export const DEPOSIT_STATUS_OPTIONS: { label: string, value: DepositStatus }[] = [
   { label: '待抵扣', value: 'PENDING_DEDUCTION' },
@@ -52,7 +52,7 @@ export function paymentMethodPillStyle(method: string) {
 }
 
 export function entryTypeIcon(type: AccountEntryType | string): IconName {
-  if (type === '费用') return 'receipt'
+  if ((type === '费用' || type === '成本')) return 'receipt'
   if (type === '销售单') return 'vehicle-truck'
   if (type === '定金') return 'coin-multiple'
   if (type === '欠款入账') return 'book-coins'

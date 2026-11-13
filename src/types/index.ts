@@ -92,7 +92,7 @@ export interface PurchaseRecord {
 }
 
 export type AccountDirection = 'INCOME' | 'EXPENSE'
-export type AccountEntryType = '费用' | '销售单' | '定金' | '欠款入账' | '其他'
+export type AccountEntryType = '费用' | '成本' | '销售单' | '定金' | '欠款入账' | '其他'
 
 export interface AccountEntry {
   id: number | string

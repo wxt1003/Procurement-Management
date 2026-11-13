@@ -30,6 +30,29 @@ import {
 import { WRITE_OFF_LIKE_METHOD_KEYWORDS } from './money/debt'
 import { getPaymentMethodBalanceCents, getPaymentMethodUsage } from './settings'
 
+/** SQLite CHECK constraints require a table rebuild; retain every column, index and trigger. */
+export function upgradeAccountEntryCostType(db: AppDatabase) {
+  const table = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'account_entries'").get() as { sql?: string } | undefined
+  const source = table?.sql ?? ''
+  if (!/entry_type\s+IN\s*\(/i.test(source) || source.includes("'成本'")) return
+  const revised = source.replace(/(entry_type\s+IN\s*\()([^)]*)\)/i, "$1'成本', $2)")
+  const definitions = db.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'account_entries' AND type IN ('index', 'trigger') AND sql IS NOT NULL").all() as { sql: string }[]
+  const columns = [...tableColumns(db, 'account_entries')].map(name => `"${name.replace(/"/g, '""')}"`).join(', ')
+  const sequence = db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'account_entries'").get() as { seq: number } | undefined
+  const foreignKeys = Number(db.pragma('foreign_keys', { simple: true })) === 1
+  try {
+    db.pragma('foreign_keys = OFF')
+    db.transaction(() => {
+      db.exec(`CREATE TABLE account_entries_cost_upgrade ${revised.slice(revised.indexOf('('))}`)
+      db.exec(`INSERT INTO account_entries_cost_upgrade (${columns}) SELECT ${columns} FROM account_entries`)
+      db.exec('DROP TABLE account_entries; ALTER TABLE account_entries_cost_upgrade RENAME TO account_entries;')
+      for (const item of definitions) db.exec(item.sql)
+      if (sequence) db.prepare("UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'account_entries'").run(sequence.seq)
+      if ((db.pragma('foreign_key_check(account_entries)') as unknown[]).length) throw new Error('流水成本类型迁移后外键校验失败')
+    })()
+  } finally { db.pragma(`foreign_keys = ${foreignKeys ? 'ON' : 'OFF'}`) }
+}
+
 export function migrateAccountEntryLineMetadata(db: AppDatabase, existingSchemaVersion: number) {
   if (!tableExists(db, 'account_entries')) return
   const columns = tableColumns(db, 'account_entries')

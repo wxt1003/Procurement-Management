@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>对账助手 · 六方向方案缩略图总览 (Huashu Design Thumbs)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #38bdf8;
+      --accent: #22c55e;
+      --tag-selected: #0284c7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      padding: 32px 24px;
+      line-height: 1.5;
+    }
+    header {
+      max-width: 1360px;
+      margin: 0 auto 28px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--primary);
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+    h1 {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+    p.desc {
+      color: var(--text-muted);
+      font-size: 14px;
+      margin-top: 6px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(410px, 1fr));
+      gap: 24px;
+      max-width: 1360px;
+      margin: 0 auto;
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: #475569;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.4);
+    }
+    .card.selected {
+      border: 2px solid var(--primary);
+    }
+    .card-ribbon {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      background: var(--accent);
+      color: #052e16;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 10px;
+      border-radius: 12px;
+      z-index: 10;
+    }
+    .card-preview {
+      height: 230px;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 14px;
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px solid var(--border);
+      user-select: none;
+    }
+    /* Mini UI Mockup styles */
+    .mini-modal {
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+      border: 1px solid #e2e8f0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 10px;
+      font-size: 11px;
+    }
+    .mini-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #f1f5f9;
+      margin-bottom: 8px;
+    }
+    .mini-title { font-weight: 700; color: #1e293b; font-size: 12px; }
+    .mini-pill { font-size: 10px; padding: 2px 6px; border-radius: 4px; background: #e0f2fe; color: #0369a1; }
+    .mini-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .mini-stat-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 4px;
+      padding: 4px 6px;
+    }
+    .mini-stat-label { font-size: 9px; color: #64748b; }
+    .mini-stat-val { font-size: 11px; font-weight: 700; color: #0f172a; }
+    .mini-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 6px;
+      border-radius: 4px;
+      margin-bottom: 4px;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      font-size: 10px;
+    }
+    .mini-row.checked {
+      background: #f0fdf4;
+      border-color: #86efac;
+      color: #166534;
+    }
+    .mini-check {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      border: 1px solid #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+    }
+    .mini-row.checked .mini-check {
+      background: #22c55e;
+      border-color: #22c55e;
+      color: #fff;
+    }
+    .mini-row.active-line {
+      border: 2px solid #3b82f6;
+      background: #eff6ff;
+    }
+
+    /* Split preview */
+    .mini-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      height: calc(100% - 28px);
+    }
+    .mini-col {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+    }
+    .mini-col-title { font-weight: 600; font-size: 10px; margin-bottom: 4px; color: #475569; }
+
+    /* Drawer preview */
+    .mini-drawer-shell {
+      display: flex;
+      height: 100%;
+      background: #cbd5e1;
+      border-radius: 6px;
+      overflow: hidden;
+      position: relative;
+    }
+    .mini-drawer-bg { flex: 1; opacity: 0.5; padding: 8px; }
+    .mini-drawer-body {
+      width: 62%;
+      background: #fff;
+      border-left: 2px solid #3b82f6;
+      height: 100%;
+      box-shadow: -4px 0 12px rgba(0,0,0,0.15);
+      padding: 8px;
+    }
+
+    .card-body {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+    .card-meta {
+      display: flex;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--primary);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: #ffffff;
+    }
+    .card-feature {
+      font-size: 13px;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+      display: flex;
+      gap: 6px;
+      align-items: flex-start;
+    }
+    .card-feature::before {
+      content: "•";
+      color: var(--primary);
+    }
+    .card-foot {
+      margin-top: auto;
+      padding-top: 14px;
+      border-top: 1px solid #334155;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .tag-status {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .action-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 6px;
+      text-decoration: none;
+      background: #0284c7;
+      color: #fff;
+      transition: background 0.2s;
+    }
+    .action-btn:hover { background: #0369a1; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="badge">HUASHU DESIGN · PROTOTYPE VARIATIONS</span>
+    <h1>「对账助手」六个候选方向方案一览</h1>
+    <p class="desc">针对每日流水条目多容易看跳、银行真实余额与账面余额差额比对等核心痛点，我们设计了 6 组不同思维模型，精选前 3 款完成全功能高保真独立交互原型。</p>
+  </header>
+
+  <div class="grid">
+    <!-- 候选 1 -->
+    <div class="card selected">
+      <div class="card-ribbon">已精选 · 方向 A</div>
+      <div class="card-preview">
+        <div class="mini-modal">
+          <div class="mini-header">
+            <span class="mini-title">⚖️ 对账助手 (Fluent 2 差额核对)</span>
+            <span class="mini-pill">招商银行 · 2026-11-13</span>
+          </div>
+          <div class="mini-stats">
+            <div class="mini-stat-box"><div class="mini-stat-label">账面结余</div><div class="mini-stat-val">￥48,320</div></div>
+            <div class="mini-stat-box"><div class="mini-stat-label">银行实际</div><div class="mini-stat-val">￥45,120</div></div>
+            <div class="mini-stat-box" style="background:#fef2f2; border-color:#fca5a5"><div class="mini-stat-label" style="color:#b91c1c">差额</div><div class="mini-stat-val" style="color:#dc2626">-￥3,200</div></div>
+          </div>
+          <div class="mini-row checked">
+            <div class="mini-check">✓</div>
+            <span style="flex:1">XS-0102 · 销售收款</span>
+            <span style="font-weight:700">+￥3,800.00</span>
+          </div>
+          <div class="mini-row checked">
+            <div class="mini-check">✓</div>
+            <span style="flex:1">汇福居 5-101 · 欠款入账</span>
+            <span style="font-weight:700">+￥5,000.00</span>
+          </div>
+          <div class="mini-row">
+            <div class="mini-check"></div>
+            <span style="flex:1">陶瓷进货款 · 采购支出</span>
+            <span style="font-weight:700; color:#b91c1c">-￥4,500.00</span>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="card-meta">最佳设计师 1 · Dieter Rams 严谨理性</div>
+        <div class="card-title">方向 A：标准居中弹窗与差额速算</div>
+        <div class="card-feature">与系统 Fluent 2 视觉系统 100% 无缝咬合，居中聚焦。</div>
+        <div class="card-feature">勾选行变淡雅草绿（#F0FDF4），高对比度防看跳。</div>
+        <div class="card-feature">输入真实银行余额，差额动态向 0 逼近，平账触发高光提醒。</div>
+        <div class="card-foot">
+          <span class="tag-status">推荐 · 最贴近日常记账直觉</span>
+          <a class="action-btn" href="reconciliation-assistant-a.html">体验方向 A 原型</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 候选 2 -->
+    <div class="card selected">
+      <div class="card-ribbon">已精选 · 方向 B</div>
+      <div class="card-preview">
+        <div class="mini-modal">
+          <div class="mini-header">
+            <span class="mini-title">⚡ 双栏穿梭智能比对台</span>
+            <span class="mini-pill">左右对账模式</span>
+          </div>
+          <div class="mini-split">
+            <div class="mini-col">
+              <div class="mini-col-title">🏦 银行网银流水</div>
+              <div class="mini-row checked" style="font-size:9px"><div class="mini-check">✓</div><span>11:20 网银收入 ￥3,800</span></div>
+              <div class="mini-row" style="font-size:9px; border-color:#93c5fd; background:#eff6ff"><div class="mini-check"></div><span>14:05 采购扣款 ￥4,500</span></div>
+            </div>
+            <div class="mini-col">
+              <div class="mini-col-title">📑 系统记录流水</div>
+              <div class="mini-row checked" style="font-size:9px"><div class="mini-check">✓</div><span>XS-0102 +￥3,800.00</span></div>
+              <div class="mini-row" style="font-size:9px; border-color:#93c5fd; background:#eff6ff"><div class="mini-check"></div><span>采购进货 -￥4,500.00</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="card-meta">最佳设计师 2 · Massimo Vignelli 网格系统</div>
+        <div class="card-title">方向 B：双栏穿梭比对与智能寻踪</div>
+        <div class="card-feature">左栏银行真实账单，右栏系统流水，并排双流对照。</div>
+        <div class="card-feature">相同金额自动连线高亮，一键点击成双核对。</div>
+        <div class="card-feature">支持金额一键寻踪，差了 3200 直接按金额闪电定位漏单。</div>
+        <div class="card-foot">
+          <span class="tag-status">推荐 · 适合错漏多、复杂查账</span>
+          <a class="action-btn" href="reconciliation-assistant-b.html">体验方向 B 原型</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 候选 3 -->
+    <div class="card selected">
+      <div class="card-ribbon">已精选 · 方向 C</div>
+      <div class="card-preview">
+        <div class="mini-drawer-shell">
+          <div class="mini-drawer-bg">
+            <div style="height:12px; background:#94a3b8; border-radius:3px; margin-bottom:8px"></div>
+            <div style="height:50px; background:#94a3b8; border-radius:3px"></div>
+          </div>
+          <div class="mini-drawer-body">
+            <div style="font-size:11px; font-weight:700; margin-bottom:6px">沉浸核账抽屉</div>
+            <div style="height:4px; background:#22c55e; border-radius:2px; margin-bottom:8px"></div>
+            <div class="mini-row checked" style="font-size:9px"><div class="mini-check">✓</div><span>XS-0102 +￥3,800</span></div>
+            <div class="mini-row active-line" style="font-size:9px"><div class="mini-check"></div><span><strong>[光标] 汇福居 ￥5,000</strong></span></div>
+            <div class="mini-row" style="font-size:9px"><div class="mini-check"></div><span>采购支出 -￥4,500</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="card-meta">现实参照 1 · Linear / Raycast 键盘极速流</div>
+        <div class="card-title">方向 C：全键盘盲操与扫描抽屉</div>
+        <div class="card-feature">右侧滑出全高抽屉，提供高亮扫描光标条（Focus Spotlight）。</div>
+        <div class="card-feature">纯键盘操作：方向键上下选行，空格一键打勾并自动步进下一笔。</div>
+        <div class="card-feature">眼睛无需离开银行纸质单据或手机，单手盲操，绝对不看跳。</div>
+        <div class="card-foot">
+          <span class="tag-status">推荐 · 适合海量条目极速核对</span>
+          <a class="action-btn" href="reconciliation-assistant-c.html">体验方向 C 原型</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 候选 4 -->
+    <div class="card">
+      <div class="card-preview">
+        <div class="mini-modal">
+          <div class="mini-header">
+            <span class="mini-title">QuickBooks 银行对账看板</span>
+            <span class="mini-pill" style="background:#dcfce7; color:#15803d">92% 已完成</span>
+          </div>
+          <div style="height:8px; background:#e2e8f0; border-radius:4px; overflow:hidden; margin-bottom:8px">
+            <div style="width:92%; height:100%; background:#22c55e"></div>
+          </div>
+          <div class="mini-row checked"><div class="mini-check">✓</div><span style="flex:1">全部已核对已自动隐藏</span></div>
+          <div class="mini-row"><div class="mini-check"></div><span style="flex:1">仅保留 2 笔未核对项...</span></div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="card-meta">现实参照 2 · QuickBooks / Xero</div>
+        <div class="card-title">候选 4：递减折叠式核销看板</div>
+        <div class="card-feature">每勾选一笔，该项自动淡出折叠到「已核销清单」。</div>
+        <div class="card-feature">主视图条目越对越少，心理压力递减。</div>
+        <div class="card-foot">
+          <span class="tag-status">备选方案</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 候选 5 -->
+    <div class="card">
+      <div class="card-preview">
+        <div class="mini-modal">
+          <div class="mini-header">
+            <span class="mini-title">多账户矩阵平账卡</span>
+          </div>
+          <div style="display:flex; gap:4px; margin-bottom:6px">
+            <span style="font-size:9px; background:#0F6CBD; color:#fff; padding:2px 6px; border-radius:3px">招行</span>
+            <span style="font-size:9px; background:#e2e8f0; color:#475569; padding:2px 6px; border-radius:3px">微信</span>
+            <span style="font-size:9px; background:#e2e8f0; color:#475569; padding:2px 6px; border-radius:3px">支付宝</span>
+          </div>
+          <div class="mini-row"><div class="mini-check"></div><span>跨账户联查平账</span></div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="card-meta">秒数轮盘 1 · 现代中性卡片套件</div>
+        <div class="card-title">候选 5：多账户分标签矩阵核对</div>
+        <div class="card-feature">顶部以支付方式为一级标签（微信/支付宝/银行）。</div>
+        <div class="card-feature">便于针对不同收款渠道分别进行当日扎帐。</div>
+        <div class="card-foot">
+          <span class="tag-status">备选方案</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 候选 6 -->
+    <div class="card">
+      <div class="card-preview">
+        <div class="mini-modal" style="background:#fefce8; border-color:#fef08a">
+          <div class="mini-header" style="border-color:#fef08a">
+            <span class="mini-title" style="color:#854d0e">📜 东方凭证印鉴核账本</span>
+            <span style="border:1px solid #dc2626; color:#dc2626; font-size:9px; padding:1px 4px; border-radius:2px">核讫</span>
+          </div>
+          <div class="mini-row" style="background:#fef9c3; border-color:#fde047; color:#854d0e">
+            <span>[核讫] 销售收款 ￥3,800.00</span>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="card-meta">秒数轮盘 2 · 东方账房印鉴风</div>
+        <div class="card-title">候选 6：荧光高亮笔与核讫印鉴</div>
+        <div class="card-feature">仿纸质账本，勾选如同荧光笔横向涂色并加盖「核讫」红色角章。</div>
+        <div class="card-feature">充满传统财务纸笔对账的安全感与仪式感。</div>
+        <div class="card-foot">
+          <span class="tag-status">备选方案</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

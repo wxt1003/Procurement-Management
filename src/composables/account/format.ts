@@ -42,7 +42,7 @@ export function debtOrderAmountClass(value: number) {
 }
 
 export function expenseFlowIcon(row: EntryRow) {
-  if (row.entryType !== '费用') return ''
+  if (row.entryType !== '费用' && row.entryType !== '成本') return ''
   const amount = Number(row.amount || 0)
   if (amount > 0) return 'arrow-up-right'
   if (amount < 0) return 'arrow-down-right'
@@ -52,7 +52,7 @@ export function expenseFlowIcon(row: EntryRow) {
 export function expenseFlowClass(row: EntryRow) {
   const amount = Number(row.amount || 0)
   return {
-    'expense-flow-icon--income': row.entryType === '费用' && amount > 0,
-    'expense-flow-icon--expense': row.entryType === '费用' && amount < 0,
+    'expense-flow-icon--income': (row.entryType === '费用' || row.entryType === '成本') && amount > 0,
+    'expense-flow-icon--expense': (row.entryType === '费用' || row.entryType === '成本') && amount < 0,
   }
 }

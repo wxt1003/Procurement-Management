@@ -58,6 +58,7 @@ import {
   upgradeStockMovementTypes,
   relaxSalesItemUniqueness,
   upgradeDebtWriteOffType,
+  upgradeAccountEntryCostType,
 } from './migrations'
 import { seedPurchaseFeeNames } from './purchaseFee'
 import {
@@ -259,6 +260,7 @@ export function runApiMigrations(
   releaseRejectedPurchaseRecords(db)
   migrateSpecProfileUnits(db)
   migrateAccountMoneyToCents(db, dbPath, existingSchemaVersion, migrationBackupPath, indexesSql)
+  upgradeAccountEntryCostType(db)
   migratePartialDebtDeposits(db, indexesSql)
   assertDebtDepositUniqueness(db)
   migrateAccountPaymentSeparation(db, existingSchemaVersion)

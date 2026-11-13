@@ -1,0 +1,1477 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>对账助手 · 方向 A：标准居中弹窗 (含编辑/新增/删除/一键同步)</title>
+  <style>
+    /* ── Fluent 2 & Aura 设计 Token ── */
+    :root {
+      --fui-brand: #0F6CBD;
+      --fui-brand-hover: #115EA3;
+      --fui-brand-pressed: #0C3B5E;
+      --fui-brand-subtle: #EBF3FC;
+      --fui-brand-subtle-hover: #CFE4FA;
+      --fui-neutral-bg-1: #ffffff;
+      --fui-neutral-bg-2: #f8fafc;
+      --fui-neutral-bg-3: #f1f5f9;
+      --fui-neutral-bg-4: #e2e8f0;
+      --fui-text-1: #1e293b;
+      --fui-text-2: #475569;
+      --fui-text-3: #64748b;
+      --fui-stroke-1: #cbd5e1;
+      --fui-stroke-2: #e2e8f0;
+      --fui-success-fg: #15803d;
+      --fui-success-bg: #f0fdf4;
+      --fui-success-stroke: #bbf7d0;
+      --fui-danger-fg: #dc2626;
+      --fui-danger-bg: #fef2f2;
+      --fui-danger-stroke: #fecaca;
+      --fui-warning-fg: #ca8a04;
+      --fui-warning-bg: #fefce8;
+      --fui-radius-sm: 4px;
+      --fui-radius-md: 6px;
+      --fui-radius-lg: 10px;
+      --fui-radius-xl: 14px;
+      --fui-shadow-dialog: 0 20px 48px rgba(15, 23, 42, 0.22), 0 4px 12px rgba(15, 23, 42, 0.08);
+      --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-family);
+      background: #e2e8f0;
+      color: var(--fui-text-1);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── 背景工作台 (Account Workspace) 模拟 ── */
+    .bg-workspace {
+      filter: blur(2px) brightness(0.96);
+      pointer-events: none;
+      padding: 16px 24px;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .fake-header {
+      background: #fff;
+      padding: 12px 20px;
+      border-radius: var(--fui-radius-lg);
+      border: 1px solid var(--fui-stroke-2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .fake-stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    .fake-stat-card {
+      background: #fff;
+      padding: 16px;
+      border-radius: var(--fui-radius-lg);
+      border: 1px solid var(--fui-stroke-2);
+    }
+    .fake-table-card {
+      flex: 1;
+      background: #fff;
+      border-radius: var(--fui-radius-lg);
+      border: 1px solid var(--fui-stroke-2);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* ── 弹窗遮罩层 ── */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 20px;
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    /* ── 核心弹窗窗口 ── */
+    .reconcile-modal {
+      width: 1160px;
+      max-width: 96vw;
+      height: 90vh;
+      max-height: 880px;
+      background: var(--fui-neutral-bg-1);
+      border-radius: var(--fui-radius-xl);
+      box-shadow: var(--fui-shadow-dialog);
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: modalSlide 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes modalSlide {
+      from { opacity: 0; transform: translateY(16px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* ── 弹窗顶栏 ── */
+    .modal-header {
+      padding: 14px 24px;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      border-bottom: 1px solid var(--fui-stroke-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .modal-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .modal-icon-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: #eff6ff;
+      color: var(--fui-brand);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+    .modal-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--fui-text-1);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .modal-subtitle {
+      font-size: 12px;
+      color: var(--fui-text-3);
+      margin-top: 2px;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .account-select {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: var(--fui-radius-md);
+      border: 1px solid var(--fui-stroke-1);
+      font-size: 13px;
+      background: #fff;
+      color: var(--fui-text-1);
+      cursor: pointer;
+      outline: none;
+    }
+    .close-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--fui-radius-md);
+      border: none;
+      background: transparent;
+      color: var(--fui-text-3);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+    .close-btn:hover { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
+
+    /* ── 对账核销核心看板（5张动态卡片） ── */
+    .reconcile-dashboard {
+      padding: 12px 24px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--fui-stroke-2);
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1fr 1.1fr 1.3fr;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .metric-card {
+      background: #ffffff;
+      border: 1px solid var(--fui-stroke-2);
+      border-radius: var(--fui-radius-lg);
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+    }
+    .metric-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--fui-text-3);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .metric-value-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      margin-top: 3px;
+    }
+    .metric-currency {
+      font-size: 12px;
+      color: var(--fui-text-3);
+      font-weight: 500;
+    }
+    .metric-val {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: var(--fui-text-1);
+      font-variant-numeric: tabular-nums;
+    }
+    .metric-input {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0F6CBD;
+      background: #f1f5f9;
+      border: 1px dashed #94a3b8;
+      border-radius: 4px;
+      padding: 2px 6px;
+      width: 100%;
+      outline: none;
+      font-family: inherit;
+    }
+    .metric-input:focus {
+      background: #fff;
+      border-style: solid;
+      border-color: #0F6CBD;
+    }
+    .metric-hint {
+      font-size: 11px;
+      color: var(--fui-text-3);
+      margin-top: 2px;
+    }
+    .metric-card.diff-active { background: #fff7ed; border-color: #fdba74; }
+    .metric-card.diff-active .metric-val { color: #c2410c; }
+    .metric-card.diff-balanced { background: #f0fdf4; border-color: #86efac; }
+    .metric-card.diff-balanced .metric-val { color: #15803d; }
+
+    /* ── 工具与操作栏（新增、过滤、变动提示） ── */
+    .filter-bar {
+      padding: 10px 24px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--fui-stroke-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .filter-tabs {
+      display: flex;
+      background: #f1f5f9;
+      padding: 3px;
+      border-radius: var(--fui-radius-md);
+      gap: 2px;
+    }
+    .filter-tab {
+      border: none;
+      background: transparent;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fui-text-2);
+      border-radius: var(--fui-radius-sm);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s;
+    }
+    .filter-tab.active {
+      background: #ffffff;
+      color: var(--fui-brand);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+    .tab-badge {
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: var(--fui-text-2);
+    }
+    .filter-tab.active .tab-badge { background: #eff6ff; color: var(--fui-brand); }
+
+    .search-box {
+      position: relative;
+      width: 200px;
+    }
+    .search-input {
+      width: 100%;
+      height: 30px;
+      padding: 0 10px 0 28px;
+      border-radius: var(--fui-radius-md);
+      border: 1px solid var(--fui-stroke-1);
+      font-size: 12px;
+      outline: none;
+    }
+    .search-icon {
+      position: absolute;
+      left: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--fui-text-3);
+      font-size: 12px;
+      pointer-events: none;
+    }
+
+    /* 核心操作按钮组 */
+    .quick-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-add-entry {
+      background: #0F6CBD;
+      color: #ffffff;
+      border: none;
+      height: 30px;
+      padding: 0 12px;
+      border-radius: var(--fui-radius-md);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s;
+    }
+    .btn-add-entry:hover { background: #115EA3; }
+
+    .btn-secondary {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: var(--fui-radius-md);
+      border: 1px solid var(--fui-stroke-1);
+      background: #fff;
+      color: var(--fui-text-2);
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s;
+    }
+    .btn-secondary:hover {
+      background: var(--fui-neutral-bg-2);
+      color: var(--fui-text-1);
+    }
+
+    /* ── 变动状态通知条 (Changes Banner) ── */
+    .changes-strip {
+      padding: 8px 24px;
+      background: #fffbeb;
+      border-bottom: 1px solid #fde68a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #92400e;
+      flex-shrink: 0;
+      animation: fadeIn 0.2s ease;
+    }
+    .changes-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #fef3c7;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+    .btn-sync-inline {
+      background: #0F6CBD;
+      color: #fff;
+      border: none;
+      padding: 4px 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-sync-inline:hover { background: #115EA3; }
+
+    /* ── 表格主体（支持滚动、防看跳视觉设计） ── */
+    .table-container {
+      flex: 1;
+      overflow-y: auto;
+      background: #ffffff;
+      position: relative;
+    }
+    .reconcile-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13px;
+    }
+    .reconcile-table th {
+      position: sticky;
+      top: 0;
+      background: #f8fafc;
+      z-index: 10;
+      padding: 9px 12px;
+      color: var(--fui-text-2);
+      font-size: 12px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--fui-stroke-1);
+      user-select: none;
+    }
+    .reconcile-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--fui-stroke-2);
+      vertical-align: middle;
+      transition: background-color 0.12s ease;
+    }
+
+    /* ── 核心防看跳样式（未勾选 vs 已勾选） ── */
+    .reconcile-row {
+      cursor: pointer;
+      user-select: none;
+      position: relative;
+    }
+    .reconcile-row:hover { background: #f1f5f9; }
+    .reconcile-row.keyboard-focused {
+      outline: 2px solid #3b82f6;
+      outline-offset: -2px;
+      background: #eff6ff !important;
+    }
+
+    /* 已勾选行的样式（柔和淡草绿 + 绿左侧边带 + 已核验角标） */
+    .reconcile-row.is-checked {
+      background: #f0fdf4 !important; /* 关键：视觉明显区分 */
+    }
+    .reconcile-row.is-checked td:first-child {
+      border-left: 4px solid #16a34a; /* 醒目绿条，彻底防看跳 */
+    }
+    .reconcile-row.is-checked .subject-text { color: #14532d; }
+
+    /* 新增 / 修改 / 待删除行的特殊提示色 */
+    .reconcile-row.is-new-entry {
+      background: #eff6ff !important;
+      border-left: 4px solid #0284c7;
+    }
+    .reconcile-row.is-modified-entry {
+      background: #fffbeb !important;
+    }
+    .reconcile-row.is-deleted-entry {
+      background: #fef2f2 !important;
+      opacity: 0.6;
+      text-decoration: line-through;
+    }
+
+    /* 勾选框样式 */
+    .check-cell {
+      width: 46px;
+      text-align: center;
+    }
+    .custom-checkbox {
+      width: 19px;
+      height: 19px;
+      border-radius: 4px;
+      border: 1.5px solid #94a3b8;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #fff;
+      transition: all 0.15s;
+    }
+    .reconcile-row.is-checked .custom-checkbox {
+      background: #16a34a;
+      border-color: #16a34a;
+      color: #ffffff;
+    }
+
+    /* 状态与类型药丸标签 */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .status-pill.pending { background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; }
+    .status-pill.verified { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+
+    .tag-change {
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-weight: 700;
+      margin-left: 4px;
+    }
+    .tag-change.new { background: #0284c7; color: #fff; }
+    .tag-change.mod { background: #d97706; color: #fff; }
+    .tag-change.del { background: #dc2626; color: #fff; }
+
+    .type-pill {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .type-sale { background: #dbeafe; color: #1e40af; }
+    .type-debt { background: #fef3c7; color: #92400e; }
+    .type-deposit { background: #e0e7ff; color: #3730a3; }
+    .type-purchase { background: #fee2e2; color: #991b1b; }
+    .type-expense { background: #f3e8ff; color: #6b21a8; }
+
+    .method-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      color: #334155;
+    }
+
+    .amount-cell {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .amount-in { color: #15803d; }
+    .amount-out { color: #dc2626; }
+
+    /* 操作列按钮 */
+    .row-action-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      padding: 3px 6px;
+      font-size: 12px;
+      cursor: pointer;
+      color: #64748b;
+      transition: all 0.12s;
+    }
+    .row-action-btn:hover {
+      background: #f1f5f9;
+      color: #0F6CBD;
+      border-color: #cbd5e1;
+    }
+    .row-action-btn.btn-delete:hover {
+      color: #dc2626;
+      border-color: #fca5a5;
+      background: #fef2f2;
+    }
+
+    /* ── 底部结算与一键同步栏 ── */
+    .modal-footer {
+      padding: 12px 24px;
+      background: #ffffff;
+      border-top: 1px solid var(--fui-stroke-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .footer-summary {
+      font-size: 13px;
+      color: var(--fui-text-2);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .footer-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-sync-main {
+      height: 38px;
+      padding: 0 20px;
+      border-radius: var(--fui-radius-md);
+      border: none;
+      background: linear-gradient(135deg, #0F6CBD 0%, #0284c7 100%);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 2px 6px rgba(15, 108, 189, 0.3);
+      transition: all 0.15s;
+    }
+    .btn-sync-main:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(15, 108, 189, 0.4);
+    }
+    .btn-sync-main.has-changes {
+      background: linear-gradient(135deg, #d97706 0%, #ea580c 100%);
+      box-shadow: 0 2px 8px rgba(234, 88, 12, 0.35);
+      animation: pulseSync 2s infinite;
+    }
+    @keyframes pulseSync {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.02); }
+    }
+
+    /* ── 内嵌编辑/新增小弹窗 (Quick Edit Modal) ── */
+    .quick-edit-dialog {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 480px;
+      background: #ffffff;
+      border-radius: var(--fui-radius-lg);
+      box-shadow: 0 20px 48px rgba(0,0,0,0.25);
+      border: 1px solid var(--fui-stroke-1);
+      z-index: 1200;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      animation: fadeIn 0.15s ease;
+    }
+    .dialog-header {
+      padding: 12px 18px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--fui-stroke-2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+    }
+    .dialog-body {
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .form-label { font-size: 12px; font-weight: 600; color: var(--fui-text-2); }
+    .form-control {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: var(--fui-radius-sm);
+      border: 1px solid var(--fui-stroke-1);
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
+    }
+    .form-control:focus {
+      border-color: var(--fui-brand);
+      box-shadow: 0 0 0 2px var(--fui-brand-subtle);
+    }
+    .dialog-footer {
+      padding: 12px 20px;
+      background: #f8fafc;
+      border-top: 1px solid var(--fui-stroke-2);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    /* 快捷键提示条 */
+    .keyboard-tips {
+      font-size: 11px;
+      color: var(--fui-text-3);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .kbd {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-family: monospace;
+      font-size: 10px;
+    }
+
+    /* 成功同步浮层 Toast */
+    .sync-toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 12px 20px;
+      border-radius: 8px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      z-index: 2000;
+      transform: translateY(100px);
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .sync-toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 背景：模拟真实系统界面 -->
+  <div class="bg-workspace">
+    <div class="fake-header">
+      <div style="font-weight: 700; font-size: 16px;">采购管理系统 · 账户管理工作台</div>
+      <div style="color: #64748b; font-size: 13px;">当前日期：2026-11-13</div>
+    </div>
+    <div class="fake-stats">
+      <div class="fake-stat-card"><div style="font-size:12px; color:#64748b">今日总收入</div><div style="font-size:20px; font-weight:700; color:#15803d">+￥38,450.00</div></div>
+      <div class="fake-stat-card"><div style="font-size:12px; color:#64748b">今日总支出</div><div style="font-size:20px; font-weight:700; color:#dc2626">-￥14,620.00</div></div>
+      <div class="fake-stat-card"><div style="font-size:12px; color:#64748b">今日结余变动</div><div style="font-size:20px; font-weight:700; color:#0F6CBD">￥23,830.00</div></div>
+      <div class="fake-stat-card"><div style="font-size:12px; color:#64748b">有效流水笔数</div><div style="font-size:20px; font-weight:700">24 笔</div></div>
+    </div>
+    <div class="fake-table-card">
+      <div style="font-weight:600">流水记录明细 (后台正在对账同步中...)</div>
+      <div style="background:#f8fafc; height:400px; border-radius:6px; border:1px dashed #cbd5e1; display:flex; align-items:center; justify-content:center; color:#94a3b8">
+        每日流水表格实时待命
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 对账助手 核心弹窗 ── -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="reconcile-modal" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+      
+      <!-- 弹窗顶栏 -->
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-icon-badge">⚖️</div>
+          <div>
+            <div class="modal-title" id="dialogTitle">
+              对账助手
+              <span style="font-size: 11px; font-weight: 500; background: #eff6ff; color: #0F6CBD; padding: 2px 8px; border-radius: 12px;">支持修改/新增/删除/一键同步</span>
+            </div>
+            <div class="modal-subtitle">核对发现错账漏账可直接在助手内改动，一键无缝同步生效至每日流水明细</div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <label style="font-size: 12px; color: var(--fui-text-2); display: flex; align-items: center; gap: 6px;">
+            核对账户:
+            <select class="account-select" id="accountSelect" onchange="handleAccountChange()">
+              <option value="ALL">全部账户 (24笔流水)</option>
+              <option value="招商银行" selected>招商银行 (尾号 7821 · 10笔)</option>
+              <option value="建设银行">建设银行 (尾号 3092 · 6笔)</option>
+              <option value="微信商户">微信商户 (5笔)</option>
+              <option value="支付宝">支付宝 (3笔)</option>
+            </select>
+          </label>
+          <button class="close-btn" title="关闭弹窗 (Esc)" onclick="handleClose()">✕</button>
+        </div>
+      </div>
+
+      <!-- 对账核对动态看板（5个核心指标） -->
+      <div class="reconcile-dashboard">
+        <!-- 卡片 1: 银行实际余额 -->
+        <div class="metric-card">
+          <div class="metric-label">
+            <span>🏦 银行/渠道实际余额</span>
+            <span style="font-size: 10px; color:#0F6CBD; font-weight:normal">可输入核对</span>
+          </div>
+          <div class="metric-value-wrap">
+            <span class="metric-currency">￥</span>
+            <input type="number" id="bankActualInput" class="metric-input" value="45120.00" step="100" oninput="calculateBalance()">
+          </div>
+          <div class="metric-hint">招商银行 APP 结余</div>
+        </div>
+
+        <!-- 卡片 2: 系统账面结余 -->
+        <div class="metric-card">
+          <div class="metric-label">💻 系统当前账面结余</div>
+          <div class="metric-value-wrap">
+            <span class="metric-currency">￥</span>
+            <span class="metric-val" id="systemBookVal">48,320.00</span>
+          </div>
+          <div class="metric-hint" id="systemBookHint">流水累加账面值</div>
+        </div>
+
+        <!-- 卡片 3: 初始总差额 -->
+        <div class="metric-card diff-active" id="initDiffCard">
+          <div class="metric-label">⚠️ 初始未平差额</div>
+          <div class="metric-value-wrap">
+            <span class="metric-currency">￥</span>
+            <span class="metric-val" id="initDiffVal">-3,200.00</span>
+          </div>
+          <div class="metric-hint">银行真实 - 系统账面</div>
+        </div>
+
+        <!-- 卡片 4: 已核对进度 -->
+        <div class="metric-card">
+          <div class="metric-label">✅ 已核对进度</div>
+          <div class="metric-value-wrap">
+            <span class="metric-val" id="progressCountVal">0 / 10 笔</span>
+          </div>
+          <div class="metric-hint" id="checkedAmountSum">已对金额: ￥0.00</div>
+        </div>
+
+        <!-- 卡片 5: 剩余待平差额 -->
+        <div class="metric-card diff-active" id="remainingDiffCard">
+          <div class="metric-label">🎯 剩余待核平差额</div>
+          <div class="metric-value-wrap">
+            <span class="metric-currency">￥</span>
+            <span class="metric-val" id="remainingDiffVal">-3,200.00</span>
+          </div>
+          <div class="metric-hint" id="diffHint">逐笔核对使差额归零</div>
+        </div>
+      </div>
+
+      <!-- 变动通知提醒条（若在助手内有新增/修改/删除时亮起） -->
+      <div class="changes-strip" id="changesStrip" style="display: none;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span class="changes-badge">⚡ 助手内有待同步改动</span>
+          <span id="changesText">已新增 0 笔 · 修改 0 笔 · 删除 0 笔</span>
+          <span style="color:#b45309;">（核对完成后，点击「一键同步」即可一次性写入每日流水明细）</span>
+        </div>
+        <button class="btn-sync-inline" onclick="syncChangesToLedger()">
+          <span>⚡ 立即同步</span>
+        </button>
+      </div>
+
+      <!-- 快速过滤与工具栏（含「➕ 补录流水」） -->
+      <div class="filter-bar">
+        <div class="filter-tabs">
+          <button class="filter-tab active" id="tabAll" onclick="setFilter('all')">
+            全部流水 <span class="tab-badge" id="badgeAll">10</span>
+          </button>
+          <button class="filter-tab" id="tabPending" onclick="setFilter('pending')">
+            待核对 <span class="tab-badge" id="badgePending" style="background:#fef3c7; color:#b45309">10</span>
+          </button>
+          <button class="filter-tab" id="tabVerified" onclick="setFilter('verified')">
+            已核对 (高亮) <span class="tab-badge" id="badgeVerified" style="background:#dcfce7; color:#15803d">0</span>
+          </button>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="text" class="search-input" id="searchKeyword" placeholder="搜索单号、科目、金额..." oninput="handleSearch()">
+          </div>
+
+          <div class="quick-tools">
+            <!-- 核心需求：补录新增流水 -->
+            <button class="btn-add-entry" onclick="openAddEntryModal()">
+              <span>➕</span> 补录流水
+            </button>
+            <button class="btn-secondary" onclick="toggleSelectAll()">
+              <span>☑️</span> 全选/全消
+            </button>
+            <button class="btn-secondary" onclick="resetChecks()">
+              <span>🔄</span> 重置核对
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 表格区域 -->
+      <div class="table-container" id="tableContainer">
+        <table class="reconcile-table">
+          <thead>
+            <tr>
+              <th style="width: 46px; text-align: center;">核对</th>
+              <th style="width: 78px;">状态</th>
+              <th style="width: 75px;">时间</th>
+              <th style="width: 95px;">类型</th>
+              <th style="min-width: 200px;">科目 / 客户 / 凭证单号</th>
+              <th style="width: 120px;">付款方式</th>
+              <th style="width: 130px; text-align: right;">发生金额</th>
+              <th style="min-width: 160px;">核对备注</th>
+              <th style="width: 90px; text-align: center;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody">
+            <!-- 由 JS 渲染 -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 弹窗底栏 -->
+      <div class="modal-footer">
+        <div class="footer-summary">
+          <div class="keyboard-tips">
+            <span>快捷键:</span>
+            <span><span class="kbd">↑</span> <span class="kbd">↓</span> 切换行</span>
+            <span><span class="kbd">空格</span> 勾选</span>
+            <span><span class="kbd">Ctrl+S</span> 一键同步</span>
+          </div>
+          <div>
+            共 <strong id="footTotalRows">10</strong> 笔 · 
+            已核 <strong id="footCheckedRows" style="color: #16a34a;">0</strong> 笔 · 
+            待核 <strong id="footPendingRows" style="color: #dc2626;">10</strong> 笔
+          </div>
+        </div>
+
+        <div class="footer-actions">
+          <button class="btn-secondary" onclick="saveProgressDraft()">
+            💾 暂存核对草稿
+          </button>
+          
+          <!-- 核心需求：一键同步到每日流水 -->
+          <button class="btn-sync-main" id="btnSyncMain" onclick="syncChangesToLedger()">
+            <span>⚡ 一键同步到每日流水</span>
+          </button>
+          
+          <button class="btn-secondary" style="border-color:#16a34a; color:#16a34a; font-weight:700" onclick="finishReconciliation()">
+            ✓ 完成平账并关闭
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── 快速新增/编辑弹层 ── -->
+  <div class="quick-edit-dialog" id="quickEditDialog">
+    <div class="dialog-header">
+      <span id="editDialogTitle">➕ 补录一笔流水到对账助手</span>
+      <button style="border:none; background:none; cursor:pointer; font-size:16px;" onclick="closeEditModal()">✕</button>
+    </div>
+    <div class="dialog-body">
+      <input type="hidden" id="editEntryId" value="">
+      <div class="form-group">
+        <label class="form-label">业务类型</label>
+        <select class="form-control" id="editEntryType">
+          <option value="销售单">销售单</option>
+          <option value="欠款入账">欠款入账</option>
+          <option value="定金">定金</option>
+          <option value="采购支出">采购支出</option>
+          <option value="费用支出">费用支出</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">科目 / 单号 / 客户</label>
+        <input type="text" class="form-control" id="editEntrySubject" placeholder="如：XS-20261113-0009 或 汇福居 3-201">
+      </div>
+      <div class="form-group">
+        <label class="form-label">收款/付款方式</label>
+        <select class="form-control" id="editEntryMethod">
+          <option value="招商银行">招商银行 (尾号 7821)</option>
+          <option value="建设银行">建设银行 (尾号 3092)</option>
+          <option value="微信商户">微信商户</option>
+          <option value="支付宝">支付宝</option>
+          <option value="现金">现金</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">金额 (元，收入为正数，支出为负数)</label>
+        <input type="number" step="0.01" class="form-control" id="editEntryAmount" placeholder="如 1500.00 或 -800.00">
+      </div>
+      <div class="form-group">
+        <label class="form-label">核对备注</label>
+        <input type="text" class="form-control" id="editEntryRemark" placeholder="如：银行到账补录单据">
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-secondary" onclick="closeEditModal()">取消</button>
+      <button class="btn-add-entry" style="height:32px; padding:0 16px;" onclick="saveEntryForm()">确认保存</button>
+    </div>
+  </div>
+
+  <!-- 提示 Toast -->
+  <div class="sync-toast" id="syncToast">
+    <span style="font-size:18px;">✅</span>
+    <span id="toastMsg">已成功将改动一键同步到每日流水明细！</span>
+  </div>
+
+  <script>
+    // 模拟数据结构，增加 changeStatus: null | 'new' | 'modified' | 'deleted'
+    let RAW_ENTRIES = [
+      { id: 1, time: '09:12', type: '销售单', typeClass: 'type-sale', subject: 'XS-20261113-0001 (佛山陶瓷展厅单)', method: '招商银行', amount: 3800.00, remark: '客户微信转账至招商私账', checked: false, changeStatus: null },
+      { id: 2, time: '09:45', type: '欠款入账', typeClass: 'type-debt', subject: '汇福居 5栋101 [张先生尾款]', method: '招商银行', amount: 5000.00, remark: '银行网银转账，已核对单据', checked: false, changeStatus: null },
+      { id: 3, time: '10:18', type: '采购支出', typeClass: 'type-purchase', subject: '佛山陶瓷进货款-批次A', method: '招商银行', amount: -4500.00, remark: '对公网银电汇付厂家款', checked: false, changeStatus: null },
+      { id: 4, time: '11:05', type: '销售单', typeClass: 'type-sale', subject: 'XS-20261113-0004 (五金配件)', method: '招商银行', amount: 1250.00, remark: '网银即时到账', checked: false, changeStatus: null },
+      { id: 5, time: '11:40', type: '定金', typeClass: 'type-deposit', subject: '滨江一号 8-301 定金', method: '招商银行', amount: 2000.00, remark: '客户招商同行直转', checked: false, changeStatus: null },
+      { id: 6, time: '13:20', type: '费用支出', typeClass: 'type-expense', subject: '跨城顺丰物流运费', method: '招商银行', amount: -350.00, remark: '招商一卡通线上扣费', checked: false, changeStatus: null },
+      { id: 7, time: '14:15', type: '销售单', typeClass: 'type-sale', subject: 'XS-20261113-0008 (全屋定制石材)', method: '招商银行', amount: 3200.00, remark: '【注意】银行无此款，应改为微信或删除', checked: false, changeStatus: null },
+      { id: 8, time: '15:30', type: '欠款入账', typeClass: 'type-debt', subject: '华润悦府 12-802 [李女士]', method: '招商银行', amount: 8400.00, remark: '银行卡大额划款', checked: false, changeStatus: null },
+      { id: 9, time: '16:50', type: '采购支出', typeClass: 'type-purchase', subject: '卫浴五金采购尾款', method: '招商银行', amount: -1860.00, remark: '招行银企互联代扣', checked: false, changeStatus: null },
+      { id: 10, time: '17:25', type: '费用支出', typeClass: 'type-expense', subject: '门店日常耗材与饮水', method: '招商银行', amount: -120.00, remark: '银行快捷支付', checked: false, changeStatus: null }
+    ];
+
+    let currentFilter = 'all'; // 'all' | 'pending' | 'verified'
+    let currentAccount = '招商银行';
+    let focusedIndex = 0;
+    let nextId = 100;
+
+    function formatMoney(num) {
+      return (Number(num) || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function getTypeClass(type) {
+      switch (type) {
+        case '销售单': return 'type-sale';
+        case '欠款入账': return 'type-debt';
+        case '定金': return 'type-deposit';
+        case '采购支出': return 'type-purchase';
+        case '费用支出': return 'type-expense';
+        default: return 'type-sale';
+      }
+    }
+
+    function getFilteredList() {
+      const kw = document.getElementById('searchKeyword').value.trim().toLowerCase();
+      return RAW_ENTRIES.filter(item => {
+        if (currentAccount !== 'ALL' && item.method !== currentAccount) return false;
+        if (currentFilter === 'pending' && item.checked) return false;
+        if (currentFilter === 'verified' && !item.checked) return false;
+        if (kw) {
+          const matchKw = item.subject.toLowerCase().includes(kw) ||
+                          item.remark.toLowerCase().includes(kw) ||
+                          item.amount.toString().includes(kw) ||
+                          item.type.includes(kw);
+          if (!matchKw) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('tableBody');
+      const list = getFilteredList();
+
+      if (list.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="9" style="padding:48px; text-align:center; color:#64748b">
+              <div style="font-size:24px; margin-bottom:8px">📭</div>
+              <div>当前筛选条件下暂无流水记录，可点击上方「➕ 补录流水」</div>
+            </td>
+          </tr>
+        `;
+        updateMetrics();
+        return;
+      }
+
+      let html = '';
+      list.forEach((row, idx) => {
+        const isChecked = row.checked;
+        const changeStatus = row.changeStatus;
+        const isDeleted = changeStatus === 'deleted';
+
+        let rowSpecialClass = '';
+        if (isDeleted) rowSpecialClass = 'is-deleted-entry';
+        else if (changeStatus === 'new') rowSpecialClass = 'is-new-entry';
+        else if (changeStatus === 'modified') rowSpecialClass = 'is-modified-entry';
+
+        const rowClass = `reconcile-row ${isChecked ? 'is-checked' : ''} ${rowSpecialClass} ${idx === focusedIndex ? 'keyboard-focused' : ''}`;
+        const isIncome = row.amount >= 0;
+
+        let changeBadge = '';
+        if (changeStatus === 'new') changeBadge = '<span class="tag-change new">+新增</span>';
+        else if (changeStatus === 'modified') changeBadge = '<span class="tag-change mod">已修改</span>';
+        else if (changeStatus === 'deleted') changeBadge = '<span class="tag-change del">待删除</span>';
+
+        html += `
+          <tr class="${rowClass}" onclick="handleRowClick(${row.id})" data-id="${row.id}">
+            <td class="check-cell" onclick="event.stopPropagation(); toggleRowCheck(${row.id});">
+              <div class="custom-checkbox">
+                ${isChecked ? '✓' : ''}
+              </div>
+            </td>
+            <td>
+              <span class="status-pill ${isChecked ? 'verified' : 'pending'}">
+                ${isChecked ? '✓ 已核' : '待核'}
+              </span>
+              ${changeBadge}
+            </td>
+            <td style="color:#64748b; font-size:12px">${row.time}</td>
+            <td>
+              <span class="type-pill ${row.typeClass}">${row.type}</span>
+            </td>
+            <td>
+              <strong class="subject-text">${row.subject}</strong>
+            </td>
+            <td>
+              <span class="method-pill">${row.method}</span>
+            </td>
+            <td class="amount-cell ${isIncome ? 'amount-in' : 'amount-out'}">
+              ${isIncome ? '+' : ''}${formatMoney(row.amount)}
+            </td>
+            <td style="color:#64748b; font-size:12px;">
+              ${row.remark}
+            </td>
+            <td style="text-align: center;" onclick="event.stopPropagation()">
+              <button class="row-action-btn" title="编辑这笔流水" onclick="openEditEntryModal(${row.id})">✏️</button>
+              ${isDeleted ? 
+                `<button class="row-action-btn" title="恢复这笔流水" style="color:#16a34a" onclick="restoreEntry(${row.id})">↩️</button>` :
+                `<button class="row-action-btn btn-delete" title="删除这笔流水" onclick="deleteEntry(${row.id})">🗑️</button>`
+              }
+            </td>
+          </tr>
+        `;
+      });
+
+      tbody.innerHTML = html;
+      updateMetrics();
+      updateChangesBanner();
+    }
+
+    function handleRowClick(id) {
+      toggleRowCheck(id);
+    }
+
+    function toggleRowCheck(id) {
+      const item = RAW_ENTRIES.find(x => x.id === id);
+      if (item) {
+        item.checked = !item.checked;
+        renderTable();
+      }
+    }
+
+    // ── 新增 / 修改 / 删除 逻辑 ──
+    function openAddEntryModal() {
+      document.getElementById('editDialogTitle').textContent = '➕ 补录一笔流水到对账助手';
+      document.getElementById('editEntryId').value = '';
+      document.getElementById('editEntryType').value = '销售单';
+      document.getElementById('editEntrySubject').value = '';
+      document.getElementById('editEntryMethod').value = currentAccount === 'ALL' ? '招商银行' : currentAccount;
+      document.getElementById('editEntryAmount').value = '';
+      document.getElementById('editEntryRemark').value = '核对银行流水时发现补录';
+      document.getElementById('quickEditDialog').style.display = 'flex';
+      document.getElementById('editEntrySubject').focus();
+    }
+
+    function openEditEntryModal(id) {
+      const item = RAW_ENTRIES.find(x => x.id === id);
+      if (!item) return;
+
+      document.getElementById('editDialogTitle').textContent = '✏️ 修改流水信息';
+      document.getElementById('editEntryId').value = item.id;
+      document.getElementById('editEntryType').value = item.type;
+      document.getElementById('editEntrySubject').value = item.subject;
+      document.getElementById('editEntryMethod').value = item.method;
+      document.getElementById('editEntryAmount').value = item.amount;
+      document.getElementById('editEntryRemark').value = item.remark;
+      document.getElementById('quickEditDialog').style.display = 'flex';
+    }
+
+    function closeEditModal() {
+      document.getElementById('quickEditDialog').style.display = 'none';
+    }
+
+    function saveEntryForm() {
+      const idStr = document.getElementById('editEntryId').value;
+      const type = document.getElementById('editEntryType').value;
+      const subject = document.getElementById('editEntrySubject').value.trim() || '未命名流水科目';
+      const method = document.getElementById('editEntryMethod').value;
+      const amount = parseFloat(document.getElementById('editEntryAmount').value) || 0;
+      const remark = document.getElementById('editEntryRemark').value.trim() || '';
+
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      if (!idStr) {
+        // 新增
+        const newEntry = {
+          id: nextId++,
+          time: timeStr,
+          type,
+          typeClass: getTypeClass(type),
+          subject,
+          method,
+          amount,
+          remark,
+          checked: true, // 补录的默认标记为已核对
+          changeStatus: 'new'
+        };
+        RAW_ENTRIES.unshift(newEntry);
+        showToast('已补录一笔流水，已自动勾选核对！');
+      } else {
+        // 修改
+        const item = RAW_ENTRIES.find(x => x.id === Number(idStr));
+        if (item) {
+          item.type = type;
+          item.typeClass = getTypeClass(type);
+          item.subject = subject;
+          item.method = method;
+          item.amount = amount;
+          item.remark = remark;
+          if (item.changeStatus !== 'new') {
+            item.changeStatus = 'modified';
+          }
+          showToast('已更新流水信息！待同步至每日流水。');
+        }
+      }
+
+      closeEditModal();
+      renderTable();
+    }
+
+    function deleteEntry(id) {
+      const item = RAW_ENTRIES.find(x => x.id === id);
+      if (!item) return;
+
+      if (item.changeStatus === 'new') {
+        // 新增的直接移除
+        RAW_ENTRIES = RAW_ENTRIES.filter(x => x.id !== id);
+      } else {
+        item.changeStatus = 'deleted';
+        item.checked = false;
+      }
+      showToast('已标记该流水为待删除！');
+      renderTable();
+    }
+
+    function restoreEntry(id) {
+      const item = RAW_ENTRIES.find(x => x.id === id);
+      if (item) {
+        item.changeStatus = null;
+        showToast('已恢复此条流水！');
+        renderTable();
+      }
+    }
+
+    // ── 变动横幅统计 ──
+    function updateChangesBanner() {
+      const newCount = RAW_ENTRIES.filter(x => x.changeStatus === 'new').length;
+      const modCount = RAW_ENTRIES.filter(x => x.changeStatus === 'modified').length;
+      const delCount = RAW_ENTRIES.filter(x => x.changeStatus === 'deleted').length;
+      const totalChanges = newCount + modCount + delCount;
+
+      const strip = document.getElementById('changesStrip');
+      const text = document.getElementById('changesText');
+      const btnSyncMain = document.getElementById('btnSyncMain');
+
+      if (totalChanges > 0) {
+        strip.style.display = 'flex';
+        text.textContent = `待同步变更：新增 ${newCount} 笔 · 修改 ${modCount} 笔 · 删除 ${delCount} 笔`;
+        btnSyncMain.className = 'btn-sync-main has-changes';
+        btnSyncMain.innerHTML = `<span>⚡ 一键同步到每日流水 (${totalChanges}处改动)</span>`;
+      } else {
+        strip.style.display = 'none';
+        btnSyncMain.className = 'btn-sync-main';
+        btnSyncMain.innerHTML = `<span>⚡ 一键同步到每日流水</span>`;
+      }
+    }
+
+    // ── 核心需求：一键同步到每日流水 ──
+    function syncChangesToLedger() {
+      const newEntries = RAW_ENTRIES.filter(x => x.changeStatus === 'new');
+      const modEntries = RAW_ENTRIES.filter(x => x.changeStatus === 'modified');
+      const delEntries = RAW_ENTRIES.filter(x => x.changeStatus === 'deleted');
+      const count = newEntries.length + modEntries.length + delEntries.length;
+
+      if (count === 0) {
+        showToast('当前没有未同步的修改，数据与系统保持一致！');
+        return;
+      }
+
+      // 执行同步：将待删除真正清除，其余标记复位
+      RAW_ENTRIES = RAW_ENTRIES.filter(x => x.changeStatus !== 'deleted');
+      RAW_ENTRIES.forEach(x => x.changeStatus = null);
+
+      // 通知父级页面（若在 iframe 中）
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({
+          type: 'RECONCILE_SYNCED',
+          payload: {
+            newCount: newEntries.length,
+            modCount: modEntries.length,
+            delCount: delEntries.length,
+            activeAccount: currentAccount
+          }
+        }, '*');
+      }
+
+      renderTable();
+      showToast(`🎉 成功同步！已将 ${count} 处变动写入每日流水明细，账目已重新计算保存！`);
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('syncToast');
+      document.getElementById('toastMsg').textContent = msg;
+      toast.className = 'sync-toast show';
+      setTimeout(() => {
+        toast.className = 'sync-toast';
+      }, 3000);
+    }
+
+    function updateMetrics() {
+      const validEntries = RAW_ENTRIES.filter(x => x.changeStatus !== 'deleted' && (currentAccount === 'ALL' || x.method === currentAccount));
+      const totalCount = validEntries.length;
+      const checkedEntries = validEntries.filter(x => x.checked);
+      const checkedCount = checkedEntries.length;
+      const pendingCount = totalCount - checkedCount;
+
+      const checkedSum = checkedEntries.reduce((sum, x) => sum + x.amount, 0);
+
+      document.getElementById('badgeAll').textContent = totalCount;
+      document.getElementById('badgePending').textContent = pendingCount;
+      document.getElementById('badgeVerified').textContent = checkedCount;
+
+      document.getElementById('progressCountVal').textContent = `${checkedCount} / ${totalCount} 笔`;
+      document.getElementById('checkedAmountSum').textContent = `已核金额: ￥${formatMoney(checkedSum)}`;
+
+      document.getElementById('footTotalRows').textContent = totalCount;
+      document.getElementById('footCheckedRows').textContent = checkedCount;
+      document.getElementById('footPendingRows').textContent = pendingCount;
+
+      calculateBalance();
+    }
+
+    function calculateBalance() {
+      const bankActual = parseFloat(document.getElementById('bankActualInput').value) || 0;
+      
+      // 根据当前有效流水实时计算账面余额
+      const validAccountEntries = RAW_ENTRIES.filter(x => x.changeStatus !== 'deleted' && (currentAccount === 'ALL' || x.method === currentAccount));
+      
+      // 基准起初结余 + 今日发生
+      const baseBalance = 34500.00;
+      const todayDelta = validAccountEntries.reduce((sum, x) => sum + x.amount, 0);
+      const systemBook = baseBalance + todayDelta;
+
+      document.getElementById('systemBookVal').textContent = formatMoney(systemBook);
+
+      const initDiff = bankActual - systemBook;
+      const initDiffValEl = document.getElementById('initDiffVal');
+      initDiffValEl.textContent = (initDiff >= 0 ? '+' : '') + formatMoney(initDiff);
+
+      const uncheckedEntries = validAccountEntries.filter(x => !x.checked);
+      const remainingCard = document.getElementById('remainingDiffCard');
+      const remainingDiffVal = document.getElementById('remainingDiffVal');
+      const diffHint = document.getElementById('diffHint');
+
+      if (Math.abs(initDiff) < 0.01 && uncheckedEntries.length === 0) {
+        remainingDiffVal.textContent = '0.00';
+        remainingCard.className = 'metric-card diff-balanced';
+        diffHint.innerHTML = '<span style="color:#15803d; font-weight:700;">🎉 账目已完全对齐！</span>';
+      } else {
+        remainingDiffVal.textContent = formatMoney(initDiff);
+        remainingCard.className = 'metric-card diff-active';
+        diffHint.textContent = uncheckedEntries.length === 0 ? '所有流水已核完' : `待核对 ${uncheckedEntries.length} 笔流水`;
+      }
+    }
+
+    function setFilter(type) {
+      currentFilter = type;
+      document.getElementById('tabAll').className = `filter-tab ${type === 'all' ? 'active' : ''}`;
+      document.getElementById('tabPending').className = `filter-tab ${type === 'pending' ? 'active' : ''}`;
+      document.getElementById('tabVerified').className = `filter-tab ${type === 'verified' ? 'active' : ''}`;
+      focusedIndex = 0;
+      renderTable();
+    }
+
+    function handleAccountChange() {
+      currentAccount = document.getElementById('accountSelect').value;
+      focusedIndex = 0;
+      renderTable();
+    }
+
+    function handleSearch() {
+      focusedIndex = 0;
+      renderTable();
+    }
+
+    function toggleSelectAll() {
+      const list = getFilteredList();
+      const allChecked = list.every(x => x.checked);
+      list.forEach(x => x.checked = !allChecked);
+      renderTable();
+    }
+
+    function resetChecks() {
+      RAW_ENTRIES.forEach(x => x.checked = false);
+      renderTable();
+    }
+
+    function saveProgressDraft() {
+      showToast('已暂存对账草稿进度至本机，随时可恢复！');
+    }
+
+    function finishReconciliation() {
+      alert('已确认平账！将保存核验结果并返回。');
+    }
+
+    function handleClose() {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'CLOSE_RECONCILE' }, '*');
+      } else {
+        alert('在独立窗口中体验完成，点击确定继续。');
+      }
+    }
+
+    // 键盘支持
+    window.addEventListener('keydown', (e) => {
+      // Ctrl+S 一键同步
+      if (e.ctrlKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        syncChangesToLedger();
+        return;
+      }
+
+      const list = getFilteredList();
+      if (!list.length) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        focusedIndex = (focusedIndex + 1) % list.length;
+        renderTable();
+        scrollToFocused();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        focusedIndex = (focusedIndex - 1 + list.length) % list.length;
+        renderTable();
+        scrollToFocused();
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        // 如果不是在输入框内
+        if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
+          e.preventDefault();
+          if (list[focusedIndex]) {
+            toggleRowCheck(list[focusedIndex].id);
+            if (focusedIndex < list.length - 1) {
+              focusedIndex++;
+              renderTable();
+              scrollToFocused();
+            }
+          }
+        }
+      }
+    });
+
+    function scrollToFocused() {
+      const el = document.querySelector('.reconcile-row.keyboard-focused');
+      if (el) {
+        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    }
+
+    // 初始化
+    renderTable();
+  </script>
+</body>
+</html>

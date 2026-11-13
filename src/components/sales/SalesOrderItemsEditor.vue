@@ -528,7 +528,6 @@ defineExpose({ focusCode })
             <span class="sd-code-select" :class="{ 'is-open': activeIndex === -1 }">
               <input
                 :value="activeIndex === -1 ? code : ''" class="code-input tnum" :class="{ 'is-active': activeIndex === -1 }"
-                placeholder="编号搜索"
                 @focus="startEdit(-1)" @input="code = ($event.target as HTMLInputElement).value; onCodeInput()"
                 @keydown.enter.prevent="onCodeEnter" @keydown.esc.prevent="onCodeEsc"
                 @keydown.down.prevent="moveHighlight(1)" @keydown.up.prevent="moveHighlight(-1)"
@@ -547,9 +546,8 @@ defineExpose({ focusCode })
     <div class="sd-grid-foot">
       <button type="button" class="sd-add-row" @click="addRow">
         <FluentIcon name="add" :size="12" />
-        <span>新的行</span>
+        <span>新增一行</span>
       </button>
-      <span class="sd-hint">点编号可换商品；数量、单价在行里修改；空白行保存时自动丢弃</span>
     </div>
 
     <SalesGoodsAdvancedSearch

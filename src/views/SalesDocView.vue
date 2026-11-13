@@ -1418,10 +1418,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     walk-in-hint="零散现结 · 不建档、不记欠款" creatable
                     @change="onCustomerChange" @walk-in="switchToWalkIn" @customer="switchToCustomer" @create="quickVisible = true"
                   />
-                  <span v-if="isWalkIn" class="sd-desc">不建档，以后查出货记录靠称呼、电话、地址，请填完整</span>
-                  <span v-else-if="selectedCustomer" class="sd-desc">
-                    {{ selectedCustomer.priceTier ? `价位 ${selectedCustomer.priceTier} · 按价位取价` : '无价位 · 按最近成交价取价' }}
-                  </span>
                 </div>
                 <!-- 散客的地址现场填（不建档，地址只记在这张单上） -->
                 <div v-if="isWalkIn" class="sd-field">
@@ -1447,7 +1443,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     欠款按地址记账、对账 ·
                     <button type="button" class="sd-link-btn" @click="goAddAddress">新增送货地址</button>
                   </span>
-                  <span v-else class="sd-desc">可直接搜地址、电话、收货人，客户自动带出</span>
                 </div>
                 <div class="sd-field">
                   <label>日期 <span class="sd-req">*</span></label>

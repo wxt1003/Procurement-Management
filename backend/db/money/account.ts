@@ -748,7 +748,7 @@ export function normalizeAccountEntriesForDate(date: string, entries: unknown) {
     }
     const raw = row as AccountEntryInput
     const submittedType = String(raw.entryType ?? '').trim()
-    if (!['费用', '销售单', '单据号', '定金', '欠款入账', '其他'].includes(submittedType)) {
+    if (!['费用', '成本', '销售单', '单据号', '定金', '欠款入账', '其他'].includes(submittedType)) {
       throw createValidationError(`第 ${index + 1} 行流水类型无效`, { rowIndex: index })
     }
     if (raw.date !== undefined && String(raw.date ?? '').trim() !== date) {
