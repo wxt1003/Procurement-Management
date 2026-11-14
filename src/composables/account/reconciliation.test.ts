@@ -243,3 +243,53 @@ test('没有启用账户且没有已发请求时禁止新建同步命令', async
   assert.equal(context.reconciliation.canFinish.value, false)
   await nextTick()
 })
+
+test('行内补录未填完整时禁止同步，关闭再打开后仍保留草稿，补全后可同步', async t => {
+  const context = await start(['银行', '现金'])
+  t.after(context.stop)
+  const { reconciliation: state, backend } = context
+  state.stage({ ...entry('inline-draft', '银行', 0), subject: '补录运费' })
+  assert.equal(state.incompleteRows.value.length, 1)
+  assert.equal(await state.sync(), false)
+  assert.equal(backend.writes.length, 0)
+  assert.match(state.error.value, /补录流水未填完整/)
+  assert.equal(state.close(), true)
+  await state.open()
+  const restored = state.rows.value.find(row => row.entry.syncKey === 'inline-draft')!
+  assert.ok(restored)
+  assert.equal(restored.entry.amount, 0)
+  state.stage({ ...restored.entry, subject: '补录运费', amount: -20 })
+  assert.equal(state.incompleteRows.value.length, 0)
+  assert.equal(await state.sync(), true)
+  assert.equal(backend.writes[0].entries.find(value => value.syncKey === 'inline-draft')?.amount, -20)
+})
+
+test('其他账户的未完成补录同样阻止同步，删除后可继续提交', async t => {
+  const context = await start(['银行', '现金'])
+  t.after(context.stop)
+  const { reconciliation: state, backend } = context
+  state.stage({ ...entry('inline-debt', '银行', 20), entryType: '欠款入账', subject: '缺少关联账本' })
+  state.method.value = '现金'
+  state.stage({ ...state.rows.value.find(row => row.entry.syncKey === cash.syncKey)!.entry, amount: 30 })
+  assert.equal(await state.sync(), false)
+  assert.match(state.error.value, /银行.*请选择欠款地址账本/)
+  assert.equal(backend.writes.length, 0)
+  state.markDeleted(['inline-debt'])
+  assert.equal(state.incompleteRows.value.length, 0)
+  assert.equal(await state.sync(), true)
+  assert.equal(backend.writes[0].entries.some(value => value.syncKey === 'inline-debt'), false)
+})
+
+test('连续录入后留下的全空补录行不计金额和笔数，也不会写入每日流水', async t => {
+  const context = await start(['银行', '现金'])
+  t.after(context.stop)
+  const { reconciliation: state, backend } = context
+  state.stage({ ...entry('inline-complete', '银行', -10), subject: '补录手续费' })
+  state.stage({ ...entry('inline-empty', '银行', 0), subject: '' })
+  assert.equal(state.metrics.value.total, 2)
+  assert.equal(state.changes.value.new, 1)
+  assert.equal(state.incompleteRows.value.length, 0)
+  assert.equal(await state.sync(), true)
+  assert.equal(backend.writes[0].entries.some(value => value.syncKey === 'inline-empty'), false)
+  assert.equal(backend.writes[0].entries.find(value => value.syncKey === 'inline-complete')?.amount, -10)
+})

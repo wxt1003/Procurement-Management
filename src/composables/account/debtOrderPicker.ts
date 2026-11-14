@@ -7,9 +7,9 @@ import type { Ledger } from '../../types'
 import { moneyToCents } from '../../utils/money'
 import { getLedgers } from '../../services/debtService'
 import { errMsg } from '../../utils/errors'
-import { buildDebtEntrySubject, clearLinkedOrderRemark } from './entryRules'
+import { buildDebtEntrySubject, clearLinkedOrderRemark, cloneValue } from './entryRules'
 
-import type { AccountSyncHandle, EntryRow } from './types'
+import type { AccountSyncHandle, EntryDialogDraftOptions, EntryRow } from './types'
 import type { ToastServiceMethods } from 'primevue/toastservice'
 
 export interface DebtOrderPickerDeps {
@@ -29,7 +29,9 @@ export function createDebtOrderPicker(deps: DebtOrderPickerDeps) {
   const debtLedgers = ref<Ledger[]>([])
   const debtLedgerSelectedId = ref<number | null>(null)
   const debtOrderTargetSyncKey = ref<string | null>(null)
-  const debtOrderTargetRow = computed(() => findRowBySyncKey(debtOrderTargetSyncKey.value))
+  const draftTarget = ref<EntryRow | null>(null)
+  let draftOptions: EntryDialogDraftOptions | null = null
+  const debtOrderTargetRow = computed(() => draftTarget.value ?? findRowBySyncKey(debtOrderTargetSyncKey.value))
   /** 默认只列还欠着钱的地址；已结清的靠搜索或「显示已结清地址」找回来 */
   const relevantDebtLedgers = computed(() =>
     debtLedgers.value.filter(ledger => moneyToCents(ledger.total) > 0))
@@ -69,8 +71,10 @@ export function createDebtOrderPicker(deps: DebtOrderPickerDeps) {
       debtOrderLoading.value = false
     }
   }
-  async function openDebtOrderDialog(row: EntryRow) {
+  async function openDebtOrderDialog(row: EntryRow, options?: EntryDialogDraftOptions) {
     if (readOnly.value) return
+    draftTarget.value = options ? cloneValue(row) : null
+    draftOptions = options ?? null
     debtOrderTargetSyncKey.value = row.syncKey || null
     debtOrderSearch.value = ''
     debtLedgerSelectedId.value = null
@@ -84,6 +88,7 @@ export function createDebtOrderPicker(deps: DebtOrderPickerDeps) {
       }
       return
     }
+    if (!debtOrderDialogVisible.value || debtOrderTargetSyncKey.value !== row.syncKey) return
     const currentRow = debtOrderTargetRow.value
     if (!currentRow) return
     const linkedLedger = debtLedgers.value.find(ledger => ledger.id === Number(currentRow.debtLedgerId || 0))
@@ -94,18 +99,24 @@ export function createDebtOrderPicker(deps: DebtOrderPickerDeps) {
     debtLedgerSelectedId.value = debtLedgerSelectedId.value === ledger.id ? null : ledger.id
   }
   function applyDebtOrderSelection() {
+    if (readOnly.value) return
     const row = debtOrderTargetRow.value
     if (!row) return
     const ledger = selectedDebtLedger.value
-    row.subject = ledger ? buildDebtEntrySubject(ledger) : ''
-    row.debtLedgerId = ledger?.id ?? null
-    row.remark = clearLinkedOrderRemark(row.remark)
+    const target = draftOptions ? cloneValue(row) : row
+    target.subject = ledger ? buildDebtEntrySubject(ledger) : ''
+    target.debtLedgerId = ledger?.id ?? null
+    target.remark = clearLinkedOrderRemark(target.remark)
+    if (draftOptions) draftOptions.onSave(target)
     debtOrderDialogVisible.value = false
-    scheduleAutoSave()
+    if (!draftOptions) scheduleAutoSave()
   }
   function handleDebtOrderDialogHide() {
+    const wasDraft = Boolean(draftOptions)
+    draftTarget.value = null
+    draftOptions = null
     debtOrderTargetSyncKey.value = null
-    accountSync.refreshIfNeeded()
+    if (!wasDraft) accountSync.refreshIfNeeded()
   }
 
   return {

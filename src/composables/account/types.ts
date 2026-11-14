@@ -3,6 +3,10 @@ import type { Ref } from 'vue'
 import type { AccountEntryDraft, DepositRecordDraft } from '../../types'
 
 export type EntryRow = AccountEntryDraft & { id: number | string }
+/** Reuse the workspace dialogs while keeping edits in a caller-owned draft. */
+export interface EntryDialogDraftOptions {
+  onSave: (entry: EntryRow) => void
+}
 export type AddRowEntry = EntryRow & { isAddRowEntry: true }
 export type PaymentGroupEntry = {
   id: string

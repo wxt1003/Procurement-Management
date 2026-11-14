@@ -342,6 +342,29 @@ try {
   assert.deepEqual(getDailyReport(db, '2026-11-04').orders.map(row => [row.via, row.amount]), [['定金抵扣', 500]],
     '全额定金抵扣的单据不产生额外欠款行')
 
+  /* 成本单列；支付方式仍包含全部实际收付。 */
+  const costDay = '2027-04-12'
+  entry(costDay, '费用', '运费支出', '微信', -20.15)
+  entry(costDay, '费用', '运费收入', '微信', 30.20)
+  entry(costDay, '成本', '采购成本', '微信', -500.25, { remark: '补货' })
+  entry(costDay, '成本', '成本退款', '微信', 50.10)
+  entry('2027-04-13', '成本', '次日采购', '微信', -999)
+  const costReport = getDailyReport(db, costDay)
+  assert.deepEqual(costReport.fees, [
+    { detail: '运费支出', method: '微信', amount: -20.15 },
+    { detail: '运费收入', method: '微信', amount: 30.20 },
+  ])
+  assert.deepEqual(costReport.costs, [
+    { detail: '采购成本（补货）', method: '微信', amount: -500.25 },
+    { detail: '成本退款', method: '微信', amount: 50.10 },
+  ], '正负成本均单列，并仅取日报当天流水')
+  assert.equal(costReport.salesToday, 0, '成本不改变销售额')
+  const costMethod = costReport.methods.find(row => row.method === '微信')!
+  assert.equal(costMethod.income, 80.30)
+  assert.equal(costMethod.expense, 520.40)
+  assert.equal(Math.round((costMethod.closing - costMethod.opening) * 100), -44010)
+  assert.deepEqual(getDailyReport(db, '2027-04-14').costs, [])
+
   console.log('daily-report: ok')
 } finally {
   db.close()

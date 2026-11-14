@@ -512,11 +512,23 @@ span.reconciliation-metric-label {
   display: flex;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
 }
 
 .reconciliation-search-box {
   position: relative;
   width: 200px;
+  min-width: 0;
+  flex-shrink: 1;
+  transition: width 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.reconciliation-search-box:focus-within {
+  width: 280px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reconciliation-search-box { transition: none; }
 }
 
 .reconciliation-search-icon {
@@ -555,6 +567,103 @@ span.reconciliation-metric-label {
   border-collapse: collapse;
   font-size: 13px;
   text-align: left;
+}
+
+/* 补录沿用每日流水的单元格录入方式，输入框不撑开整张表。 */
+.reconciliation-table:has(.reconciliation-entry-row) {
+  min-width: 1080px;
+}
+
+.reconciliation-entry-row td {
+  padding: 7px 8px;
+}
+
+.reconciliation-entry-row [data-field="entryType"] { min-width: 120px; }
+.reconciliation-entry-row [data-field="subject"] { min-width: 220px; }
+.reconciliation-entry-row [data-field="paymentMethod"] { min-width: 110px; }
+.reconciliation-entry-row [data-field="amount"] { min-width: 130px; width: 140px; }
+.reconciliation-entry-row [data-field="remark"] { min-width: 160px; }
+
+.reconciliation-entry-row .p-inputtext,
+.reconciliation-entry-row .p-inputnumber,
+.reconciliation-entry-row .p-select {
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.reconciliation-entry-row .p-inputtext,
+.reconciliation-entry-row .p-select {
+  min-height: 30px;
+}
+
+.reconciliation-entry-row .p-inputnumber-input {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.reconciliation-cell-view {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 30px;
+  max-width: 320px;
+  overflow: hidden;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-md, 4px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.reconciliation-cell-view.is-selected {
+  border-color: var(--fui-brand, #0f6cbd);
+}
+
+.reconciliation-cell-amount {
+  justify-content: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.reconciliation-bill-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.reconciliation-bill-control .p-inputtext {
+  width: 65px;
+  flex: 1;
+}
+
+.reconciliation-table .reconciliation-add-row td {
+  padding: 0;
+}
+
+.reconciliation-add-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--fui-brand, #0f6cbd);
+  font: inherit;
+  cursor: pointer;
+}
+
+.reconciliation-add-strip:hover:enabled {
+  background: var(--fui-brand-subtle, #eff6ff);
 }
 
 .reconciliation-table th {
@@ -1053,6 +1162,9 @@ span.reconciliation-metric-label {
 
 @media (max-width: 600px) {
   .reconciliation-dialog.p-dialog { max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+  .reconciliation-dialog .p-dialog-content { display: block; overflow-y: auto; }
+  .reconciliation-body { min-height: min-content; }
+  .reconciliation-table-wrap { flex: none; min-height: 240px; max-height: 360px; }
   .reconciliation-dialog .p-dialog-header { padding: 12px; gap: 10px; }
   .reconciliation-heading { flex-wrap: wrap; gap: 8px; }
   .reconciliation-header-actions { width: 100%; }
@@ -1061,7 +1173,8 @@ span.reconciliation-metric-label {
   .reconciliation-metric:last-child { grid-column: span 2; }
   .reconciliation-toolbar { padding: 10px 12px; }
   .reconciliation-tools { flex-wrap: wrap; width: 100%; }
-  .reconciliation-search-box { width: 100%; }
+  .reconciliation-search-box,
+  .reconciliation-search-box:focus-within { width: 100%; }
   .reconciliation-dialog .p-dialog-footer { padding: 12px; }
   .reconciliation-footer-actions { flex-wrap: wrap; width: 100%; }
   .reconciliation-keyboard-tips { display: none; }

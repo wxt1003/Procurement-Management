@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import SearchBox from '../common/SearchBox.vue'
+import SegFilter from '../common/SegFilter.vue'
 import Pagination from '../layout/Pagination.vue'
 import PaymentMethodPill from './PaymentMethodPill.vue'
 import AccountSubnav from './AccountSubnav.vue'
@@ -99,17 +100,13 @@ async function copyText(text: string | null | undefined, label: string) {
           :debounce="300"
           @search="handleDepositSearchChange"
         />
-        <div class="deposit-status-filter" aria-label="定金状态过滤">
-          <button
-            v-for="option in DEPOSIT_STATUS_FILTER_OPTIONS"
-            :key="option.value || 'ALL'"
-            type="button"
-            :class="{ active: depositStatusFilter === option.value }"
-            @click="setDepositStatusFilter(option.value)"
-          >
-            {{ option.label }}
-          </button>
-        </div>
+        <SegFilter
+          class="deposit-status-filter"
+          :model-value="depositStatusFilter"
+          :options="DEPOSIT_STATUS_FILTER_OPTIONS"
+          label="定金状态过滤"
+          @update:model-value="value => setDepositStatusFilter(value as DepositStatus | '')"
+        />
         <button v-if="!readOnly" type="button" class="action-btn action-btn--primary deposit-add-btn" @click="newDepositRecord">
           <FluentIcon name="add" :size="14" />
           <span>新增定金</span>

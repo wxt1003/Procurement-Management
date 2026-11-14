@@ -155,6 +155,8 @@ export interface DailyReport {
   orderNoGaps: string[]
   others: Array<{ kind: string; detail: string; method: string; amount: number }>
   fees: Array<{ detail: string; method: string; amount: number }>
+  /** 成本单列；兼容尚未返回该字段的旧服务端。 */
+  costs?: Array<{ detail: string; method: string; amount: number }>
 }
 
 export interface LinkedDebtOrderRef {

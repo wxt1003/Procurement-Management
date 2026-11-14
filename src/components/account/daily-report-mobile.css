@@ -248,20 +248,28 @@
 
 .dsm-group {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  padding: 10px 0 4px;
-  border-bottom: 1px solid var(--fui-stroke-2);
-  font-size: var(--fui-fs-sm);
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--fui-text-2);
+  background: var(--fui-neutral-bg-3);
+  font-size: var(--fui-fs-base);
   font-weight: 600;
-  color: var(--fui-text-2);
+  color: var(--fui-text-1);
 }
 
 .dsm-sec-h + .dsm-group {
-  padding-top: 6px;
+  margin-top: 0;
+}
+
+.dsm-group-title {
+  font-size: var(--fui-fs-md);
 }
 
 .dsm-group-count {
   margin-left: 6px;
+  font-size: var(--fui-fs-sm);
   font-weight: 400;
   color: var(--fui-text-3);
 }

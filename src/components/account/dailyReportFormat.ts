@@ -54,9 +54,10 @@ export function otherGroups(report: DailyReport) {
   ]
 }
 
-export function feeGroups(report: DailyReport) {
+export function feeGroups(report: Pick<DailyReport, 'fees' | 'costs'>) {
   return [
     { title: '支出', rows: report.fees.filter(row => row.amount < 0) },
     { title: '收入', rows: report.fees.filter(row => row.amount > 0) },
+    { title: '成本', rows: report.costs ?? [] },
   ].filter(group => group.rows.length)
 }

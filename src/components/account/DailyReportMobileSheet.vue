@@ -37,7 +37,7 @@ const otherGroups = computed(() => groupOthers(props.report))
 const feeGroups = computed(() => groupFees(props.report))
 const feeOutCount = computed(() => props.report.fees.filter(row => row.amount < 0).length)
 const feeInCount = computed(() => props.report.fees.filter(row => row.amount > 0).length)
-const feeNet = computed(() => sumMoney(props.report.fees.map(row => row.amount)))
+const feeNet = computed(() => sumMoney(feeGroups.value.flatMap(group => group.rows.map(row => row.amount))))
 </script>
 
 <template>
@@ -137,10 +137,10 @@ const feeNet = computed(() => sumMoney(props.report.fees.map(row => row.amount))
     </section>
 
     <section class="dsm-sec">
-      <div class="dsm-sec-h"><h2>费用收支</h2><span class="dsm-meta">支出 {{ feeOutCount }} 笔，收入 {{ feeInCount }} 笔</span></div>
+      <div class="dsm-sec-h"><h2>费用收支</h2><span class="dsm-meta">支出 {{ feeOutCount }} 笔，收入 {{ feeInCount }} 笔，成本 {{ report.costs?.length ?? 0 }} 笔</span></div>
       <template v-for="group in feeGroups" :key="group.title">
         <div class="dsm-group">
-          <span>{{ group.title }}<span class="dsm-group-count">{{ group.rows.length }} 笔</span></span>
+          <span><span class="dsm-group-title">{{ group.title }}</span><span class="dsm-group-count">{{ group.rows.length }} 笔</span></span>
           <span class="dsm-num">{{ money(sumMoney(group.rows.map(row => row.amount))) }}</span>
         </div>
         <div v-for="(row, index) in group.rows" :key="`${group.title}-${index}`" class="dsm-row">
@@ -149,7 +149,7 @@ const feeNet = computed(() => sumMoney(props.report.fees.map(row => row.amount))
           <span class="dsm-amount dsm-num">{{ money(row.amount) }}</span>
         </div>
       </template>
-      <div v-if="!report.fees.length" class="dsm-empty">当天没有费用</div>
+      <div v-if="!feeGroups.length" class="dsm-empty">当天没有费用或成本</div>
       <div v-else class="dsm-total"><span>净额</span><span class="dsm-num">{{ money(feeNet) }}</span></div>
     </section>
 

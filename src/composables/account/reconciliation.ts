@@ -9,7 +9,7 @@ import { storeScopedKey } from '../../services/storeSession'
 import { errMsg } from '../../utils/errors'
 import {
   mergeReconciliation, reconciliationChange, reconciliationFingerprint, reconciliationMetrics,
-  refreshReconciliationRows,
+  refreshReconciliationRows, reconciliationEntryIssue, isBlankReconciliationEntry,
 } from '../../domain/accountReconciliation'
 import type { ReconciliationRow } from '../../domain/accountReconciliation'
 import { createCommandId } from './entryRules'
@@ -71,10 +71,13 @@ export function createReconciliation(deps: ReconciliationDeps) {
     const result = { new: 0, modified: 0, deleted: 0, total: 0 }
     for (const row of rows.value) {
       const change = reconciliationChange(row, baseline.value)
+      if (change === 'new' && isBlankReconciliationEntry(row.entry)) continue
       if (change) { result[change]++; result.total++ }
     }
     return result
   })
+  const incompleteRows = computed(() => rows.value.filter(row => !row.deleted
+    && reconciliationChange(row, baseline.value) === 'new' && !isBlankReconciliationEntry(row.entry) && reconciliationEntryIssue(row.entry)))
   const blockedAccounts = computed(() => {
     if (request.value) return []
     const enabled = new Set(methods.value)
@@ -82,6 +85,7 @@ export function createReconciliation(deps: ReconciliationDeps) {
     const blocked = new Set<string>()
     for (const row of rows.value) {
       if (!reconciliationChange(row, baseline.value)) continue
+      if (!originals.has(row.entry.syncKey) && isBlankReconciliationEntry(row.entry)) continue
       const original = originals.get(row.entry.syncKey)
       for (const account of [row.entry.paymentMethod, ...(original ? [original.paymentMethod] : [])]) {
         if (!enabled.has(account)) blocked.add(account || '未选择账户')
@@ -101,7 +105,7 @@ export function createReconciliation(deps: ReconciliationDeps) {
     const mark = completed.value[method.value]
     return mark?.signature === scopeSignature() && changes.value.total === 0 ? mark.at : ''
   })
-  const canFinish = computed(() => methods.value.includes(method.value) && !deps.readOnly.value && !locked.value && changes.value.total === 0
+  const canFinish = computed(() => methods.value.includes(method.value) && !deps.readOnly.value && !locked.value && !incompleteRows.value.length && changes.value.total === 0
     && metrics.value.differenceCents === 0 && metrics.value.pending === 0)
 
   function saveDraft() {
@@ -197,6 +201,7 @@ export function createReconciliation(deps: ReconciliationDeps) {
     else rows.value.push({ entry, checked: true, deleted: false })
   }
   function toggle(row: ReconciliationRow) {
+    if (reconciliationChange(row, baseline.value) === 'new' && reconciliationEntryIssue(row.entry)) return
     if (!locked.value && !row.deleted && method.value && row.entry.paymentMethod === method.value) row.checked = !row.checked
   }
   function markDeleted(keys: string[]) {
@@ -213,6 +218,11 @@ export function createReconciliation(deps: ReconciliationDeps) {
     if (deps.readOnly.value || busy.value) return false
     // An already-sent command must be confirmed even when its account has since been disabled.
     if (!request.value && !refreshRequired.value) {
+      if (incompleteRows.value.length) {
+        const row = incompleteRows.value[0]
+        error.value = `还有 ${incompleteRows.value.length} 笔补录流水未填完整（${row.entry.paymentMethod} · ${row.entry.subject || '未填科目'}）：${reconciliationEntryIssue(row.entry)}。请补全或删除后再同步，草稿已保留。`
+        return false
+      }
       if (blockedAccounts.value.length) {
         error.value = `草稿涉及未启用账户「${blockedAccounts.value.join('、')}」，请重新启用后检查，或重新载入流水以放弃未同步草稿。`
         return false
@@ -310,7 +320,7 @@ export function createReconciliation(deps: ReconciliationDeps) {
   onBeforeUnmount(() => { saveDraft(); stop(); window.removeEventListener('beforeunload', beforeUnload) })
 
   return {
-    visible, opening, syncing, error, notice, baseline, rows, method, methods, actual, metrics, changes, blockedAccounts,
+    visible, opening, syncing, error, notice, baseline, rows, method, methods, actual, metrics, changes, incompleteRows, blockedAccounts,
     busy, locked, outdated, refreshRequired, date, completedAt, canFinish, request, open, close, saveDraft, stage, toggle, markDeleted, sync, finish,
   }
 }

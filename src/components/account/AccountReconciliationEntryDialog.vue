@@ -7,7 +7,7 @@ import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
 import { ACCOUNT_ENTRY_TYPE_OPTIONS } from '../../domain/accountPresentation'
 import type { ReconciliationRow } from '../../domain/accountReconciliation'
-import type { Ledger, LinkedDepositDraft } from '../../types'
+import type { AccountEntryType, Ledger, LinkedDepositDraft } from '../../types'
 import { getLedgers } from '../../services/debtService'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
 import { buildDebtEntrySubject, cloneValue, createAccountEntrySyncKey, isSalesPaymentRow, matchFullBillNo, formatBillNoSuffix } from '../../composables/account/entryRules'
@@ -24,6 +24,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   save: [entry: ReconciliationRow['entry']]
+  special: [entry: ReconciliationRow['entry'], type: AccountEntryType]
 }>()
 const { askConfirm } = useConfirmDialog()
 const draft = ref<ReconciliationRow['entry'] | null>(null)
@@ -37,6 +38,15 @@ const lockedSale = computed(() => Boolean(draft.value && isSalesPaymentRow(draft
 const typeOptions = computed(() => ACCOUNT_ENTRY_TYPE_OPTIONS)
 const paymentOptions = computed(() => [...new Set([...props.methods, draft.value?.paymentMethod || ''])].filter(Boolean))
 let loadId = 0
+
+function changeType(type: AccountEntryType) {
+  if (!draft.value || lockedSale.value) return
+  if (type === '定金' || type === '欠款入账') {
+    emit('special', { ...cloneValue(draft.value), amount: amount.value ?? 0 }, type)
+    return
+  }
+  draft.value.entryType = type
+}
 
 watch(() => props.visible, async visible => {
   const id = ++loadId
@@ -125,7 +135,7 @@ async function save() {
       <div v-if="error" class="reconciliation-error" role="alert">{{ error }}</div>
       <fieldset :disabled="loading">
         <label for="reconcile-type">业务类型</label>
-        <Select input-id="reconcile-type" v-model="draft.entryType" :options="typeOptions" :disabled="lockedSale" />
+        <Select input-id="reconcile-type" :model-value="draft.entryType" :options="typeOptions" :disabled="lockedSale" @update:model-value="changeType" />
         <template v-if="draft.entryType === '定金' && deposit">
           <label for="reconcile-deposit-order">定金订单号</label>
           <InputText id="reconcile-deposit-order" v-model="deposit.orderNo" maxlength="100" required />

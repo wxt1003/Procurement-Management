@@ -605,34 +605,6 @@
   color: var(--fui-on-brand);
 }
 
-.deposit-status-filter {
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--fui-stroke-2);
-}
-
-.deposit-status-filter button {
-  height: 26px;
-  min-width: 50px;
-  padding: 0 10px;
-  border: 0;
-  background: transparent;
-  font-family: inherit;
-  font-size: var(--fui-fs-sm);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: all .12s ease;
-}
-
-
-.deposit-status-filter button.active {
-  font-weight: 600;
-}
-
 .group-toggle-btn {
   display: inline-flex;
   align-items: center;
@@ -1746,6 +1718,10 @@
 /* Status Indicator on Left Border (Subtle 3.5px bar) */
 .deposit-card-item.status-pending_deduction {
   border-left: 3.5px solid var(--fui-warning-fg);
+}
+
+.deposit-card-item.status-partially_deducted {
+  border-left: 3.5px solid var(--fui-info-fg);
 }
 
 .deposit-card-item.status-deducted {
@@ -3918,29 +3894,6 @@
   color: var(--fui-text-2);
 }
 
-.deposit-status-filter {
-  border-color: var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-4);
-}
-
-.deposit-status-filter button {
-  border-radius: var(--fui-radius-sm);
-  color: var(--fui-text-3);
-  font-weight: 500;
-}
-
-.deposit-status-filter button:hover {
-  background: var(--fui-neutral-hover);
-  color: var(--fui-text-1);
-}
-
-.deposit-status-filter button.active {
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-brand-foreground);
-  box-shadow: var(--fui-shadow-card);
-}
-
 .account-table,
 .account-table .p-datatable-table-container {
   background: var(--fui-neutral-bg-1);
@@ -4584,7 +4537,7 @@
   background: var(--fui-brand-pressed) !important;
 }
 
-/* 只改上/右/下三边：左边是状态色条（待抵扣橙 / 已抵扣绿 / 已退款灰），不能被一并刷掉 */
+/* 只改上/右/下三边：左边是状态色条（待抵扣警示色 / 部分抵扣信息蓝 / 已抵扣绿 / 已退款灰），不能被一并刷掉 */
 .dark .deposit-card-item {
   background: var(--fui-neutral-bg-1);
   border-top-color: var(--fui-stroke-2);

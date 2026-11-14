@@ -34,7 +34,7 @@ const otherGroups = computed(() => groupOthers(props.report))
 const feeOut = computed(() => props.report.fees.filter(row => row.amount < 0))
 const feeIn = computed(() => props.report.fees.filter(row => row.amount > 0))
 const feeGroups = computed(() => groupFees(props.report))
-const feeNet = computed(() => sumMoney(props.report.fees.map(row => row.amount)))
+const feeNet = computed(() => sumMoney(feeGroups.value.flatMap(group => group.rows.map(row => row.amount))))
 const repaymentNote = computed(() => noteOfRepayment(props.report))
 </script>
 
@@ -170,14 +170,14 @@ const repaymentNote = computed(() => noteOfRepayment(props.report))
       <section class="dsr-sec">
         <div class="dsr-sec-h">
           <h2>费用收支</h2>
-          <span class="dsr-meta">支出 {{ feeOut.length }} 笔，收入 {{ feeIn.length }} 笔</span>
+          <span class="dsr-meta">支出 {{ feeOut.length }} 笔，收入 {{ feeIn.length }} 笔，成本 {{ report.costs?.length ?? 0 }} 笔</span>
         </div>
         <table class="dsr-table">
           <thead><tr><th>详情</th><th class="dsr-col-method">支付方式</th><th class="r dsr-col-amount">金额</th></tr></thead>
           <tbody>
             <template v-for="group in feeGroups" :key="group.title">
               <tr class="dsr-group">
-                <td>{{ group.title }}<span class="dsr-group-count">{{ group.rows.length }} 笔</span></td>
+                <td><span class="dsr-group-title">{{ group.title }}</span><span class="dsr-group-count">{{ group.rows.length }} 笔</span></td>
                 <td />
                 <td class="r dsr-num">{{ money(sumMoney(group.rows.map(row => row.amount))) }}</td>
               </tr>
@@ -187,7 +187,7 @@ const repaymentNote = computed(() => noteOfRepayment(props.report))
                 <td class="r dsr-num">{{ money(row.amount) }}</td>
               </tr>
             </template>
-            <tr v-if="!report.fees.length"><td colspan="3" class="dim">当天没有费用</td></tr>
+            <tr v-if="!feeGroups.length"><td colspan="3" class="dim">当天没有费用或成本</td></tr>
           </tbody>
           <tfoot>
             <tr><td colspan="2">净额</td><td class="r dsr-num">{{ money(feeNet) }}</td></tr>

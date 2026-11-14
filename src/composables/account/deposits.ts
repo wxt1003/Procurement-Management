@@ -4,8 +4,8 @@
 import { computed, ref } from 'vue'
 import type { Ref } from 'vue'
 import type { DepositRecord, DepositStatus, LinkedDepositDraft } from '../../types'
-import type { DepositFormDraft, EntryRow } from './types'
-import { dateToIso } from './entryRules'
+import type { DepositFormDraft, EntryDialogDraftOptions, EntryRow } from './types'
+import { cloneValue, dateToIso } from './entryRules'
 import { LatestRequestGuard } from '../../utils/asyncCoordination'
 import { depositStatusLabel, normalizeDepositStatus } from '../../domain/accountPresentation'
 import { sumMoney } from '../../utils/money'
@@ -44,6 +44,8 @@ export function createDeposits(deps: DepositsDeps) {
   const deposits = ref<DepositRecord[]>([])
   const depositsLoaded = ref(false)
   const depositTargetSyncKey = ref<string | null>(null)
+  const draftTarget = ref<EntryRow | null>(null)
+  let draftOptions: EntryDialogDraftOptions | null = null
   const depositEditingId = ref<number | null>(null)
   const depositEditingVersion = ref<number | null>(null)
   const depositStatusReasonVisible = ref(false)
@@ -64,7 +66,7 @@ export function createDeposits(deps: DepositsDeps) {
   })
   const depositLoadGuard = new LatestRequestGuard()
   const depositEditorGuard = new LatestRequestGuard()
-  const depositTargetRow = computed(() => findRowBySyncKey(depositTargetSyncKey.value))
+  const depositTargetRow = computed(() => draftTarget.value ?? findRowBySyncKey(depositTargetSyncKey.value))
   const activeDeposits = computed(() =>
     deposits.value.filter(item => ['PENDING_DEDUCTION', 'PARTIALLY_DEDUCTED'].includes(normalizeDepositStatus(item.status))),
   )
@@ -72,9 +74,11 @@ export function createDeposits(deps: DepositsDeps) {
     sumMoney(activeDeposits.value.map(item => item.remainingAmount ?? item.depositAmount)),
   )
   const depositDialogTitle = computed(() => depositEditingId.value ? '编辑定金信息' : '新增定金')
-  async function openDepositDialog(row: EntryRow) {
-    if (readOnly.value) return
+  async function openDepositDialog(row: EntryRow, options?: EntryDialogDraftOptions) {
+    if (readOnly.value || depositSaving.value) return
     const requestId = depositEditorGuard.begin()
+    draftOptions = options ?? null
+    draftTarget.value = options ? cloneValue(row) : null
     depositTargetSyncKey.value = row.syncKey || null
     const orderNo = extractDepositOrderNo(row.subject)
     const address = extractDepositAddress(row.subject)
@@ -83,15 +87,32 @@ export function createDeposits(deps: DepositsDeps) {
     const remark = extractDepositPlainRemark(row.remark)
     let existing: DepositRecord | null
     try {
-      existing = await findDepositRecordForRow(row)
+      existing = options && row.linkedDeposit ? null : await findDepositRecordForRow(row)
     } catch (error) {
       if (depositEditorGuard.isCurrent(requestId)) {
         depositTargetSyncKey.value = null
+        draftTarget.value = null
+        draftOptions = null
         toast.add({ severity: 'error', summary: '定金信息加载失败', detail: errMsg(error), life: 3500 })
       }
       return
     }
     if (!depositEditorGuard.isCurrent(requestId) || depositTargetSyncKey.value !== row.syncKey) return
+    if (options && (row.linkedDeposit || existing)) {
+      const deposit = row.linkedDeposit ?? existing!
+      if (normalizeDepositStatus(deposit.status) !== 'PENDING_DEDUCTION') {
+        toast.add({ severity: 'warn', summary: '只有待抵扣定金可以在对账助手修改', life: 3000 })
+        draftTarget.value = null
+        draftOptions = null
+        depositTargetSyncKey.value = null
+        return
+      }
+      depositEditingId.value = deposit.id ?? null
+      depositEditingVersion.value = row.linkedDeposit?.expectedVersion ?? existing?.version ?? null
+      depositForm.value = { ...cloneValue(deposit), date: row.date, statusChangeReason: '' }
+      depositDialogVisible.value = true
+      return
+    }
     depositEditingId.value = existing?.id ?? null
     depositEditingVersion.value = existing?.version ?? null
     depositForm.value = existing
@@ -108,7 +129,7 @@ export function createDeposits(deps: DepositsDeps) {
           statusChangeReason: '',
         }
       : {
-          date: activeDate.value,
+          date: options ? row.date : activeDate.value,
           orderNo,
           depositAmount: Number(row.amount || 0) ? Math.abs(Number(row.amount || 0)) : null,
           paymentMethod: row.paymentMethod || paymentMethods.value[0] || '',
@@ -122,7 +143,9 @@ export function createDeposits(deps: DepositsDeps) {
     depositDialogVisible.value = true
   }
   async function saveDepositDialog() {
+    if (readOnly.value || depositSaving.value || !depositDialogVisible.value) return
     const row = depositTargetRow.value
+    const options = draftOptions
     const form = depositForm.value
     const orderNo = String(form.orderNo ?? '').trim()
     const depositAmount = Number(form.depositAmount)
@@ -158,6 +181,18 @@ export function createDeposits(deps: DepositsDeps) {
         contactPhone,
         expectedVersion: depositEditingVersion.value ?? undefined,
         statusChangeReason: form.statusChangeReason?.trim() || undefined,
+      }
+      if (options && row) {
+        if (draft.date !== row.date) throw new Error('定金日期必须与对账流水日期一致。')
+        const entry = cloneValue(row)
+        entry.linkedDeposit = { ...draft, id: depositEditingId.value ?? undefined }
+        entry.debtLedgerId = null
+        entry.direction = 'INCOME'
+        entry.remark = draft.remark
+        applyDepositToEntryRow(entry, entry.linkedDeposit)
+        options.onSave(entry)
+        depositDialogVisible.value = false
+        return
       }
       if (row) {
         if (draft.date !== activeDate.value) {
@@ -200,7 +235,7 @@ export function createDeposits(deps: DepositsDeps) {
       toast.add({ severity: 'error', summary: '定金保存失败', detail: errMsg(error), life: 3500 })
     } finally {
       depositSaving.value = false
-      accountSync.refreshIfNeeded()
+      if (!options) accountSync.refreshIfNeeded()
     }
   }
   async function loadDeposits(silentOrEvent: boolean | Event = false) {
@@ -230,6 +265,8 @@ export function createDeposits(deps: DepositsDeps) {
   }
   function newDepositRecord() {
     if (readOnly.value) return
+    draftTarget.value = null
+    draftOptions = null
     depositTargetSyncKey.value = null
     depositEditingId.value = null
     depositEditingVersion.value = null
@@ -249,6 +286,8 @@ export function createDeposits(deps: DepositsDeps) {
   }
   function editDepositRecord(record: DepositRecord) {
     if (readOnly.value) return
+    draftTarget.value = null
+    draftOptions = null
     const status = normalizeDepositStatus(record.status)
     if (status !== 'PENDING_DEDUCTION') {
       toast.add({
@@ -382,11 +421,14 @@ export function createDeposits(deps: DepositsDeps) {
     })
   }
   function handleDepositDialogHide() {
+    const wasDraft = Boolean(draftOptions)
     depositEditorGuard.invalidate()
+    draftTarget.value = null
+    draftOptions = null
     depositTargetSyncKey.value = null
     depositEditingId.value = null
     depositEditingVersion.value = null
-    accountSync.refreshIfNeeded()
+    if (!wasDraft) accountSync.refreshIfNeeded()
   }
 
   return {

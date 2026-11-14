@@ -7,6 +7,26 @@ export interface ReconciliationRow {
   deleted: boolean
 }
 
+export function isBlankReconciliationEntry(entry: AccountEntryDraft) {
+  if (entry.amount !== 0 || entry.remark.trim()) return false
+  if (entry.entryType === '定金' && entry.linkedDeposit) {
+    return ![entry.linkedDeposit.orderNo, entry.linkedDeposit.address, entry.linkedDeposit.contact,
+      entry.linkedDeposit.contactPhone, entry.linkedDeposit.remark].some(value => value?.trim())
+  }
+  return !entry.subject.trim() && !entry.debtLedgerId
+}
+
+/** Inline additions are persisted as drafts even before every cell has been filled. */
+export function reconciliationEntryIssue(entry: AccountEntryDraft) {
+  if (!entry.subject.trim()) return '请填写科目'
+  if (!Number.isFinite(entry.amount) || moneyToCents(entry.amount) === 0) return '请输入非零金额（收入为正，支出为负）'
+  if (!entry.paymentMethod) return '请选择收付款方式'
+  if (entry.entryType === '销售单' && !/^(XSCKD|XSTHD)-\d{8}-\d+$/.test(entry.subject)) return '请填写完整销售 / 退货单号'
+  if (entry.entryType === '欠款入账' && !entry.debtLedgerId) return '请选择欠款地址账本'
+  if (entry.entryType === '定金' && (!entry.linkedDeposit?.orderNo.trim() || entry.amount <= 0)) return '请填写定金订单号，定金金额须大于零'
+  return ''
+}
+
 /** Compare business values only; timestamps, ordering and server versions are not edits. */
 export function reconciliationFingerprint(entry: AccountEntryDraft) {
   return JSON.stringify([
@@ -31,7 +51,8 @@ export function reconciliationMetrics(
   method: string, actual: number | null,
 ) {
   const inScope = (entry: AccountEntryDraft) => Boolean(method) && entry.paymentMethod === method
-  const active = rows.filter(row => !row.deleted && inScope(row.entry))
+  const active = rows.filter(row => !row.deleted && inScope(row.entry)
+    && (baseline.some(entry => entry.syncKey === row.entry.syncKey) || !isBlankReconciliationEntry(row.entry)))
   const checked = active.filter(row => row.checked)
   const openingCents = method ? moneyToCents(opening[method] ?? 0) : 0
   const originalBookCents = openingCents + baseline.filter(inScope).reduce((sum, entry) => sum + moneyToCents(entry.amount), 0)
@@ -47,7 +68,8 @@ export function reconciliationMetrics(
 
 /** Merge only the user's edits into the latest day. Never overwrite a concurrently edited row. */
 export function mergeReconciliation(baseline: AccountEntry[], rows: ReconciliationRow[], latest: AccountEntry[]) {
-  const changes = rows.filter(row => reconciliationChange(row, baseline))
+  const changes = rows.filter(row => reconciliationChange(row, baseline)
+    && (baseline.some(entry => entry.syncKey === row.entry.syncKey) || !isBlankReconciliationEntry(row.entry)))
   const originals = new Map(baseline.map(entry => [entry.syncKey, entry]))
   const current = new Map(latest.map(entry => [entry.syncKey, entry]))
   for (const row of changes) {
