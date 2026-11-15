@@ -29,6 +29,7 @@ import {
 import {
   writeLog,
 } from './log'
+import { guardLinkedPurchaseUpdate } from './money/accountExpenses'
 import { storedColorCode } from './stockAlertRules'
 import { resolveWarehouseId } from './stock'
 
@@ -117,6 +118,11 @@ export function getPurchases(db: AppDatabase, filters: PurchaseFilters = {}) {
     countSql += ' AND pr.supplier_id = ?'
     params.push(supplierId)
   }
+  if (filters.supplierName?.trim()) {
+    sql += ' AND TRIM(pr.supplier_name) = ?'
+    countSql += ' AND TRIM(pr.supplier_name) = ?'
+    params.push(filters.supplierName.trim())
+  }
   if (stockStatus !== undefined) {
     sql += ' AND pr.stock_status = ?'
     countSql += ' AND pr.stock_status = ?'
@@ -153,6 +159,18 @@ export function getPurchases(db: AppDatabase, filters: PurchaseFilters = {}) {
     .all(...params, limit, offset) as Record<string, unknown>[])
     .map(rowToPurchase)
   return { rows, total, page, pageSize }
+}
+
+/** Supplier options cover all unsettled direct transfers in the warehouse, across pages. */
+export function getPurchasePaymentCandidates(db: AppDatabase, filters: PurchaseFilters = {}) {
+  const warehouseId = readPositiveNumber(filters.warehouseId)
+  const suppliers = db.prepare(`
+    SELECT DISTINCT TRIM(supplier_name) AS name FROM purchase_records
+    WHERE order_id IS NULL AND pay_status = 0 AND TRIM(supplier_name) <> ''
+      ${warehouseId ? 'AND warehouse_id = ?' : ''}
+    ORDER BY name COLLATE NOCASE
+  `).all(...(warehouseId ? [warehouseId] : [])) as Array<{name: string}>
+  return { ...getPurchases(db, { ...filters, payStatus: 0 }), suppliers: suppliers.map(row => row.name) }
 }
 
 export function getPurchaseAddresses(db: AppDatabase, query?: unknown) {
@@ -336,6 +354,7 @@ export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput)
   const updateTx = db.transaction((purchaseId: number, input: PurchaseInput) => {
     const before = getPurchaseRow(db, purchaseId)
     assertNotOrderLine(before)
+    guardLinkedPurchaseUpdate(db, before, input as Record<string, unknown>)
     const fields: string[] = []
     const params: unknown[] = []
     const map: Array<[keyof PurchaseInput, string, (value: unknown) => unknown]> = [
@@ -417,6 +436,7 @@ export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput)
 
 export function deletePurchase(db: AppDatabase, id: number) {
   const deleteTx = db.transaction((purchaseId: number) => {
+    if (db.prepare('SELECT 1 FROM account_entries WHERE purchase_record_id = ?').get(purchaseId)) throw createValidationError('此调货已关联货款流水，请先撤销付款')
     const row = db.prepare(`
       SELECT date, supplier_name, code, spec, received_qty, submit_status, order_id
       FROM purchase_records WHERE id = ?
@@ -502,6 +522,7 @@ export function rowToPurchase(row: Record<string, unknown>) {
     intendedLedgerId: row.intended_ledger_id == null ? null : Number(row.intended_ledger_id),
     /** 进哪个仓库（录入时的当前仓库；备货型照抄采购单） */
     warehouseId: Number(row.warehouse_id ?? 0),
+    paymentVersion: Number(row.payment_version ?? 1),
     payStatus: Number(row.pay_status ?? 0),
     payAmount: row.pay_amount == null ? null : Number(row.pay_amount),
     payDate: row.pay_date == null ? null : String(row.pay_date),

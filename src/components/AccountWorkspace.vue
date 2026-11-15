@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountExpenseDialogs from './account/AccountExpenseDialogs.vue'
 import AccountSummaryMetrics from './account/AccountSummaryMetrics.vue'
 import AccountLedgerPanel from './account/AccountLedgerPanel.vue'
 import AccountDepositPanel from './account/AccountDepositPanel.vue'
@@ -46,6 +47,8 @@ const {
     <AccountDepositPanel />
 
     <AccountReportPanel />
+
+    <AccountExpenseDialogs />
 
     <AccountDepositDialogs />
 

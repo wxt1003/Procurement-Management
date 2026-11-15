@@ -40,3 +40,10 @@ export async function getPurchaseAddresses(query?: string): Promise<string[]> {
   catch { return [] }
 }
 
+
+/** Settlement candidates must surface errors rather than treating a failed query as an empty list. */
+export async function getPurchasePaymentCandidates(filters: PurchaseFilters) {
+  const warehouseId = await currentWarehouseParam()
+  if (!warehouseId) throw new Error('请先选择有效仓库')
+  return apiGet<PagedResult<PurchaseRecord> & { suppliers: string[] }>(`/api/account-entries/purchase-candidates${toQueryString({...filters, warehouseId})}`)
+}

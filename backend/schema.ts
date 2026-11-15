@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261113
+export const CURRENT_SCHEMA_VERSION = 20261115
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -24,6 +24,8 @@ export const CREATE_ACCOUNT_ENTRIES_TABLE_SQL = `
       date           TEXT NOT NULL,
       direction      TEXT NOT NULL DEFAULT 'EXPENSE',
       entry_type     TEXT NOT NULL DEFAULT '费用',
+      expense_subtype TEXT NOT NULL DEFAULT '',
+      purchase_record_id INTEGER,
       subject        TEXT NOT NULL DEFAULT '',
       payment_method TEXT NOT NULL DEFAULT '',
       deposit_id     INTEGER,

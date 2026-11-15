@@ -6,6 +6,7 @@ import { mergeReconciliation, refreshReconciliationRows } from '../src/domain/ac
 import type { AccountEntry } from '../src/types'
 import { CREATE_ACCOUNT_ENTRIES_TABLE_SQL, CREATE_API_INDEXES_SQL } from './schema'
 import { upgradeAccountEntryCostType } from './db/migrations'
+import { migrateAccountExpenses } from './db/money/expenseSchema'
 
 const dir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'reconciliation-db-'))
 const db = openAppDatabase(path.join(dir, 'test.db'))
@@ -17,6 +18,7 @@ try {
   db.exec('DROP TABLE account_entries')
   db.exec(CREATE_ACCOUNT_ENTRIES_TABLE_SQL.replace("'费用', '成本'", "'费用'"))
   db.exec(CREATE_API_INDEXES_SQL)
+  migrateAccountExpenses(db)
   const original = saveAccountEntriesForDate(db, date, [ordinary('edit', 500), ordinary('delete', -50)], 0, 'reconciliation-seed', generation)
   const indexesBefore = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'account_entries' ORDER BY name").all()
   db.prepare("UPDATE account_entries SET payment_reminder_ignored_at = 'kept' WHERE sync_key = 'edit'").run()
@@ -37,7 +39,8 @@ try {
   const saved = saveAccountEntriesForDate(db, date, entries, original.revision, 'sync-batch', generation)
   assert.equal(saved.rows.length, 2)
   assert.equal(saved.rows.find((row: AccountEntry) => row.syncKey === 'edit')?.amount, 450)
-  assert.equal(saved.rows.find((row: AccountEntry) => row.syncKey === 'new-cost')?.entryType, '成本')
+  assert.equal(saved.rows.find((row: AccountEntry) => row.syncKey === 'new-cost')?.entryType, '费用')
+  assert.equal(saved.rows.find((row: AccountEntry) => row.syncKey === 'new-cost')?.expenseSubtype, 'COST')
   const retry = saveAccountEntriesForDate(db, date, entries, original.revision, 'sync-batch', generation)
   assert.equal(retry.idempotentReplay, true, '响应丢失后用同一命令重试不重复写入')
   assert.equal(getAccountEntriesSnapshot(db, date).rows.length, 2)

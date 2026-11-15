@@ -11,14 +11,18 @@ import { useConfirmDialog } from '../../composables/useConfirmDialog'
 import { useAppToast } from '../../composables/useAppToast'
 import { isBlankReconciliationEntry, reconciliationChange } from '../../domain/accountReconciliation'
 import type { ReconciliationRow } from '../../domain/accountReconciliation'
+import { accountTypeLabel, expenseSubtypeOf } from '../../domain/accountExpense'
+import type { ExpenseSubtype } from '../../types'
+import { usePermissions } from '../../composables/usePermissions'
 import type { AccountEntryType } from '../../types'
 import { entryTypeIcon, paymentMethodIcon } from '../../domain/accountPresentation'
 import { formatMoney, formatSignedMoney } from '../../composables/account/format'
 import { findDepositRecordForRow } from '../../composables/account/depositLink'
-import { cloneValue, createAccountEntrySyncKey, salesPaymentOrderId } from '../../composables/account/entryRules'
+import { cloneValue, createAccountEntrySyncKey, salesPaymentOrderId, isPurchasePaymentRow } from '../../composables/account/entryRules'
 import { errMsg } from '../../utils/errors'
 
-const { reconciliation, readOnly, openDepositDialog, openDebtOrderDialog, depositDialogVisible, debtOrderDialogVisible } = useAccountWorkspace()
+const { canEditPurchase } = usePermissions()
+const { expenseEditorVisible, openExpenseEditor, reconciliation, readOnly, openDepositDialog, openDebtOrderDialog, depositDialogVisible, debtOrderDialogVisible } = useAccountWorkspace()
 const { visible, opening, syncing, error, notice, rows, baseline, method, methods, actual, metrics,
   changes, incompleteRows, blockedAccounts, locked, outdated, refreshRequired, date, completedAt, canFinish, request } = reconciliation
 const { askConfirm } = useConfirmDialog()
@@ -43,7 +47,7 @@ const filtered = computed(() => {
     if (filter.value === 'pending' && row.checked) return false
     if (filter.value === 'checked' && !row.checked) return false
     return !keyword || [row.entry.subject, row.entry.remark, row.entry.entryType, row.entry.paymentMethod,
-      String(row.entry.amount), formatMoney(row.entry.amount)].some(text => text.toLowerCase().includes(keyword))
+      accountTypeLabel(row.entry), String(row.entry.amount), formatMoney(row.entry.amount)].some(text => text.toLowerCase().includes(keyword))
   })
 })
 const selectable = computed(() => filtered.value.filter(row => !row.deleted && !incompleteRows.value.includes(row)
@@ -103,6 +107,9 @@ async function openEditor(row?: ReconciliationRow) {
     await openSpecialEditor(row.entry, row.entry.entryType)
     return
   }
+  const subtype = row && expenseSubtypeOf(row.entry)
+  if (row?.entry.purchasePayment && subtype === 'PURCHASE') { await openReconciliationExpense(row.entry, subtype); return }
+  if (row && subtype === 'LOGISTICS') { await openReconciliationExpense(row.entry, subtype); return }
   editEntry.value = row?.entry ?? null
   editorVisible.value = true
 }
@@ -116,6 +123,7 @@ async function openSpecialEditor(entry: ReconciliationRow['entry'], type: Accoun
     draft.debtLedgerId = null
     draft.depositId = null
     draft.linkedDeposit = undefined
+    draft.expenseSubtype = null; draft.purchaseRecordId = null; draft.purchasePayment = undefined; draft.trackingNumbers = []
   }
   draft.entryType = type
   draft.direction = draft.amount < 0 ? 'EXPENSE' : 'INCOME'
@@ -127,6 +135,20 @@ async function openSpecialEditor(entry: ReconciliationRow['entry'], type: Accoun
   editorVisible.value = false
   if (type === '定金') await openDepositDialog(draft, options)
   else if (type === '欠款入账') await openDebtOrderDialog(draft, options)
+}
+async function openReconciliationExpense(entry: ReconciliationRow['entry'], subtype: ExpenseSubtype) {
+  if (locked.value || readOnly.value || expenseEditorVisible.value || depositDialogVisible.value || debtOrderDialogVisible.value) return
+  if (entry.entryType === '定金' && !await askConfirm({header:'更改定金类型',message:'同步时将删除对应的待抵扣定金，确认更改？',acceptLabel:'确认更改',danger:true})) return
+  editorVisible.value = false
+  await openExpenseEditor(entry, subtype, {
+    onSave: entries => {
+      entries.forEach(value => reconciliation.stage(value))
+      if (methods.value.includes(entries[0]?.paymentMethod)) method.value = entries[0].paymentMethod
+      focusedKey.value = String(entries[0]?.syncKey || '')
+    },
+    getRows: () => rows.value.filter(row => !row.deleted).map(row => row.entry),
+    deletedSyncKeys: rows.value.filter(row => row.deleted).map(row => String(row.entry.syncKey)),
+  })
 }
 function saveEntry(entry: ReconciliationRow['entry']) {
   reconciliation.stage(entry)
@@ -140,6 +162,9 @@ async function deleteEntry(row: ReconciliationRow) {
   if (orderId) {
     targets = rows.value.filter(item => salesPaymentOrderId(item.entry) === orderId).map(item => String(item.entry.syncKey))
     message = `此流水由销售 / 退货单「${row.entry.subject}」付款后自动生成。同步删除后，该单将退回未付款 / 未退款，同单的其他收款流水也会一起删除。确认标记删除？`
+  } else if (isPurchasePaymentRow(row.entry)) {
+    if (!canEditPurchase.value) { error.value = '撤销货款需要编辑进货管理权限。'; return }
+    message += '对应调货记录将恢复为未付款 / 待退款。'
   } else if (row.entry.entryType === '定金') {
     if (!baseline.value.some(entry => entry.syncKey === row.entry.syncKey)) {
       message = '移除这笔尚未同步的新定金草稿？'
@@ -181,7 +206,7 @@ async function focusRow(index: number) {
   el?.scrollIntoView({ block: 'nearest' })
 }
 function keydown(event: KeyboardEvent) {
-  if (editorVisible.value || depositDialogVisible.value || debtOrderDialogVisible.value || opening.value || syncing.value) return
+  if (expenseEditorVisible.value || editorVisible.value || depositDialogVisible.value || debtOrderDialogVisible.value || opening.value || syncing.value) return
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault(); void reconciliation.sync(); return
   }
@@ -232,7 +257,7 @@ function typePillClass(type: string) {
       </div>
     </template>
 
-    <section class="reconciliation-body" @keydown.esc.stop="!editorVisible && !depositDialogVisible && !debtOrderDialogVisible && reconciliation.close()" @keydown="keydown">
+    <section class="reconciliation-body" @keydown.esc.stop="!expenseEditorVisible && !editorVisible && !depositDialogVisible && !debtOrderDialogVisible && reconciliation.close()" @keydown="keydown">
       <div v-if="error" class="reconciliation-error" role="alert">{{ error }} <button type="button" class="reconciliation-text-button" :disabled="opening || syncing || Boolean(request && !outdated)" @click="reload">重新载入流水</button></div>
       <p v-if="notice" class="reconciliation-notice" role="status">{{ notice }}</p>
       <p v-if="blockedAccounts.length" class="reconciliation-notice" role="status">草稿涉及未启用账户「{{ blockedAccounts.join('、') }}」，暂不能同步。请重新启用账户后检查，或点击「重新载入流水」放弃未同步草稿。</p>
@@ -337,7 +362,7 @@ function typePillClass(type: string) {
             <AccountReconciliationEntryRow v-if="!readOnly && !row.deleted && reconciliationChange(row, baseline) === 'new'"
               :ref="value => { if (value) inlineRows.set(String(row.entry.syncKey), value as InstanceType<typeof AccountReconciliationEntryRow>); else inlineRows.delete(String(row.entry.syncKey)) }"
               :row="row" :index="index" :methods="methods" :disabled="locked" :focused="focusedKey === row.entry.syncKey"
-              @save="reconciliation.stage($event)" @toggle="reconciliation.toggle(row)" @remove="deleteEntry(row)" @next="nextEntry(index)" @focus="focusedKey = String(row.entry.syncKey)" @special="openSpecialEditor(row.entry, $event)" />
+              @save="reconciliation.stage($event)" @toggle="reconciliation.toggle(row)" @remove="deleteEntry(row)" @next="nextEntry(index)" @focus="focusedKey = String(row.entry.syncKey)" @special="openSpecialEditor(row.entry, $event)" @expense-special="openReconciliationExpense(row.entry, $event)" />
             <tr v-else tabindex="-1"
               :class="{
                 'is-checked': row.checked && !row.deleted,
@@ -353,8 +378,11 @@ function typePillClass(type: string) {
                 <span v-if="reconciliationChange(row, baseline)" class="reconciliation-change-tag" :class="`tag-${reconciliationChange(row, baseline)}`">{{ changeLabels[reconciliationChange(row, baseline) as keyof typeof changeLabels] }}</span>
               </td>
               <td class="reconciliation-muted">{{ row.entry.createdAt ? row.entry.createdAt.slice(11, 16) : `#${index + 1}` }}</td>
-              <td><span class="reconciliation-type-pill" :class="typePillClass(row.entry.entryType)"><FluentIcon :name="entryTypeIcon(row.entry.entryType)" :size="12" />{{ row.entry.entryType }}</span></td>
-              <td class="reconciliation-subject" :title="row.entry.subject">{{ row.entry.subject || '待补科目' }}</td>
+              <td><span class="reconciliation-type-pill" :class="typePillClass(row.entry.entryType)"><FluentIcon :name="entryTypeIcon(row.entry.entryType)" :size="12" />{{ accountTypeLabel(row.entry) }}</span></td>
+              <td class="reconciliation-subject" :title="row.entry.subject">
+                <button v-if="expenseSubtypeOf(row.entry) === 'LOGISTICS'" type="button" class="reconciliation-cell-view logistics-ledger-subject" :disabled="readOnly || locked || row.deleted" @click.stop="openReconciliationExpense(row.entry, 'LOGISTICS')"><span class="logistics-ledger-label">{{ row.entry.subject }}</span><span class="logistics-ledger-count">{{ row.entry.trackingNumbers?.length || 0 }}个单号</span></button>
+                <span v-else>{{ row.entry.subject || '待补科目' }}</span>
+              </td>
               <td><span class="reconciliation-method-pill"><FluentIcon :name="paymentMethodIcon(row.entry.paymentMethod)" :size="12" />{{ row.entry.paymentMethod || '未选择' }}</span></td>
               <td class="reconciliation-money" :class="row.entry.amount >= 0 ? 'is-income' : 'is-expense'">{{ formatSignedMoney(row.entry.amount) }}</td>
               <td class="reconciliation-remark" :title="row.entry.remark">{{ row.entry.remark || '—' }}</td>
@@ -406,7 +434,7 @@ function typePillClass(type: string) {
       </div>
     </template>
   </Dialog>
-  <AccountReconciliationEntryDialog :visible="editorVisible" :entry="editEntry" :date="date" :method="method" :methods="methods" @close="editorVisible = false" @save="saveEntry" @special="openSpecialEditor" />
+  <AccountReconciliationEntryDialog :visible="editorVisible" :entry="editEntry" :date="date" :method="method" :methods="methods" @close="editorVisible = false" @save="saveEntry" @special="openSpecialEditor" @expense-special="openReconciliationExpense" />
 </template>
 
 <style src="../../styles/account-reconciliation.css"></style>

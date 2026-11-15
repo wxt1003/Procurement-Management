@@ -4,6 +4,8 @@ import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import EntryTypeSplitButton from './EntryTypeSplitButton.vue'
 import PaymentMethodDropdown from './PaymentMethodDropdown.vue'
+import { expenseSubtypeOf } from '../../domain/accountExpense'
+import type { ExpenseSubtype } from '../../types'
 import type { AccountEntryType } from '../../types'
 import type { ReconciliationRow } from '../../domain/accountReconciliation'
 import { reconciliationEntryIssue, reconciliationFingerprint } from '../../domain/accountReconciliation'
@@ -18,12 +20,15 @@ const emit = defineEmits<{
   next: []
   focus: []
   special: [type: '定金' | '欠款入账']
+  'expense-special': [subtype: ExpenseSubtype]
 }>()
 type Field = 'entryType' | 'subject' | 'paymentMethod' | 'amount' | 'remark'
 const selected = ref<Field | null>(null)
 const editing = ref<Field | null>(null)
 const element = ref<HTMLTableRowElement | null>(null)
 const entry = computed(() => props.row.entry)
+const expenseKind = computed(() => expenseSubtypeOf(entry.value))
+const specialExpense = computed(() => expenseKind.value === 'LOGISTICS' || expenseKind.value === 'PURCHASE')
 const issue = computed(() => reconciliationEntryIssue(entry.value))
 const billPrefix = computed(() => `${saleOrderPrefix(entry.value)}-${matchFullBillNo(entry.value.subject)?.[2] || entry.value.date.replace(/-/g, '')}-`)
 const billSuffix = computed(() => matchFullBillNo(entry.value.subject)?.[3] || '')
@@ -54,12 +59,19 @@ async function changeType(type: AccountEntryType) {
   if (props.disabled) return
   if (type === '定金' || type === '欠款入账') { emit('special', type); return }
   if (type === entry.value.entryType) return
-  update({ entryType: type, subject: '', debtLedgerId: null, depositId: null, linkedDeposit: undefined })
+  update({ entryType: type, expenseSubtype: type === '费用' ? 'DAILY' : null, purchaseRecordId: null, purchasePayment: undefined, trackingNumbers: [], subject: '', debtLedgerId: null, depositId: null, linkedDeposit: undefined })
   await nextTick()
   void focus('subject')
 }
+async function changeExpenseSubtype(subtype: ExpenseSubtype) {
+  if (props.disabled) return
+  if (subtype === 'LOGISTICS' || subtype === 'PURCHASE') { emit('expense-special', subtype); return }
+  if (expenseKind.value === subtype) return
+  update({entryType:'费用', expenseSubtype:subtype, purchaseRecordId:null, purchasePayment:undefined, trackingNumbers:[], subject:'', debtLedgerId:null, depositId:null, linkedDeposit:undefined})
+  await nextTick(); void focus('subject')
+}
 function showEditor(field: Field) {
-  if (field === 'amount' && entry.value.entryType === '定金') return false
+  if (field === 'amount' && (entry.value.entryType === '定金' || expenseKind.value === 'PURCHASE')) return false
   return !props.disabled && (editing.value === field || (field === 'amount' ? !entry.value.amount : field === 'subject' ? !entry.value.subject : false))
 }
 async function focus(field: Field) {
@@ -69,6 +81,7 @@ async function focus(field: Field) {
     emit('special', entry.value.entryType as '定金' | '欠款入账')
     return
   }
+  if (specialExpense.value && (field === 'subject' || expenseKind.value === 'PURCHASE' && (field === 'amount' || field === 'paymentMethod'))) { emit('expense-special', expenseKind.value!); return }
   selected.value = field
   editing.value = field
   await nextTick()
@@ -94,11 +107,14 @@ defineExpose({ focus })
     <td><span class="reconciliation-change-tag tag-new" :title="issue">{{ issue ? '待补全' : '+新增' }}</span></td>
     <td class="reconciliation-muted">#{{ index + 1 }}</td>
     <td data-field="entryType">
-      <EntryTypeSplitButton :type="entry.entryType" :selected="selected === 'entryType'" :disabled="disabled"
-        @select="selected = 'entryType'" @change="changeType" @click-main="focus('subject')" @dblclick-main="focus('subject')" />
+      <EntryTypeSplitButton :type="entry.entryType" :expense-subtype="entry.expenseSubtype" :selected="selected === 'entryType'" :disabled="disabled"
+        @select="selected = 'entryType'" @change="changeType" @expense-change="changeExpenseSubtype" @click-main="focus('subject')" @dblclick-main="focus('subject')" />
     </td>
     <td data-field="subject" class="reconciliation-entry-subject">
-      <button v-if="entry.entryType === '欠款入账' || entry.entryType === '定金'" type="button" class="reconciliation-cell-view" :disabled="disabled" :title="entry.subject" @click="focus('subject')">
+      <button v-if="specialExpense" type="button" class="reconciliation-cell-view logistics-ledger-subject" :disabled="disabled" :title="entry.subject" @click="focus('subject')">
+        <span class="logistics-ledger-label">{{ entry.subject || (expenseKind === 'LOGISTICS' ? '录入物流单号' : '选择调货记录') }}</span><span v-if="expenseKind === 'LOGISTICS'" class="logistics-ledger-count">{{ entry.trackingNumbers?.length || 0 }}个单号</span>
+      </button>
+      <button v-else-if="entry.entryType === '欠款入账' || entry.entryType === '定金'" type="button" class="reconciliation-cell-view" :disabled="disabled" :title="entry.subject" @click="focus('subject')">
         <FluentIcon :name="entry.entryType === '定金' ? 'money' : 'link'" :size="12" />
         {{ entry.subject || (entry.entryType === '定金' ? '录入定金信息' : '选择欠款地址') }}
       </button>
@@ -113,7 +129,7 @@ defineExpose({ focus })
     </td>
     <td data-field="paymentMethod">
       <PaymentMethodDropdown :method="entry.paymentMethod" :options="methods" :selected="selected === 'paymentMethod'" :disabled="disabled"
-        @select="selected = 'paymentMethod'" @change="entry.entryType === '定金' ? emit('special', '定金') : update({ paymentMethod: $event })" />
+        @select="selected = 'paymentMethod'" @change="expenseKind === 'PURCHASE' ? emit('expense-special', 'PURCHASE') : entry.entryType === '定金' ? emit('special', '定金') : update({ paymentMethod: $event })" />
     </td>
     <td data-field="amount" class="reconciliation-money" :class="entry.amount >= 0 ? 'is-income' : 'is-expense'">
       <InputNumber v-if="showEditor('amount')" :model-value="entry.amount || null" aria-label="补录金额，收入为正，支出为负" placeholder="0.00" locale="zh-CN"

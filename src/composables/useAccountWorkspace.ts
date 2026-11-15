@@ -1,3 +1,9 @@
+import { createAccountExpenses } from './account/expenses'
+import type { ExpenseDraftOptions } from './account/expenses'
+import { expenseSubtypeOf } from '../domain/accountExpense'
+import type { ExpenseSubtype } from '../types'
+import { isPurchasePaymentRow } from './account/entryRules'
+import { useWarehouseSwitchGuard } from './useCurrentWarehouse'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import type { InjectionKey } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
@@ -12,6 +18,7 @@ import {
   getPaymentBalancesBeforeDate,
   reorderAccountEntries as reorderAccountEntriesCommand,
   saveAccountEntry,
+  saveAccountPurchasePayments,
 } from '../services/accountService'
 import { ApiError } from '../services/api'
 import { errMsg } from '../utils/errors'
@@ -62,7 +69,7 @@ const { confirm } = useConfirmDialog()
  * 没有「编辑每日流水 / 定金」权限 = 只读：格子不进编辑、不加行、不删行、不排序、不开定金 / 欠款弹窗，也不自动保存。
  * 权限还没取回来时也按只读，免得先让人改、取回来才发现存不进去
  */
-const { canEditAccount } = usePermissions()
+const { canEditAccount, canEditPurchase } = usePermissions()
 const readOnly = computed(() => !canEditAccount.value)
 const selectedDate = ref(new Date())
 const accountSubView = ref<AccountSubView>('entries')
@@ -229,6 +236,7 @@ const incomeRowCount = computed(() => validRows.value.filter(r => Number(r.amoun
 const expenseRowCount = computed(() => validRows.value.filter(r => Number(r.amount || 0) < 0).length)
 const incompleteRowCount = computed(() => rows.value.filter(isIncompleteRow).length)
 const reconciliation = createReconciliation({
+  canInteract: () => !expenses.expenseEditorVisible.value,
   activeDate, readOnly, paymentMethods,
   flush: () => flushAutoSave(true),
   applySnapshot: (snapshot, opening) => {
@@ -240,6 +248,44 @@ const reconciliation = createReconciliation({
   },
   onClose: () => accountSync.refreshIfNeeded(),
 })
+const expenses = createAccountExpenses({ readOnly, canEditPurchase, rows, paymentMethods,
+  flush: () => flushAutoSave(true), changed: scheduleAutoSave, commitPayments: commitExpensePayments,
+  onClose: () => accountSync.refreshIfNeeded(),
+})
+const { expenseEditorVisible, expenseBusy } = expenses
+useWarehouseSwitchGuard(() => expenseEditorVisible.value ? '请先完成或取消费用登记' : false)
+async function openExpenseEditor(row: EntryRow, subtype: ExpenseSubtype, options?: ExpenseDraftOptions) {
+  try { await expenses.openExpenseEditor(row, subtype, options) }
+  catch (error) { toast.add({severity:'warn',summary:errMsg(error),life:3500}) }
+}
+function handleExpenseSubtypeChange(row: EntryRow, subtype: ExpenseSubtype) {
+  if (readOnly.value || isSalesPaymentRow(row) || isPurchasePaymentRow(row)) return
+  const apply = () => {
+    if (subtype === 'PURCHASE' || subtype === 'LOGISTICS') { void openExpenseEditor(row, subtype); return }
+    if (row.entryType !== '费用' || expenseSubtypeOf(row) !== subtype) {
+      row.subject = ''; row.depositId = null; row.linkedDeposit = undefined; row.debtLedgerId = null
+      row.entryType = '费用'; row.expenseSubtype = subtype; row.purchaseRecordId = null; row.purchasePayment = undefined; row.trackingNumbers = []
+      scheduleAutoSave()
+    }
+  }
+  if (row.entryType === '定金') {
+    confirm.require({header:'更改定金类型',message:'更改类型后将同步删除这条流水对应的待抵扣定金，确认继续？',accept:apply,rejectLabel:'取消',acceptLabel:'确认更改'})
+  } else apply()
+}
+async function commitExpensePayments(drafts: AccountEntryDraft[], commandId: string) {
+  const date = activeDate.value
+  await flushAutoSave(true)
+  await saveQueue.run(date, async () => {
+    const saved = await saveAccountPurchasePayments(date, drafts, commandId, accountDatabaseGeneration.value)
+    if (activeDate.value !== date) return
+    accountDatabaseGeneration.value = saved.databaseGeneration
+    // The modal blocks further editing and flush above completes all local edits before replacing the day.
+    replaceRows(mapSavedRows(saved.rows), date, true)
+    const first = rows.value.find(row => row.syncKey === drafts[0]?.syncKey)
+    if (first) focusAndFlashRow(first)
+    toast.add({severity:'success',summary:`已回填 ${drafts.length} 条货款流水`,life:3000})
+  }, () => false)
+}
 const currentSnapshot = computed(() => serializeRows(activeDate.value))
 const hasPendingChanges = computed(() => currentSnapshot.value !== savedSnapshot.value)
 const {
@@ -255,7 +301,7 @@ const {
   handleSubjectCellDblClick,
   focusRowRemark,
   focusEntryCell,
-} = createEntryCells({ addRow, hasPendingChanges, openDebtOrderDialog, openDepositDialog, readOnly, rows, scheduleAutoSave })
+} = createEntryCells({ openExpenseEditor, addRow, hasPendingChanges, openDebtOrderDialog, openDepositDialog, readOnly, rows, scheduleAutoSave })
 const hasSaveConflict = computed(() => [
   'ENTRY_EDIT_CONFLICT',
   'ENTRY_DATE_CONFLICT',
@@ -361,7 +407,7 @@ function commitBillSubject(row: EntryRow) {
 }
 
 async function updateEntryPaymentMethod(row: EntryRow, paymentMethod: string) {
-  if (readOnly.value || row.paymentMethod === paymentMethod || isSalesPaymentRow(row)) return
+  if (readOnly.value || row.paymentMethod === paymentMethod || isSalesPaymentRow(row) || isPurchasePaymentRow(row)) return
   if (row.entryType === '定金') {
     void openDepositDialog(row)
     return
@@ -371,7 +417,7 @@ async function updateEntryPaymentMethod(row: EntryRow, paymentMethod: string) {
 }
 
 async function handleEntryTypeChange(row: EntryRow, entryType: AccountEntryType) {
-  if (readOnly.value || isSalesPaymentRow(row)) return
+  if (readOnly.value || isSalesPaymentRow(row) || isPurchasePaymentRow(row)) return
   const changed = row.entryType !== entryType
   const previousType = row.entryType
   if (changed && entryType === '定金') {
@@ -401,6 +447,7 @@ async function handleEntryTypeChange(row: EntryRow, entryType: AccountEntryType)
   }
   if (changed && isSettlementEntryType(previousType)) releaseSalesSettlementDeposit(row)
   row.entryType = entryType
+  if (changed) { row.expenseSubtype = entryType === '费用' ? 'DAILY' : null; row.purchaseRecordId = null; row.purchasePayment = undefined; row.trackingNumbers = [] }
   if (changed) {
     row.subject = ''
     row.debtLedgerId = null
@@ -497,7 +544,11 @@ function normalizeRow(row: EntryRow, date: string): AccountEntryDraft {
     sortOrder: row.sortOrder,
     date,
     direction: (Number(row.amount || 0) >= 0 ? 'INCOME' : 'EXPENSE') as AccountDirection,
-    entryType: row.entryType ?? '费用',
+    entryType: row.entryType === '成本' ? '费用' : row.entryType ?? '费用',
+    expenseSubtype: expenseSubtypeOf(row),
+    purchaseRecordId: row.entryType === '费用' ? row.purchaseRecordId ?? null : null,
+    trackingNumbers: expenseSubtypeOf(row) === 'LOGISTICS' ? [...(row.trackingNumbers ?? [])] : [],
+    purchasePayment: expenseSubtypeOf(row) === 'PURCHASE' ? row.purchasePayment : undefined,
     subject: isBillEntryType(row.entryType) ? normalizeBillSubject(row.subject, date, row) : row.subject,
     paymentMethod: row.paymentMethod,
     depositId: row.entryType === '定金' ? rowDepositId(row) : null,
@@ -1010,7 +1061,7 @@ function waitUntil(predicate: () => boolean, timeoutMs: number) {
 
 /** 日报对账入口：只打开并定位原流水，补记仍由用户在现有提醒里处理。 */
 async function openReportAccountEntry(date: string, entryId: number | null) {
-  if (reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
+  if (expenseEditorVisible.value || reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
     toast.add({ severity: 'warn', summary: '请先完成或取消当前编辑', life: 2600 })
     return false
   }
@@ -1139,6 +1190,11 @@ async function removeRow(row: EntryRow) {
     removeSalesPaymentRow(row)
     return
   }
+  if (isPurchasePaymentRow(row)) {
+    if (!canEditPurchase.value) { toast.add({severity:'warn',summary:'撤销货款需要编辑进货管理权限',life:3000}); return }
+    confirm.require({header:'撤销货款登记',message:'删除后将撤销对应调货的付款或退款，恢复为未付款或待退款。同批其他记录不受影响。',accept:()=>removeEntryRowOnly(row),acceptLabel:'确认撤销',rejectLabel:'取消'})
+    return
+  }
   if (row.entryType !== '定金') {
     if (isSettlementEntryType(row.entryType) && row.settlementDepositId) releaseSalesSettlementDeposit(row)
     removeEntryRowOnly(row)
@@ -1214,6 +1270,7 @@ async function removeRow(row: EntryRow) {
 
 function handleBeforeUnload(event: BeforeUnloadEvent) {
   if (!hasPendingChanges.value
+    && !expenseEditorVisible.value
     && !saving.value
     && !depositDialogVisible.value
     && !debtOrderDialogVisible.value
@@ -1332,10 +1389,10 @@ function scheduleMissingEntriesRefresh() {
 }
 
 const accountSync = useDataSyncRefresh(
-  ['account', 'deposits', 'settings', 'debt-ledgers'],
+  ['account', 'purchases', 'deposits', 'settings', 'debt-ledgers'],
   refreshAccountData,
   {
-    canRefresh: () => !reconciliation.visible.value && !reconciliation.opening.value && !hasPendingChanges.value
+    canRefresh: () => !expenseEditorVisible.value && !expenseBusy.value && !reconciliation.visible.value && !reconciliation.opening.value && !hasPendingChanges.value
       && !saving.value
       && !loading.value
       && !depositDialogVisible.value
@@ -1386,6 +1443,7 @@ watch(hasPendingChanges, pending => {
 })
 
 watch(selectedDate, () => {
+  if (expenseEditorVisible.value) { if (dateToIso(selectedDate.value) !== activeDate.value) selectedDate.value = new Date(`${activeDate.value}T00:00:00`); return }
   void loadDay()
 })
 
@@ -1395,6 +1453,7 @@ watch(accountSubView, (view) => {
 
   return {
     reconciliation,
+    ...expenses, openExpenseEditor, handleExpenseSubtypeChange,
     ...missingAccountEntries,
     openReportAccountEntry,
     selectedDate,

@@ -5,6 +5,7 @@
  * expectedDatabaseGeneration（库世代号）。commandId + 请求哈希做幂等回执。
  * 本模块是 money/ 的最上层，可以 import 这一目录下的任何模块。
  */
+import { reconcileAccountExpenses, syncTrackingNumbers, readTrackingNumbers } from './accountExpenses'
 import crypto from 'node:crypto'
 import {
   type AccountEntryInput,
@@ -57,13 +58,11 @@ import { guardSalesPaymentEntries, revertSalesPayments } from './salesPaymentEnt
 export function getAccountEntriesByDate(db: AppDatabase, date: unknown) {
   const cleanDate = normalizeIsoDate(date)
   return (db.prepare(`
-    SELECT id, sync_key, date, direction, entry_type, subject, payment_method, deposit_id, debt_ledger_id,
-           order_amount_cents, settlement_deposit_id, deposit_deduction_cents, write_off_amount_cents,
-           amount_cents, remark, version, sort_order, created_at, updated_at
+    SELECT *
     FROM account_entries
     WHERE date = ?
     ORDER BY sort_order ASC, id ASC
-  `).all(cleanDate) as Record<string, unknown>[]).map(rowToAccountEntry)
+  `).all(cleanDate) as Record<string, unknown>[]).map(row => rowToAccountEntry(row, db))
 }
 
 export function getAccountEntriesSnapshot(db: AppDatabase, date: unknown) {
@@ -377,6 +376,34 @@ export interface AccountSaveTestHooks {
   afterReconcile?: () => void
 }
 
+/** Batch insert/update with one receipt; unrelated day rows are read inside the transaction. */
+export function saveAccountPurchasePayments(db: AppDatabase, date: unknown, entries: unknown, commandId: unknown, generation: unknown, hooks?: AccountSaveTestHooks) {
+  const cleanDate = requireIsoDate(date, '记账日期'), command = requireCommandId(commandId)
+  const expectedGeneration = requireDatabaseGeneration(generation)
+  if (!Array.isArray(entries) || !entries.length || entries.length > 100) throw createValidationError('请选择1至100条调货记录')
+  const hash = accountCommandHash({ commandType: 'PURCHASE_PAYMENTS', date: cleanDate, entries, generation: expectedGeneration })
+  return db.transaction(() => {
+    const replay = readAccountCommandReceipt(db, command, hash)
+    if (replay) return replay
+    assertDatabaseGeneration(db, expectedGeneration)
+    const snapshot = getAccountEntriesSnapshot(db, cleanDate)
+    const targets = new Set<string>()
+    for (const raw of entries) {
+      if (!raw || typeof raw !== 'object' || raw.entryType !== '费用' || raw.expenseSubtype !== 'PURCHASE') throw createValidationError('货款流水格式无效')
+      const key = requireAccountSyncKey(raw.syncKey)
+      if (targets.has(key)) throw createValidationError('货款流水标识重复')
+      targets.add(key)
+      const existing = db.prepare('SELECT date, version FROM account_entries WHERE sync_key = ?').get(key) as {date: string, version: number} | undefined
+      if (existing ? existing.date !== cleanDate || existing.version !== Number(raw.version) : Number(raw.version ?? 0) !== 0) throw createConflictError('目标流水已修改，请重新载入', 'ENTRY_EDIT_CONFLICT')
+    }
+    const desired = [...snapshot.rows.filter(row => !targets.has(row.syncKey)), ...entries]
+      .map((row, sortOrder) => ({ ...row, sortOrder, orderAmount: null, settlementDepositId: null, depositDeduction: 0, writeOffAmount: 0 }))
+    const saved = saveAccountEntriesForDate(db, cleanDate, desired, snapshot.revision, `${command}:rows`, expectedGeneration, hooks)
+    writeAccountCommandReceipt(db, command, 'PURCHASE_PAYMENTS', hash, saved)
+    return saved
+  })()
+}
+
 export function saveAccountEntriesForDate(
   db: AppDatabase,
   date: unknown,
@@ -426,6 +453,7 @@ export function saveAccountEntriesForDate(
       .all(cleanDate) as Array<Record<string, unknown>>
     const revertedOrderIds = guardSalesPaymentEntries(previousRows, normalized)
 
+    reconcileAccountExpenses(db, previousRows, normalized)
     reconcileLinkedDeposits(db, cleanDate, previousRows, normalized)
     reconcileSettlementDeposits(db, cleanDate, previousRows, normalized)
     // 欠款入账只用于生成地址账本待办，不再自动写入 debt_transactions。
@@ -511,7 +539,7 @@ export function patchAccountEntry(
     const desiredEntries: ReturnType<typeof rowToAccountEntry>[] = previousRows
       .filter(row => String(row.sync_key ?? '') !== cleanSyncKey)
       .map(row => ({
-        ...rowToAccountEntry(row),
+        ...rowToAccountEntry(row, db),
         orderAmount: null,
         settlementDepositId: null,
         depositDeduction: 0,
@@ -523,6 +551,7 @@ export function patchAccountEntry(
     // patch 只动一行，不会删行；这里只为拦下对销售单收款流水的修改
     guardSalesPaymentEntries(previousRows, normalized)
 
+    reconcileAccountExpenses(db, previousRows, normalized)
     reconcileLinkedDeposits(db, cleanDate, previousRows, normalized)
     reconcileSettlementDeposits(db, cleanDate, previousRows, normalized)
     // 欠款入账只用于生成地址账本待办，不再自动写入 debt_transactions。
@@ -538,7 +567,7 @@ export function patchAccountEntry(
     if (!savedRow) throw new Error('流水保存后未找到目标记录')
     const target = normalized.find(row => row.syncKey === cleanSyncKey)
     const result = {
-      row: rowToAccountEntry(savedRow),
+      row: rowToAccountEntry(savedRow, db),
       revision: getAccountEntriesRevision(db, cleanDate),
       databaseGeneration: getDatabaseGeneration(db),
       affectedDeposits: getActiveDepositRecords(db, [
@@ -588,7 +617,7 @@ export function deleteAccountEntry(
     const desiredEntries: ReturnType<typeof rowToAccountEntry>[] = previousRows
       .filter(row => String(row.sync_key ?? '') !== cleanSyncKey)
       .map(row => ({
-        ...rowToAccountEntry(row),
+        ...rowToAccountEntry(row, db),
         orderAmount: null,
         settlementDepositId: null,
         depositDeduction: 0,
@@ -597,6 +626,7 @@ export function deleteAccountEntry(
     const normalized = normalizeAccountEntriesForDate(cleanDate, desiredEntries)
     const revertedOrderIds = guardSalesPaymentEntries(previousRows, normalized)
 
+    reconcileAccountExpenses(db, previousRows, normalized)
     reconcileLinkedDeposits(db, cleanDate, previousRows, normalized)
     reconcileSettlementDeposits(db, cleanDate, previousRows, normalized)
     // 欠款入账只用于生成地址账本待办，不再自动写入 debt_transactions。
@@ -786,6 +816,7 @@ export function applyAccountDayRows(
   rows: NormalizedAccountEntry[],
   now: string,
 ) {
+  for (const previous of previousRows) previous.trackingNumbers = readTrackingNumbers(db, Number(previous.id))
   const previousByKey = new Map(previousRows.map(row => [String(row.sync_key ?? ''), row]))
   const desiredKeys = new Set(rows.map(row => row.syncKey))
   const insert = db.prepare(`
@@ -813,6 +844,7 @@ export function applyAccountDayRows(
         row.depositDeductionCents, row.writeOffAmountCents, row.amountCents, row.remark,
         row.sortOrder, now, now,
       )
+      db.prepare('UPDATE account_entries SET expense_subtype = ?, purchase_record_id = ? WHERE sync_key = ?').run(row.expenseSubtype ?? '', row.purchaseRecordId, row.syncKey)
       continue
     }
     if (accountEntryRowMatches(previous, row)) continue
@@ -823,12 +855,14 @@ export function applyAccountDayRows(
       settlement.writeOffAmountCents, row.amountCents, row.remark, row.sortOrder,
       preservedPaymentReminderIgnore(previous, row), now, row.syncKey, date,
     )
+    db.prepare('UPDATE account_entries SET expense_subtype = ?, purchase_record_id = ? WHERE sync_key = ?').run(row.expenseSubtype ?? '', row.purchaseRecordId, row.syncKey)
   }
 
   for (const previous of previousRows) {
     const syncKey = String(previous.sync_key ?? '')
     if (!desiredKeys.has(syncKey)) db.prepare('DELETE FROM account_entries WHERE id = ?').run(Number(previous.id))
   }
+  syncTrackingNumbers(db, rows)
 }
 
 /**
@@ -850,6 +884,9 @@ export function accountEntryRowMatches(previous: Record<string, unknown>, row: N
   const nullableInteger = (value: unknown) => value == null ? null : Number(value)
   return String(previous.direction ?? '') === row.direction
     && String(previous.entry_type ?? '') === row.entryType
+    && String(previous.expense_subtype ?? '') === (row.expenseSubtype ?? '')
+    && nullableInteger(previous.purchase_record_id) === row.purchaseRecordId
+    && JSON.stringify(previous.trackingNumbers ?? []) === JSON.stringify(row.trackingNumbers)
     && String(previous.subject ?? '') === row.subject
     && String(previous.payment_method ?? '') === row.paymentMethod
     && nullableInteger(previous.deposit_id) === row.depositId

@@ -1,0 +1,1794 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIO DataCenter — 登录工作台</title>
+  <style>
+    :root {
+      /* Framed sheet tokens mapped to AIO DataCenter brand palette */
+      --ground: #eef2f7;          /* low-chroma slate-blue frame tinted from #0F6CBD */
+      --surface: #ffffff;         /* main white work sheet */
+      --raised: #f6f8fb;          /* subtle inner well / hover fill */
+      --active: #e4ebf4;          /* active segmented / nav pill */
+      --border: #dce3ec;          /* sheet edge (~1.25:1 on white) */
+      --rule: #edf1f6;            /* internal row rules */
+      --control: #cbd5e1;         /* input and secondary button borders */
+
+      --text: #0f172a;            /* primary ink */
+      --muted: #475569;           /* secondary copy (>= 7:1 on white) */
+      --faint: #576374;           /* meta and placeholders (>= 5.4:1 on white, >= 4.7:1 on #eef2f7) */
+
+      --accent: #0f6cbd;          /* AIO DataCenter Fluent Communication Blue */
+      --accent-hover: #115ea3;
+      --accent-pressed: #0c4b85;
+      --accent-tint: #ebf3fc;
+      --accent-ink: #ffffff;
+
+      --positive: #15803d;
+      --pill-positive-bg: #dcfce7;
+      --pill-positive-ink: #064e3b;
+
+      --negative: #b91c1c;
+      --pill-negative-bg: #fee2e2;
+      --pill-negative-ink: #7f1d1d;
+
+      --warning: #92400e;
+      --pill-warning-bg: #fef3c7;
+      --pill-warning-ink: #78350f;
+
+      --pill-neutral-bg: #e2e8f0;
+      --pill-neutral-ink: #334155;
+
+      --font: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+      --fs-title: 24px;
+      --fs-section: 16px;
+      --fs-body: 14px;
+      --fs-meta: 13px;
+      --fs-small: 12px;
+
+      --radius-sheet: 16px;
+      --radius-panel: 8px;
+      --radius-control: 6px;
+
+      --titlebar-h: 44px;
+      --rail-w: 368px;
+      --sheet-inset: 8px;
+
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --t-press: 120ms;
+      --t-hover: 150ms;
+      --t-ui: 200ms;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100svh;
+      background-color: var(--ground);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: var(--fs-body);
+      line-height: 20px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, p, ul, ol, dl, dd {
+      margin: 0;
+    }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+
+    .num {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── Electron Frameless Shell (L-shaped tinted frame + inset white sheet) ── */
+    .desktop-stage {
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--ground);
+    }
+
+    /* Restored window preview mode when user clicks Restore/Maximize in demo */
+    .desktop-stage.is-windowed {
+      padding: 24px;
+      align-items: center;
+      justify-content: center;
+      background-color: #dde4ee;
+    }
+
+    .desktop-stage.is-windowed .app-window {
+      width: 100%;
+      max-width: 1120px;
+      min-height: 680px;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      overflow: hidden;
+      background-color: var(--ground);
+    }
+
+    .app-window {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 100svh;
+      background-color: var(--ground);
+    }
+
+    .desktop-stage.is-windowed .app-window {
+      min-height: 680px;
+      flex: 0 1 auto;
+    }
+
+    /* ── Top Titlebar (no rule between titlebar and left rail) ── */
+    .titlebar {
+      height: var(--titlebar-h);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-left: 20px;
+      background-color: var(--ground);
+      user-select: none;
+      -webkit-app-region: drag;
+    }
+
+    .titlebar-identity {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+      display: block;
+    }
+
+    .titlebar-name {
+      font-size: var(--fs-body);
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .titlebar-scope {
+      font-size: var(--fs-meta);
+      color: var(--faint);
+    }
+
+    .titlebar-right {
+      display: flex;
+      align-items: center;
+      height: 100%;
+      -webkit-app-region: no-drag;
+    }
+
+    .mobile-version-tag {
+      display: none;
+    }
+
+    .win-controls {
+      display: flex;
+      align-items: stretch;
+      height: 100%;
+    }
+
+    .win-btn {
+      width: 46px;
+      height: 100%;
+      border: 0;
+      padding: 0;
+      background-color: transparent;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color var(--t-hover) ease, color var(--t-hover) ease;
+    }
+
+    .win-btn:hover {
+      background-color: var(--active);
+      color: var(--text);
+    }
+
+    .win-btn:focus-visible {
+      outline-offset: -3px;
+    }
+
+    .win-btn--close:hover {
+      background-color: var(--negative);
+      color: #ffffff;
+    }
+
+    /* ── Main Framed Layout ── */
+    .shell-body {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: var(--rail-w) minmax(0, 1fr);
+    }
+
+    /* ── Left Tinted Frame Rail ── */
+    .context-rail {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 20px 24px 20px 20px;
+      background-color: var(--ground);
+    }
+
+    .rail-top {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .product-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .product-lockup {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .product-mark-lg {
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+
+    .product-title {
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: -0.015em;
+    }
+
+    .product-desc {
+      font-size: var(--fs-body);
+      line-height: 21px;
+      color: var(--muted);
+    }
+
+    /* Signature Product Element: Node & Protocol Readiness Ledger */
+    .readiness-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .readiness-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .readiness-title {
+      font-size: var(--fs-meta);
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 24px;
+      padding: 0 10px;
+      border-radius: 999px;
+      font-size: var(--fs-meta);
+      font-weight: 500;
+      white-space: nowrap;
+      background-color: var(--pill-neutral-bg);
+      color: var(--pill-neutral-ink);
+    }
+
+    .status-pill.is-ok {
+      background-color: var(--pill-positive-bg);
+      color: var(--pill-positive-ink);
+    }
+
+    .status-pill.is-checking {
+      background-color: var(--accent-tint);
+      color: var(--accent-pressed);
+    }
+
+    .status-pill.is-version-mismatch {
+      background-color: var(--pill-warning-bg);
+      color: var(--pill-warning-ink);
+    }
+
+    .status-pill.is-unreachable {
+      background-color: var(--pill-negative-bg);
+      color: var(--pill-negative-ink);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background-color: currentColor;
+      flex-shrink: 0;
+    }
+
+    .ledger-card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-panel);
+      overflow: hidden;
+    }
+
+    .ledger-list {
+      display: grid;
+    }
+
+    .ledger-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      font-size: var(--fs-body);
+    }
+
+    .ledger-row + .ledger-row {
+      border-top: 1px solid var(--rule);
+    }
+
+    .ledger-key {
+      color: var(--faint);
+      font-size: var(--fs-meta);
+      flex-shrink: 0;
+    }
+
+    .ledger-val {
+      color: var(--text);
+      font-weight: 500;
+      text-align: right;
+      word-break: break-all;
+    }
+
+    .ledger-val.is-warn {
+      color: var(--warning);
+    }
+
+    .ledger-val.is-error {
+      color: var(--negative);
+    }
+
+    .readiness-summary {
+      font-size: var(--fs-meta);
+      line-height: 20px;
+      color: var(--muted);
+    }
+
+    .readiness-summary.is-warn {
+      color: var(--warning);
+    }
+
+    .readiness-summary.is-error {
+      color: var(--negative);
+    }
+
+    .rail-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* ── Secondary & Ghost Controls ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--control);
+      background-color: var(--surface);
+      color: var(--text);
+      font-size: var(--fs-meta);
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color var(--t-hover) ease, border-color var(--t-hover) ease, transform var(--t-press) var(--ease-out);
+    }
+
+    .btn:hover:not(:disabled) {
+      background-color: var(--raised);
+      border-color: #94a3b8;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      border-color: transparent;
+      color: var(--accent-ink);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--accent-hover);
+      border-color: transparent;
+    }
+
+    .btn-primary:active:not(:disabled) {
+      background-color: var(--accent-pressed);
+    }
+
+    /* ── Rail Footer & Demo State Switcher ── */
+    .rail-footer {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .demo-switcher-label {
+      font-size: var(--fs-meta);
+      color: var(--faint);
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 2px;
+      padding: 2px;
+      border-radius: var(--radius-panel);
+      background-color: #e2e8f0;
+    }
+
+    .segmented button {
+      height: 30px;
+      padding: 0 6px;
+      border: 0;
+      border-radius: var(--radius-control);
+      background-color: transparent;
+      color: var(--muted);
+      font-size: var(--fs-meta);
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color var(--t-hover) ease, color var(--t-hover) ease;
+    }
+
+    .segmented button:hover {
+      color: var(--text);
+    }
+
+    .segmented button[aria-pressed="true"] {
+      background-color: var(--surface);
+      color: var(--text);
+    }
+
+    .rail-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--fs-meta);
+      color: var(--faint);
+    }
+
+    /* ── Main White Sheet (inset 8px from right and bottom edges, 16px corners, 1px edge, NO shadow) ── */
+    .work-sheet {
+      margin: 0 var(--sheet-inset) var(--sheet-inset) 0;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sheet);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .sheet-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 32px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .sheet-breadcrumb {
+      font-size: var(--fs-meta);
+      color: var(--faint);
+    }
+
+    .sheet-topbar-meta {
+      font-size: var(--fs-meta);
+      color: var(--faint);
+    }
+
+    .sheet-topbar-mobile-actions {
+      display: none;
+    }
+
+    .sheet-content {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(320px, 400px) minmax(260px, 380px);
+      align-items: center;
+      justify-content: center;
+      gap: 64px;
+      padding: 36px 48px 44px;
+    }
+
+    /* ── Login Column ── */
+    .auth-column {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .auth-header {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .auth-header h1 {
+      font-size: var(--fs-title);
+      line-height: 30px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .auth-header p {
+      font-size: var(--fs-body);
+      line-height: 21px;
+      color: var(--muted);
+    }
+
+    .auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .field-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .field label {
+      font-size: var(--fs-body);
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .capslock-badge {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      font-size: var(--fs-small);
+      font-weight: 500;
+      color: var(--warning);
+    }
+
+    .capslock-badge.is-visible {
+      display: inline-flex;
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      height: 40px;
+      border: 1px solid var(--control);
+      border-radius: var(--radius-control);
+      background-color: var(--surface);
+      padding: 0 6px 0 12px;
+      transition: border-color var(--t-hover) ease, background-color var(--t-hover) ease;
+    }
+
+    .input-wrap:hover:not(.is-disabled):not(:focus-within) {
+      border-color: #94a3b8;
+    }
+
+    .input-wrap:focus-within {
+      border-color: var(--accent);
+      outline: 2px solid var(--accent-tint);
+      outline-offset: 0;
+    }
+
+    .input-wrap.is-disabled {
+      background-color: var(--raised);
+      cursor: not-allowed;
+    }
+
+    .input-icon {
+      color: var(--faint);
+      margin-right: 8px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+    }
+
+    .input-wrap:focus-within .input-icon {
+      color: var(--accent);
+    }
+
+    .input-control {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      border: 0;
+      outline: none;
+      background-color: transparent;
+      color: var(--text);
+      font-size: var(--fs-body);
+    }
+
+    .input-control::placeholder {
+      color: var(--faint);
+    }
+
+    .input-affix {
+      width: 30px;
+      height: 30px;
+      border: 0;
+      padding: 0;
+      border-radius: 4px;
+      background-color: transparent;
+      color: var(--faint);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color var(--t-hover) ease, color var(--t-hover) ease;
+    }
+
+    .input-affix:hover {
+      background-color: var(--raised);
+      color: var(--text);
+    }
+
+    .input-affix[hidden] {
+      display: none;
+    }
+
+    .form-options {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+      font-size: var(--fs-body);
+      color: var(--muted);
+    }
+
+    .checkbox-native {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .text-action {
+      border: 0;
+      padding: 2px 0;
+      background-color: transparent;
+      color: var(--muted);
+      font-size: var(--fs-body);
+      cursor: pointer;
+      text-decoration: underline;
+      text-decoration-color: transparent;
+      text-underline-offset: 3px;
+      transition: color var(--t-hover) ease, text-decoration-color var(--t-hover) ease;
+    }
+
+    .text-action:hover {
+      color: var(--accent);
+      text-decoration-color: currentColor;
+    }
+
+    .inline-notice {
+      padding: 10px 12px;
+      border-radius: var(--radius-control);
+      background-color: var(--raised);
+      border: 1px solid var(--border);
+      font-size: var(--fs-small);
+      line-height: 18px;
+      color: var(--muted);
+    }
+
+    .inline-notice[hidden] {
+      display: none;
+    }
+
+    .auth-alert {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: var(--radius-control);
+      background-color: var(--pill-negative-bg);
+      color: var(--pill-negative-ink);
+      font-size: var(--fs-small);
+      line-height: 18px;
+    }
+
+    .auth-alert[hidden] {
+      display: none;
+    }
+
+    .auth-alert svg {
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .submit-btn {
+      height: 40px;
+      margin-top: 4px;
+      width: 100%;
+      font-size: var(--fs-body);
+      font-weight: 500;
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 999px;
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .auth-success {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 20px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-panel);
+      background-color: var(--raised);
+    }
+
+    .auth-success[hidden] {
+      display: none;
+    }
+
+    .auth-success-title {
+      font-size: var(--fs-section);
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .auth-success-desc {
+      font-size: var(--fs-body);
+      color: var(--muted);
+    }
+
+    .auth-footer {
+      padding-top: 16px;
+      border-top: 1px solid var(--rule);
+      font-size: var(--fs-meta);
+      color: var(--faint);
+    }
+
+    /* ── Right Column inside White Sheet: Subject-Driven Flat Graphic + Operational Reference ── */
+    .sheet-aside {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      padding: 28px;
+      border-radius: var(--radius-panel);
+      background-color: var(--raised);
+      border: 1px solid var(--rule);
+    }
+
+    .schematic-wrap {
+      width: 100%;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      padding: 18px;
+    }
+
+    .schematic-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .aside-heading {
+      font-size: var(--fs-section);
+      line-height: 22px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .aside-copy {
+      font-size: var(--fs-body);
+      line-height: 21px;
+      color: var(--muted);
+    }
+
+    .scope-rows {
+      display: grid;
+      border-top: 1px solid var(--border);
+    }
+
+    .scope-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 0;
+      font-size: var(--fs-meta);
+    }
+
+    .scope-row + .scope-row {
+      border-top: 1px solid var(--border);
+    }
+
+    .scope-name {
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .scope-note {
+      color: var(--faint);
+      text-align: right;
+    }
+
+    /* ── Connection Settings Dialog (Floating modal only) ── */
+    dialog.conn-dialog {
+      margin: auto;
+      padding: 0;
+      width: min(480px, calc(100vw - 32px));
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background-color: var(--surface);
+      color: var(--text);
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14); /* taste-skill-ignore */
+    }
+
+    dialog.conn-dialog::backdrop {
+      background-color: rgba(15, 23, 42, 0.36);
+    }
+
+    .dialog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .dialog-head h2 {
+      font-size: var(--fs-section);
+      font-weight: 600;
+    }
+
+    .dialog-body {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 20px;
+    }
+
+    .mode-options {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .mode-option {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 12px;
+      border: 1px solid var(--control);
+      border-radius: var(--radius-control);
+      background-color: var(--surface);
+      text-align: left;
+      cursor: pointer;
+      transition: border-color var(--t-hover) ease, background-color var(--t-hover) ease;
+    }
+
+    .mode-option:hover {
+      background-color: var(--raised);
+    }
+
+    .mode-option[aria-checked="true"] {
+      border-color: var(--accent);
+      background-color: var(--accent-tint);
+    }
+
+    .mode-option-title {
+      font-size: var(--fs-body);
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .mode-option-desc {
+      font-size: var(--fs-small);
+      color: var(--muted);
+    }
+
+    .dialog-foot {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 14px 20px;
+      border-top: 1px solid var(--rule);
+      background-color: var(--raised);
+    }
+
+    /* ── Responsive Breakpoints (Tablet & Phone) ── */
+    @media (max-width: 1080px) {
+      :root {
+        --rail-w: 292px;
+      }
+
+      .sheet-content {
+        grid-template-columns: minmax(0, 400px);
+        gap: 32px;
+        padding: 32px;
+      }
+
+      .sheet-aside {
+        display: none;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .desktop-stage.is-windowed {
+        padding: 0;
+      }
+
+      .desktop-stage.is-windowed .app-window {
+        border: 0;
+        border-radius: 0;
+        min-height: 100svh;
+      }
+
+      .titlebar {
+        height: 48px;
+        padding: 0 16px;
+      }
+
+      .titlebar-scope,
+      .win-controls {
+        display: none;
+      }
+
+      .mobile-version-tag {
+        display: inline-block;
+        font-size: var(--fs-meta);
+        color: var(--faint);
+      }
+
+      .shell-body {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .context-rail {
+        display: none;
+      }
+
+      .work-sheet {
+        margin: 0;
+        border-left: 0;
+        border-right: 0;
+        border-bottom: 0;
+        border-radius: 16px 16px 0 0;
+      }
+
+      .sheet-topbar {
+        padding: 14px 20px;
+      }
+
+      .sheet-topbar-meta {
+        display: none;
+      }
+
+      .sheet-topbar-mobile-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .sheet-content {
+        grid-template-columns: minmax(0, 1fr);
+        align-items: start;
+        padding: 24px 20px 32px;
+      }
+
+      .input-wrap,
+      .submit-btn {
+        height: 44px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="desktop-stage" id="desktopStage">
+    <div class="app-window">
+      <!-- Frameless Electron Titlebar (seamless with left rail) -->
+      <header class="titlebar">
+        <div class="titlebar-identity">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="2" y="3" width="9" height="8" rx="1.5" fill="#0f6cbd" />
+            <rect x="13" y="3" width="9" height="8" rx="1.5" fill="#0f172a" />
+            <rect x="2" y="13" width="20" height="8" rx="1.5" fill="#0f172a" />
+            <rect x="5" y="16" width="8" height="2" rx="1" fill="#ffffff" />
+          </svg>
+          <span class="titlebar-name">AIO DataCenter</span>
+          <span class="titlebar-scope">桌面客户端</span>
+        </div>
+
+        <div class="titlebar-right">
+          <span class="mobile-version-tag num">v0.4.34</span>
+
+          <div class="win-controls" aria-label="窗口控制">
+            <button type="button" class="win-btn" id="winMinBtn" title="最小化" aria-label="最小化">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path d="M2 6h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+              </svg>
+            </button>
+            <button type="button" class="win-btn" id="winMaxBtn" title="切换窗口尺寸" aria-label="切换窗口尺寸">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1" stroke="currentColor" stroke-width="1.3" />
+              </svg>
+            </button>
+            <button type="button" class="win-btn win-btn--close" id="winCloseBtn" title="关闭" aria-label="关闭">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div class="shell-body">
+        <!-- Left Tinted Frame Rail -->
+        <aside class="context-rail" aria-label="节点连接与版本信息">
+          <div class="rail-top">
+            <div class="product-block">
+              <div class="product-lockup">
+                <svg class="product-mark-lg" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                  <rect x="2" y="3" width="11" height="10" rx="2" fill="#0f6cbd" />
+                  <rect x="15" y="3" width="11" height="10" rx="2" fill="#0f172a" />
+                  <rect x="2" y="15" width="24" height="10" rx="2" fill="#0f172a" />
+                  <rect x="6" y="19" width="10" height="2" rx="1" fill="#ffffff" />
+                </svg>
+                <span class="product-title">AIO DataCenter</span>
+              </div>
+              <p class="product-desc">全域进销存与经营数据中心。支持本机账套直连与局域网多终端协同。</p>
+            </div>
+
+            <!-- Product-specific Readiness Ledger -->
+            <div class="readiness-section">
+              <div class="readiness-head">
+                <span class="readiness-title">节点接入核验</span>
+                <span class="status-pill is-ok" id="railStatusPill">
+                  <span class="status-dot"></span>
+                  <span id="railStatusLabel">服务连接正常</span>
+                </span>
+              </div>
+
+              <div class="ledger-card">
+                <dl class="ledger-list">
+                  <div class="ledger-row">
+                    <dt class="ledger-key">连接模式</dt>
+                    <dd class="ledger-val" id="ledgerMode">本机直连模式</dd>
+                  </div>
+                  <div class="ledger-row">
+                    <dt class="ledger-key">服务端点</dt>
+                    <dd class="ledger-val num" id="ledgerEndpoint">127.0.0.1:3721</dd>
+                  </div>
+                  <div class="ledger-row">
+                    <dt class="ledger-key">客户端版本</dt>
+                    <dd class="ledger-val num" id="ledgerClientVer">0.4.34</dd>
+                  </div>
+                  <div class="ledger-row">
+                    <dt class="ledger-key">服务端版本</dt>
+                    <dd class="ledger-val num" id="ledgerServerVer">0.4.34</dd>
+                  </div>
+                </dl>
+              </div>
+
+              <p class="readiness-summary" id="railStatusDetail">已连接本机数据服务，可正常写入采购、库存与往来账款单据。</p>
+
+              <div class="rail-actions">
+                <button type="button" class="btn" id="railRetryBtn" hidden>重新检测</button>
+                <button type="button" class="btn" id="railConnBtn">连接设置</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Demo State Switcher (for testing all LoginView states in HTML) -->
+          <div class="rail-footer">
+            <span class="demo-switcher-label">演示节点状态切换</span>
+            <div class="segmented" role="group" aria-label="演示节点状态切换">
+              <button type="button" data-state="ok" aria-pressed="true">正常</button>
+              <button type="button" data-state="checking" aria-pressed="false">检测</button>
+              <button type="button" data-state="version-mismatch" aria-pressed="false">版本冲突</button>
+              <button type="button" data-state="unreachable" aria-pressed="false">断开</button>
+            </div>
+            <div class="rail-meta">
+              <span>登录落地页：经营分析</span>
+              <span class="num">v0.4.34</span>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Right White Sheet (Framed-Sheet Work Area) -->
+        <main class="work-sheet">
+          <div class="sheet-topbar">
+            <span class="sheet-breadcrumb">工作台认证入口</span>
+            <span class="sheet-topbar-meta">按 Enter 键快速提交登录</span>
+            <div class="sheet-topbar-mobile-actions">
+              <span class="status-pill is-ok" id="sheetStatusPill">
+                <span class="status-dot"></span>
+                <span id="sheetStatusLabel">服务连接正常</span>
+              </span>
+              <button type="button" class="btn" id="sheetConnBtn">连接设置</button>
+            </div>
+          </div>
+
+          <div class="sheet-content">
+            <!-- Authentication Form Column -->
+            <section class="auth-column" aria-labelledby="loginHeading">
+              <div class="auth-header">
+                <h1 id="loginHeading">登录工作台</h1>
+                <p>输入组织账号与密码，校验节点连接后进入业务工作台。</p>
+              </div>
+
+              <form class="auth-form" id="loginForm" novalidate>
+                <div class="field">
+                  <label for="username">用户名</label>
+                  <div class="input-wrap" id="usernameWrap">
+                    <span class="input-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                        <circle cx="8" cy="5.2" r="2.7" stroke="currentColor" stroke-width="1.4" />
+                        <path d="M2.8 13.5c.7-2.2 2.7-3.5 5.2-3.5s4.5 1.3 5.2 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                      </svg>
+                    </span>
+                    <input
+                      id="username"
+                      class="input-control"
+                      type="text"
+                      placeholder="请输入登录用户名"
+                      autocomplete="username"
+                    />
+                    <button
+                      type="button"
+                      class="input-affix"
+                      id="clearUserBtn"
+                      title="清空用户名"
+                      aria-label="清空用户名"
+                      hidden
+                    >
+                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                        <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <label for="password">密码</label>
+                    <span class="capslock-badge" id="capsLockBadge" aria-live="polite">
+                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M8 2.5L2.5 8.5h3.2V13h4.6V8.5h3.2L8 2.5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+                      </svg>
+                      <span>大写锁定已开启</span>
+                    </span>
+                  </div>
+                  <div class="input-wrap" id="passwordWrap">
+                    <span class="input-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                        <rect x="3" y="7" width="10" height="6.8" rx="1.5" stroke="currentColor" stroke-width="1.4" />
+                        <path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                      </svg>
+                    </span>
+                    <input
+                      id="password"
+                      class="input-control"
+                      type="password"
+                      placeholder="请输入登录密码"
+                      autocomplete="current-password"
+                    />
+                    <button
+                      type="button"
+                      class="input-affix"
+                      id="togglePwdBtn"
+                      title="显示密码"
+                      aria-label="显示密码"
+                    >
+                      <svg id="eyeOpenIcon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M1.6 8S4 3.5 8 3.5 14.4 8 14.4 8 12 12.5 8 12.5 1.6 8 1.6 8z" stroke="currentColor" stroke-width="1.4" />
+                        <circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.4" />
+                      </svg>
+                      <svg id="eyeClosedIcon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" hidden>
+                        <path d="M2.2 2.2l11.6 11.6M6.6 6.7a2 2 0 0 0 2.7 2.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                        <path d="M4.2 4.5C2.6 5.6 1.6 8 1.6 8S4 12.5 8 12.5c1.3 0 2.4-.4 3.4-1M10 3.9c2.5.9 4.4 4.1 4.4 4.1s-.8 1.5-2.1 2.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="form-options">
+                  <label class="checkbox-label">
+                    <input type="checkbox" class="checkbox-native" id="rememberCheckbox" />
+                    <span>记住用户名</span>
+                  </label>
+
+                  <button type="button" class="text-action" id="forgotBtn" aria-expanded="false" aria-controls="forgotNotice">
+                    忘记密码？
+                  </button>
+                </div>
+
+                <div class="inline-notice" id="forgotNotice" hidden>
+                  请联系所属组织的系统管理员，在「用户管理」中重置账号密码或解锁登录限制。
+                </div>
+
+                <div class="auth-alert" id="authError" role="alert" hidden>
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6.2" stroke="currentColor" stroke-width="1.4" />
+                    <path d="M8 4.8v3.8M8 11.2v.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                  </svg>
+                  <span id="authErrorText"></span>
+                </div>
+
+                <button type="submit" class="btn btn-primary submit-btn" id="submitBtn">
+                  <span class="spinner" id="submitSpinner" hidden></span>
+                  <span id="submitLabel">进入工作台</span>
+                </button>
+              </form>
+
+              <div class="auth-success" id="authSuccess" hidden>
+                <div>
+                  <div class="auth-success-title">身份验证通过</div>
+                  <p class="auth-success-desc" id="authSuccessDesc">已登录账号，正在跳转至经营数据分析工作台。</p>
+                </div>
+                <div>
+                  <button type="button" class="btn" id="resetDemoBtn">返回登录页继续演示</button>
+                </div>
+              </div>
+
+              <div class="auth-footer">
+                如需开通新账号或调整仓库与账款权限，请联系组织管理员。
+              </div>
+            </section>
+
+            <!-- Subject-Driven Architectural Schematic & Scope Summary -->
+            <aside class="sheet-aside" aria-label="系统协同架构">
+              <div class="schematic-wrap">
+                <svg class="schematic-svg" viewBox="0 0 320 152" fill="none" aria-label="采购入库、多仓核算与往来对账协同流程示意">
+                  <!-- Procurement Voucher Block -->
+                  <rect x="8" y="16" width="84" height="120" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" />
+                  <rect x="20" y="30" width="36" height="6" rx="2" fill="#0f6cbd" />
+                  <rect x="20" y="46" width="60" height="4" rx="1.5" fill="#94a3b8" />
+                  <rect x="20" y="58" width="52" height="4" rx="1.5" fill="#cbd5e1" />
+                  <rect x="20" y="70" width="56" height="4" rx="1.5" fill="#cbd5e1" />
+                  <rect x="20" y="92" width="60" height="28" rx="4" fill="#ebf3fc" stroke="#b4d6fa" stroke-width="1" />
+                  <rect x="28" y="103" width="28" height="5" rx="1.5" fill="#0f6cbd" />
+
+                  <!-- Flow Connector 1 -->
+                  <path d="M96 76h18" stroke="#64748b" stroke-width="1.4" stroke-linecap="round" />
+                  <path d="M110 71l5 5-5 5" stroke="#64748b" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+
+                  <!-- Multi-Warehouse Rack Block -->
+                  <rect x="118" y="16" width="84" height="120" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" />
+                  <rect x="130" y="30" width="26" height="24" rx="3" fill="#0f172a" />
+                  <rect x="164" y="30" width="26" height="24" rx="3" fill="#e2e8f0" />
+                  <rect x="130" y="64" width="26" height="24" rx="3" fill="#e2e8f0" />
+                  <rect x="164" y="64" width="26" height="24" rx="3" fill="#0f6cbd" />
+                  <rect x="130" y="98" width="60" height="22" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+                  <rect x="138" y="106" width="26" height="6" rx="1.5" fill="#0f172a" />
+
+                  <!-- Flow Connector 2 -->
+                  <path d="M206 76h18" stroke="#64748b" stroke-width="1.4" stroke-linecap="round" />
+                  <path d="M220 71l5 5-5 5" stroke="#64748b" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+
+                  <!-- Financial Ledger & Analytics Block -->
+                  <rect x="228" y="16" width="84" height="120" rx="6" fill="#0f172a" />
+                  <rect x="240" y="30" width="40" height="6" rx="2" fill="#ffffff" />
+                  <rect x="240" y="46" width="60" height="4" rx="1.5" fill="#475569" />
+                  <rect x="240" y="98" width="12" height="24" rx="2" fill="#475569" />
+                  <rect x="256" y="84" width="12" height="38" rx="2" fill="#64748b" />
+                  <rect x="272" y="70" width="12" height="52" rx="2" fill="#0f6cbd" />
+                  <rect x="288" y="88" width="12" height="34" rx="2" fill="#94a3b8" />
+                </svg>
+              </div>
+
+              <div>
+                <h2 class="aside-heading">单据、库存与账款同源核算</h2>
+                <p class="aside-copy">每一次入库、调拨、开单与往来收付款实时写入同一账套节点，保持库存成本与经营毛利可追溯。</p>
+              </div>
+
+              <dl class="scope-rows">
+                <div class="scope-row">
+                  <dt class="scope-name">采购与入库</dt>
+                  <dd class="scope-note">批次成本与供应商对账</dd>
+                </div>
+                <div class="scope-row">
+                  <dt class="scope-name">多仓核算</dt>
+                  <dd class="scope-note">实时库存预警与盘点锁库</dd>
+                </div>
+                <div class="scope-row">
+                  <dt class="scope-name">销售与收付</dt>
+                  <dd class="scope-note">开单核销与日结回款核对</dd>
+                </div>
+              </dl>
+            </aside>
+          </div>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <!-- Connection Settings Modal -->
+  <dialog class="conn-dialog" id="connDialog" aria-labelledby="connDialogTitle">
+    <div class="dialog-head">
+      <h2 id="connDialogTitle">连接设置</h2>
+      <button type="button" class="input-affix" id="closeDialogBtn" aria-label="关闭弹窗">
+        <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="dialog-body">
+      <div class="field">
+        <label>数据节点模式</label>
+        <div class="mode-options" role="radiogroup" aria-label="数据节点模式">
+          <button type="button" class="mode-option" id="modeLocalBtn" role="radio" aria-checked="true">
+            <span class="mode-option-title">本机直连</span>
+            <span class="mode-option-desc">连接本地内置 SQLite 数据服务</span>
+          </button>
+          <button type="button" class="mode-option" id="modeRemoteBtn" role="radio" aria-checked="false">
+            <span class="mode-option-title">远程服务端</span>
+            <span class="mode-option-desc">连接局域网主机同步多端账套</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="field" id="remoteUrlField" hidden>
+        <label for="remoteUrlInput">远程服务端地址</label>
+        <div class="input-wrap">
+          <input
+            id="remoteUrlInput"
+            class="input-control num"
+            type="url"
+            value="http://192.168.10.24:3721"
+            placeholder="例如 http://192.168.1.88:3721"
+          />
+        </div>
+      </div>
+
+      <div class="inline-notice" id="connTestNotice">
+        当前指向本机数据服务 127.0.0.1:3721，延迟低于 2 毫秒。
+      </div>
+    </div>
+
+    <div class="dialog-foot">
+      <button type="button" class="btn" id="testConnBtn">测试连接</button>
+      <button type="button" class="btn btn-primary" id="saveConnBtn">保存并应用</button>
+    </div>
+  </dialog>
+
+  <script>
+    (function () {
+      const REMEMBER_KEY = 'pm_remembered_username_demo';
+      const CLIENT_VERSION = '0.4.34';
+
+      const state = {
+        connection: 'ok', // 'ok' | 'checking' | 'version-mismatch' | 'unreachable'
+        isRemote: false,
+        remoteUrl: 'http://192.168.10.24:3721',
+        loading: false,
+        showPassword: false,
+        isWindowed: false,
+      };
+
+      const el = {
+        desktopStage: document.getElementById('desktopStage'),
+        winMinBtn: document.getElementById('winMinBtn'),
+        winMaxBtn: document.getElementById('winMaxBtn'),
+        winCloseBtn: document.getElementById('winCloseBtn'),
+        railStatusPill: document.getElementById('railStatusPill'),
+        railStatusLabel: document.getElementById('railStatusLabel'),
+        sheetStatusPill: document.getElementById('sheetStatusPill'),
+        sheetStatusLabel: document.getElementById('sheetStatusLabel'),
+        ledgerMode: document.getElementById('ledgerMode'),
+        ledgerEndpoint: document.getElementById('ledgerEndpoint'),
+        ledgerServerVer: document.getElementById('ledgerServerVer'),
+        railStatusDetail: document.getElementById('railStatusDetail'),
+        railRetryBtn: document.getElementById('railRetryBtn'),
+        railConnBtn: document.getElementById('railConnBtn'),
+        sheetConnBtn: document.getElementById('sheetConnBtn'),
+        stateButtons: document.querySelectorAll('.segmented button[data-state]'),
+        loginForm: document.getElementById('loginForm'),
+        usernameWrap: document.getElementById('usernameWrap'),
+        passwordWrap: document.getElementById('passwordWrap'),
+        username: document.getElementById('username'),
+        password: document.getElementById('password'),
+        clearUserBtn: document.getElementById('clearUserBtn'),
+        togglePwdBtn: document.getElementById('togglePwdBtn'),
+        eyeOpenIcon: document.getElementById('eyeOpenIcon'),
+        eyeClosedIcon: document.getElementById('eyeClosedIcon'),
+        capsLockBadge: document.getElementById('capsLockBadge'),
+        rememberCheckbox: document.getElementById('rememberCheckbox'),
+        forgotBtn: document.getElementById('forgotBtn'),
+        forgotNotice: document.getElementById('forgotNotice'),
+        authError: document.getElementById('authError'),
+        authErrorText: document.getElementById('authErrorText'),
+        submitBtn: document.getElementById('submitBtn'),
+        submitSpinner: document.getElementById('submitSpinner'),
+        submitLabel: document.getElementById('submitLabel'),
+        authSuccess: document.getElementById('authSuccess'),
+        authSuccessDesc: document.getElementById('authSuccessDesc'),
+        resetDemoBtn: document.getElementById('resetDemoBtn'),
+        connDialog: document.getElementById('connDialog'),
+        closeDialogBtn: document.getElementById('closeDialogBtn'),
+        modeLocalBtn: document.getElementById('modeLocalBtn'),
+        modeRemoteBtn: document.getElementById('modeRemoteBtn'),
+        remoteUrlField: document.getElementById('remoteUrlField'),
+        remoteUrlInput: document.getElementById('remoteUrlInput'),
+        connTestNotice: document.getElementById('connTestNotice'),
+        testConnBtn: document.getElementById('testConnBtn'),
+        saveConnBtn: document.getElementById('saveConnBtn'),
+      };
+
+      const STATUS_META = {
+        ok: {
+          label: '服务连接正常',
+          serverVer: CLIENT_VERSION,
+          detailLocal: '已连接本机数据服务，可正常写入采购、库存与往来账款单据。',
+          detailRemote: '已连接远程服务端，多终端账套处于实时同步状态。',
+        },
+        checking: {
+          label: '正在检测连接',
+          serverVer: '检测中',
+          detailLocal: '正在校验本机数据服务端口与版本一致性…',
+          detailRemote: '正在握手远程服务端并校验版本一致性…',
+        },
+        'version-mismatch': {
+          label: '版本不匹配',
+          serverVer: '0.4.31',
+          detailLocal: '客户端 0.4.34 与服务端 0.4.31 不一致，为避免账套写入异常已拦截登录。',
+          detailRemote: '客户端 0.4.34 与远程服务端 0.4.31 不一致，请升级到同一版本后再登录。',
+        },
+        unreachable: {
+          label: '服务未连接',
+          serverVer: '未响应',
+          detailLocal: '无法连接本机数据服务，请确认后台服务进程已启动或重启软件。',
+          detailRemote: '无法连接远程服务端，请确认主机服务已启动且局域网地址可达。',
+        },
+      };
+
+      function setError(message) {
+        if (!message) {
+          el.authError.hidden = true;
+          el.authErrorText.textContent = '';
+          return;
+        }
+        el.authErrorText.textContent = message;
+        el.authError.hidden = false;
+      }
+
+      function renderConnection() {
+        const meta = STATUS_META[state.connection];
+        const endpoint = state.isRemote ? state.remoteUrl.replace(/^https?:\/\//, '') : '127.0.0.1:3721';
+
+        [el.railStatusPill, el.sheetStatusPill].forEach((pill) => {
+          pill.className = 'status-pill is-' + state.connection;
+        });
+
+        el.railStatusLabel.textContent = meta.label;
+        el.sheetStatusLabel.textContent = meta.label;
+
+        el.ledgerMode.textContent = state.isRemote ? '远程节点模式' : '本机直连模式';
+        el.ledgerEndpoint.textContent = endpoint;
+        el.ledgerServerVer.textContent = meta.serverVer;
+
+        el.ledgerServerVer.className = 'ledger-val num' +
+          (state.connection === 'version-mismatch' ? ' is-warn' : state.connection === 'unreachable' ? ' is-error' : '');
+
+        el.railStatusDetail.textContent = state.isRemote ? meta.detailRemote : meta.detailLocal;
+        el.railStatusDetail.className = 'readiness-summary' +
+          (state.connection === 'version-mismatch' ? ' is-warn' : state.connection === 'unreachable' ? ' is-error' : '');
+
+        el.railRetryBtn.hidden = state.connection !== 'unreachable';
+
+        const blocked = state.connection === 'version-mismatch';
+        el.submitBtn.disabled = state.loading || blocked;
+        if (blocked) {
+          setError('客户端与服务端版本不一致，请升级到同一版本后再登录');
+        } else if (el.authErrorText.textContent.includes('版本不一致')) {
+          setError('');
+        }
+
+        el.stateButtons.forEach((btn) => {
+          btn.setAttribute('aria-pressed', String(btn.dataset.state === state.connection));
+        });
+      }
+
+      function updateClearBtn() {
+        el.clearUserBtn.hidden = !el.username.value || state.loading;
+      }
+
+      function setFormDisabled(disabled) {
+        el.username.disabled = disabled;
+        el.password.disabled = disabled;
+        el.usernameWrap.classList.toggle('is-disabled', disabled);
+        el.passwordWrap.classList.toggle('is-disabled', disabled);
+        el.submitSpinner.hidden = !disabled;
+        el.submitLabel.textContent = disabled ? '正在验证身份…' : '进入工作台';
+        el.submitBtn.disabled = disabled || state.connection === 'version-mismatch';
+        updateClearBtn();
+      }
+
+      /* Init remembered username */
+      const savedUser = localStorage.getItem(REMEMBER_KEY);
+      if (savedUser) {
+        el.username.value = savedUser;
+        el.rememberCheckbox.checked = true;
+      }
+      updateClearBtn();
+
+      el.username.addEventListener('input', () => {
+        setError('');
+        updateClearBtn();
+      });
+
+      el.password.addEventListener('input', () => {
+        setError('');
+      });
+
+      function checkCapsLock(e) {
+        if (typeof e.getModifierState === 'function') {
+          el.capsLockBadge.classList.toggle('is-visible', e.getModifierState('CapsLock'));
+        }
+      }
+      el.password.addEventListener('keydown', checkCapsLock);
+      el.password.addEventListener('keyup', checkCapsLock);
+      el.password.addEventListener('blur', () => {
+        el.capsLockBadge.classList.remove('is-visible');
+      });
+
+      el.clearUserBtn.addEventListener('click', () => {
+        el.username.value = '';
+        setError('');
+        updateClearBtn();
+        el.username.focus();
+      });
+
+      el.togglePwdBtn.addEventListener('click', () => {
+        state.showPassword = !state.showPassword;
+        el.password.type = state.showPassword ? 'text' : 'password';
+        el.eyeOpenIcon.hidden = state.showPassword;
+        el.eyeClosedIcon.hidden = !state.showPassword;
+        el.togglePwdBtn.title = state.showPassword ? '隐藏密码' : '显示密码';
+        el.togglePwdBtn.setAttribute('aria-label', el.togglePwdBtn.title);
+      });
+
+      el.forgotBtn.addEventListener('click', () => {
+        const nextHidden = !el.forgotNotice.hidden;
+        el.forgotNotice.hidden = nextHidden;
+        el.forgotBtn.setAttribute('aria-expanded', String(!nextHidden));
+      });
+
+      el.loginForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (state.connection === 'version-mismatch') {
+          setError('客户端与服务端版本不一致，请升级到同一版本后再登录');
+          return;
+        }
+        const user = el.username.value.trim();
+        const pwd = el.password.value;
+        if (!user) {
+          setError('请输入用户名');
+          el.username.focus();
+          return;
+        }
+        if (!pwd) {
+          setError('请输入密码');
+          el.password.focus();
+          return;
+        }
+        if (state.connection === 'unreachable') {
+          setError('无法连接到服务端，请检查连接设置或确认服务已启动');
+          return;
+        }
+
+        state.loading = true;
+        setError('');
+        setFormDisabled(true);
+
+        window.setTimeout(() => {
+          state.loading = false;
+          setFormDisabled(false);
+
+          if (el.rememberCheckbox.checked) {
+            localStorage.setItem(REMEMBER_KEY, user);
+          } else {
+            localStorage.removeItem(REMEMBER_KEY);
+          }
+
+          el.loginForm.hidden = true;
+          el.authSuccess.hidden = false;
+          el.authSuccessDesc.textContent = `已验证账号「${user}」，正在载入${state.isRemote ? '远程节点' : '本机直连'}经营数据分析工作台。`;
+        }, 650);
+      });
+
+      el.resetDemoBtn.addEventListener('click', () => {
+        el.authSuccess.hidden = true;
+        el.loginForm.hidden = false;
+        el.password.value = '';
+        el.password.focus();
+      });
+
+      /* Demo State Switcher */
+      el.stateButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.connection = btn.dataset.state;
+          renderConnection();
+        });
+      });
+
+      el.railRetryBtn.addEventListener('click', () => {
+        state.connection = 'checking';
+        renderConnection();
+        window.setTimeout(() => {
+          state.connection = 'ok';
+          renderConnection();
+        }, 600);
+      });
+
+      /* Connection Settings Dialog */
+      let draftRemote = false;
+
+      function syncDialogMode() {
+        el.modeLocalBtn.setAttribute('aria-checked', String(!draftRemote));
+        el.modeRemoteBtn.setAttribute('aria-checked', String(draftRemote));
+        el.remoteUrlField.hidden = !draftRemote;
+        el.connTestNotice.textContent = draftRemote
+          ? `将尝试连接远程服务端 ${el.remoteUrlInput.value || '未填写'}。`
+          : '当前指向本机数据服务 127.0.0.1:3721，延迟低于 2 毫秒。';
+      }
+
+      function openConnDialog() {
+        draftRemote = state.isRemote;
+        el.remoteUrlInput.value = state.remoteUrl;
+        syncDialogMode();
+        el.connDialog.showModal();
+      }
+
+      [el.railConnBtn, el.sheetConnBtn].forEach((btn) => {
+        btn.addEventListener('click', openConnDialog);
+      });
+
+      el.closeDialogBtn.addEventListener('click', () => el.connDialog.close());
+      el.connDialog.addEventListener('click', (e) => {
+        if (e.target === el.connDialog) el.connDialog.close();
+      });
+
+      el.modeLocalBtn.addEventListener('click', () => {
+        draftRemote = false;
+        syncDialogMode();
+      });
+
+      el.modeRemoteBtn.addEventListener('click', () => {
+        draftRemote = true;
+        syncDialogMode();
+        el.remoteUrlInput.focus();
+      });
+
+      el.testConnBtn.addEventListener('click', () => {
+        el.connTestNotice.textContent = draftRemote
+          ? `连通性测试通过：${el.remoteUrlInput.value.trim()}（服务端 v${CLIENT_VERSION}，响应 8 ms）。`
+          : `连通性测试通过：127.0.0.1:3721（服务端 v${CLIENT_VERSION}，响应 1 ms）。`;
+      });
+
+      el.saveConnBtn.addEventListener('click', () => {
+        state.isRemote = draftRemote;
+        if (draftRemote && el.remoteUrlInput.value.trim()) {
+          state.remoteUrl = el.remoteUrlInput.value.trim();
+        }
+        state.connection = 'ok';
+        renderConnection();
+        el.connDialog.close();
+      });
+
+      /* Frameless Window Demo Controls */
+      el.winMaxBtn.addEventListener('click', () => {
+        state.isWindowed = !state.isWindowed;
+        el.desktopStage.classList.toggle('is-windowed', state.isWindowed);
+      });
+
+      el.winMinBtn.addEventListener('click', () => {
+        el.railStatusDetail.textContent = '演示提示：在 Electron 客户端中将最小化当前窗口。';
+      });
+
+      el.winCloseBtn.addEventListener('click', () => {
+        el.railStatusDetail.textContent = '演示提示：在 Electron 客户端中将关闭登录窗口。';
+      });
+
+      renderConnection();
+    })();
+  </script>
+</body>
+</html>

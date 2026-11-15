@@ -73,6 +73,7 @@ import {
   readQuoteFilters,
   readSupplierFilters,
 } from '../requestFilters'
+import { setMutationMetadata } from '../apiContext'
 import type { RouteAuth, RouteDef } from '../router'
 
 /*
@@ -98,9 +99,12 @@ export const catalogRoutes: RouteDef[] = [
   { method: 'POST', path: '/api/purchases', auth: PURCHASE_EDIT, handler: async ({ body, db }) => createPurchase(db, await body()) },
   {
     method: 'PUT', path: '/api/purchases/:id', auth: PURCHASE_EDIT,
-    handler: async ({ body, db, id }) => {
+    handler: async ({ body, db, id, req }) => {
       const purchaseId = id()
-      return updatePurchase(db, purchaseId, await body())
+      const linked = db.prepare('SELECT date, sync_key FROM account_entries WHERE purchase_record_id = ?').get(purchaseId) as {date: string, sync_key: string} | undefined
+      const saved = updatePurchase(db, purchaseId, await body())
+      if (linked) setMutationMetadata(req, { affectedDates: [linked.date], accountSyncKeys: [linked.sync_key] })
+      return saved
     },
   },
   { method: 'DELETE', path: '/api/purchases/:id', auth: PURCHASE_EDIT, handler: ({ db, id }) => { deletePurchase(db, id()) } },

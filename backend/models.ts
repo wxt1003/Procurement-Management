@@ -429,6 +429,8 @@ export interface LogFilters {
 }
 
 export interface PurchaseFilters {
+  /** Exact supplier snapshot name, including records without a supplier master ID. */
+  supplierName?: string
   /** 只看这个仓库的进货（前端固定传顶栏的当前仓库）；不传 = 全部仓库 */
   warehouseId?: number | string
   dateFrom?: string
@@ -445,6 +447,10 @@ export interface PurchaseFilters {
 }
 
 export interface AccountEntryInput {
+  expenseSubtype?: unknown
+  purchaseRecordId?: unknown
+  trackingNumbers?: unknown
+  purchasePayment?: unknown
   id?: unknown
   syncKey?: unknown
   version?: unknown

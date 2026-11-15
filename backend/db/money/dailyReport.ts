@@ -226,7 +226,7 @@ export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport
   const unpaidReturn = unpaid.find(row => row.doc_type === 'RETURN') ?? { n: 0, cents: 0 }
 
   const entries = db.prepare(`
-    SELECT e.entry_type, e.subject, e.payment_method, e.amount_cents, e.remark,
+    SELECT e.entry_type, e.expense_subtype, e.subject, e.payment_method, e.amount_cents, e.remark,
            d.address AS deposit_address, l.address AS ledger_address
     FROM account_entries e
     LEFT JOIN deposit_records d ON d.id = e.deposit_id
@@ -257,6 +257,8 @@ export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport
     } else if (type === '欠款入账') {
       const address = String(entry.ledger_address ?? '').trim()
       others.push({ kind: amount < 0 ? '欠款退款' : '欠款回款', detail: withRemark(address || subject, remark), method, amount })
+    } else if (type === '费用' && entry.expense_subtype === 'COST') {
+      costs.push({ detail: withRemark(subject, remark), method, amount })
     } else if (type === '费用') {
       fees.push({ detail: withRemark(subject, remark), method, amount })
     } else if (type === '成本') {

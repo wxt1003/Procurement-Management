@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPut } from './api'
+import { apiDelete, apiGet, apiPatch, apiPut, apiPost, toQueryString } from './api'
 import type { AccountEntry, AccountEntryDraft, AccountEntrySummary, DailyReport, DepositRecord, LinkedDebtOrderRef } from '../types'
 
 export interface AccountEntriesSnapshot {
@@ -114,4 +114,12 @@ export async function getDailyReport(date: string): Promise<DailyReport> {
 export async function getLinkedDebtOrderRefs(): Promise<LinkedDebtOrderRef[]> {
   try { return await apiGet<LinkedDebtOrderRef[]>('/api/account-entries/linked-debt-orders') }
   catch { return [] }
+}
+
+export interface LogisticsPaymentMatch { syncKey: string; date: string; subject: string; paymentMethod: string; amount: number }
+export async function getLogisticsPayments(number: string, excludeSyncKey = '') {
+  return apiGet<LogisticsPaymentMatch[]>(`/api/account-entries/logistics-payments${toQueryString({number, excludeSyncKey})}`)
+}
+export async function saveAccountPurchasePayments(date: string, entries: AccountEntryDraft[], commandId: string, expectedDatabaseGeneration: string) {
+  return apiPost<AccountEntriesSnapshot>('/api/account-entries/purchase-payments', { date, entries, commandId, expectedDatabaseGeneration })
 }

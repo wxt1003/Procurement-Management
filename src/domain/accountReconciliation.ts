@@ -1,3 +1,4 @@
+import { expenseSubtypeOf, trackingNumberIssue } from './accountExpense'
 import type { AccountEntry, AccountEntryDraft } from '../types'
 import { moneyToCents } from '../utils/money'
 
@@ -18,6 +19,9 @@ export function isBlankReconciliationEntry(entry: AccountEntryDraft) {
 
 /** Inline additions are persisted as drafts even before every cell has been filled. */
 export function reconciliationEntryIssue(entry: AccountEntryDraft) {
+  const subtype = expenseSubtypeOf(entry)
+  if (subtype === 'PURCHASE' && !entry.purchaseRecordId) return '请选择调货记录'
+  if (subtype === 'LOGISTICS' && (!entry.trackingNumbers?.length || entry.trackingNumbers.some(number => trackingNumberIssue(number)))) return '请通过弹窗填写有效物流单号'
   if (!entry.subject.trim()) return '请填写科目'
   if (!Number.isFinite(entry.amount) || moneyToCents(entry.amount) === 0) return '请输入非零金额（收入为正，支出为负）'
   if (!entry.paymentMethod) return '请选择收付款方式'
@@ -31,6 +35,7 @@ export function reconciliationEntryIssue(entry: AccountEntryDraft) {
 export function reconciliationFingerprint(entry: AccountEntryDraft) {
   return JSON.stringify([
     entry.date, entry.entryType, entry.subject, entry.paymentMethod, moneyToCents(entry.amount),
+    expenseSubtypeOf(entry), entry.purchaseRecordId ?? null, entry.trackingNumbers ?? [], entry.purchasePayment ?? null,
     entry.remark, entry.depositId || null, entry.debtLedgerId || null, entry.linkedDeposit || null,
   ])
 }

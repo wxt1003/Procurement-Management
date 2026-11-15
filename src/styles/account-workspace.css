@@ -1527,59 +1527,111 @@
   background: var(--fui-danger-bg);
 }
 
-.entry-type-menu.p-menu {
-  min-width: 140px;
+/* Cascading type picker: a compact first level and four expense choices. */
+.entry-type-menu.p-tieredmenu {
+  width: 200px;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  padding: 5px;
+  border-radius: 8px;
+  border: 1px solid var(--fui-stroke-2);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 7%);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-base);
+  line-height: 1.5;
+  overflow: visible;
+}
+
+.entry-type-menu .p-tieredmenu-root-list,
+.entry-type-menu .p-tieredmenu-submenu {
+  padding: 0;
+  gap: 0;
+}
+
+.entry-type-menu .p-tieredmenu-submenu {
+  width: 160px;
+  min-width: 160px;
   padding: 4px;
-  border-radius: var(--fui-radius-md, 6px);
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  box-shadow: var(--fui-shadow-flyout);
-  background: var(--fui-neutral-bg-1, #FFFFFF);
-  z-index: var(--fui-z-overlay);
+  border-radius: 6px;
+  border: 1px solid var(--fui-stroke-2);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 7%);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
 }
 
-.entry-type-menu .p-menu-item-content {
-  border-radius: var(--fui-radius-sm, 4px);
-  transition: background-color 0.1s ease;
+/* Keep diagonal pointer movement from selecting a sibling before reaching the submenu. */
+.entry-type-menu .p-tieredmenu-submenu[data-pointer-bridge]::before {
+  content: '';
+  position: absolute;
+  left: var(--menu-bridge-left);
+  top: var(--menu-bridge-top);
+  width: var(--menu-bridge-width);
+  height: var(--menu-bridge-height);
+  clip-path: var(--menu-bridge-path);
 }
 
-.entry-type-menu .p-menu-item-content:hover {
-  background-color: var(--fui-neutral-hover, rgba(0, 0, 0, 0.05));
+.entry-type-menu .p-tieredmenu-separator {
+  margin: 4px 6px;
+  border-top: 1px solid var(--fui-stroke-2);
+}
+
+.entry-type-menu .p-tieredmenu-item-content { border-radius: 4px; }
+.entry-type-menu .p-tieredmenu-item-content:hover,
+.entry-type-menu .p-tieredmenu-item.p-focus > .p-tieredmenu-item-content {
+  background: var(--fui-neutral-hover);
 }
 
 .entry-type-menu .entry-type-menu-link {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-1, #242424);
+  gap: 9px;
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 9px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--fui-text-1);
   text-decoration: none;
   cursor: pointer;
-  width: 100%;
 }
 
 .entry-type-menu .entry-type-menu-icon {
+  width: 17px;
   flex-shrink: 0;
-  color: var(--fui-text-2, #616161);
+  color: var(--fui-text-2);
 }
+.entry-type-menu .entry-type-menu-label { flex: 1; min-width: 0; line-height: 1.5; }
+.entry-type-menu .entry-type-menu-check,
+.entry-type-menu .entry-type-menu-chevron { flex-shrink: 0; margin-left: auto; }
+.entry-type-menu .entry-type-menu-check { color: var(--fui-brand); }
+.entry-type-menu .entry-type-menu-chevron { color: var(--fui-text-3); }
+.entry-type-menu .entry-type-menu-link.is-current { background: var(--fui-brand-subtle); }
 
-.entry-type-menu .entry-type-menu-label {
-  flex: 1;
-}
-
-.entry-type-menu .entry-type-menu-check {
-  flex-shrink: 0;
-  margin-left: auto;
-  color: var(--fui-brand, #0F6CBD);
-}
-
-.entry-type-menu .entry-type-menu-link.is-current {
-  font-weight: 600;
-  color: var(--fui-brand, #0F6CBD);
-}
-
-.entry-type-menu .entry-type-menu-link.is-current .entry-type-menu-icon {
-  color: var(--fui-brand, #0F6CBD);
+@media (max-width: 560px) {
+  .entry-type-menu.p-tieredmenu { width: 220px; }
+  .entry-type-menu .entry-type-menu-link { min-height: 44px; }
+  .entry-type-menu.p-tieredmenu-mobile .p-tieredmenu-root-list {
+    max-height: calc(100dvh - 28px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .entry-type-menu.p-tieredmenu-mobile .p-tieredmenu-submenu {
+    position: static;
+    width: auto;
+    min-width: 0;
+    margin: 2px 0 4px 14px;
+    padding: 0 0 0 7px;
+    border: 0;
+    border-left: 1px solid var(--fui-stroke-2);
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  .entry-type-menu .entry-type-menu-chevron { transform: rotate(90deg); }
+  .entry-type-menu .p-tieredmenu-item-active > .p-tieredmenu-item-content .entry-type-menu-chevron { transform: rotate(-90deg); }
 }
 
 .payment-method-menu.p-menu {

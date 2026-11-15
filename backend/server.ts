@@ -758,12 +758,13 @@ function getMutationTopics(req: IncomingMessage) {
   if (pathname.startsWith('/api/auth') || pathname.startsWith('/api/users')) return []
   const topics = new Set<string>(['logs'])
 
-  if (pathname.startsWith('/api/purchases')) topics.add('purchases')
+  if (pathname.startsWith('/api/purchases')) { topics.add('purchases'); topics.add('account') }
   if (pathname.startsWith('/api/purchase-orders') || pathname.startsWith('/api/purchase-pickup')) topics.add('purchases')
   if (pathname.startsWith('/api/quotes')) topics.add('quotes')
   if (pathname.startsWith('/api/todos')) topics.add('todos')
   if (pathname.startsWith('/api/attendance')) topics.add('attendance')
   if (pathname.startsWith('/api/account-entries')) {
+    topics.add('purchases')
     topics.add('account')
     topics.add('deposits')
     topics.add('debt-ledgers')

@@ -84,12 +84,17 @@ export interface PurchaseRecord {
   /** 「这批货是哪个客户要的」。address 是线索，绑定后以这个外键为准 */
   intendedLedgerId: number | null
   payStatus: PayStatus
+  paymentVersion?: number
   payAmount: number | null
   payDate: string | null
   payMethod: string | null
   address: string
   remark: string
 }
+
+import type { ExpenseSubtype } from '../domain/accountExpense'
+export type { ExpenseSubtype } from '../domain/accountExpense'
+export interface PurchasePaymentDraft { expectedPaymentVersion: number; warehouseId: number }
 
 export type AccountDirection = 'INCOME' | 'EXPENSE'
 export type AccountEntryType = '费用' | '成本' | '销售单' | '定金' | '欠款入账' | '其他'
@@ -102,6 +107,10 @@ export interface AccountEntry {
   date: string
   direction: AccountDirection
   entryType: AccountEntryType
+  expenseSubtype?: ExpenseSubtype | null
+  purchaseRecordId?: number | null
+  trackingNumbers?: string[]
+  purchasePayment?: PurchasePaymentDraft
   subject: string
   paymentMethod: string
   depositId?: number | null
@@ -440,6 +449,7 @@ export type UpdatePurchaseDto = Partial<Omit<PurchaseRecord, 'id' | ServerManage
 export type QtyDirection = 'in' | 'out'
 
 export interface PurchaseFilters {
+  supplierName?: string
   dateFrom?: string
   dateTo?: string
   supplierId?: number

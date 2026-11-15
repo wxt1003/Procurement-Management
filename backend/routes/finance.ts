@@ -1,6 +1,7 @@
 /** 资金：每日流水、定金、客户档案 / 地址账本 / 欠款流水、付款提醒、期初余额 */
 import {
   PERMISSION_KEYS,
+  assertPermission, currentUserId, getPurchasePaymentCandidates, getLogisticsPayments, saveAccountPurchasePayments,
   archiveDebtLedger,
   createDebtCustomer,
   createDebtCustomerWithLedger,
@@ -53,6 +54,7 @@ import {
   updateDepositRecord,
 } from '../db'
 import { readOptionalNumber } from '../http'
+import { readPurchaseFilters } from '../requestFilters'
 import { readDepositFilters } from '../requestFilters'
 import { createRequestValidationError, setMutationMetadata, type ApiContext } from '../apiContext'
 import type { RouteDef } from '../router'
@@ -113,6 +115,22 @@ export const financeRoutes: RouteDef[] = [
     },
   },
 
+  /* ── 费用关联及历史物流查询 ── */
+  { method: 'GET', path: '/api/account-entries/logistics-payments', auth: ACCOUNT_EDIT,
+    handler: ({db, query}) => getLogisticsPayments(db, query('number'), query('excludeSyncKey')) },
+  { method: 'GET', path: '/api/account-entries/purchase-candidates', auth: ACCOUNT_EDIT,
+    handler: ({db, url}) => {
+      assertPermission(db, currentUserId(), PERMISSION_KEYS.PURCHASE_EDIT)
+      const filters = readPurchaseFilters(url)
+      return getPurchasePaymentCandidates(db, { ...filters, supplierName: url.searchParams.get('supplierName') || undefined })
+    } },
+  { method: 'POST', path: '/api/account-entries/purchase-payments', auth: ACCOUNT_EDIT,
+    handler: async ({db, body, context, req}) => {
+      const data = await body()
+      const saved = saveAccountPurchasePayments(db, data?.date, data?.entries, data?.commandId, data?.expectedDatabaseGeneration, accountSaveHooks(context, data?.commandId, data?.date))
+      setMutationMetadata(req, {commandId: data?.commandId, suppressChangeEvent: saved.idempotentReplay === true, affectedDates: [String(data?.date)], accountSyncKeys: saved.rows.map((row: {syncKey: string}) => row.syncKey)})
+      return saved
+    } },
   /* ── 每日流水 ── */
   {
     method: 'GET', path: '/api/account-entries', auth: 'user',

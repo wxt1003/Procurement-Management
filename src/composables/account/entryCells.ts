@@ -4,10 +4,12 @@
 import { nextTick, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import type { EntryCellField, EntryRow } from './types'
-import { hasEntryCellData, isSalesPaymentRow } from './entryRules'
+import { expenseSubtypeOf } from '../../domain/accountExpense'
+import { hasEntryCellData, isSalesPaymentRow, isPurchasePaymentRow } from './entryRules'
 import { findNextEditableRow, focusInputInRow, openSelectInRow } from './gridDom'
 
 export interface EntryCellsDeps {
+  openExpenseEditor: (row: EntryRow, subtype: 'PURCHASE' | 'LOGISTICS') => Promise<void>
   addRow: () => void
   hasPendingChanges: ComputedRef<boolean>
   openDebtOrderDialog: (row: EntryRow) => Promise<void>
@@ -33,7 +35,7 @@ export function createEntryCells(deps: EntryCellsDeps) {
   }
   /** 销售单收款流水：除备注外的格子只能选中 */
   function isLockedCell(row: EntryRow, field: EntryCellField) {
-    return field !== 'remark' && isSalesPaymentRow(row)
+    return field !== 'remark' && (isSalesPaymentRow(row) || isPurchasePaymentRow(row))
   }
   function shouldShowEntryCellEditor(row: EntryRow, field: EntryCellField) {
     if (readOnly.value || isLockedCell(row, field)) return false
@@ -78,6 +80,8 @@ export function createEntryCells(deps: EntryCellsDeps) {
     }
   }
   function handleSubjectCellDblClick(row: EntryRow, event: MouseEvent) {
+    const subtype = expenseSubtypeOf(row)
+    if (subtype === 'LOGISTICS' || subtype === 'PURCHASE') { void deps.openExpenseEditor(row, subtype); return }
     if (row.entryType === '欠款入账') {
       selectEntryCell(row, 'subject')
       void openDebtOrderDialog(row)

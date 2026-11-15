@@ -5,12 +5,14 @@ import Select from 'primevue/select'
 import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
-import { ACCOUNT_ENTRY_TYPE_OPTIONS } from '../../domain/accountPresentation'
+import EntryTypeSplitButton from './EntryTypeSplitButton.vue'
+import { expenseSubtypeOf } from '../../domain/accountExpense'
+import type { ExpenseSubtype } from '../../types'
 import type { ReconciliationRow } from '../../domain/accountReconciliation'
 import type { AccountEntryType, Ledger, LinkedDepositDraft } from '../../types'
 import { getLedgers } from '../../services/debtService'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
-import { buildDebtEntrySubject, cloneValue, createAccountEntrySyncKey, isSalesPaymentRow, matchFullBillNo, formatBillNoSuffix } from '../../composables/account/entryRules'
+import { buildDebtEntrySubject, cloneValue, createAccountEntrySyncKey, isSalesPaymentRow, isPurchasePaymentRow, matchFullBillNo, formatBillNoSuffix } from '../../composables/account/entryRules'
 import { applyDepositToEntryRow, findDepositRecordForRow } from '../../composables/account/depositLink'
 import { errMsg } from '../../utils/errors'
 
@@ -25,6 +27,7 @@ const emit = defineEmits<{
   close: []
   save: [entry: ReconciliationRow['entry']]
   special: [entry: ReconciliationRow['entry'], type: AccountEntryType]
+  'expense-special': [entry: ReconciliationRow['entry'], subtype: ExpenseSubtype]
 }>()
 const { askConfirm } = useConfirmDialog()
 const draft = ref<ReconciliationRow['entry'] | null>(null)
@@ -34,8 +37,7 @@ const error = ref('')
 const loading = ref(false)
 const sourceError = ref(false)
 const ledgers = ref<Ledger[]>([])
-const lockedSale = computed(() => Boolean(draft.value && isSalesPaymentRow(draft.value)))
-const typeOptions = computed(() => ACCOUNT_ENTRY_TYPE_OPTIONS)
+const lockedSale = computed(() => Boolean(draft.value && (isSalesPaymentRow(draft.value) || isPurchasePaymentRow(draft.value))))
 const paymentOptions = computed(() => [...new Set([...props.methods, draft.value?.paymentMethod || ''])].filter(Boolean))
 let loadId = 0
 
@@ -45,7 +47,14 @@ function changeType(type: AccountEntryType) {
     emit('special', { ...cloneValue(draft.value), amount: amount.value ?? 0 }, type)
     return
   }
-  draft.value.entryType = type
+  Object.assign(draft.value, {entryType:type, expenseSubtype:type === '费用' ? 'DAILY' : null, purchaseRecordId:null, purchasePayment:undefined, trackingNumbers:[], subject:''})
+}
+
+function changeExpenseSubtype(subtype: ExpenseSubtype) {
+  if (!draft.value || lockedSale.value) return
+  if (subtype === 'PURCHASE' || subtype === 'LOGISTICS') {emit('expense-special', {...cloneValue(draft.value), amount:amount.value ?? 0}, subtype);return}
+  if (expenseSubtypeOf(draft.value) === subtype) return
+  Object.assign(draft.value,{entryType:'费用',expenseSubtype:subtype,purchaseRecordId:null,purchasePayment:undefined,trackingNumbers:[],subject:''})
 }
 
 watch(() => props.visible, async visible => {
@@ -131,11 +140,11 @@ async function save() {
       </div>
     </template>
     <form v-if="draft" class="reconciliation-form" @submit.prevent="save">
-      <p v-if="lockedSale" class="reconciliation-hint">销售单自动收款仅可修改备注。删除会撤销该单付款状态及同单其他收款流水。</p>
+      <p v-if="lockedSale" class="reconciliation-hint">关联单据的流水仅可修改备注；同步删除会撤销对应单据的收付款状态。</p>
       <div v-if="error" class="reconciliation-error" role="alert">{{ error }}</div>
       <fieldset :disabled="loading">
-        <label for="reconcile-type">业务类型</label>
-        <Select input-id="reconcile-type" :model-value="draft.entryType" :options="typeOptions" :disabled="lockedSale" @update:model-value="changeType" />
+        <span>业务类型</span>
+        <EntryTypeSplitButton :type="draft.entryType" :expense-subtype="draft.expenseSubtype" :type-locked="lockedSale" @change="changeType" @expense-change="changeExpenseSubtype" />
         <template v-if="draft.entryType === '定金' && deposit">
           <label for="reconcile-deposit-order">定金订单号</label>
           <InputText id="reconcile-deposit-order" v-model="deposit.orderNo" maxlength="100" required />
@@ -150,6 +159,9 @@ async function save() {
           <label for="reconcile-ledger">欠款地址账本</label>
           <Select input-id="reconcile-ledger" v-model="draft.debtLedgerId" :options="ledgers" option-label="address" option-value="id" filter placeholder="搜索并选择地址" />
           <small>沿用地址账本关联；同步后仍由原有待办流程核对收款。</small>
+        </template>
+        <template v-else-if="expenseSubtypeOf(draft) === 'LOGISTICS' || expenseSubtypeOf(draft) === 'PURCHASE'">
+          <span>科目 / 关联记录</span><button type="button" class="reconciliation-button" @click="emit('expense-special', {...draft, amount:amount ?? 0}, expenseSubtypeOf(draft)!)">{{ draft.subject || '选择关联记录' }}</button>
         </template>
         <template v-else>
           <label for="reconcile-subject">{{ draft.entryType === '销售单' ? '销售 / 退货单号' : '科目 / 单号 / 客户' }}</label>

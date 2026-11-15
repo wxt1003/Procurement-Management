@@ -15,6 +15,7 @@ declare module 'vue' {
     AccountDebtPickerDialog: typeof import('./components/account/AccountDebtPickerDialog.vue')['default']
     AccountDepositDialogs: typeof import('./components/account/AccountDepositDialogs.vue')['default']
     AccountDepositPanel: typeof import('./components/account/AccountDepositPanel.vue')['default']
+    AccountExpenseDialogs: typeof import('./components/account/AccountExpenseDialogs.vue')['default']
     AccountLedgerPanel: typeof import('./components/account/AccountLedgerPanel.vue')['default']
     AccountMissingEntryBar: typeof import('./components/account/AccountMissingEntryBar.vue')['default']
     AccountMissingEntryPanel: typeof import('./components/account/AccountMissingEntryPanel.vue')['default']

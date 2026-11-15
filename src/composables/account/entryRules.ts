@@ -1,4 +1,5 @@
 /** 每日流水的行规则：单号、日期、行状态判断、销售单结算金额等（纯函数，不碰状态） */
+import { expenseSubtypeOf } from '../../domain/accountExpense'
 import type { AddRowEntry, EntryCellField, EntryRow, PaymentGroupEntry, TableRow } from './types'
 import type { AccountEntry, AccountEntryType, Ledger } from '../../types'
 import { centsToMoney, moneyToCents } from '../../utils/money'
@@ -198,7 +199,11 @@ export function mapSavedRows(saved: AccountEntry[]): EntryRow[] {
     sortOrder: row.sortOrder,
     date: row.date,
     direction: row.direction,
-    entryType: String(row.entryType) === '单据号' ? '销售单' : row.entryType ?? '费用',
+    entryType: String(row.entryType) === '单据号' ? '销售单' : row.entryType === '成本' ? '费用' : row.entryType ?? '费用',
+    expenseSubtype: expenseSubtypeOf(row),
+    purchaseRecordId: row.purchaseRecordId ?? null,
+    trackingNumbers: [...(row.trackingNumbers ?? [])],
+    purchasePayment: row.purchasePayment,
     subject: row.subject,
     paymentMethod: row.paymentMethod,
     depositId: row.depositId ?? extractDepositId(row.remark),
@@ -235,4 +240,8 @@ export function safeParseStringArray(value: string) {
 /** 每日流水是门店的账：本机恢复草稿按门店分开存，切门店后不会把别的店的草稿当成这个店的 */
 export function recoveryStorage() {
   return storeScopedStorage(window.localStorage)
+}
+
+export function isPurchasePaymentRow(row: {purchaseRecordId?: number | null, purchasePayment?: unknown}) {
+  return Boolean(row.purchaseRecordId && !row.purchasePayment)
 }

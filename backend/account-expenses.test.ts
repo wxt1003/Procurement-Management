@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { openAppDatabase, getAccountEntriesSnapshot, getDatabaseGeneration, patchAccountEntry, saveAccountEntriesForDate, saveAccountPurchasePayments, getLogisticsPayments, deleteAccountEntry, updatePurchase } from './db'
+import { migrateAccountExpenses } from './db/money/expenseSchema'
+import { requestContextStore } from './requestContext'
+import { setupInitialAdmin, createUser, getPurchasePaymentCandidates } from './db'
+
+const dir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'account-expenses-'))
+const db = openAppDatabase(path.join(dir, 'test.db'))
+const date = '2026-11-15', generation = getDatabaseGeneration(db)
+let command = 0
+const id = () => `expense-test-${++command}`
+function ordinary(syncKey: string, extra: Record<string, unknown> = {}) {
+  return {syncKey, date, entryType:'费用', expenseSubtype:'DAILY', subject:'开支', paymentMethod:'现金', amount:-10, remark:'', ...extra}
+}
+function source(qty: number, supplierName = '供货商', warehouseId = 1, payStatus = 0) {
+  return Number(db.prepare("INSERT INTO purchase_records(date, code, spec, supplier_name, qty, subtotal, warehouse_id, pay_status) VALUES (?, 'ABC', '600×600', ?, ?, ?, ?, ?)").run(date, supplierName, qty, qty * 10, warehouseId, payStatus).lastInsertRowid)
+}
+function purchase(syncKey: string, purchaseRecordId: number, amount: number) {
+  return ordinary(syncKey, {expenseSubtype:'PURCHASE', purchaseRecordId, version:0, amount, purchasePayment:{expectedPaymentVersion:1,warehouseId:1}})
+}
+try {
+  const otherWarehouse = Number(db.prepare('INSERT INTO warehouses(name, created_at) VALUES (?, ?)').run('其他仓库', date).lastInsertRowid)
+  source(1);source(2, ' 供货商 ');source(-1, '退款供货商');source(1, '供货商%_')
+  source(1, '已结清供货商', 1, 1);source(-1, '已退款供货商', 1, 1);source(1, '其他仓库供货商', otherWarehouse)
+  const orderId = Number(db.prepare('INSERT INTO purchase_orders(order_no, date, created_at, updated_at) VALUES (?, ?, ?, ?)').run('candidate-test-order', date, date, date).lastInsertRowid)
+  const orderLine = source(1, '采购单供货商')
+  db.prepare('UPDATE purchase_records SET order_id = ? WHERE id = ?').run(orderId, orderLine)
+  const candidates = getPurchasePaymentCandidates(db, {warehouseId:1, page:1, pageSize:1})
+  assert.equal(candidates.rows.length, 1)
+  assert.equal(candidates.total, 4)
+  assert.deepEqual(new Set(candidates.suppliers), new Set(['供货商', '退款供货商', '供货商%_']), '供应商跨分页去重，排除已结清、其他仓库及采购单明细')
+  const supplierFilter = getPurchasePaymentCandidates(db, {warehouseId:1, supplierName:'供货商', pageSize:1})
+  assert.equal(supplierFilter.total, 2, '没有供应商档案 ID 的历史调货也能按名称筛选')
+  assert.deepEqual(supplierFilter.suppliers, candidates.suppliers, '筛选供应商不会让其他待结算供应商从下拉框消失')
+  assert.equal(getPurchasePaymentCandidates(db, {warehouseId:1, supplierName:'供货商%_'}).total, 1, '名称使用精确匹配')
+  const a=source(10), b=source(-2)
+  const batch=[purchase('pay-a',a,-100),purchase('pay-b',b,20)], batchId=id()
+  const saved=saveAccountPurchasePayments(db,date,batch,batchId,generation)
+  assert.equal(saved.rows.length,2)
+  assert.equal(saved.rows[0].subject, '供货商 / ABC 600×600', '科目不展示内部调货 ID')
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(a) as any).pay_status,1)
+  assert.equal((db.prepare('SELECT pay_amount FROM purchase_records WHERE id=?').get(b) as any).pay_amount,-20)
+  assert.equal(saveAccountPurchasePayments(db,date,batch,batchId,generation).idempotentReplay,true)
+  assert.equal(getAccountEntriesSnapshot(db,date).rows.length,2)
+  const c=source(3), d=source(4)
+  db.prepare('UPDATE purchase_records SET price = 9 WHERE id=?').run(d)
+  assert.throws(()=>saveAccountPurchasePayments(db,date,[purchase('pay-c',c,-30),purchase('pay-d',d,-40)],id(),generation),/已变化/)
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(c) as any).pay_status,0)
+  assert.equal(db.prepare("SELECT id FROM account_entries WHERE sync_key='pay-c'").get(),undefined)
+  const e=source(5)
+  assert.throws(()=>saveAccountPurchasePayments(db,date,[purchase('pay-e',e,-50)],id(),generation,{afterReconcile:()=>{throw Error('transaction rollback')}}),/rollback/)
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(e) as any).pay_status,0)
+  const payA=getAccountEntriesSnapshot(db,date).rows.find(row=>row.syncKey==='pay-a')!
+  assert.throws(()=>patchAccountEntry(db,'pay-a',date,{...payA,amount:-101},payA.version,id(),generation),/仅可修改备注/)
+  assert.throws(()=>updatePurchase(db,a,{qty:11}),/先撤销/)
+  deleteAccountEntry(db,'pay-a',payA.version,id(),generation)
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(a) as any).pay_status,0)
+  updatePurchase(db,b,{payStatus:0,payAmount:null,payDate:null,payMethod:null})
+  assert.equal(getAccountEntriesSnapshot(db,date).rows.some(row=>row.syncKey==='pay-b'),false)
+
+  const log=patchAccountEntry(db,'log',date,ordinary('log',{expenseSubtype:'LOGISTICS',trackingNumbers:['ｓｆ００１−Ａ','000123'],subject:'ignored'}),0,id(),generation).row
+  assert.deepEqual(log.trackingNumbers,['SF001-A','000123'])
+  assert.equal(log.subject,'物流单号：SF001-A、000123')
+  assert.equal(getLogisticsPayments(db,'sf001-a').length,1)
+  assert.equal(getLogisticsPayments(db,'SF001').length,0)
+  assert.equal(getLogisticsPayments(db,'SF001-A','log').length,0)
+  assert.throws(()=>patchAccountEntry(db,'duplicate','2026-11-16',{...ordinary('duplicate'),date:'2026-11-16',expenseSubtype:'LOGISTICS',trackingNumbers:['SF001-A']},0,id(),generation),/已付款/)
+  const baseline=getAccountEntriesSnapshot(db,date)
+  const replacement=ordinary('replacement',{expenseSubtype:'LOGISTICS',trackingNumbers:['SF001-A'],amount:-12})
+  saveAccountEntriesForDate(db,date,[replacement],baseline.revision,id(),generation)
+  assert.equal(getLogisticsPayments(db,'000123').length,0)
+  assert.equal(getLogisticsPayments(db,'SF001-A')[0].syncKey,'replacement')
+  assert.throws(()=>patchAccountEntry(db,'local-dupe',date,ordinary('local-dupe',{expenseSubtype:'LOGISTICS',trackingNumbers:['abc','ＡＢＣ']}),0,id(),generation),/重复/)
+  const cost=patchAccountEntry(db,'cost',date,ordinary('cost',{entryType:'成本',expenseSubtype:undefined}),0,id(),generation).row
+  assert.equal(cost.entryType,'费用');assert.equal(cost.expenseSubtype,'COST')
+  migrateAccountExpenses(db);migrateAccountExpenses(db)
+  assert.deepEqual(getAccountEntriesSnapshot(db,date).rows.find(row=>row.syncKey==='replacement')!.trackingNumbers,['SF001-A'])
+  assert.equal((db.pragma('foreign_key_check') as unknown[]).length,0)
+  setupInitialAdmin(db,{username:'admin',displayName:'Admin'},'unused-test-hash')
+  const operator=createUser(db,{username:'account-only',displayName:'Account only',isSystemAdmin:false},'unused-test-hash')
+  db.prepare("INSERT INTO user_permissions(user_id,permission_key,granted_at) VALUES (?,'account.edit','2026-11-15')").run(operator.id)
+  const f=source(6)
+  const context={currentUser:{id:operator.id,username:operator.username,displayName:operator.displayName}}
+  assert.throws(()=>requestContextStore.run(context,()=>saveAccountPurchasePayments(db,date,[purchase('denied-payment',f,-60)],id(),generation)),/无权限/)
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(f) as any).pay_status,0)
+  saveAccountPurchasePayments(db,date,[purchase('allowed-payment',f,-60)],id(),generation)
+  const linked=getAccountEntriesSnapshot(db,date).rows.find(row=>row.syncKey==='allowed-payment')!
+  requestContextStore.run(context,()=>patchAccountEntry(db,linked.syncKey,date,{...linked,remark:'仅核对备注'},linked.version,id(),generation))
+  const withRemark=getAccountEntriesSnapshot(db,date).rows.find(row=>row.syncKey===linked.syncKey)!
+  assert.throws(()=>requestContextStore.run(context,()=>deleteAccountEntry(db,linked.syncKey,withRemark.version,id(),generation)),/无权限/)
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(f) as any).pay_status,1)
+  const untouched=getAccountEntriesSnapshot(db,date)
+  requestContextStore.run(context,()=>saveAccountEntriesForDate(db,date,[...untouched.rows,ordinary('account-only-expense')],untouched.revision,id(),generation))
+  console.log('费用子类、批量回滚/幂等、双向撤销、结构化物流与最终变更集检查通过')
+} finally {db.close();fs.rmSync(dir,{recursive:true,force:true})}

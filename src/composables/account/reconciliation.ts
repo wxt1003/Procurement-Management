@@ -32,6 +32,7 @@ interface Progress {
   request: SyncRequest | null
 }
 interface ReconciliationDeps {
+  canInteract?: () => boolean
   activeDate: Ref<string>
   readOnly: Readonly<Ref<boolean>>
   paymentMethods: Ref<string[]>
@@ -77,7 +78,7 @@ export function createReconciliation(deps: ReconciliationDeps) {
     return result
   })
   const incompleteRows = computed(() => rows.value.filter(row => !row.deleted
-    && reconciliationChange(row, baseline.value) === 'new' && !isBlankReconciliationEntry(row.entry) && reconciliationEntryIssue(row.entry)))
+    && Boolean(reconciliationChange(row, baseline.value)) && !isBlankReconciliationEntry(row.entry) && reconciliationEntryIssue(row.entry)))
   const blockedAccounts = computed(() => {
     if (request.value) return []
     const enabled = new Set(methods.value)
@@ -198,7 +199,7 @@ export function createReconciliation(deps: ReconciliationDeps) {
     if (deps.readOnly.value || locked.value || !method.value) return
     const row = rows.value.find(row => row.entry.syncKey === entry.syncKey)
     if (row) { row.entry = entry; row.checked = false }
-    else rows.value.push({ entry, checked: true, deleted: false })
+    else rows.value.push({ entry, checked: false, deleted: false })
   }
   function toggle(row: ReconciliationRow) {
     if (reconciliationChange(row, baseline.value) === 'new' && reconciliationEntryIssue(row.entry)) return
@@ -215,7 +216,7 @@ export function createReconciliation(deps: ReconciliationDeps) {
   }
 
   async function sync() {
-    if (deps.readOnly.value || busy.value) return false
+    if (deps.readOnly.value || busy.value || deps.canInteract?.() === false) return false
     // An already-sent command must be confirmed even when its account has since been disabled.
     if (!request.value && !refreshRequired.value) {
       if (incompleteRows.value.length) {
@@ -297,7 +298,7 @@ export function createReconciliation(deps: ReconciliationDeps) {
   }
 
   async function finish() {
-    if (!canFinish.value) return false
+    if (!canFinish.value || deps.canInteract?.() === false) return false
     // Re-read even for check-only sessions: another client may have changed this day or its opening balance.
     if (!await sync() || !canFinish.value) return false
     completed.value[method.value] = { signature: scopeSignature(), at: new Date().toISOString() }
@@ -307,7 +308,7 @@ export function createReconciliation(deps: ReconciliationDeps) {
     return true
   }
   function close() {
-    if (busy.value || !saveDraft()) return false
+    if (busy.value || deps.canInteract?.() === false || !saveDraft()) return false
     visible.value = false
     deps.onClose()
     return true

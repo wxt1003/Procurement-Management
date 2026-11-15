@@ -293,3 +293,36 @@ test('连续录入后留下的全空补录行不计金额和笔数，也不会�
   assert.equal(backend.writes[0].entries.some(value => value.syncKey === 'inline-empty'), false)
   assert.equal(backend.writes[0].entries.find(value => value.syncKey === 'inline-complete')?.amount, -10)
 })
+
+test('单独修改费用子类和物流列表会取消已核对；已有行缺少单号也禁止同步', async t => {
+  const context = await start(['银行', '现金'], draft())
+  t.after(context.stop)
+  const { reconciliation: state, backend } = context
+  state.stage({ ...state.rows.value[0].entry, expenseSubtype: 'LOGISTICS', trackingNumbers: [] })
+  assert.equal(state.rows.value[0].checked, false)
+  assert.equal(state.changes.value.modified, 1)
+  assert.equal(await state.sync(), false)
+  assert.match(state.error.value, /物流单号/)
+  assert.equal(backend.writes.length, 0)
+  state.stage({ ...state.rows.value[0].entry, trackingNumbers: ['SF001-A'], subject: '物流单号：SF001-A' })
+  assert.equal(await state.sync(), true)
+  assert.deepEqual(backend.writes[0].entries[0].trackingNumbers, ['SF001-A'])
+})
+
+test('货款待执行信息和跨账户物流草稿完整暂存恢复，写入只发生在同步时', async t => {
+  const context = await start(['银行', '现金'])
+  const { reconciliation: state, backend, local } = context
+  state.stage({ ...entry('purchase-draft', '现金', -30, 0), expenseSubtype: 'PURCHASE', purchaseRecordId: 31,
+    purchasePayment: { expectedPaymentVersion: 7, warehouseId: 1 } })
+  state.stage({ ...entry('logistics-draft', '银行', -10, 0), expenseSubtype: 'LOGISTICS', trackingNumbers: ['000001-A'] })
+  assert.equal(backend.writes.length, 0)
+  assert.equal(state.saveDraft(), true)
+  const saved = JSON.parse(local.get(draftKey)!) as Draft
+  context.stop()
+  const restored = await start(['银行', '现金'], saved)
+  t.after(restored.stop)
+  assert.deepEqual(restored.reconciliation.rows.value.find(row => row.entry.syncKey === 'purchase-draft')?.entry.purchasePayment,
+    { expectedPaymentVersion: 7, warehouseId: 1 })
+  assert.equal(await restored.reconciliation.sync(), true)
+  assert.deepEqual(restored.backend.writes[0].entries.find(row => row.syncKey === 'logistics-draft')?.trackingNumbers, ['000001-A'])
+})

@@ -12,12 +12,14 @@ import AccountSubnav from './AccountSubnav.vue'
 import AccountMissingEntryBar from './AccountMissingEntryBar.vue'
 import AccountMissingEntryPanel from './AccountMissingEntryPanel.vue'
 import { entryTypeIcon, paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountPresentation'
-import { SALES_PAYMENT_LOCKED_TIP, isSalesPaymentRow } from '../../composables/account/entryRules'
+import { expenseSubtypeOf } from '../../domain/accountExpense'
+import { SALES_PAYMENT_LOCKED_TIP, isSalesPaymentRow, isPurchasePaymentRow } from '../../composables/account/entryRules'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
 import type { TableRow, EntryRow } from '../../composables/useAccountWorkspace'
 
 const {
   reconciliation,
+  expenseEditorVisible, openExpenseEditor, handleExpenseSubtypeChange,
   readOnly,
   selectedDate,
   accountSubView,
@@ -135,6 +137,8 @@ function handleSearchClear() {
 
 function handleTypeMainClick(row: EntryRow) {
   selectEntryCell(row, 'entryType')
+  const subtype = expenseSubtypeOf(row)
+  if (subtype === 'LOGISTICS' || subtype === 'PURCHASE') { void openExpenseEditor(row, subtype); return }
   if (row.entryType === '定金') {
     void openDepositDialog(row)
   } else if (row.entryType === '欠款入账') {
@@ -144,6 +148,8 @@ function handleTypeMainClick(row: EntryRow) {
 
 function handleTypeMainDblClick(row: EntryRow, event: MouseEvent) {
   selectEntryCell(row, 'entryType')
+  const subtype = expenseSubtypeOf(row)
+  if (subtype === 'LOGISTICS' || subtype === 'PURCHASE') { void openExpenseEditor(row, subtype); return }
   if (row.entryType === '定金') {
     void openDepositDialog(row)
   } else if (row.entryType === '欠款入账') {
@@ -174,7 +180,7 @@ onBeforeUnmount(() => {
             icon-display="input"
             class="grid-date-picker fui-datepicker"
             aria-label="选择日期"
-            :disabled="depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey)"
+            :disabled="expenseEditorVisible || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey)"
           />
         </div>
         <Select
@@ -263,7 +269,7 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="reconciliation-trigger"
-              :disabled="loading || saving || reconciliation.opening.value || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey)"
+              :disabled="expenseEditorVisible || loading || saving || reconciliation.opening.value || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey)"
               @click="reconciliation.open()"
             >
               <FluentIcon name="scales" :size="14" />
@@ -393,6 +399,9 @@ onBeforeUnmount(() => {
           <EntryTypeSplitButton
             v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data)"
             :type="data.entryType"
+            :expense-subtype="data.expenseSubtype"
+            :type-locked="isPurchasePaymentRow(data)"
+            @expense-change="handleExpenseSubtypeChange(data, $event)"
             :flow-icon="expenseFlowIcon(data)"
             :flow-class="expenseFlowClass(data)"
             :selected="isEntryCellSelected(data, 'entryType')"
@@ -406,8 +415,14 @@ onBeforeUnmount(() => {
       </Column>
       <Column header="科目" style="min-width:216px">
         <template #body="{ data }">
+          <button v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && ['LOGISTICS','PURCHASE'].includes(expenseSubtypeOf(data) || '')" type="button"
+            class="ledger-cell-view ledger-cell-view--subject" :title="data.subject" @click="!readOnly && openExpenseEditor(data, expenseSubtypeOf(data) as 'LOGISTICS' | 'PURCHASE')">
+            <span class="logistics-ledger-subject"><FluentIcon :name="expenseSubtypeOf(data)==='LOGISTICS'?'vehicle-truck':'link'" :size="13"/>
+              <span class="logistics-ledger-label">{{data.subject || '点击登记'}}</span><span v-if="expenseSubtypeOf(data)==='LOGISTICS'" class="logistics-ledger-count">{{data.trackingNumbers?.length || 0}} 个单号</span><FluentIcon v-else-if="isPurchasePaymentRow(data)" name="lock" :size="12"/>
+            </span>
+          </button>
           <div
-            v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && isBillEntryType(data.entryType) && shouldShowEntryCellEditor(data, 'subject')"
+            v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && isBillEntryType(data.entryType) && shouldShowEntryCellEditor(data, 'subject')"
             class="bill-subject-control subject-control"
           >
             <span
@@ -535,7 +550,7 @@ onBeforeUnmount(() => {
             :method="data.paymentMethod"
             :options="paymentOptions"
             :selected="isEntryCellSelected(data, 'paymentMethod')"
-            :disabled="readOnly || isSalesPaymentRow(data)"
+            :disabled="readOnly || isSalesPaymentRow(data) || isPurchasePaymentRow(data)"
             @select="selectEntryCell(data, 'paymentMethod')"
             @change="updateEntryPaymentMethod(data, $event)"
           />
