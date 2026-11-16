@@ -31,7 +31,7 @@ import {
 } from './log'
 import { guardLinkedPurchaseUpdate } from './money/accountExpenses'
 import { storedColorCode } from './stockAlertRules'
-import { resolveWarehouseId } from './stock'
+import { getStockNegativePolicy, resolveWarehouseId } from './stock'
 
 /**
  * 已入库后**不能再改**的字段：编号（商品身份）、色号、数量、供应商。
@@ -161,16 +161,85 @@ export function getPurchases(db: AppDatabase, filters: PurchaseFilters = {}) {
   return { rows, total, page, pageSize }
 }
 
-/** Supplier options cover all unsettled direct transfers in the warehouse, across pages. */
+/** Supplier options & summaries cover all unsettled direct transfers in the warehouse (plus records owned by an edited settlement entry). */
 export function getPurchasePaymentCandidates(db: AppDatabase, filters: PurchaseFilters = {}) {
+  const pageSize = filters.pageSize ?? 50
+  const page = filters.page ?? 1
+  const offset = (page - 1) * pageSize
   const warehouseId = readPositiveNumber(filters.warehouseId)
-  const suppliers = db.prepare(`
-    SELECT DISTINCT TRIM(supplier_name) AS name FROM purchase_records
-    WHERE order_id IS NULL AND pay_status = 0 AND TRIM(supplier_name) <> ''
-      ${warehouseId ? 'AND warehouse_id = ?' : ''}
-    ORDER BY name COLLATE NOCASE
-  `).all(...(warehouseId ? [warehouseId] : [])) as Array<{name: string}>
-  return { ...getPurchases(db, { ...filters, payStatus: 0 }), suppliers: suppliers.map(row => row.name) }
+  const includeEntrySyncKey = String(filters.includeEntrySyncKey ?? '').trim()
+
+  const baseParams: unknown[] = []
+  let baseWhere = ' WHERE pr.order_id IS NULL'
+  if (warehouseId) {
+    baseWhere += ' AND pr.warehouse_id = ?'
+    baseParams.push(warehouseId)
+  }
+  if (includeEntrySyncKey) {
+    baseWhere += ` AND (pr.pay_status = 0
+      OR EXISTS (
+        SELECT 1 FROM account_entry_purchase_items aepi
+        JOIN account_entries ae ON ae.id = aepi.entry_id
+        WHERE aepi.purchase_record_id = pr.id AND ae.sync_key = ?
+      )
+      OR EXISTS (
+        SELECT 1 FROM account_entries ae
+        WHERE ae.purchase_record_id = pr.id AND ae.sync_key = ?
+      ))`
+    baseParams.push(includeEntrySyncKey, includeEntrySyncKey)
+  } else {
+    baseWhere += ' AND pr.pay_status = 0'
+  }
+
+  const summaryRows = db.prepare(`
+    SELECT
+      TRIM(pr.supplier_name) AS name,
+      SUM(CASE WHEN pr.qty > 0 THEN 1 ELSE 0 END) AS payCount,
+      SUM(CASE WHEN pr.qty < 0 THEN 1 ELSE 0 END) AS refundCount,
+      COALESCE(SUM(CASE WHEN pr.qty > 0 THEN ABS(pr.subtotal) ELSE 0 END), 0) AS payDue,
+      COALESCE(SUM(CASE WHEN pr.qty < 0 THEN ABS(pr.subtotal) ELSE 0 END), 0) AS refundDue,
+      MAX(pr.date) AS latestDate,
+      COUNT(*) AS totalCount
+    FROM purchase_records pr
+    ${baseWhere} AND TRIM(pr.supplier_name) <> ''
+    GROUP BY TRIM(pr.supplier_name)
+    ORDER BY latestDate DESC, totalCount DESC, name COLLATE NOCASE
+  `).all(...baseParams) as Array<Record<string, unknown>>
+
+  const supplierSummaries = summaryRows.map(row => ({
+    name: String(row.name ?? ''),
+    payCount: Number(row.payCount ?? 0),
+    refundCount: Number(row.refundCount ?? 0),
+    payDue: Math.round(Number(row.payDue ?? 0) * 100) / 100,
+    refundDue: Math.round(Number(row.refundDue ?? 0) * 100) / 100,
+    latestDate: String(row.latestDate ?? ''),
+    totalCount: Number(row.totalCount ?? 0),
+  }))
+
+  let where = baseWhere
+  const params = [...baseParams]
+  if (filters.supplierName?.trim()) {
+    where += ' AND TRIM(pr.supplier_name) = ?'
+    params.push(filters.supplierName.trim())
+  }
+  if (filters.qtyDirection === 'in') where += ' AND pr.qty > 0'
+  if (filters.qtyDirection === 'out') where += ' AND pr.qty < 0'
+  if (filters.search) {
+    where += ' AND (pr.code LIKE ? OR pr.spec LIKE ? OR pr.supplier_name LIKE ? OR pr.address LIKE ? OR pr.remark LIKE ?)'
+    params.push(...Array(5).fill(`%${filters.search}%`))
+  }
+
+  const total = (db.prepare(`SELECT COUNT(*) AS total FROM purchase_records pr ${where}`).get(...params) as { total: number }).total
+  const rows = (db.prepare(`
+    SELECT pr.*, s.type AS supplier_type, g.spec_id AS goods_spec_id
+    FROM purchase_records pr
+    LEFT JOIN suppliers s ON s.id = pr.supplier_id
+    LEFT JOIN goods g ON g.id = pr.goods_id
+    ${where}
+    ORDER BY pr.date DESC, pr.id DESC LIMIT ? OFFSET ?
+  `).all(...params, pageSize, offset) as Record<string, unknown>[]).map(rowToPurchase)
+
+  return { rows, total, page, pageSize, suppliers: supplierSummaries.map(s => s.name), supplierSummaries }
 }
 
 export function getPurchaseAddresses(db: AppDatabase, query?: unknown) {
@@ -310,12 +379,44 @@ export function getDashboardStats(db: AppDatabase, filters: PurchaseFilters = {}
   }
 }
 
+/** Recording a return does not post stock: check the code total in its warehouse, across batches. */
+function assertReturnStockAvailable(
+  db: AppDatabase,
+  input: ReturnType<typeof normalizePurchaseInput>,
+  warehouseId: number,
+  confirmed: unknown,
+) {
+  if (input.qty >= 0) return
+  const policy = getStockNegativePolicy(db)
+  if (policy === 'OFF') return
+  const row = db.prepare(`
+    SELECT COALESCE(SUM(qty), 0) AS qty FROM stock_balances
+    WHERE goods_id = ? AND warehouse_id = ?
+  `).get(input.goodsId, warehouseId) as { qty: number }
+  const availableQty = Math.round(Number(row.qty) * 10000) / 10000
+  const returnQty = Math.round(Math.abs(input.qty) * 10000) / 10000
+  if (availableQty >= returnQty) return
+  if (policy === 'WARN' && confirmed === true) return
+
+  const detail = `编号 ${input.code} 当前仓库库存 ${availableQty}${input.unit}，本次退货 ${returnQty}${input.unit}，库存不足。`
+  const error = createValidationError(
+    detail + (policy === 'FORBID'
+      ? '负库存规则为「严格禁止」，不能保存，请减少退货数量或先补充库存。'
+      : '负库存规则为「警告放行」，请确认是否仍要保存。'),
+    { goodsId: input.goodsId, code: input.code, warehouseId, availableQty, returnQty, unit: input.unit, policy },
+  )
+  error.code = policy === 'FORBID' ? 'PURCHASE_RETURN_STOCK_INSUFFICIENT' : 'PURCHASE_RETURN_STOCK_CONFIRM_REQUIRED'
+  if (policy === 'WARN') error.statusCode = 409
+  throw error
+}
+
 export function createPurchase(db: AppDatabase, data: PurchaseInput) {
   const createTx = db.transaction((input: PurchaseInput) => {
     const clean = normalizePurchaseInput(input, true)
     clean.colorCode = storedColorCode(db, clean.colorCode)
     const subtotal = clean.qty * clean.price
     const warehouseId = resolveWarehouseId(db, input.warehouseId)
+    assertReturnStockAvailable(db, clean, warehouseId, input.confirmStockShortage)
     const result = db.prepare(`
       INSERT INTO purchase_records
         (date, goods_id, code, spec, spec_unit, color_code, unit, qty, supplier_id, supplier_name, price, subtotal,
@@ -436,7 +537,10 @@ export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput)
 
 export function deletePurchase(db: AppDatabase, id: number) {
   const deleteTx = db.transaction((purchaseId: number) => {
-    if (db.prepare('SELECT 1 FROM account_entries WHERE purchase_record_id = ?').get(purchaseId)) throw createValidationError('此调货已关联货款流水，请先撤销付款')
+    if (
+      db.prepare('SELECT 1 FROM account_entry_purchase_items WHERE purchase_record_id = ?').get(purchaseId)
+      || db.prepare('SELECT 1 FROM account_entries WHERE purchase_record_id = ?').get(purchaseId)
+    ) throw createValidationError('此调货已关联货款流水，请先撤销付款')
     const row = db.prepare(`
       SELECT date, supplier_name, code, spec, received_qty, submit_status, order_id
       FROM purchase_records WHERE id = ?

@@ -95,6 +95,29 @@ export interface PurchaseRecord {
 import type { ExpenseSubtype } from '../domain/accountExpense'
 export type { ExpenseSubtype } from '../domain/accountExpense'
 export interface PurchasePaymentDraft { expectedPaymentVersion: number; warehouseId: number }
+export interface PurchasePaymentItem {
+  purchaseRecordId: number
+  amount: number
+  expectedPaymentVersion?: number
+  warehouseId?: number
+  code?: string
+  spec?: string
+  date?: string
+  qty?: number
+  subtotal?: number
+  supplierName?: string
+  price?: number
+  unit?: string
+}
+export interface PurchaseSupplierSummary {
+  name: string
+  payCount: number
+  refundCount: number
+  payDue: number
+  refundDue: number
+  latestDate: string
+  totalCount: number
+}
 
 export type AccountDirection = 'INCOME' | 'EXPENSE'
 export type AccountEntryType = '费用' | '成本' | '销售单' | '定金' | '欠款入账' | '其他'
@@ -109,6 +132,7 @@ export interface AccountEntry {
   entryType: AccountEntryType
   expenseSubtype?: ExpenseSubtype | null
   purchaseRecordId?: number | null
+  purchaseItems?: PurchasePaymentItem[]
   trackingNumbers?: string[]
   purchasePayment?: PurchasePaymentDraft
   subject: string
@@ -443,13 +467,16 @@ export type UpdateGoodsDto = Partial<CreateGoodsDto>
 type ServerManagedPurchaseFields =
   | 'submitStatus' | 'receivedQty' | 'submittedBy' | 'submittedAt' | 'rejectReason' | 'intendedLedgerId'
 
-export type CreatePurchaseDto = Omit<PurchaseRecord, 'id' | 'subtotal' | ServerManagedPurchaseFields>
+export type CreatePurchaseDto = Omit<PurchaseRecord, 'id' | 'subtotal' | ServerManagedPurchaseFields> & {
+  confirmStockShortage?: boolean
+}
 export type UpdatePurchaseDto = Partial<Omit<PurchaseRecord, 'id' | ServerManagedPurchaseFields>>
 
 export type QtyDirection = 'in' | 'out'
 
 export interface PurchaseFilters {
   supplierName?: string
+  includeEntrySyncKey?: string
   dateFrom?: string
   dateTo?: string
   supplierId?: number

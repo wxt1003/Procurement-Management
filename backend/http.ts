@@ -23,7 +23,7 @@ export function setCorsHeaders(res: ServerResponse, req?: IncomingMessage) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS')
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, X-Client-Id, X-Client-Version, X-Database-Generation, X-Request-Id, X-Store-Id, Last-Event-ID',
+    'Content-Type, Authorization, X-Connection-Password, X-Client-Id, X-Client-Version, X-Database-Generation, X-Request-Id, X-Store-Id, Last-Event-ID',
   )
   res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id')
 }

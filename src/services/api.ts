@@ -148,6 +148,7 @@ async function apiRequest<T>(
     // A mutation may have been waiting for database generation while the mode changed.
     assertBackendAvailable()
     response = await fetch(`${API_BASE_URL}${path}`, {
+      redirect: 'error',
       method,
       headers: Object.keys(headers).length > 0 ? headers : undefined,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -180,7 +181,7 @@ async function apiRequest<T>(
   const payload = await response.json().catch(() => null) as ApiResponse<T> | null
   if (!response.ok || !payload?.ok) {
     const error = getApiError(payload)
-    if (response.status === 401 && path !== '/api/auth/login') {
+    if (response.status === 401 && path !== '/api/auth/login' && error.code !== 'CONNECTION_AUTH_REQUIRED') {
       clearAuthSession()
       if (typeof window !== 'undefined' && !window.location.hash.includes('/login') && !window.location.hash.includes('/setup')) {
         window.dispatchEvent(new CustomEvent('auth:unauthorized'))

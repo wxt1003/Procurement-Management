@@ -19,3 +19,9 @@ export function trackingNumberIssue(value: string) {
   return /^[A-Z0-9][A-Z0-9_-]{0,99}$/.test(value) ? '' : '单号仅支持字母、数字、连字符和下划线，最多100个字符'
 }
 export function formatTrackingSubject(numbers: string[]) { return numbers.length ? `物流单号：${numbers.join('、')}` : '' }
+export function formatPurchaseSubject(supplierName: string, items: Array<{ code?: string | null }>) {
+  const supplier = supplierName.trim()
+  const codes = items.map(item => String(item.code ?? '').trim()).filter(Boolean)
+  if (!codes.length) return supplier
+  return codes.length <= 2 ? `${supplier} · ${codes.join('、')}` : `${supplier} · ${codes[0]} 等 ${codes.length} 项`
+}

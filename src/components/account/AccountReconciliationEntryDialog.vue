@@ -47,14 +47,14 @@ function changeType(type: AccountEntryType) {
     emit('special', { ...cloneValue(draft.value), amount: amount.value ?? 0 }, type)
     return
   }
-  Object.assign(draft.value, {entryType:type, expenseSubtype:type === '费用' ? 'DAILY' : null, purchaseRecordId:null, purchasePayment:undefined, trackingNumbers:[], subject:''})
+  Object.assign(draft.value, {entryType:type, expenseSubtype:type === '费用' ? 'DAILY' : null, purchaseRecordId:null, purchaseItems:[], purchasePayment:undefined, trackingNumbers:[], subject:''})
 }
 
 function changeExpenseSubtype(subtype: ExpenseSubtype) {
   if (!draft.value || lockedSale.value) return
   if (subtype === 'PURCHASE' || subtype === 'LOGISTICS') {emit('expense-special', {...cloneValue(draft.value), amount:amount.value ?? 0}, subtype);return}
   if (expenseSubtypeOf(draft.value) === subtype) return
-  Object.assign(draft.value,{entryType:'费用',expenseSubtype:subtype,purchaseRecordId:null,purchasePayment:undefined,trackingNumbers:[],subject:''})
+  Object.assign(draft.value,{entryType:'费用',expenseSubtype:subtype,purchaseRecordId:null,purchaseItems:[],purchasePayment:undefined,trackingNumbers:[],subject:''})
 }
 
 watch(() => props.visible, async visible => {

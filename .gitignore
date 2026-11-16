@@ -34,6 +34,13 @@ tsconfig.node.tsbuildinfo
 *.db
 *.db-wal
 *.db-shm
+*.db.encryption-backup
+*.before-plain-recovery
+*.recovering
+*.recovering.gz
+connection-credentials.json
+connection-credentials.json.tmp
+.sqlite-recovery.pending
 # AI 接口 Key 的加密密钥（放在数据库旁边，绝不入库）
 .ai-key
 backups/

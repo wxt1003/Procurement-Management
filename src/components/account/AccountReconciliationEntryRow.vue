@@ -59,7 +59,7 @@ async function changeType(type: AccountEntryType) {
   if (props.disabled) return
   if (type === '定金' || type === '欠款入账') { emit('special', type); return }
   if (type === entry.value.entryType) return
-  update({ entryType: type, expenseSubtype: type === '费用' ? 'DAILY' : null, purchaseRecordId: null, purchasePayment: undefined, trackingNumbers: [], subject: '', debtLedgerId: null, depositId: null, linkedDeposit: undefined })
+  update({ entryType: type, expenseSubtype: type === '费用' ? 'DAILY' : null, purchaseRecordId: null, purchaseItems: [], purchasePayment: undefined, trackingNumbers: [], subject: '', debtLedgerId: null, depositId: null, linkedDeposit: undefined })
   await nextTick()
   void focus('subject')
 }
@@ -67,7 +67,7 @@ async function changeExpenseSubtype(subtype: ExpenseSubtype) {
   if (props.disabled) return
   if (subtype === 'LOGISTICS' || subtype === 'PURCHASE') { emit('expense-special', subtype); return }
   if (expenseKind.value === subtype) return
-  update({entryType:'费用', expenseSubtype:subtype, purchaseRecordId:null, purchasePayment:undefined, trackingNumbers:[], subject:'', debtLedgerId:null, depositId:null, linkedDeposit:undefined})
+  update({entryType:'费用', expenseSubtype:subtype, purchaseRecordId:null, purchaseItems:[], purchasePayment:undefined, trackingNumbers:[], subject:'', debtLedgerId:null, depositId:null, linkedDeposit:undefined})
   await nextTick(); void focus('subject')
 }
 function showEditor(field: Field) {
@@ -112,7 +112,7 @@ defineExpose({ focus })
     </td>
     <td data-field="subject" class="reconciliation-entry-subject">
       <button v-if="specialExpense" type="button" class="reconciliation-cell-view logistics-ledger-subject" :disabled="disabled" :title="entry.subject" @click="focus('subject')">
-        <span class="logistics-ledger-label">{{ entry.subject || (expenseKind === 'LOGISTICS' ? '录入物流单号' : '选择调货记录') }}</span><span v-if="expenseKind === 'LOGISTICS'" class="logistics-ledger-count">{{ entry.trackingNumbers?.length || 0 }}个单号</span>
+        <span class="logistics-ledger-label">{{ entry.subject || (expenseKind === 'LOGISTICS' ? '录入物流单号' : '选择调货记录') }}</span><span class="logistics-ledger-count">{{ expenseKind === 'LOGISTICS' ? `${entry.trackingNumbers?.length || 0}个单号` : `${entry.purchaseItems?.length || (entry.purchaseRecordId ? 1 : 0)}笔调货` }}</span>
       </button>
       <button v-else-if="entry.entryType === '欠款入账' || entry.entryType === '定金'" type="button" class="reconciliation-cell-view" :disabled="disabled" :title="entry.subject" @click="focus('subject')">
         <FluentIcon :name="entry.entryType === '定金' ? 'money' : 'link'" :size="12" />

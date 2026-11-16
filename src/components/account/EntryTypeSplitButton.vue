@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import { EXPENSE_SUBTYPES, accountTypeLabel, expenseSubtypeOf } from '../../domain/accountExpense'
-import type { ExpenseSubtype } from '../../types'
+import type { AccountEntryType, ExpenseSubtype } from '../../types'
 import { ref, computed, useId, onBeforeUnmount } from 'vue'
-import TieredMenu from 'primevue/tieredmenu'
+import Menu from 'primevue/menu'
 import type { MenuItem } from 'primevue/menuitem'
 import { ACCOUNT_ENTRY_TYPE_OPTIONS, entryTypeIcon, entryTypePillStyle } from '../../domain/accountPresentation'
-import type { AccountEntryType } from '../../types'
 import type { IconName, IconMenuItem } from '../common/icons'
+
+interface TypeMenuItem extends IconMenuItem {
+  hint?: string
+  value?: AccountEntryType
+  expenseSubtype?: ExpenseSubtype
+  items?: TypeMenuItem[]
+}
 
 const props = withDefaults(defineProps<{
   type: AccountEntryType | string
@@ -31,22 +37,29 @@ const emit = defineEmits<{
   (e: 'select'): void
 }>()
 
+const wrapRef = ref<HTMLElement | null>(null)
 const triggerRef = ref<HTMLButtonElement | null>(null)
-const menuRef = ref<InstanceType<typeof TieredMenu> | null>(null)
+const menuRef = ref<InstanceType<typeof Menu> | null>(null)
 const isMenuOpen = ref(false)
 const menuId = `entry-type-menu-${useId()}`
 const expenseIcons: Record<ExpenseSubtype, IconName> = {
   DAILY: 'receipt', PURCHASE: 'link', COST: 'calculator', LOGISTICS: 'vehicle-truck',
 }
+const expenseHints: Record<ExpenseSubtype, string> = {
+  DAILY: '填写科目内容和金额',
+  PURCHASE: '关联调货，合并写入一笔流水',
+  COST: '填写成本内容和金额',
+  LOGISTICS: '弹窗登记单号，自动回填科目',
+}
 const otherIcons: Partial<Record<AccountEntryType, IconName>> = { 定金: 'money', 欠款入账: 'book', 其他: 'receipt' }
 const currentSubtype = computed(() => expenseSubtypeOf({ entryType: props.type, expenseSubtype: props.expenseSubtype }))
 const currentIcon = computed(() => currentSubtype.value ? expenseIcons[currentSubtype.value] : otherIcons[props.type as AccountEntryType] ?? entryTypeIcon(props.type))
 let menuResizeObserver: ResizeObserver | null = null
-let stopPointerBridge: (() => void) | null = null
 
 function toggleMenu(event: MouseEvent) {
   if (props.disabled || props.typeLocked) return
-  menuRef.value?.toggle(event)
+  emit('select')
+  menuRef.value?.toggle(event, triggerRef.value || undefined)
 }
 
 function handleMainClick(event: MouseEvent) {
@@ -69,9 +82,9 @@ function handleKeydown(event: KeyboardEvent) {
 
 function repositionMenu() {
   const el = document.getElementById(menuId)
-  if (!(el instanceof HTMLElement) || !triggerRef.value || !isMenuOpen.value) return
+  if (!(el instanceof HTMLElement) || !wrapRef.value || !isMenuOpen.value) return
 
-  const rect = triggerRef.value.getBoundingClientRect()
+  const rect = wrapRef.value.getBoundingClientRect()
   const menuHeight = el.offsetHeight
   const menuWidth = el.offsetWidth
   const fitsAbove = rect.top >= menuHeight + 13
@@ -79,7 +92,7 @@ function repositionMenu() {
     ? rect.top - menuHeight - 5
     : Math.max(8, Math.min(rect.bottom + 5, window.innerHeight - menuHeight - 8))
 
-  // Align with the arrow and keep the popup in view when a touch submenu expands inline.
+  // Anchor to the split pill and stay fixed in the viewport across scrollable parents.
   el.style.position = 'fixed'
   el.style.inset = 'auto'
   el.style.margin = '0'
@@ -90,6 +103,7 @@ function repositionMenu() {
 function handleMenuShow() {
   isMenuOpen.value = true
   repositionMenu()
+  requestAnimationFrame(repositionMenu)
   menuResizeObserver?.disconnect()
   const el = document.getElementById(menuId)
   if (el instanceof HTMLElement) {
@@ -100,110 +114,76 @@ function handleMenuShow() {
 
 function handleMenuHide() {
   isMenuOpen.value = false
-  stopPointerBridge?.()
   menuResizeObserver?.disconnect()
   menuResizeObserver = null
 }
-onBeforeUnmount(() => { menuResizeObserver?.disconnect(); stopPointerBridge?.() })
-
-function previewSubmenu(event: PointerEvent, hasSubmenu: boolean) {
-  if (!hasSubmenu || event.pointerType === 'touch' || !window.matchMedia('(hover: hover) and (min-width: 561px)').matches) return
-  const link = event.currentTarget as HTMLElement
-  if (link.closest('[aria-haspopup="menu"]')?.getAttribute('aria-expanded') === 'false') link.click()
-}
-
-function bridgeSubmenu(event: PointerEvent, hasSubmenu: boolean) {
-  stopPointerBridge?.()
-  if (!hasSubmenu || event.pointerType === 'touch' || !window.matchMedia('(hover: hover) and (min-width: 561px)').matches) return
-  const link = event.currentTarget as HTMLElement
-  const submenu = link.closest('li')?.querySelector<HTMLElement>('.p-tieredmenu-submenu')
-  if (!submenu || link.closest('li')?.getAttribute('aria-expanded') !== 'true') return
-  const rect = submenu.getBoundingClientRect()
-  const x = event.clientX - rect.left, y = event.clientY - rect.top
-  if (x >= 0 && x <= rect.width) return
-  const fromLeft = x < 0, slack = 6
-  const left = Math.min(0, x - slack), top = Math.min(0, y - slack)
-  const width = Math.max(rect.width, x + slack) - left, height = Math.max(rect.height, y + slack) - top
-  const edge = (fromLeft ? 0 : rect.width) - left
-  submenu.style.setProperty('--menu-bridge-left', `${left}px`)
-  submenu.style.setProperty('--menu-bridge-top', `${top}px`)
-  submenu.style.setProperty('--menu-bridge-width', `${width}px`)
-  submenu.style.setProperty('--menu-bridge-height', `${height}px`)
-  submenu.style.setProperty('--menu-bridge-path', `polygon(${x-left}px ${y-top-slack}px, ${edge}px ${-top}px, ${edge}px ${rect.height-top}px, ${x-left}px ${y-top+slack}px)`)
-  submenu.setAttribute('data-pointer-bridge', '')
-  let lastX = event.clientX
-  let timer = setTimeout(stop, 300)
-  function stop() {
-    clearTimeout(timer)
-    submenu!.removeAttribute('data-pointer-bridge')
-    submenu!.removeEventListener('pointermove', move)
-    stopPointerBridge = null
-  }
-  function move(pointer: PointerEvent) {
-    if (pointer.target !== submenu || (fromLeft ? pointer.clientX < lastX : pointer.clientX > lastX)) { stop(); return }
-    lastX = pointer.clientX
-    clearTimeout(timer)
-    timer = setTimeout(stop, 300)
-  }
-  submenu.addEventListener('pointermove', move)
-  stopPointerBridge = stop
-}
-
-function ignoreCoveredItem(event: MouseEvent) {
-  const content = (event.target as HTMLElement).closest('.p-tieredmenu-item-content')
-  // The pointer event that creates the bridge was hit-tested before it existed.
-  if (content && !content.contains(document.elementFromPoint(event.clientX, event.clientY))) event.stopImmediatePropagation()
-}
-
-function handleMenuKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape') return
-  event.preventDefault()
-  event.stopImmediatePropagation()
-  const root = document.getElementById(`${menuId}_list`)
-  if (root?.querySelector('.p-tieredmenu-item[aria-expanded="true"] > .p-tieredmenu-submenu')) {
-    // TieredMenu closes the whole popup on Escape; close only the child level first.
-    root.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', code: 'ArrowLeft', bubbles: true }))
-  } else {
-    menuRef.value?.hide()
-    triggerRef.value?.focus()
-  }
-}
+onBeforeUnmount(() => { menuResizeObserver?.disconnect() })
 
 const style = computed(() => entryTypePillStyle(props.type))
 
-const menuItems = computed<IconMenuItem[]>(() => {
-  return [
-    {
-      label: '费用',
-      value: '费用', icon: 'receipt',
-      items: EXPENSE_SUBTYPES.map(item => ({
-        label: item.label, value: '费用', expenseSubtype: item.value,
-        icon: expenseIcons[item.value],
-        command: () => emit('expense-change', item.value),
-      })),
-    },
-    { separator: true },
-    ...ACCOUNT_ENTRY_TYPE_OPTIONS.filter(type => type !== '费用').map(entryType => ({
-        label: entryType, value: entryType,
-        icon: otherIcons[entryType] ?? entryTypeIcon(entryType),
-        command: () => emit('change', entryType),
+const menuItems = computed<TypeMenuItem[]>(() => [
+  {
+    label: '费用',
+    items: EXPENSE_SUBTYPES.map(item => ({
+      label: item.label,
+      hint: expenseHints[item.value],
+      value: '费用',
+      expenseSubtype: item.value,
+      icon: expenseIcons[item.value],
+      command: () => emit('expense-change', item.value),
     })),
-  ]
-})
+  },
+  { separator: true },
+  {
+    label: '其他类型',
+    items: ACCOUNT_ENTRY_TYPE_OPTIONS.filter(type => type !== '费用').map(entryType => ({
+      label: entryType,
+      value: entryType,
+      icon: otherIcons[entryType] ?? entryTypeIcon(entryType),
+      command: () => emit('change', entryType),
+    })),
+  },
+])
 
 function isCurrentItem(item: MenuItem) {
   return item.expenseSubtype ? currentSubtype.value === item.expenseSubtype : props.type === item.value
 }
 
+const currentLabel = computed(() => accountTypeLabel({ entryType: props.type, expenseSubtype: props.expenseSubtype }))
+
 const tooltipText = computed(() => {
+  if (props.typeLocked) {
+    return currentSubtype.value === 'PURCHASE' ? '已关联调货记录，点击重新编辑或撤销' : `当前类型：${currentLabel.value}（已锁定）`
+  }
   if (props.type === '定金') return '定金（点击查看/编辑定金明细）'
   if (props.type === '欠款入账') return '欠款入账（点击关联欠款单）'
-  return `当前类型：${accountTypeLabel({entryType:props.type,expenseSubtype:props.expenseSubtype})}`
+  return `当前类型：${currentLabel.value}`
 })
 </script>
 
 <template>
+  <button
+    v-if="typeLocked"
+    type="button"
+    class="entry-type-locked-btn"
+    :class="{ 'is-selected': selected }"
+    :style="style"
+    :title="tooltipText"
+    :disabled="disabled"
+    @click="handleMainClick"
+    @dblclick="handleMainDblClick"
+  >
+    <FluentIcon :name="currentIcon" :size="12" class="entry-type-icon" />
+    <span class="entry-type-label">{{ currentLabel }}</span>
+    <span v-if="flowIcon" class="expense-flow-icon" :class="flowClass">
+      <FluentIcon :name="flowIcon" :size="10" />
+    </span>
+    <FluentIcon name="lock" :size="12" class="entry-type-lock-icon" />
+  </button>
+
   <div
+    v-else
+    ref="wrapRef"
     class="entry-type-split-wrap"
     :class="{ 'is-selected': selected, 'is-open': isMenuOpen }"
     :style="style"
@@ -218,7 +198,7 @@ const tooltipText = computed(() => {
       @dblclick="handleMainDblClick"
     >
       <FluentIcon :name="currentIcon" :size="12" class="entry-type-icon" />
-      <span class="entry-type-label">{{ accountTypeLabel({entryType:type,expenseSubtype}) }}</span>
+      <span class="entry-type-label">{{ currentLabel }}</span>
       <span v-if="flowIcon" class="expense-flow-icon" :class="flowClass">
         <FluentIcon :name="flowIcon" :size="10" />
       </span>
@@ -232,71 +212,117 @@ const tooltipText = computed(() => {
       aria-haspopup="menu"
       :aria-controls="`${menuId}_list`"
       :aria-expanded="isMenuOpen"
-      :disabled="disabled || typeLocked"
+      :disabled="disabled"
       @click.stop="toggleMenu"
     >
       <FluentIcon name="chevron-down" :size="10" />
     </button>
 
-    <TieredMenu
+    <Menu
       ref="menuRef"
       :id="menuId"
       :model="menuItems"
       popup
       class="entry-type-menu"
-      breakpoint="560px"
       aria-label="选择流水类型"
-      :pt="{ rootList: { role: 'menu' }, submenu: { 'aria-label': '费用子类', 'aria-labelledby': undefined } }"
       @show="handleMenuShow"
       @hide="handleMenuHide"
-      @keydown.capture="handleMenuKeydown"
-      @mouseenter.capture="ignoreCoveredItem"
-      @mousemove.capture="ignoreCoveredItem"
     >
-      <template #item="{ item, hasSubmenu, props: itemProps }">
+      <template #submenulabel="{ item }">
+        <span class="entry-type-menu-group-label">{{ item.label }}</span>
+      </template>
+      <template #item="{ item, props: itemProps }">
         <a
           v-bind="itemProps.action"
           class="entry-type-menu-link"
           :class="{ 'is-current': isCurrentItem(item) }"
           :aria-current="isCurrentItem(item) ? 'true' : undefined"
-          @pointerenter="previewSubmenu($event, hasSubmenu)"
-          @pointerleave="bridgeSubmenu($event, hasSubmenu)"
         >
-          <FluentIcon v-if="item.icon" :name="(item.icon as IconName)" :size="17" class="entry-type-menu-icon" />
-          <span v-bind="itemProps.label" class="entry-type-menu-label">{{ item.label }}</span>
-          <FluentIcon v-if="hasSubmenu" name="chevron-right" :size="12" class="entry-type-menu-chevron" />
-          <FluentIcon v-else-if="isCurrentItem(item)" name="checkmark" :size="16" class="entry-type-menu-check" />
+          <FluentIcon v-if="item.icon" :name="(item.icon as IconName)" :size="16" class="entry-type-menu-icon" />
+          <span class="entry-type-menu-text">
+            <span v-bind="itemProps.label" class="entry-type-menu-label">{{ item.label }}</span>
+            <small v-if="item.hint" class="entry-type-menu-hint">{{ item.hint }}</small>
+          </span>
+          <FluentIcon v-if="isCurrentItem(item)" name="checkmark" :size="16" class="entry-type-menu-check" />
         </a>
       </template>
-    </TieredMenu>
+      <template #end>
+        <div class="entry-type-menu-footer">保留当前流水的支付方式和备注</div>
+      </template>
+    </Menu>
   </div>
 </template>
 
 <style scoped>
+.entry-type-locked-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  max-width: 100%;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-radius: var(--fui-radius-md);
+  border: 1px solid var(--method-pill-border, var(--fui-stroke-2));
+  background: var(--method-pill-bg, var(--fui-neutral-bg-2));
+  color: var(--method-pill-text, var(--fui-text-1));
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: border-color 80ms ease, background-color 80ms ease;
+}
+
+.entry-type-locked-btn:hover:not(:disabled) {
+  border-color: var(--fui-stroke-1);
+  background: var(--fui-neutral-hover);
+}
+
+.entry-type-locked-btn.is-selected {
+  outline: 2px solid var(--fui-brand);
+  outline-offset: -1px;
+}
+
+.entry-type-locked-btn:focus-visible {
+  outline: 2px solid var(--fui-brand);
+  outline-offset: 2px;
+}
+
+.entry-type-locked-btn:disabled {
+  cursor: default;
+}
+
+.entry-type-lock-icon {
+  color: var(--fui-text-3);
+  flex-shrink: 0;
+}
+
 .entry-type-split-wrap {
   display: inline-flex;
   align-items: stretch;
   height: 24px;
   max-width: 100%;
   box-sizing: border-box;
-  border-radius: var(--fui-radius-md, 4px);
-  border: 1px solid var(--method-pill-border, var(--fui-stroke-2, #E0E0E0));
-  background: var(--method-pill-bg, var(--fui-neutral-bg-2, #FAFAFA));
+  border-radius: var(--fui-radius-md);
+  border: 1px solid var(--method-pill-border, var(--fui-stroke-2));
+  background: var(--method-pill-bg, var(--fui-neutral-bg-2));
   transition: border-color 80ms ease;
   user-select: none;
 }
 
 .entry-type-split-wrap:hover {
-  border-color: var(--fui-stroke-1, #D1D1D1);
+  border-color: var(--fui-stroke-1);
 }
 
 .entry-type-split-wrap.is-selected {
-  outline: 2px solid var(--fui-brand, #0F6CBD);
+  outline: 2px solid var(--fui-brand);
   outline-offset: -1px;
 }
 
 .entry-type-split-wrap.is-open {
-  border-color: var(--fui-brand, #0F6CBD);
+  border-color: var(--fui-brand);
 }
 
 .entry-type-split-main {
@@ -307,15 +333,15 @@ const tooltipText = computed(() => {
   padding: 0 6px 0 8px;
   border: none;
   background: transparent;
-  color: var(--method-pill-text, var(--fui-text-1, #242424));
+  color: var(--method-pill-text, var(--fui-text-1));
   font-family: inherit;
   font-size: var(--fui-fs-sm);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
   min-width: 0;
-  border-top-left-radius: calc(var(--fui-radius-md) - 1px);
-  border-bottom-left-radius: calc(var(--fui-radius-md) - 1px);
+  border-top-left-radius: var(--fui-radius-md);
+  border-bottom-left-radius: var(--fui-radius-md);
   transition: background-color 80ms ease;
 }
 
@@ -328,14 +354,14 @@ const tooltipText = computed(() => {
   outline-offset: 2px;
 }
 
-.entry-type-split-main .entry-type-icon {
+.entry-type-icon {
   font-size: var(--fui-fs-base);
-  color: var(--method-pill-icon, var(--fui-text-2, #4B5563));
+  color: var(--method-pill-icon, var(--fui-text-2));
   flex-shrink: 0;
 }
 
-.entry-type-split-main .entry-type-label {
-  color: var(--method-pill-text, var(--fui-text-1, #111827));
+.entry-type-label {
+  color: var(--method-pill-text, var(--fui-text-1));
   font-weight: 500;
   white-space: nowrap;
 }
@@ -348,12 +374,12 @@ const tooltipText = computed(() => {
   height: 100%;
   padding: 0;
   border: none;
-  border-left: 1px solid var(--method-pill-border, var(--fui-stroke-2, #E0E0E0));
+  border-left: 1px solid var(--method-pill-border, var(--fui-stroke-2));
   background: transparent;
-  color: var(--method-pill-text, var(--fui-text-2, #616161));
+  color: var(--method-pill-text, var(--fui-text-2));
   cursor: pointer;
-  border-top-right-radius: calc(var(--fui-radius-md) - 1px);
-  border-bottom-right-radius: calc(var(--fui-radius-md) - 1px);
+  border-top-right-radius: var(--fui-radius-md);
+  border-bottom-right-radius: var(--fui-radius-md);
   transition: background-color 80ms ease;
 }
 
@@ -368,6 +394,17 @@ const tooltipText = computed(() => {
 
 .entry-type-split-trigger .fui-icon {
   font-size: var(--fui-fs-xs);
-  color: var(--method-pill-icon, var(--fui-text-3, #616161));
+  color: var(--method-pill-icon, var(--fui-text-3));
+}
+
+@media (max-width: 560px) {
+  .entry-type-locked-btn,
+  .entry-type-split-wrap {
+    min-height: 36px;
+  }
+
+  .entry-type-split-trigger {
+    width: 28px;
+  }
 }
 </style>

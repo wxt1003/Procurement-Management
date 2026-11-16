@@ -1,7 +1,8 @@
 import type { NormalizedAccountEntry } from './accountEntry'
-import { type AppDatabase, createConflictError, createValidationError, incrementAccountDayRevision } from '../core'
+import type { PurchasePaymentItem } from '../../../src/types'
+import { type AppDatabase, centsToMoney, createConflictError, createValidationError, incrementAccountDayRevision, moneyToCents, nowLocal } from '../core'
 import { assertPermission, currentUserId, PERMISSION_KEYS } from '../permission'
-import { normalizeTrackingNumber } from '../../../src/domain/accountExpense'
+import { formatPurchaseSubject, normalizeTrackingNumber } from '../../../src/domain/accountExpense'
 
 function requirePurchaseAccountPermissions(db: AppDatabase) {
   const userId = currentUserId()
@@ -11,6 +12,37 @@ function requirePurchaseAccountPermissions(db: AppDatabase) {
 }
 export function readTrackingNumbers(db: AppDatabase, entryId: number): string[] {
   return (db.prepare('SELECT tracking_no FROM account_entry_logistics_numbers WHERE entry_id = ? ORDER BY position').all(entryId) as { tracking_no: string }[]).map(row => row.tracking_no)
+}
+export function readPurchaseItems(db: AppDatabase, entryId: number): PurchasePaymentItem[] {
+  const rows = db.prepare(`
+    SELECT i.purchase_record_id, i.amount_cents, pr.code, pr.spec, pr.date, pr.qty, pr.subtotal,
+           pr.supplier_name, pr.price, pr.unit, pr.warehouse_id, pr.payment_version
+    FROM account_entry_purchase_items i
+    LEFT JOIN purchase_records pr ON pr.id = i.purchase_record_id
+    WHERE i.entry_id = ?
+    ORDER BY i.position ASC, i.purchase_record_id ASC
+  `).all(entryId) as Array<Record<string, unknown>>
+  const list = rows.length > 0 ? rows : (db.prepare(`
+    SELECT e.purchase_record_id, e.amount_cents, pr.code, pr.spec, pr.date, pr.qty, pr.subtotal,
+           pr.supplier_name, pr.price, pr.unit, pr.warehouse_id, pr.payment_version
+    FROM account_entries e
+    LEFT JOIN purchase_records pr ON pr.id = e.purchase_record_id
+    WHERE e.id = ? AND e.purchase_record_id IS NOT NULL
+  `).all(entryId) as Array<Record<string, unknown>>)
+  return list.map(r => ({
+    purchaseRecordId: Number(r.purchase_record_id),
+    amount: centsToMoney(Number(r.amount_cents ?? 0)),
+    expectedPaymentVersion: r.payment_version == null ? undefined : Number(r.payment_version),
+    warehouseId: r.warehouse_id == null ? undefined : Number(r.warehouse_id),
+    code: String(r.code ?? ''),
+    spec: String(r.spec ?? ''),
+    date: String(r.date ?? ''),
+    qty: Number(r.qty ?? 0),
+    subtotal: Number(r.subtotal ?? 0),
+    supplierName: String(r.supplier_name ?? ''),
+    price: Number(r.price ?? 0),
+    unit: String(r.unit ?? ''),
+  }))
 }
 export function getLogisticsPayments(db: AppDatabase, number: unknown, excludeSyncKey: unknown = '') {
   const normalized = normalizeTrackingNumber(String(number ?? ''))
@@ -22,21 +54,29 @@ export function getLogisticsPayments(db: AppDatabase, number: unknown, excludeSy
 /** Runs inside every row/day save transaction, before writing the desired final day. */
 export function reconcileAccountExpenses(db: AppDatabase, previous: Record<string, unknown>[], rows: NormalizedAccountEntry[]) {
   const desired = new Map(rows.map(row => [row.syncKey, row]))
+  const previousByKey = new Map(previous.map(row => [String(row.sync_key), row]))
+  const oldItemsByKey = new Map<string, Array<{ purchaseRecordId: number; amountCents: number }>>()
+  const oldOwnerByPurchaseId = new Map<number, string>()
   for (const old of previous) {
-    if (!old.purchase_record_id) continue
-    const next = desired.get(String(old.sync_key))
-    if (next) {
-      if (next.purchaseRecordId !== Number(old.purchase_record_id) || next.entryType !== '费用' || next.expenseSubtype !== 'PURCHASE'
-        || next.subject !== old.subject || next.amountCents !== Number(old.amount_cents) || next.paymentMethod !== old.payment_method) {
-        throw createValidationError('关联货款仅可修改备注；请先撤销付款再重新登记')
+    const syncKey = String(old.sync_key)
+    const items = readPurchaseItems(db, Number(old.id)).map(item => ({
+      purchaseRecordId: item.purchaseRecordId,
+      amountCents: moneyToCents(item.amount),
+    }))
+    oldItemsByKey.set(syncKey, items)
+    for (const item of items) oldOwnerByPurchaseId.set(item.purchaseRecordId, syncKey)
+    if (items.length > 0) {
+      const next = desired.get(syncKey)
+      if (next && (next.entryType !== '费用' || next.expenseSubtype !== 'PURCHASE')) {
+        throw createValidationError('已关联调货的货款流水请先撤销付款后再更改类型')
       }
-    } else {
-      requirePurchaseAccountPermissions(db)
-      db.prepare('UPDATE purchase_records SET pay_status = 0, pay_amount = NULL, pay_date = NULL, pay_method = NULL WHERE id = ?').run(old.purchase_record_id)
     }
   }
+
   const previousKeys = new Set(previous.map(row => String(row.sync_key)))
   const seenPurchases = new Set<number>(), seenTracking = new Set<string>()
+  const pendingUpdates: Array<{ purchaseRecordId: number; payAmount: number; date: string; paymentMethod: string; skipIfUnchanged: boolean }> = []
+
   for (const row of rows) {
     if (row.expenseSubtype === 'LOGISTICS' && row.amountCents < 0) {
       for (const number of row.trackingNumbers) {
@@ -46,24 +86,91 @@ export function reconcileAccountExpenses(db: AppDatabase, previous: Record<strin
         if (conflict) throw createConflictError(`该物流单号已付款：${number}（${conflict.date} / ${conflict.paymentMethod}）`, 'LOGISTICS_ALREADY_PAID')
       }
     }
-    if (!row.purchaseRecordId) continue
-    if (seenPurchases.has(row.purchaseRecordId)) throw createValidationError('同一调货记录不能重复关联')
-    seenPurchases.add(row.purchaseRecordId)
-    if (previous.some(old => String(old.sync_key) === row.syncKey && Number(old.purchase_record_id) === row.purchaseRecordId)) continue
-    requirePurchaseAccountPermissions(db)
-    const source = db.prepare('SELECT * FROM purchase_records WHERE id = ?').get(row.purchaseRecordId) as Record<string, unknown> | undefined
-    const payment = row.purchasePayment
-    if (!source || source.order_id != null || !payment || Number(source.warehouse_id) !== payment.warehouseId
-      || Number(source.payment_version) !== payment.expectedPaymentVersion || Number(source.pay_status) !== 0) {
-      throw createConflictError('调货记录已变化或已付款，请重新选择', 'PURCHASE_PAYMENT_CONFLICT')
+    if (row.expenseSubtype !== 'PURCHASE' || !row.purchaseItems.length) continue
+    for (const item of row.purchaseItems) {
+      if (seenPurchases.has(item.purchaseRecordId)) throw createValidationError('同一调货记录不能重复关联')
+      seenPurchases.add(item.purchaseRecordId)
     }
-    const existing = db.prepare('SELECT sync_key FROM account_entries WHERE purchase_record_id = ?').get(row.purchaseRecordId) as { sync_key: string } | undefined
-    if (existing && !previousKeys.has(existing.sync_key)) throw createConflictError('该调货记录已有付款流水', 'PURCHASE_PAYMENT_CONFLICT')
-    const sign = Number(source.qty) < 0 ? 1 : -1
-    if (!Number(source.qty) || row.amountCents * sign <= 0 || !row.paymentMethod) throw createValidationError('货款金额或收付款方式无效')
-    row.subject = `${String(source.supplier_name)} / ${String(source.code)} ${String(source.spec)}`
-    db.prepare('UPDATE purchase_records SET pay_status = 1, pay_amount = ?, pay_date = ?, pay_method = ? WHERE id = ?')
-      .run(-row.amountCents / 100, row.date, row.paymentMethod, row.purchaseRecordId)
+
+    const old = previousByKey.get(row.syncKey)
+    const oldItems = oldItemsByKey.get(row.syncKey) ?? []
+    const itemsAndValuesUnchanged = Boolean(
+      old
+      && old.entry_type === '费用'
+      && old.expense_subtype === 'PURCHASE'
+      && String(old.date) === row.date
+      && String(old.payment_method) === row.paymentMethod
+      && Number(old.amount_cents) === row.amountCents
+      && oldItems.length === row.purchaseItems.length
+      && oldItems.every((it, idx) => it.purchaseRecordId === row.purchaseItems[idx].purchaseRecordId && it.amountCents === row.purchaseItems[idx].amountCents)
+    )
+    if (itemsAndValuesUnchanged) {
+      if (row.subject !== String(old!.subject ?? '')) {
+        throw createValidationError('关联货款仅可修改备注；请通过「登记调货货款」弹窗调整调货明细')
+      }
+      continue
+    }
+
+    requirePurchaseAccountPermissions(db)
+    if (!row.paymentMethod) throw createValidationError('货款金额或收付款方式无效')
+    let expectedSupplier = ''
+    let expectedWarehouse = 0
+    const resolvedItems: Array<{ code: string; supplierName: string }> = []
+    for (const item of row.purchaseItems) {
+      const source = db.prepare('SELECT * FROM purchase_records WHERE id = ?').get(item.purchaseRecordId) as Record<string, unknown> | undefined
+      const ownedByPreviousDay = oldOwnerByPurchaseId.has(item.purchaseRecordId)
+      const expectedPayStatus = ownedByPreviousDay ? 1 : 0
+      if (
+        !source
+        || source.order_id != null
+        || item.warehouseId == null
+        || item.expectedPaymentVersion == null
+        || Number(source.warehouse_id) !== item.warehouseId
+        || Number(source.payment_version) !== item.expectedPaymentVersion
+        || Number(source.pay_status) !== expectedPayStatus
+      ) {
+        throw createConflictError('调货记录已变化或已付款，请重新选择', 'PURCHASE_PAYMENT_CONFLICT')
+      }
+      if (!ownedByPreviousDay) {
+        const existingItem = db.prepare(`
+          SELECT e.sync_key FROM account_entry_purchase_items i
+          JOIN account_entries e ON e.id = i.entry_id
+          WHERE i.purchase_record_id = ?
+        `).get(item.purchaseRecordId) as { sync_key: string } | undefined
+        if (existingItem && !previousKeys.has(existingItem.sync_key)) {
+          throw createConflictError('该调货记录已有付款流水', 'PURCHASE_PAYMENT_CONFLICT')
+        }
+      }
+      const supplierName = String(source.supplier_name ?? '').trim()
+      const warehouseId = Number(source.warehouse_id)
+      if (!expectedSupplier) expectedSupplier = supplierName
+      else if (supplierName !== expectedSupplier) throw createValidationError('同一笔合并货款流水只能选择同一供应商的调货记录')
+      if (!expectedWarehouse) expectedWarehouse = warehouseId
+      else if (warehouseId !== expectedWarehouse) throw createValidationError('同一笔合并货款流水只能选择同一仓库的调货记录')
+
+      const sign = Number(source.qty) < 0 ? 1 : -1
+      if (!Number(source.qty) || item.amountCents * sign <= 0) throw createValidationError('货款金额或收付款方式无效')
+      resolvedItems.push({ code: String(source.code ?? ''), supplierName })
+      const targetPayAmount = -item.amountCents / 100
+      const skipIfUnchanged = ownedByPreviousDay
+        && Number(source.pay_status) === 1
+        && moneyToCents(Number(source.pay_amount ?? 0)) === moneyToCents(targetPayAmount)
+        && String(source.pay_date ?? '') === row.date
+        && String(source.pay_method ?? '') === row.paymentMethod
+      pendingUpdates.push({ purchaseRecordId: item.purchaseRecordId, payAmount: targetPayAmount, date: row.date, paymentMethod: row.paymentMethod, skipIfUnchanged })
+    }
+    row.subject = formatPurchaseSubject(expectedSupplier, resolvedItems)
+  }
+
+  for (const [purchaseRecordId] of oldOwnerByPurchaseId) {
+    if (!seenPurchases.has(purchaseRecordId)) {
+      requirePurchaseAccountPermissions(db)
+      db.prepare('UPDATE purchase_records SET pay_status = 0, pay_amount = NULL, pay_date = NULL, pay_method = NULL WHERE id = ?').run(purchaseRecordId)
+    }
+  }
+  const updatePurchasePay = db.prepare('UPDATE purchase_records SET pay_status = 1, pay_amount = ?, pay_date = ?, pay_method = ? WHERE id = ?')
+  for (const item of pendingUpdates) {
+    if (!item.skipIfUnchanged) updatePurchasePay.run(item.payAmount, item.date, item.paymentMethod, item.purchaseRecordId)
   }
 }
 export function syncTrackingNumbers(db: AppDatabase, rows: NormalizedAccountEntry[]) {
@@ -74,10 +181,35 @@ export function syncTrackingNumbers(db: AppDatabase, rows: NormalizedAccountEntr
     row.trackingNumbers.forEach((number, index) => insert.run(saved.id, index, number))
   }
 }
+export function syncPurchaseItems(db: AppDatabase, rows: NormalizedAccountEntry[]) {
+  const selectId = db.prepare('SELECT id FROM account_entries WHERE sync_key = ?')
+  const del = db.prepare('DELETE FROM account_entry_purchase_items WHERE entry_id = ?')
+  const insert = db.prepare(`
+    INSERT INTO account_entry_purchase_items(entry_id, position, purchase_record_id, amount_cents)
+    SELECT ?, ?, id, ? FROM purchase_records WHERE id = ?
+  `)
+  const savedIds: Array<{ id: number; items: NormalizedAccountEntry['purchaseItems'] }> = []
+  for (const row of rows) {
+    const saved = selectId.get(row.syncKey) as { id: number } | undefined
+    if (!saved) continue
+    savedIds.push({ id: saved.id, items: row.purchaseItems })
+  }
+  // Delete all items for surviving entries on this date first so reassigned records never hit UNIQUE mid-loop.
+  for (const entry of savedIds) del.run(entry.id)
+  for (const entry of savedIds) {
+    entry.items.forEach((item, index) => insert.run(entry.id, index, item.amountCents, item.purchaseRecordId))
+  }
+}
 /** Protect the existing procurement edit/revoke/delete paths as well. */
 export function guardLinkedPurchaseUpdate(db: AppDatabase, before: Record<string, unknown>, input: Record<string, unknown>) {
-  const entry = db.prepare('SELECT id, date FROM account_entries WHERE purchase_record_id = ?').get(before.id) as {id: number, date: string} | undefined
-  if (!entry) return
+  const purchaseId = Number(before.id)
+  const linked = (db.prepare(`
+    SELECT e.id, e.date
+    FROM account_entry_purchase_items i
+    JOIN account_entries e ON e.id = i.entry_id
+    WHERE i.purchase_record_id = ?
+  `).get(purchaseId) ?? db.prepare('SELECT id, date FROM account_entries WHERE purchase_record_id = ?').get(purchaseId)) as { id: number; date: string } | undefined
+  if (!linked) return
   const keys: Record<string,string> = { qty:'qty', price:'price', subtotal:'subtotal', supplierId:'supplier_id', supplierName:'supplier_name', warehouseId:'warehouse_id', code:'code', spec:'spec', date:'date', payStatus:'pay_status', payAmount:'pay_amount', payDate:'pay_date', payMethod:'pay_method' }
   const changes = Object.keys(keys).filter(key => input[key] !== undefined && String(input[key] ?? '') !== String(before[keys[key]] ?? ''))
   if (!changes.length) return
@@ -85,8 +217,24 @@ export function guardLinkedPurchaseUpdate(db: AppDatabase, before: Record<string
     && ['payAmount','payDate','payMethod'].every(key => input[key] == null)) {
     requirePurchaseAccountPermissions(db)
     Object.assign(input, { payAmount: null, payDate: null, payMethod: null })
-    db.prepare('DELETE FROM account_entries WHERE id = ?').run(entry.id)
-    incrementAccountDayRevision(db, entry.date)
+    const allItems = readPurchaseItems(db, linked.id)
+    const remaining = allItems.filter(item => item.purchaseRecordId !== purchaseId)
+    if (!remaining.length) {
+      db.prepare('DELETE FROM account_entries WHERE id = ?').run(linked.id)
+    } else {
+      db.prepare('DELETE FROM account_entry_purchase_items WHERE entry_id = ? AND purchase_record_id = ?').run(linked.id, purchaseId)
+      const totalCents = remaining.reduce((sum, item) => sum + moneyToCents(item.amount), 0)
+      const supplierName = String(remaining.find(item => item.supplierName)?.supplierName ?? before.supplier_name ?? '')
+      const subject = formatPurchaseSubject(supplierName, remaining)
+      const direction = totalCents >= 0 ? 'INCOME' : 'EXPENSE'
+      const singleId = remaining.length === 1 ? remaining[0].purchaseRecordId : null
+      db.prepare(`
+        UPDATE account_entries
+        SET subject = ?, direction = ?, amount_cents = ?, purchase_record_id = ?, version = version + 1, updated_at = ?
+        WHERE id = ?
+      `).run(subject, direction, totalCents, singleId, nowLocal(), linked.id)
+    }
+    incrementAccountDayRevision(db, linked.date)
     return
   }
   throw createValidationError('此调货已关联货款流水，请先撤销付款再修改结算信息')

@@ -108,8 +108,7 @@ async function openEditor(row?: ReconciliationRow) {
     return
   }
   const subtype = row && expenseSubtypeOf(row.entry)
-  if (row?.entry.purchasePayment && subtype === 'PURCHASE') { await openReconciliationExpense(row.entry, subtype); return }
-  if (row && subtype === 'LOGISTICS') { await openReconciliationExpense(row.entry, subtype); return }
+  if (row && (subtype === 'PURCHASE' || subtype === 'LOGISTICS')) { await openReconciliationExpense(row.entry, subtype); return }
   editEntry.value = row?.entry ?? null
   editorVisible.value = true
 }
@@ -123,7 +122,7 @@ async function openSpecialEditor(entry: ReconciliationRow['entry'], type: Accoun
     draft.debtLedgerId = null
     draft.depositId = null
     draft.linkedDeposit = undefined
-    draft.expenseSubtype = null; draft.purchaseRecordId = null; draft.purchasePayment = undefined; draft.trackingNumbers = []
+    draft.expenseSubtype = null; draft.purchaseRecordId = null; draft.purchaseItems = []; draft.purchasePayment = undefined; draft.trackingNumbers = []
   }
   draft.entryType = type
   draft.direction = draft.amount < 0 ? 'EXPENSE' : 'INCOME'
@@ -146,6 +145,9 @@ async function openReconciliationExpense(entry: ReconciliationRow['entry'], subt
       if (methods.value.includes(entries[0]?.paymentMethod)) method.value = entries[0].paymentMethod
       focusedKey.value = String(entries[0]?.syncKey || '')
     },
+    onDelete: syncKey => {
+      reconciliation.markDeleted([syncKey])
+    },
     getRows: () => rows.value.filter(row => !row.deleted).map(row => row.entry),
     deletedSyncKeys: rows.value.filter(row => row.deleted).map(row => String(row.entry.syncKey)),
   })
@@ -164,7 +166,8 @@ async function deleteEntry(row: ReconciliationRow) {
     message = `此流水由销售 / 退货单「${row.entry.subject}」付款后自动生成。同步删除后，该单将退回未付款 / 未退款，同单的其他收款流水也会一起删除。确认标记删除？`
   } else if (isPurchasePaymentRow(row.entry)) {
     if (!canEditPurchase.value) { error.value = '撤销货款需要编辑进货管理权限。'; return }
-    message += '对应调货记录将恢复为未付款 / 待退款。'
+    const count = row.entry.purchaseItems?.length || (row.entry.purchaseRecordId ? 1 : 0)
+    message += `对应 ${count || 1} 笔调货记录将恢复为未付款 / 待退款。`
   } else if (row.entry.entryType === '定金') {
     if (!baseline.value.some(entry => entry.syncKey === row.entry.syncKey)) {
       message = '移除这笔尚未同步的新定金草稿？'
@@ -380,7 +383,7 @@ function typePillClass(type: string) {
               <td class="reconciliation-muted">{{ row.entry.createdAt ? row.entry.createdAt.slice(11, 16) : `#${index + 1}` }}</td>
               <td><span class="reconciliation-type-pill" :class="typePillClass(row.entry.entryType)"><FluentIcon :name="entryTypeIcon(row.entry.entryType)" :size="12" />{{ accountTypeLabel(row.entry) }}</span></td>
               <td class="reconciliation-subject" :title="row.entry.subject">
-                <button v-if="expenseSubtypeOf(row.entry) === 'LOGISTICS'" type="button" class="reconciliation-cell-view logistics-ledger-subject" :disabled="readOnly || locked || row.deleted" @click.stop="openReconciliationExpense(row.entry, 'LOGISTICS')"><span class="logistics-ledger-label">{{ row.entry.subject }}</span><span class="logistics-ledger-count">{{ row.entry.trackingNumbers?.length || 0 }}个单号</span></button>
+                <button v-if="expenseSubtypeOf(row.entry) === 'LOGISTICS' || expenseSubtypeOf(row.entry) === 'PURCHASE'" type="button" class="reconciliation-cell-view logistics-ledger-subject" :disabled="readOnly || locked || row.deleted" @click.stop="openReconciliationExpense(row.entry, expenseSubtypeOf(row.entry) as 'LOGISTICS' | 'PURCHASE')"><span class="logistics-ledger-label">{{ row.entry.subject }}</span><span class="logistics-ledger-count">{{ expenseSubtypeOf(row.entry) === 'LOGISTICS' ? `${row.entry.trackingNumbers?.length || 0}个单号` : `${row.entry.purchaseItems?.length || (row.entry.purchaseRecordId ? 1 : 0)}笔调货` }}</span></button>
                 <span v-else>{{ row.entry.subject || '待补科目' }}</span>
               </td>
               <td><span class="reconciliation-method-pill"><FluentIcon :name="paymentMethodIcon(row.entry.paymentMethod)" :size="12" />{{ row.entry.paymentMethod || '未选择' }}</span></td>

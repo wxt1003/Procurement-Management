@@ -14,11 +14,21 @@ const id = () => `expense-test-${++command}`
 function ordinary(syncKey: string, extra: Record<string, unknown> = {}) {
   return {syncKey, date, entryType:'费用', expenseSubtype:'DAILY', subject:'开支', paymentMethod:'现金', amount:-10, remark:'', ...extra}
 }
-function source(qty: number, supplierName = '供货商', warehouseId = 1, payStatus = 0) {
-  return Number(db.prepare("INSERT INTO purchase_records(date, code, spec, supplier_name, qty, subtotal, warehouse_id, pay_status) VALUES (?, 'ABC', '600×600', ?, ?, ?, ?, ?)").run(date, supplierName, qty, qty * 10, warehouseId, payStatus).lastInsertRowid)
+function source(qty: number, supplierName = '供货商', warehouseId = 1, payStatus = 0, code = 'ABC') {
+  return Number(db.prepare("INSERT INTO purchase_records(date, code, spec, supplier_name, qty, subtotal, warehouse_id, pay_status) VALUES (?, ?, '600×600', ?, ?, ?, ?, ?)").run(date, code, supplierName, qty, qty * 10, warehouseId, payStatus).lastInsertRowid)
 }
 function purchase(syncKey: string, purchaseRecordId: number, amount: number) {
   return ordinary(syncKey, {expenseSubtype:'PURCHASE', purchaseRecordId, version:0, amount, purchasePayment:{expectedPaymentVersion:1,warehouseId:1}})
+}
+function mergedPurchase(syncKey: string, items: Array<{ purchaseRecordId: number, amount: number, expectedPaymentVersion?: number, warehouseId?: number }>, extra: Record<string, unknown> = {}) {
+  const amount = items.reduce((sum, item) => sum + item.amount, 0)
+  return ordinary(syncKey, {
+    expenseSubtype: 'PURCHASE',
+    version: 0,
+    amount,
+    purchaseItems: items.map(item => ({ expectedPaymentVersion: 1, warehouseId: 1, ...item })),
+    ...extra,
+  })
 }
 try {
   const otherWarehouse = Number(db.prepare('INSERT INTO warehouses(name, created_at) VALUES (?, ?)').run('其他仓库', date).lastInsertRowid)
@@ -31,15 +41,16 @@ try {
   assert.equal(candidates.rows.length, 1)
   assert.equal(candidates.total, 4)
   assert.deepEqual(new Set(candidates.suppliers), new Set(['供货商', '退款供货商', '供货商%_']), '供应商跨分页去重，排除已结清、其他仓库及采购单明细')
+  assert.equal(candidates.supplierSummaries.find(s => s.name === '供货商')?.payCount, 2, '供应商汇总返回准确的未付款笔数与金额')
   const supplierFilter = getPurchasePaymentCandidates(db, {warehouseId:1, supplierName:'供货商', pageSize:1})
   assert.equal(supplierFilter.total, 2, '没有供应商档案 ID 的历史调货也能按名称筛选')
   assert.deepEqual(supplierFilter.suppliers, candidates.suppliers, '筛选供应商不会让其他待结算供应商从下拉框消失')
   assert.equal(getPurchasePaymentCandidates(db, {warehouseId:1, supplierName:'供货商%_'}).total, 1, '名称使用精确匹配')
-  const a=source(10), b=source(-2)
+  const a=source(10,'供货商',1,0,'A101'), b=source(-2,'供货商',1,0,'B102'), g=source(4,'供货商',1,0,'G103')
   const batch=[purchase('pay-a',a,-100),purchase('pay-b',b,20)], batchId=id()
   const saved=saveAccountPurchasePayments(db,date,batch,batchId,generation)
   assert.equal(saved.rows.length,2)
-  assert.equal(saved.rows[0].subject, '供货商 / ABC 600×600', '科目不展示内部调货 ID')
+  assert.equal(saved.rows[0].subject, '供货商 · A101', '科目按原型格式展示且不展示内部调货 ID')
   assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(a) as any).pay_status,1)
   assert.equal((db.prepare('SELECT pay_amount FROM purchase_records WHERE id=?').get(b) as any).pay_amount,-20)
   assert.equal(saveAccountPurchasePayments(db,date,batch,batchId,generation).idempotentReplay,true)
@@ -53,12 +64,52 @@ try {
   assert.throws(()=>saveAccountPurchasePayments(db,date,[purchase('pay-e',e,-50)],id(),generation,{afterReconcile:()=>{throw Error('transaction rollback')}}),/rollback/)
   assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(e) as any).pay_status,0)
   const payA=getAccountEntriesSnapshot(db,date).rows.find(row=>row.syncKey==='pay-a')!
-  assert.throws(()=>patchAccountEntry(db,'pay-a',date,{...payA,amount:-101},payA.version,id(),generation),/仅可修改备注/)
+  assert.throws(()=>patchAccountEntry(db,'pay-a',date,{...payA,amount:-101},payA.version,id(),generation),/货款合计金额与调货明细不一致/)
   assert.throws(()=>updatePurchase(db,a,{qty:11}),/先撤销/)
   deleteAccountEntry(db,'pay-a',payA.version,id(),generation)
   assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(a) as any).pay_status,0)
   updatePurchase(db,b,{payStatus:0,payAmount:null,payDate:null,payMethod:null})
   assert.equal(getAccountEntriesSnapshot(db,date).rows.some(row=>row.syncKey==='pay-b'),false)
+
+  // N-to-1 merged settlement: create -> edit (replace/resize) -> keep visible in candidates -> partial purchase revoke -> net-zero offset -> revoke all
+  const merged = saveAccountPurchasePayments(db, date, [mergedPurchase('pay-merged', [
+    { purchaseRecordId: a, amount: -100, expectedPaymentVersion: 3 },
+    { purchaseRecordId: b, amount: 20, expectedPaymentVersion: 3 },
+  ])], id(), generation)
+  const mergedRow = (merged.rows as ReturnType<typeof getAccountEntriesSnapshot>['rows']).find(row => row.syncKey === 'pay-merged')!
+  assert.equal(mergedRow.amount, -80)
+  assert.equal(mergedRow.subject, '供货商 · A101、B102')
+  assert.equal(mergedRow.purchaseItems?.length, 2)
+  const editCandidates = getPurchasePaymentCandidates(db, { warehouseId: 1, supplierName: '供货商', includeEntrySyncKey: 'pay-merged' })
+  assert.ok(editCandidates.rows.some(r => r.id === a) && editCandidates.rows.some(r => r.id === b), '编辑模式候选查询包含本笔已关联调货')
+  const updated = saveAccountPurchasePayments(db, date, [mergedPurchase('pay-merged', [
+    { purchaseRecordId: a, amount: -90, expectedPaymentVersion: mergedRow.purchaseItems![0].expectedPaymentVersion },
+    { purchaseRecordId: g, amount: -40, expectedPaymentVersion: 1 },
+  ], { version: mergedRow.version, paymentMethod: '微信' })], id(), generation)
+  const updatedRow = (updated.rows as ReturnType<typeof getAccountEntriesSnapshot>['rows']).find(row => row.syncKey === 'pay-merged')!
+  assert.equal(updatedRow.amount, -130)
+  assert.equal(updatedRow.subject, '供货商 · A101、G103')
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(b) as any).pay_status, 0, '取消勾选的记录恢复待退款')
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(g) as any).pay_status, 1)
+  updatePurchase(db, a, { payStatus: 0, payAmount: null, payDate: null, payMethod: null })
+  const afterPartialRevoke = getAccountEntriesSnapshot(db, date).rows.find(row => row.syncKey === 'pay-merged')!
+  assert.equal(afterPartialRevoke.amount, -40)
+  assert.equal(afterPartialRevoke.subject, '供货商 · G103')
+  assert.equal(afterPartialRevoke.purchaseItems?.length, 1)
+  deleteAccountEntry(db, 'pay-merged', afterPartialRevoke.version, id(), generation)
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(g) as any).pay_status, 0)
+  // Offsetting payment and refund resulting in net ¥0.00
+  const verA = (db.prepare('SELECT payment_version FROM purchase_records WHERE id=?').get(a) as { payment_version: number }).payment_version
+  const verB = (db.prepare('SELECT payment_version FROM purchase_records WHERE id=?').get(b) as { payment_version: number }).payment_version
+  const zeroMerged = saveAccountPurchasePayments(db, date, [mergedPurchase('pay-zero', [
+    { purchaseRecordId: a, amount: -20, expectedPaymentVersion: verA },
+    { purchaseRecordId: b, amount: 20, expectedPaymentVersion: verB },
+  ])], id(), generation)
+  const zeroRow = (zeroMerged.rows as ReturnType<typeof getAccountEntriesSnapshot>['rows']).find(row => row.syncKey === 'pay-zero')!
+  assert.equal(zeroRow.amount, 0)
+  deleteAccountEntry(db, 'pay-zero', zeroRow.version, id(), generation)
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(a) as any).pay_status, 0)
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(b) as any).pay_status, 0)
 
   const log=patchAccountEntry(db,'log',date,ordinary('log',{expenseSubtype:'LOGISTICS',trackingNumbers:['ｓｆ００１−Ａ','000123'],subject:'ignored'}),0,id(),generation).row
   assert.deepEqual(log.trackingNumbers,['SF001-A','000123'])
@@ -76,6 +127,16 @@ try {
   const cost=patchAccountEntry(db,'cost',date,ordinary('cost',{entryType:'成本',expenseSubtype:undefined}),0,id(),generation).row
   assert.equal(cost.entryType,'费用');assert.equal(cost.expenseSubtype,'COST')
   migrateAccountExpenses(db);migrateAccountExpenses(db)
+  // 孤儿 purchase_record_id（历史调货已物理删除）在外键开启时不能导致迁移或同日保存失败
+  const legacyDate = '2026-11-10'
+  db.prepare(`
+    INSERT INTO account_entries(sync_key, date, direction, entry_type, expense_subtype, purchase_record_id, subject, payment_method, amount_cents, remark, created_at, updated_at)
+    VALUES ('orphan-purchase', ?, 'EXPENSE', '费用', 'PURCHASE', 999999, '已删除调货', '现金', -5000, '', ?, ?)
+  `).run(legacyDate, legacyDate, legacyDate)
+  migrateAccountExpenses(db)
+  assert.equal((db.prepare('SELECT 1 FROM account_entry_purchase_items WHERE purchase_record_id = 999999').get()), undefined)
+  const legacySnap = getAccountEntriesSnapshot(db, legacyDate)
+  saveAccountEntriesForDate(db, legacyDate, [...legacySnap.rows, ordinary('sibling-entry', { date: legacyDate })], legacySnap.revision, id(), generation)
   assert.deepEqual(getAccountEntriesSnapshot(db,date).rows.find(row=>row.syncKey==='replacement')!.trackingNumbers,['SF001-A'])
   assert.equal((db.pragma('foreign_key_check') as unknown[]).length,0)
   setupInitialAdmin(db,{username:'admin',displayName:'Admin'},'unused-test-hash')

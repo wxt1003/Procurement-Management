@@ -69,6 +69,7 @@ import { catalogRoutes } from './routes/catalog'
 import { systemRoutes } from './routes/system'
 import { analyticsRoutes } from './routes/analytics'
 import { legacyRoutes } from './routes/legacy'
+import { createConnectionAuth } from './connectionAuth'
 
 export interface ApiServerOptions {
   dbPath: string
@@ -77,17 +78,20 @@ export interface ApiServerOptions {
   /** 主机分发给客户端的安装包所在目录（见 clientUpdate.ts），不传就不提供升级 */
   updatesDir?: string
   testHooks?: ApiTestHooks
+  connectionPassword?: string
 }
 
 export interface ApiServerHandle {
   baseUrl: string
   close: () => Promise<void>
+  setConnectionPassword?: (password: string) => void
 }
 
 const DEFAULT_HOST = '0.0.0.0'
 const DEFAULT_PORT = 31230
 
 export async function startApiServer(options: ApiServerOptions): Promise<ApiServerHandle> {
+  const connectionAuth = createConnectionAuth(options.connectionPassword)
   const host = options.host ?? DEFAULT_HOST
   const port = options.port ?? Number(process.env.PROCUREMENT_API_PORT || DEFAULT_PORT)
   const primaryDbPath = path.resolve(options.dbPath)
@@ -110,6 +114,11 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   const primary = openStoreContext(shared, primaryDbPath)
 
   const server = http.createServer((req, res) => {
+    if (req.method !== 'OPTIONS' && !connectionAuth.accepts(req)) {
+      setCorsHeaders(res, req)
+      sendJson(res, 401, { ok: false, error: { code: 'CONNECTION_AUTH_REQUIRED', message: '连接密码缺失或错误，请在连接设置中填写正确密码' } })
+      return
+    }
     const startedAt = Date.now()
     const requestId = String(req.headers['x-request-id'] ?? '').trim() || crypto.randomUUID()
     res.setHeader('X-Request-Id', requestId)
@@ -195,6 +204,13 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   const actualPort = typeof address === 'object' && address ? address.port : port
   return {
     baseUrl: `http://127.0.0.1:${actualPort}`,
+    setConnectionPassword: password => {
+      connectionAuth.setPassword(password)
+      for (const context of shared.contexts.values()) {
+        for (const response of context.changeStreams.keys()) response.end()
+        context.changeStreams.clear()
+      }
+    },
     close: () => new Promise(resolve => {
       clearInterval(heartbeatTimer)
       clearInterval(observationTimer)

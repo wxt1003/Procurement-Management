@@ -79,6 +79,7 @@ const {
   specErr,
   unitErr,
   priceErr,
+  saving: entrySaving,
   editingRecord,
   entryPanel,
   subtotal,
@@ -293,7 +294,7 @@ function exportCurrentTab() {
 async function onPurchaseShortcut(e: KeyboardEvent) {
   // 录入区两个 Tab 下都在，所以 F1/F2 只按弹窗屏蔽，不按 Tab 屏蔽
   // Don't fire while any modal is open (payment / picker / quick-add / copy)
-  if (paymentTarget.value || pickerVisible.value || quickAddVisible.value || purchaseCopyDialogVisible.value) return
+  if (entrySaving.value || paymentTarget.value || pickerVisible.value || quickAddVisible.value || purchaseCopyDialogVisible.value) return
   if (!canEditPurchase.value) return
   if (e.key === 'Escape' && editingRecord.value) {
     e.preventDefault()
@@ -469,6 +470,7 @@ onBeforeUnmount(disablePurchaseShortcut)
       :describe-conversion="describeRow"
       :form="form"
       :editing-record="editingRecord"
+      :saving="entrySaving"
       :code-error="codeErr"
       :supplier-error="supplierErr"
       :spec-error="specErr"

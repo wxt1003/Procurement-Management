@@ -122,7 +122,11 @@ export const financeRoutes: RouteDef[] = [
     handler: ({db, url}) => {
       assertPermission(db, currentUserId(), PERMISSION_KEYS.PURCHASE_EDIT)
       const filters = readPurchaseFilters(url)
-      return getPurchasePaymentCandidates(db, { ...filters, supplierName: url.searchParams.get('supplierName') || undefined })
+      return getPurchasePaymentCandidates(db, {
+        ...filters,
+        supplierName: url.searchParams.get('supplierName') || undefined,
+        includeEntrySyncKey: url.searchParams.get('includeEntrySyncKey') || undefined,
+      })
     } },
   { method: 'POST', path: '/api/account-entries/purchase-payments', auth: ACCOUNT_EDIT,
     handler: async ({db, body, context, req}) => {

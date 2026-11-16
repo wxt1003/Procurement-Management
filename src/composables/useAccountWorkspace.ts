@@ -192,6 +192,8 @@ const filteredRows = computed(() => {
     (row.subject || '').toLowerCase().includes(keyword)
     || String(row.amount || '').includes(keyword)
     || (row.remark || '').toLowerCase().includes(keyword)
+    || (row.purchaseItems ?? []).some(it => [it.code, it.spec, it.supplierName].some(v => (v || '').toLowerCase().includes(keyword)))
+    || (row.trackingNumbers ?? []).some(n => n.toLowerCase().includes(keyword))
   )
 })
 const tableRows = computed<TableRow[]>(() => [
@@ -249,8 +251,8 @@ const reconciliation = createReconciliation({
   onClose: () => accountSync.refreshIfNeeded(),
 })
 const expenses = createAccountExpenses({ readOnly, canEditPurchase, rows, paymentMethods,
-  flush: () => flushAutoSave(true), changed: scheduleAutoSave, commitPayments: commitExpensePayments,
-  onClose: () => accountSync.refreshIfNeeded(),
+  flush: () => flushAutoSave(true), changed: () => { ensureBlankRow(); scheduleAutoSave() }, commitPayments: commitExpensePayments,
+  revokePayment: revokePurchasePayment, onClose: () => accountSync.refreshIfNeeded(),
 })
 const { expenseEditorVisible, expenseBusy } = expenses
 useWarehouseSwitchGuard(() => expenseEditorVisible.value ? '请先完成或取消费用登记' : false)
@@ -264,7 +266,7 @@ function handleExpenseSubtypeChange(row: EntryRow, subtype: ExpenseSubtype) {
     if (subtype === 'PURCHASE' || subtype === 'LOGISTICS') { void openExpenseEditor(row, subtype); return }
     if (row.entryType !== '费用' || expenseSubtypeOf(row) !== subtype) {
       row.subject = ''; row.depositId = null; row.linkedDeposit = undefined; row.debtLedgerId = null
-      row.entryType = '费用'; row.expenseSubtype = subtype; row.purchaseRecordId = null; row.purchasePayment = undefined; row.trackingNumbers = []
+      row.entryType = '费用'; row.expenseSubtype = subtype; row.purchaseRecordId = null; row.purchaseItems = []; row.purchasePayment = undefined; row.trackingNumbers = []
       scheduleAutoSave()
     }
   }
@@ -276,6 +278,8 @@ async function commitExpensePayments(drafts: AccountEntryDraft[], commandId: str
   const date = activeDate.value
   await flushAutoSave(true)
   await saveQueue.run(date, async () => {
+    const existingSaved = savedRowsByKey.get(String(drafts[0]?.syncKey ?? ''))
+    const wasPurchaseEdit = Boolean(existingSaved && expenseSubtypeOf(existingSaved) === 'PURCHASE')
     const saved = await saveAccountPurchasePayments(date, drafts, commandId, accountDatabaseGeneration.value)
     if (activeDate.value !== date) return
     accountDatabaseGeneration.value = saved.databaseGeneration
@@ -283,8 +287,32 @@ async function commitExpensePayments(drafts: AccountEntryDraft[], commandId: str
     replaceRows(mapSavedRows(saved.rows), date, true)
     const first = rows.value.find(row => row.syncKey === drafts[0]?.syncKey)
     if (first) focusAndFlashRow(first)
-    toast.add({severity:'success',summary:`已回填 ${drafts.length} 条货款流水`,life:3000})
+    const itemCount = drafts[0]?.purchaseItems?.length ?? (drafts[0]?.purchaseRecordId ? 1 : drafts.length)
+    toast.add({
+      severity: 'success',
+      summary: wasPurchaseEdit ? `已更新合并流水（共关联 ${itemCount} 笔调货）` : `已合并 ${itemCount} 笔调货，回填 1 条流水`,
+      life: 3000,
+    })
   }, () => false)
+}
+async function revokePurchasePayment(target: EntryRow) {
+  if (readOnly.value) return
+  if (!canEditPurchase.value) throw new Error('撤销货款需要编辑进货管理权限')
+  const live = findRowBySyncKey(target.syncKey ?? null)
+  if (!live) throw new Error('目标流水已不存在，请刷新后重试')
+  const itemCount = live.purchaseItems?.length || (live.purchaseRecordId ? 1 : 0)
+  const previousRows = cloneValue(rows.value)
+  try {
+    removeEntryRowOnly(live)
+    await flushAutoSave(true)
+    toast.add({ severity: 'success', summary: '已撤销货款登记', detail: `已删除流水并恢复 ${itemCount} 笔调货记录`, life: 3000 })
+  } catch (error) {
+    suppressAutoSave = true
+    rows.value = previousRows
+    ensureBlankRow()
+    suppressAutoSave = false
+    throw error
+  }
 }
 const currentSnapshot = computed(() => serializeRows(activeDate.value))
 const hasPendingChanges = computed(() => currentSnapshot.value !== savedSnapshot.value)
@@ -447,7 +475,7 @@ async function handleEntryTypeChange(row: EntryRow, entryType: AccountEntryType)
   }
   if (changed && isSettlementEntryType(previousType)) releaseSalesSettlementDeposit(row)
   row.entryType = entryType
-  if (changed) { row.expenseSubtype = entryType === '费用' ? 'DAILY' : null; row.purchaseRecordId = null; row.purchasePayment = undefined; row.trackingNumbers = [] }
+  if (changed) { row.expenseSubtype = entryType === '费用' ? 'DAILY' : null; row.purchaseRecordId = null; row.purchaseItems = []; row.purchasePayment = undefined; row.trackingNumbers = [] }
   if (changed) {
     row.subject = ''
     row.debtLedgerId = null
@@ -547,6 +575,7 @@ function normalizeRow(row: EntryRow, date: string): AccountEntryDraft {
     entryType: row.entryType === '成本' ? '费用' : row.entryType ?? '费用',
     expenseSubtype: expenseSubtypeOf(row),
     purchaseRecordId: row.entryType === '费用' ? row.purchaseRecordId ?? null : null,
+    purchaseItems: expenseSubtypeOf(row) === 'PURCHASE' ? cloneValue(row.purchaseItems ?? []) : [],
     trackingNumbers: expenseSubtypeOf(row) === 'LOGISTICS' ? [...(row.trackingNumbers ?? [])] : [],
     purchasePayment: expenseSubtypeOf(row) === 'PURCHASE' ? row.purchasePayment : undefined,
     subject: isBillEntryType(row.entryType) ? normalizeBillSubject(row.subject, date, row) : row.subject,
@@ -1192,7 +1221,16 @@ async function removeRow(row: EntryRow) {
   }
   if (isPurchasePaymentRow(row)) {
     if (!canEditPurchase.value) { toast.add({severity:'warn',summary:'撤销货款需要编辑进货管理权限',life:3000}); return }
-    confirm.require({header:'撤销货款登记',message:'删除后将撤销对应调货的付款或退款，恢复为未付款或待退款。同批其他记录不受影响。',accept:()=>removeEntryRowOnly(row),acceptLabel:'确认撤销',rejectLabel:'取消'})
+    const itemCount = row.purchaseItems?.length || (row.purchaseRecordId ? 1 : 0)
+    const supplierLabel = row.purchaseItems?.[0]?.supplierName || row.subject.split(' · ')[0] || '调货'
+    confirm.require({
+      header: '撤销货款登记',
+      message: `将撤销「${supplierLabel}」合并登记的 ${itemCount} 笔调货货款（流水金额 ${formatSignedMoney(row.amount)}），删除对应的每日流水，并将所含调货记录恢复为未付款 / 待退款。`,
+      accept: () => { removeEntryRowOnly(row) },
+      acceptLabel: '确认撤销',
+      acceptClass: 'p-button-danger',
+      rejectLabel: '取消',
+    })
     return
   }
   if (row.entryType !== '定金') {

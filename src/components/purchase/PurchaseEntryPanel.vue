@@ -14,6 +14,7 @@ export type PurchaseEntryPanelExpose = {
 const props = defineProps<{
   form: PurchaseEntryForm
   editingRecord: PurchaseRecord | null
+  saving?: boolean
   codeError: boolean
   supplierError: boolean
   specError: boolean
@@ -310,6 +311,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
         <div class="pe-actions">
           <Button
             size="small" severity="secondary" outlined
+            :disabled="saving"
             :title="editingRecord ? '取消编辑并恢复新增 (快捷键 F2 或 Esc)' : '清空录入表单 (快捷键 F2)'"
             @click="emit('reset')"
           >
@@ -318,6 +320,8 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
           </Button>
           <Button
             size="small"
+            :loading="saving"
+            :disabled="saving"
             :title="editingRecord ? '更新进货记录 (快捷键 F1)' : '保存进货记录 (快捷键 F1)'"
             @click="emit('save')"
           >

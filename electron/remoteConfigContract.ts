@@ -6,7 +6,12 @@ export const REMOTE_CONFIG_CHANNELS = {
   get: 'remote-config:get',
   save: 'remote-config:save',
   relaunch: 'remote-config:relaunch',
+  hostPassword: 'remote-config:host-password',
+  saveHostPassword: 'remote-config:save-host-password',
 } as const
+
+export const DATABASE_RECOVERY_CHANNELS = { state: 'database-recovery:state', recover: 'database-recovery:recover' } as const
+export type DatabaseRecoveryResult = { ok: true } | { ok: false; message: string }
 
 export const BACKUP_DIR_CHANNELS = {
   pick: 'backup-dir:pick',
@@ -182,13 +187,18 @@ export interface RemoteConfigState {
   clientVersion: string
   /** True when the stored value no longer matches the running process. */
   restartRequired: boolean
+  connectionPasswordSet: boolean
 }
 
 export interface DesktopBridge {
   getPrintOnlyInfo?(): Promise<PrintOnlyInfoFile>
   savePrintOnlyInfo?(info: PrintOnlyInfo): Promise<PrintOnlyInfoFile>
   getRemoteConfig(): Promise<RemoteConfigState>
-  saveRemoteConfig(apiBaseUrl: string): Promise<RemoteConfigState>
+  saveRemoteConfig(apiBaseUrl: string, password?: string): Promise<RemoteConfigState>
+  getHostConnectionPassword(): Promise<string>
+  saveHostConnectionPassword(password: string): Promise<void>
+  getDatabaseRecoveryState(): Promise<{ required: boolean }>
+  recoverPlaintextDatabases(password: string): Promise<DatabaseRecoveryResult>
   relaunch(): Promise<void>
   /** 打开系统的文件夹选择框，取消返回 '' */
   pickBackupDir?(currentDir: string): Promise<string>

@@ -36,6 +36,7 @@ interface ClientUpdaterOptions {
   isHost: () => boolean
   /** 客户端：连的服务端地址 */
   getRemoteApiBaseUrl: () => string
+  getConnectionPassword?: () => string
   /** 退出软件（走正常的关服、备份流程） */
   quit: () => void
 }
@@ -104,7 +105,11 @@ async function download(options: ClientUpdaterOptions, expected: ClientUpdateDow
   const filePath = path.join(dir, `AIO DataCenter-${expected.version}-Setup.exe`)
   const temp = `${filePath}.downloading`
 
-  const response = await fetch(`${baseUrl}/api/client-update/download`)
+  const password = options.getConnectionPassword?.()
+  const response = await fetch(`${baseUrl}/api/client-update/download`, {
+    headers: password ? { 'X-Connection-Password': password } : undefined,
+    redirect: 'error',
+  })
   if (!response.ok || !response.body) throw new Error(`下载失败（HTTP ${response.status}）`)
   const total = Number(response.headers.get('content-length')) || expected.size
   let received = 0

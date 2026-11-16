@@ -26,9 +26,9 @@ export async function getRemoteConfig(): Promise<RemoteConfigState | null> {
 }
 
 /** Pass '' to switch back to local mode. Takes effect after a restart. */
-export async function saveRemoteConfig(apiBaseUrl: string): Promise<RemoteConfigState> {
+export async function saveRemoteConfig(apiBaseUrl: string, password?: string): Promise<RemoteConfigState> {
   if (!window.desktop) throw new Error('当前环境不支持修改远程连接配置')
-  return await window.desktop.saveRemoteConfig(apiBaseUrl)
+  return await window.desktop.saveRemoteConfig(apiBaseUrl, password)
 }
 
 export async function relaunchApp(): Promise<void> {
@@ -97,7 +97,7 @@ type HealthPayload = {
  * `Access-Control-Allow-Origin: *`, so no proxy is needed. Also compares versions, because a
  * mismatch would otherwise only surface on the next launch as a blocking dialog.
  */
-export async function testConnection(apiBaseUrl: string): Promise<ConnectionTestResult> {
+export async function testConnection(apiBaseUrl: string, password?: string): Promise<ConnectionTestResult> {
   const clientVersion = packageJson.version
   const base: ConnectionTestResult = {
     ok: false,
@@ -112,13 +112,15 @@ export async function testConnection(apiBaseUrl: string): Promise<ConnectionTest
 
   try {
     const response = await fetch(`${normalized}/api/health`, {
+      headers: password ? { 'X-Connection-Password': password } : undefined,
+      redirect: 'error',
       signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
     })
     const payload = await response.json().catch(() => null) as HealthPayload | null
     const serverVersion = typeof payload?.data?.version === 'string' ? payload.data.version.trim() : ''
 
     if (!response.ok || payload?.ok !== true) {
-      return { ...base, serverVersion, message: `服务器响应异常（HTTP ${response.status}）` }
+      return { ...base, serverVersion, message: response.status === 401 ? '连接密码缺失或错误，请填写服务端的连接密码' : `服务器响应异常（HTTP ${response.status}）` }
     }
 
     const versionMatches = serverVersion === clientVersion

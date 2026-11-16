@@ -1,6 +1,6 @@
 import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
 import { currentWarehouseParam } from '../composables/useCurrentWarehouse'
-import type { PurchaseRecord, CreatePurchaseDto, UpdatePurchaseDto, PurchaseFilters, DashboardStats, PagedResult } from '../types'
+import type { PurchaseRecord, PurchaseSupplierSummary, CreatePurchaseDto, UpdatePurchaseDto, PurchaseFilters, DashboardStats, PagedResult } from '../types'
 
 /*
  * 进货按仓库分（2026-10-05 用户定）：列表、指标只看顶栏的当前仓库，新录入的记录记在当前仓库。
@@ -24,7 +24,7 @@ export async function getPurchaseRecord(id: number): Promise<PurchaseRecord> {
 }
 
 export async function createPurchaseRecord(data: CreatePurchaseDto): Promise<PurchaseRecord> {
-  return apiPost<PurchaseRecord>('/api/purchases', { ...data, warehouseId: await currentWarehouseParam() })
+  return apiPost<PurchaseRecord>('/api/purchases', { ...data, warehouseId: data.warehouseId ?? await currentWarehouseParam() })
 }
 
 export async function updatePurchaseRecord(id: number, data: UpdatePurchaseDto): Promise<PurchaseRecord> {
@@ -45,5 +45,5 @@ export async function getPurchaseAddresses(query?: string): Promise<string[]> {
 export async function getPurchasePaymentCandidates(filters: PurchaseFilters) {
   const warehouseId = await currentWarehouseParam()
   if (!warehouseId) throw new Error('请先选择有效仓库')
-  return apiGet<PagedResult<PurchaseRecord> & { suppliers: string[] }>(`/api/account-entries/purchase-candidates${toQueryString({...filters, warehouseId})}`)
+  return apiGet<PagedResult<PurchaseRecord> & { suppliers: string[], supplierSummaries?: PurchaseSupplierSummary[] }>(`/api/account-entries/purchase-candidates${toQueryString({...filters, warehouseId})}`)
 }

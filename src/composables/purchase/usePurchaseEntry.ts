@@ -4,12 +4,15 @@ import type { PurchaseEntryPanelExpose } from '../../components/purchase/Purchas
 import { createPurchaseRecord, getPurchaseAddresses, updatePurchaseRecord } from '../../services/purchaseService'
 import { createGoods, getGoodsSpecs, getGoodsUnits, searchByCode } from '../../services/goodsService'
 import { errMsg } from '../../utils/errors'
+import { ApiError } from '../../services/api'
+import { currentWarehouseParam } from '../useCurrentWarehouse'
+import { useConfirmDialog } from '../useConfirmDialog'
 import {
   isPurchaseRecordEditable as isRecordEditable,
   purchaseRecordLockReason as recordLockReason,
   type PurchaseEntryForm,
 } from '../../domain/purchasePresentation'
-import type { Goods, PurchaseRecord } from '../../types'
+import type { CreatePurchaseDto, Goods, PurchaseRecord } from '../../types'
 
 type Options = {
   loadRecords: () => Promise<void>
@@ -17,6 +20,8 @@ type Options = {
 }
 
 export function usePurchaseEntry({ loadRecords, showToast }: Options) {
+  const { askConfirm } = useConfirmDialog()
+  const saving = ref(false)
   // ─── Address autocomplete (form input) ─────────────────────────────────────
   const DEFAULT_ADDRESSES = [
     '1号总库 A区-08',
@@ -312,6 +317,13 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
   }
 
   async function doSave() {
+    if (saving.value) return
+    saving.value = true
+    try { await saveEntry() }
+    finally { saving.value = false }
+  }
+
+  async function saveEntry() {
     // Guard: cannot save edits to a record that has since become non-editable
     // (e.g. another user/tab marked it stocked or paid).
     if (editingRecord.value && !isRecordEditable(editingRecord.value)) {
@@ -414,14 +426,35 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
         showToast({ severity: 'success', summary: '已更新进货记录', detail: form.code, life: 2000 })
       } else {
         const isReturn = (payload.qty ?? 0) < 0
-        await createPurchaseRecord({
+        const input: CreatePurchaseDto = {
           ...payload,
+          warehouseId: await currentWarehouseParam(),
           stockStatus: isReturn ? 1 : 0,
           payStatus: 0,
           payAmount: null,
           payDate: null,
           payMethod: null,
-        })
+        }
+        const snapshot = JSON.stringify(form)
+        try {
+          await createPurchaseRecord(input)
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.code !== 'PURCHASE_RETURN_STOCK_CONFIRM_REQUIRED') throw error
+          const accepted = await askConfirm({
+            header: '退货数量超过库存',
+            message: error.message,
+            acceptLabel: '仍然保存',
+            rejectLabel: '返回修改',
+            defaultFocus: 'reject',
+          })
+          if (!accepted) return
+          if (JSON.stringify(form) !== snapshot) {
+            showToast({ severity: 'warn', summary: '录入内容已变化', detail: '请重新核对后保存退货记录', life: 3500 })
+            return
+          }
+          // The server checks the current policy and stock again; FORBID always wins.
+          await createPurchaseRecord({ ...input, confirmStockShortage: true })
+        }
         showToast({
           severity: 'success',
           summary: isReturn ? '已新增退货记录' : '已新增进货记录',
@@ -433,7 +466,9 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
       await loadRecords()
       focusCodeInput()
     } catch (error) {
-      showToast({ severity: 'error', summary: '保存失败', detail: errMsg(error), life: 4000 })
+      const insufficient = error instanceof ApiError && error.code === 'PURCHASE_RETURN_STOCK_INSUFFICIENT'
+      showToast({ severity: 'error', summary: insufficient ? '库存不足，已阻止保存' : '保存失败', detail: errMsg(error), life: 4000 })
+      if (insufficient) entryPanel.value?.focusNextEntryInput('code')
     }
   }
 
@@ -489,6 +524,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
 
 
   return {
+    saving,
     addressSuggestions,
     form,
     supplierErr,

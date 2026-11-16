@@ -159,6 +159,17 @@ function handleTypeMainDblClick(row: EntryRow, event: MouseEvent) {
   }
 }
 
+function purchaseItemCount(row: EntryRow) {
+  return row.purchaseItems?.length || (row.purchaseRecordId ? 1 : 0)
+}
+
+function purchaseRowTitle(row: EntryRow) {
+  if (!row.purchaseItems?.length) return row.subject
+  return row.purchaseItems
+    .map(item => `${item.code || `#${item.purchaseRecordId}`}（${item.amount > 0 ? '+' : item.amount < 0 ? '−' : ''}${formatMoney(Math.abs(item.amount))}）`)
+    .join('、')
+}
+
 onBeforeUnmount(() => {
   if (searchTimer) clearTimeout(searchTimer)
 })
@@ -413,12 +424,12 @@ onBeforeUnmount(() => {
           />
         </template>
       </Column>
-      <Column header="科目" style="min-width:216px">
+      <Column header="科目" style="width:600px">
         <template #body="{ data }">
           <button v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && ['LOGISTICS','PURCHASE'].includes(expenseSubtypeOf(data) || '')" type="button"
-            class="ledger-cell-view ledger-cell-view--subject" :title="data.subject" @click="!readOnly && openExpenseEditor(data, expenseSubtypeOf(data) as 'LOGISTICS' | 'PURCHASE')">
+            class="ledger-cell-view ledger-cell-view--subject" :title="expenseSubtypeOf(data)==='PURCHASE' ? purchaseRowTitle(data) : data.subject" @click="!readOnly && openExpenseEditor(data, expenseSubtypeOf(data) as 'LOGISTICS' | 'PURCHASE')">
             <span class="logistics-ledger-subject"><FluentIcon :name="expenseSubtypeOf(data)==='LOGISTICS'?'vehicle-truck':'link'" :size="13"/>
-              <span class="logistics-ledger-label">{{data.subject || '点击登记'}}</span><span v-if="expenseSubtypeOf(data)==='LOGISTICS'" class="logistics-ledger-count">{{data.trackingNumbers?.length || 0}} 个单号</span><FluentIcon v-else-if="isPurchasePaymentRow(data)" name="lock" :size="12"/>
+              <span class="logistics-ledger-label">{{data.subject || (expenseSubtypeOf(data)==='LOGISTICS'?'点击登记物流单号':'点击登记')}}</span><span v-if="expenseSubtypeOf(data)==='LOGISTICS'" class="logistics-ledger-count">{{data.trackingNumbers?.length || 0}} 个单号</span><span v-else-if="purchaseItemCount(data)" class="logistics-ledger-count">{{purchaseItemCount(data)}} 笔调货</span>
             </span>
           </button>
           <div

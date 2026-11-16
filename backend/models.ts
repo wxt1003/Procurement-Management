@@ -431,6 +431,8 @@ export interface LogFilters {
 export interface PurchaseFilters {
   /** Exact supplier snapshot name, including records without a supplier master ID. */
   supplierName?: string
+  /** Keep records already linked to this daily entry visible while editing the settlement. */
+  includeEntrySyncKey?: string
   /** 只看这个仓库的进货（前端固定传顶栏的当前仓库）；不传 = 全部仓库 */
   warehouseId?: number | string
   dateFrom?: string
@@ -449,6 +451,7 @@ export interface PurchaseFilters {
 export interface AccountEntryInput {
   expenseSubtype?: unknown
   purchaseRecordId?: unknown
+  purchaseItems?: unknown
   trackingNumbers?: unknown
   purchasePayment?: unknown
   id?: unknown
@@ -579,6 +582,8 @@ export interface AttendanceSalaryConfigInput {
 }
 
 export interface PurchaseInput {
+  /** 库存不足且策略为 WARN 时，用户确认后才允许新增退货记录；FORBID 不接受此标志绕过。 */
+  confirmStockShortage?: unknown
   /** 进哪个仓库：新增时取顶栏的当前仓库，不传 = 默认仓库；修改时忽略（仓库定了不改） */
   warehouseId?: unknown
   date?: unknown

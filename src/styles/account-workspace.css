@@ -638,6 +638,12 @@
   font-family: inherit;
 }
 
+.account-table .p-datatable-table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 1492px;
+}
+
 
 .account-table .p-datatable-thead > tr > th {
   padding: 0 12px;
@@ -1527,70 +1533,59 @@
   background: var(--fui-danger-bg);
 }
 
-/* Cascading type picker: a compact first level and four expense choices. */
-.entry-type-menu.p-tieredmenu {
-  width: 200px;
+/* Flat grouped type picker matching the account-expense prototype. */
+.entry-type-menu.p-menu {
+  width: 268px;
   min-width: 0;
   max-width: calc(100vw - 16px);
-  padding: 5px;
-  border-radius: 8px;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: var(--fui-radius-lg);
   border: 1px solid var(--fui-stroke-2);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 7%);
+  box-shadow: var(--fui-shadow-dialog);
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
   font-family: var(--fui-font-base);
   line-height: 1.5;
-  overflow: visible;
+  z-index: var(--fui-z-overlay);
 }
 
-.entry-type-menu .p-tieredmenu-root-list,
-.entry-type-menu .p-tieredmenu-submenu {
+.entry-type-menu .p-menu-list {
   padding: 0;
   gap: 0;
 }
 
-.entry-type-menu .p-tieredmenu-submenu {
-  width: 160px;
-  min-width: 160px;
-  padding: 4px;
-  border-radius: 6px;
-  border: 1px solid var(--fui-stroke-2);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 7%);
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-1);
+.entry-type-menu .p-menu-submenu-label {
+  padding: 6px 8px 4px;
+  font-size: var(--fui-fs-sm);
+  font-weight: 400;
+  color: var(--fui-text-3);
+  background: transparent;
 }
 
-/* Keep diagonal pointer movement from selecting a sibling before reaching the submenu. */
-.entry-type-menu .p-tieredmenu-submenu[data-pointer-bridge]::before {
-  content: '';
-  position: absolute;
-  left: var(--menu-bridge-left);
-  top: var(--menu-bridge-top);
-  width: var(--menu-bridge-width);
-  height: var(--menu-bridge-height);
-  clip-path: var(--menu-bridge-path);
-}
-
-.entry-type-menu .p-tieredmenu-separator {
+.entry-type-menu .p-menu-separator {
   margin: 4px 6px;
   border-top: 1px solid var(--fui-stroke-2);
 }
 
-.entry-type-menu .p-tieredmenu-item-content { border-radius: 4px; }
-.entry-type-menu .p-tieredmenu-item-content:hover,
-.entry-type-menu .p-tieredmenu-item.p-focus > .p-tieredmenu-item-content {
+.entry-type-menu .p-menu-item-content {
+  border-radius: var(--fui-radius-md);
+}
+
+.entry-type-menu .p-menu-item-content:hover,
+.entry-type-menu .p-menu-item.p-focus > .p-menu-item-content {
   background: var(--fui-neutral-hover);
 }
 
 .entry-type-menu .entry-type-menu-link {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
-  min-height: 34px;
-  padding: 7px 9px;
-  border-radius: 4px;
-  font-size: 13px;
+  padding: 6px 8px;
+  border-radius: var(--fui-radius-md);
+  font-size: var(--fui-fs-base);
   font-weight: 400;
   line-height: 1.5;
   color: var(--fui-text-1);
@@ -1599,39 +1594,55 @@
 }
 
 .entry-type-menu .entry-type-menu-icon {
-  width: 17px;
+  width: 16px;
   flex-shrink: 0;
   color: var(--fui-text-2);
 }
-.entry-type-menu .entry-type-menu-label { flex: 1; min-width: 0; line-height: 1.5; }
-.entry-type-menu .entry-type-menu-check,
-.entry-type-menu .entry-type-menu-chevron { flex-shrink: 0; margin-left: auto; }
-.entry-type-menu .entry-type-menu-check { color: var(--fui-brand); }
-.entry-type-menu .entry-type-menu-chevron { color: var(--fui-text-3); }
-.entry-type-menu .entry-type-menu-link.is-current { background: var(--fui-brand-subtle); }
+
+.entry-type-menu .entry-type-menu-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.entry-type-menu .entry-type-menu-label {
+  display: block;
+  line-height: 1.5;
+}
+
+.entry-type-menu .entry-type-menu-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fui-fs-sm);
+  line-height: 1.4;
+  color: var(--fui-text-3);
+}
+
+.entry-type-menu .entry-type-menu-check {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--fui-brand);
+}
+
+.entry-type-menu .entry-type-menu-link.is-current {
+  background: var(--fui-brand-subtle);
+}
+
+.entry-type-menu .entry-type-menu-footer {
+  margin-top: 4px;
+  padding: 8px 8px 4px;
+  border-top: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
 
 @media (max-width: 560px) {
-  .entry-type-menu.p-tieredmenu { width: 220px; }
-  .entry-type-menu .entry-type-menu-link { min-height: 44px; }
-  .entry-type-menu.p-tieredmenu-mobile .p-tieredmenu-root-list {
-    max-height: calc(100dvh - 28px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
+  .entry-type-menu.p-menu {
+    width: 270px;
   }
-  .entry-type-menu.p-tieredmenu-mobile .p-tieredmenu-submenu {
-    position: static;
-    width: auto;
-    min-width: 0;
-    margin: 2px 0 4px 14px;
-    padding: 0 0 0 7px;
-    border: 0;
-    border-left: 1px solid var(--fui-stroke-2);
-    border-radius: 0;
-    box-shadow: none;
-    background: transparent;
+
+  .entry-type-menu .entry-type-menu-link {
+    min-height: 54px;
   }
-  .entry-type-menu .entry-type-menu-chevron { transform: rotate(90deg); }
-  .entry-type-menu .p-tieredmenu-item-active > .p-tieredmenu-item-content .entry-type-menu-chevron { transform: rotate(-90deg); }
 }
 
 .payment-method-menu.p-menu {

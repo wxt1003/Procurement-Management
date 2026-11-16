@@ -134,7 +134,7 @@ try {
 
   // 调货记录的退货行（数量为负）也进队列，单独一张退货卡片（2026-10-14，审核流程见第 20 节）。
   // 这里只看进没进队列，看完删掉，免得影响后面按组数、件数的断言
-  const refund = mkRecord({ qty: -20 })
+  const refund = mkRecord({ qty: -20, confirmStockShortage: true })
   assert.equal(recordById(database, refund.id).submitStatus, SUBMIT_STATUS.PENDING, '退货行录入后也进待审核')
   const refundGroup = getPendingInbound(database).find(g => g.lines.some(l => l.recordId === refund.id))
   assert.ok(refundGroup?.isReturn && refundGroup.key.endsWith('|return'), '退货行单独一组，不和同车进货混')

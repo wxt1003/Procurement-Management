@@ -16,7 +16,15 @@ import {
 
 import type { AppDatabase } from '../core'
 import { expenseSubtypeOf, EXPENSE_SUBTYPES, normalizeTrackingNumber, trackingNumberIssue, formatTrackingSubject } from '../../../src/domain/accountExpense'
-import { readTrackingNumbers } from './accountExpenses'
+import { readPurchaseItems, readTrackingNumbers } from './accountExpenses'
+
+export interface NormalizedPurchaseItem {
+  purchaseRecordId: number
+  amount: number
+  amountCents: number
+  expectedPaymentVersion: number | null
+  warehouseId: number | null
+}
 
 export type NormalizedAccountEntry = ReturnType<typeof normalizeAccountEntryInput>
 
@@ -25,6 +33,16 @@ export function rowToAccountEntry(row: Record<string, unknown>, db?: AppDatabase
   const debtLedgerId = Number(row.debt_ledger_id ?? 0)
   const orderAmountCents = row.order_amount_cents == null ? null : Number(row.order_amount_cents)
   const settlementDepositId = Number(row.settlement_deposit_id ?? 0)
+  const expenseSubtype = expenseSubtypeOf({ entryType: String(row.entry_type), expenseSubtype: String(row.expense_subtype ?? '') })
+  const purchaseItems = db && (expenseSubtype === 'PURCHASE' || row.purchase_record_id != null)
+    ? readPurchaseItems(db, Number(row.id))
+    : []
+  const legacyPurchaseId = Number(row.purchase_record_id) || null
+  const purchaseRecordId = purchaseItems.length === 1
+    ? purchaseItems[0].purchaseRecordId
+    : purchaseItems.length > 1
+      ? null
+      : legacyPurchaseId
   return {
     id: Number(row.id),
     syncKey: String(row.sync_key ?? ''),
@@ -33,9 +51,10 @@ export function rowToAccountEntry(row: Record<string, unknown>, db?: AppDatabase
     date: String(row.date ?? ''),
     direction: String(row.direction ?? 'EXPENSE') === 'INCOME' ? 'INCOME' : 'EXPENSE',
     entryType: normalizeAccountEntryType(row.entry_type),
-    expenseSubtype: expenseSubtypeOf({ entryType: String(row.entry_type), expenseSubtype: String(row.expense_subtype ?? '') }),
-    purchaseRecordId: Number(row.purchase_record_id) || null,
-    trackingNumbers: db ? readTrackingNumbers(db, Number(row.id)) : [],
+    expenseSubtype,
+    purchaseRecordId,
+    purchaseItems,
+    trackingNumbers: db && expenseSubtype === 'LOGISTICS' ? readTrackingNumbers(db, Number(row.id)) : [],
     subject: String(row.subject ?? ''),
     paymentMethod: String(row.payment_method ?? ''),
     depositId: Number.isFinite(depositId) && depositId > 0 ? depositId : null,
@@ -65,7 +84,8 @@ export function normalizeAccountEntryInput(data: AccountEntryInput, date: string
   const entryType = normalizeAccountEntryType(data.entryType)
   if (data.expenseSubtype != null && !EXPENSE_SUBTYPES.some(item => item.value === data.expenseSubtype)) throw createValidationError('费用子类无效')
   const expenseSubtype = expenseSubtypeOf({ entryType: String(data.entryType), expenseSubtype: data.expenseSubtype as string })
-  if (entryType !== '费用' && (data.expenseSubtype != null || data.purchaseRecordId != null || (Array.isArray(data.trackingNumbers) && data.trackingNumbers.length))) throw createValidationError('非费用流水不能携带费用字段')
+  const hasRawPurchaseItems = Array.isArray(data.purchaseItems) && data.purchaseItems.length > 0
+  if (entryType !== '费用' && (data.expenseSubtype != null || data.purchaseRecordId != null || hasRawPurchaseItems || (Array.isArray(data.trackingNumbers) && data.trackingNumbers.length))) throw createValidationError('非费用流水不能携带费用字段')
   if (data.trackingNumbers != null && !Array.isArray(data.trackingNumbers)) throw createValidationError('物流单号必须为列表')
   const trackingNumbers = ((data.trackingNumbers ?? []) as unknown[]).map(value => {
     if (typeof value !== 'string') throw createValidationError('物流单号无效')
@@ -76,17 +96,60 @@ export function normalizeAccountEntryInput(data: AccountEntryInput, date: string
   if (trackingNumbers.length > 200 || new Set(trackingNumbers).size !== trackingNumbers.length) throw createValidationError('物流单号重复或数量超过200个')
   if (expenseSubtype !== 'LOGISTICS' && trackingNumbers.length) throw createValidationError('非物流费不能携带物流单号')
   if (expenseSubtype === 'LOGISTICS' && !trackingNumbers.length) throw createValidationError('请通过物流弹窗填写至少一个单号')
-  const purchaseRecordId = data.purchaseRecordId == null ? null : Number(data.purchaseRecordId)
-  if (purchaseRecordId != null && (!Number.isSafeInteger(purchaseRecordId) || purchaseRecordId <= 0 || expenseSubtype !== 'PURCHASE')) throw createValidationError('货款关联无效')
-  if (expenseSubtype === 'PURCHASE' && !purchaseRecordId) throw createValidationError('请选择需要关联的调货记录')
-  if (expenseSubtype === 'PURCHASE' && (!Number.isFinite(Number(data.amount)) || Math.abs(Number(data.amount) * 100 - amountCents) > 0.00001)) throw createValidationError('货款金额必须有效且最多两位小数')
-  let purchasePayment: {expectedPaymentVersion: number, warehouseId: number} | null = null
+
+  let legacyPurchasePayment: { expectedPaymentVersion: number; warehouseId: number } | null = null
   if (data.purchasePayment != null) {
-    if (!purchaseRecordId || typeof data.purchasePayment !== 'object' || Array.isArray(data.purchasePayment)) throw createValidationError('付款草稿格式无效')
+    if (typeof data.purchasePayment !== 'object' || Array.isArray(data.purchasePayment)) throw createValidationError('付款草稿格式无效')
     const value = data.purchasePayment as Record<string, unknown>
-    purchasePayment = { expectedPaymentVersion: Number(value.expectedPaymentVersion), warehouseId: Number(value.warehouseId) }
-    if (!Number.isSafeInteger(purchasePayment.expectedPaymentVersion) || purchasePayment.expectedPaymentVersion < 1 || !Number.isSafeInteger(purchasePayment.warehouseId) || purchasePayment.warehouseId < 1) throw createValidationError('付款来源版本或仓库无效')
+    legacyPurchasePayment = { expectedPaymentVersion: Number(value.expectedPaymentVersion), warehouseId: Number(value.warehouseId) }
+    if (!Number.isSafeInteger(legacyPurchasePayment.expectedPaymentVersion) || legacyPurchasePayment.expectedPaymentVersion < 1 || !Number.isSafeInteger(legacyPurchasePayment.warehouseId) || legacyPurchasePayment.warehouseId < 1) throw createValidationError('付款来源版本或仓库无效')
   }
+
+  let purchaseItems: NormalizedPurchaseItem[] = []
+  if (data.purchaseItems != null && !Array.isArray(data.purchaseItems)) throw createValidationError('货款关联明细格式无效')
+  if (expenseSubtype !== 'PURCHASE') {
+    if (data.purchaseRecordId != null || hasRawPurchaseItems || legacyPurchasePayment != null) throw createValidationError('货款关联无效')
+  } else if (hasRawPurchaseItems) {
+    const rawList = data.purchaseItems as unknown[]
+    if (rawList.length > 100) throw createValidationError('每笔货款最多关联100条调货记录')
+    purchaseItems = rawList.map(raw => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw createValidationError('货款关联明细格式无效')
+      const obj = raw as Record<string, unknown>
+      const recordId = Number(obj.purchaseRecordId)
+      if (!Number.isSafeInteger(recordId) || recordId <= 0) throw createValidationError('货款关联无效')
+      const rawAmount = Number(obj.amount)
+      const itemCents = moneyToCents(obj.amount)
+      if (!Number.isFinite(rawAmount) || itemCents === 0 || Math.abs(rawAmount * 100 - itemCents) > 0.00001) {
+        throw createValidationError('货款金额必须有效且最多两位小数')
+      }
+      const verRaw = obj.expectedPaymentVersion ?? legacyPurchasePayment?.expectedPaymentVersion
+      const whRaw = obj.warehouseId ?? legacyPurchasePayment?.warehouseId
+      const ver = verRaw == null ? null : Number(verRaw)
+      const wh = whRaw == null ? null : Number(whRaw)
+      if (ver != null && (!Number.isSafeInteger(ver) || ver < 1)) throw createValidationError('付款来源版本无效')
+      if (wh != null && (!Number.isSafeInteger(wh) || wh < 1)) throw createValidationError('付款来源仓库无效')
+      return { purchaseRecordId: recordId, amount: centsToMoney(itemCents), amountCents: itemCents, expectedPaymentVersion: ver, warehouseId: wh }
+    })
+    if (new Set(purchaseItems.map(item => item.purchaseRecordId)).size !== purchaseItems.length) throw createValidationError('同一调货记录不能重复关联')
+    const sumCents = purchaseItems.reduce((sum, item) => sum + item.amountCents, 0)
+    if (amountCents !== sumCents) throw createValidationError('货款合计金额与调货明细不一致')
+  } else {
+    const singleId = data.purchaseRecordId == null ? null : Number(data.purchaseRecordId)
+    if (!singleId || !Number.isSafeInteger(singleId) || singleId <= 0) throw createValidationError('请选择需要关联的调货记录')
+    if (!Number.isFinite(Number(data.amount)) || Math.abs(Number(data.amount) * 100 - amountCents) > 0.00001) throw createValidationError('货款金额必须有效且最多两位小数')
+    purchaseItems = [{
+      purchaseRecordId: singleId,
+      amount: cleanAmount,
+      amountCents,
+      expectedPaymentVersion: legacyPurchasePayment?.expectedPaymentVersion ?? null,
+      warehouseId: legacyPurchasePayment?.warehouseId ?? null,
+    }]
+  }
+
+  const purchaseRecordId = purchaseItems.length === 1 ? purchaseItems[0].purchaseRecordId : null
+  const purchasePayment = purchaseItems.length === 1 && purchaseItems[0].expectedPaymentVersion != null && purchaseItems[0].warehouseId != null
+    ? { expectedPaymentVersion: purchaseItems[0].expectedPaymentVersion, warehouseId: purchaseItems[0].warehouseId }
+    : legacyPurchasePayment
   if (depositDeductionCents < 0 || writeOffAmountCents < 0) {
     throw createValidationError('抵扣和抹零金额不能为负数')
   }
@@ -115,7 +178,7 @@ export function normalizeAccountEntryInput(data: AccountEntryInput, date: string
     date,
     direction: cleanAmount >= 0 ? 'INCOME' : 'EXPENSE',
     entryType,
-    expenseSubtype, purchaseRecordId, trackingNumbers, purchasePayment,
+    expenseSubtype, purchaseRecordId, purchaseItems, trackingNumbers, purchasePayment,
     subject: expenseSubtype === 'LOGISTICS' ? formatTrackingSubject(trackingNumbers) : String(data.subject ?? '').trim(),
     paymentMethod: String(data.paymentMethod ?? '').trim(),
     depositId: entryType === '定金' && Number.isFinite(depositId) && depositId > 0 ? depositId : null,

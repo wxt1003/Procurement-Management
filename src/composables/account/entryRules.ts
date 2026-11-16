@@ -142,9 +142,10 @@ export function isBlankRow(row: EntryRow) {
   return !isMeaningfulRow(row)
 }
 
-// 待补充：非空白行中，科目或金额为空/0
+// 待补充：非空白行中，科目或金额为空/0（已关联多笔调货互相抵消净额为 0 的合并货款流水除外）
 export function isIncompleteRow(row: EntryRow) {
   if (isBlankRow(row)) return false
+  if (isPurchasePaymentRow(row) && row.subject.trim().length > 0) return false
   const hasSubject = row.subject.trim().length > 0
   const hasAmount = Number(row.amount || 0) !== 0
   return !hasSubject || !hasAmount
@@ -202,6 +203,7 @@ export function mapSavedRows(saved: AccountEntry[]): EntryRow[] {
     entryType: String(row.entryType) === '单据号' ? '销售单' : row.entryType === '成本' ? '费用' : row.entryType ?? '费用',
     expenseSubtype: expenseSubtypeOf(row),
     purchaseRecordId: row.purchaseRecordId ?? null,
+    purchaseItems: cloneValue(row.purchaseItems ?? []),
     trackingNumbers: [...(row.trackingNumbers ?? [])],
     purchasePayment: row.purchasePayment,
     subject: row.subject,
@@ -242,6 +244,11 @@ export function recoveryStorage() {
   return storeScopedStorage(window.localStorage)
 }
 
-export function isPurchasePaymentRow(row: {purchaseRecordId?: number | null, purchasePayment?: unknown}) {
-  return Boolean(row.purchaseRecordId && !row.purchasePayment)
+export function isPurchasePaymentRow(row: {
+  purchaseRecordId?: number | null
+  purchasePayment?: unknown
+  purchaseItems?: unknown[]
+}) {
+  if (row.purchasePayment) return false
+  return Boolean((row.purchaseItems && row.purchaseItems.length > 0) || row.purchaseRecordId)
 }

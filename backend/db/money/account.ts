@@ -5,7 +5,7 @@
  * expectedDatabaseGeneration（库世代号）。commandId + 请求哈希做幂等回执。
  * 本模块是 money/ 的最上层，可以 import 这一目录下的任何模块。
  */
-import { reconcileAccountExpenses, syncTrackingNumbers, readTrackingNumbers } from './accountExpenses'
+import { reconcileAccountExpenses, syncTrackingNumbers, syncPurchaseItems, readTrackingNumbers, readPurchaseItems } from './accountExpenses'
 import crypto from 'node:crypto'
 import {
   type AccountEntryInput,
@@ -22,6 +22,7 @@ import {
   getAccountEntriesRevision,
   getDatabaseGeneration,
   incrementAccountDayRevision,
+  moneyToCents,
   normalizeIsoDate,
   nowLocal,
   requireAccountEntryVersion,
@@ -387,17 +388,20 @@ export function saveAccountPurchasePayments(db: AppDatabase, date: unknown, entr
     if (replay) return replay
     assertDatabaseGeneration(db, expectedGeneration)
     const snapshot = getAccountEntriesSnapshot(db, cleanDate)
-    const targets = new Set<string>()
+    const byTargetKey = new Map<string, unknown>()
     for (const raw of entries) {
       if (!raw || typeof raw !== 'object' || raw.entryType !== '费用' || raw.expenseSubtype !== 'PURCHASE') throw createValidationError('货款流水格式无效')
       const key = requireAccountSyncKey(raw.syncKey)
-      if (targets.has(key)) throw createValidationError('货款流水标识重复')
-      targets.add(key)
+      if (byTargetKey.has(key)) throw createValidationError('货款流水标识重复')
+      byTargetKey.set(key, raw)
       const existing = db.prepare('SELECT date, version FROM account_entries WHERE sync_key = ?').get(key) as {date: string, version: number} | undefined
       if (existing ? existing.date !== cleanDate || existing.version !== Number(raw.version) : Number(raw.version ?? 0) !== 0) throw createConflictError('目标流水已修改，请重新载入', 'ENTRY_EDIT_CONFLICT')
     }
-    const desired = [...snapshot.rows.filter(row => !targets.has(row.syncKey)), ...entries]
-      .map((row, sortOrder) => ({ ...row, sortOrder, orderAmount: null, settlementDepositId: null, depositDeduction: 0, writeOffAmount: 0 }))
+    const existingKeys = new Set(snapshot.rows.map(row => row.syncKey))
+    const replaced = snapshot.rows.map(row => byTargetKey.get(row.syncKey) ?? row)
+    const appended = entries.filter(raw => !existingKeys.has(requireAccountSyncKey((raw as Record<string, unknown>).syncKey)))
+    const desired = [...replaced, ...appended]
+      .map((row, sortOrder) => ({ ...(row as Record<string, unknown>), sortOrder, orderAmount: null, settlementDepositId: null, depositDeduction: 0, writeOffAmount: 0 }))
     const saved = saveAccountEntriesForDate(db, cleanDate, desired, snapshot.revision, `${command}:rows`, expectedGeneration, hooks)
     writeAccountCommandReceipt(db, command, 'PURCHASE_PAYMENTS', hash, saved)
     return saved
@@ -816,9 +820,22 @@ export function applyAccountDayRows(
   rows: NormalizedAccountEntry[],
   now: string,
 ) {
-  for (const previous of previousRows) previous.trackingNumbers = readTrackingNumbers(db, Number(previous.id))
+  for (const previous of previousRows) {
+    previous.trackingNumbers = readTrackingNumbers(db, Number(previous.id))
+    previous.purchaseItems = readPurchaseItems(db, Number(previous.id))
+  }
   const previousByKey = new Map(previousRows.map(row => [String(row.sync_key ?? ''), row]))
   const desiredKeys = new Set(rows.map(row => row.syncKey))
+  // Clear purchase_record_id on modified/removed rows first so reassigned records never hit idx_account_purchase_record mid-loop.
+  const desiredByKey = new Map(rows.map(row => [row.syncKey, row]))
+  for (const previous of previousRows) {
+    const syncKey = String(previous.sync_key ?? '')
+    const next = desiredByKey.get(syncKey)
+    if (previous.purchase_record_id != null && (!next || !accountEntryRowMatches(previous, next))) {
+      db.prepare('UPDATE account_entries SET purchase_record_id = NULL WHERE id = ?').run(Number(previous.id))
+      previous.purchase_record_id = null
+    }
+  }
   const insert = db.prepare(`
     INSERT INTO account_entries
       (sync_key, date, direction, entry_type, subject, payment_method, deposit_id, debt_ledger_id,
@@ -863,6 +880,7 @@ export function applyAccountDayRows(
     if (!desiredKeys.has(syncKey)) db.prepare('DELETE FROM account_entries WHERE id = ?').run(Number(previous.id))
   }
   syncTrackingNumbers(db, rows)
+  syncPurchaseItems(db, rows)
 }
 
 /**
@@ -882,10 +900,15 @@ export function preservedPaymentReminderIgnore(previous: Record<string, unknown>
 export function accountEntryRowMatches(previous: Record<string, unknown>, row: NormalizedAccountEntry) {
   const settlement = preservedLegacySettlement(previous, row)
   const nullableInteger = (value: unknown) => value == null ? null : Number(value)
+  const prevPurchasePairs = Array.isArray(previous.purchaseItems)
+    ? (previous.purchaseItems as Array<{ purchaseRecordId: number; amount: number }>).map(it => [it.purchaseRecordId, moneyToCents(it.amount)])
+    : []
+  const nextPurchasePairs = row.purchaseItems.map(it => [it.purchaseRecordId, it.amountCents])
   return String(previous.direction ?? '') === row.direction
     && String(previous.entry_type ?? '') === row.entryType
     && String(previous.expense_subtype ?? '') === (row.expenseSubtype ?? '')
     && nullableInteger(previous.purchase_record_id) === row.purchaseRecordId
+    && JSON.stringify(prevPurchasePairs) === JSON.stringify(nextPurchasePairs)
     && JSON.stringify(previous.trackingNumbers ?? []) === JSON.stringify(row.trackingNumbers)
     && String(previous.subject ?? '') === row.subject
     && String(previous.payment_method ?? '') === row.paymentMethod

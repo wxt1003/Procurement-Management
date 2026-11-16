@@ -27,7 +27,7 @@ export function useConfirmDialog() {
    * 用来替换原生 window.confirm（Windows 原生对话框，标题栏显示文件路径，和全站风格不一致），
    * 调用处仍可写成 `if (!(await askConfirm(...))) return`。
    */
-  function askConfirm(options: Omit<ConfirmDangerOptions, 'onAccept'> & { danger?: boolean }): Promise<boolean> {
+  function askConfirm(options: Omit<ConfirmDangerOptions, 'onAccept'> & { danger?: boolean; defaultFocus?: 'accept' | 'reject' }): Promise<boolean> {
     return new Promise(resolve => {
       let settled = false
       const settle = (value: boolean) => {
@@ -41,6 +41,7 @@ export function useConfirmDialog() {
         rejectLabel: options.rejectLabel ?? '取消',
         acceptLabel: options.acceptLabel ?? '确定',
         acceptClass: options.danger ? 'p-button-danger' : undefined,
+        defaultFocus: options.defaultFocus,
         accept: () => settle(true),
         reject: () => settle(false),
         onHide: () => settle(false),

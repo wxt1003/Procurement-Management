@@ -310,10 +310,21 @@ test('单独修改费用子类和物流列表会取消已核对；已有行缺�
 })
 
 test('货款待执行信息和跨账户物流草稿完整暂存恢复，写入只发生在同步时', async t => {
+  const { isPurchasePaymentRow } = await import('./entryRules')
   const context = await start(['银行', '现金'])
   const { reconciliation: state, backend, local } = context
   state.stage({ ...entry('purchase-draft', '现金', -30, 0), expenseSubtype: 'PURCHASE', purchaseRecordId: 31,
     purchasePayment: { expectedPaymentVersion: 7, warehouseId: 1 } })
+  state.stage({
+    ...entry('purchase-multi-draft', '现金', -40, 0),
+    expenseSubtype: 'PURCHASE',
+    purchaseRecordId: null,
+    purchaseItems: [
+      { purchaseRecordId: 41, amount: -60, expectedPaymentVersion: 2, warehouseId: 1, code: 'M1', spec: '600', date, qty: 2, subtotal: 60, supplierName: '供货商', price: 30, unit: '片' },
+      { purchaseRecordId: 42, amount: 20, expectedPaymentVersion: 5, warehouseId: 1, code: 'M2', spec: '800', date, qty: -1, subtotal: -20, supplierName: '供货商', price: 20, unit: '片' },
+    ],
+    purchasePayment: { expectedPaymentVersion: 2, warehouseId: 1 },
+  })
   state.stage({ ...entry('logistics-draft', '银行', -10, 0), expenseSubtype: 'LOGISTICS', trackingNumbers: ['000001-A'] })
   assert.equal(backend.writes.length, 0)
   assert.equal(state.saveDraft(), true)
@@ -323,6 +334,10 @@ test('货款待执行信息和跨账户物流草稿完整暂存恢复，写入�
   t.after(restored.stop)
   assert.deepEqual(restored.reconciliation.rows.value.find(row => row.entry.syncKey === 'purchase-draft')?.entry.purchasePayment,
     { expectedPaymentVersion: 7, warehouseId: 1 })
+  const restoredMulti = restored.reconciliation.rows.value.find(row => row.entry.syncKey === 'purchase-multi-draft')!.entry
+  assert.equal(isPurchasePaymentRow(restoredMulti), false, '恢复后的未同步多笔货款草稿仍不视为已关联流水')
+  assert.equal(restoredMulti.purchaseItems?.length, 2)
   assert.equal(await restored.reconciliation.sync(), true)
   assert.deepEqual(restored.backend.writes[0].entries.find(row => row.syncKey === 'logistics-draft')?.trackingNumbers, ['000001-A'])
+  assert.equal(restored.backend.writes[0].entries.find(row => row.syncKey === 'purchase-multi-draft')?.purchaseItems?.length, 2)
 })

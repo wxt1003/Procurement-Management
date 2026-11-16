@@ -17,7 +17,8 @@
   "dependencies": {
     "@primevue/forms": "^4.5.5",
     "@primevue/themes": "^4.5.4",
-    "better-sqlite3": "^12.9.0",
+    "better-sqlite3": "12.9.0",
+    "better-sqlite3-multiple-ciphers": "12.9.0",
     "echarts": "^6.1.0",
     "primevue": "^4.5.5",
     "sortablejs": "^1.15.7",

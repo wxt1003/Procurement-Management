@@ -1,10 +1,11 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, screen, session, shell } from 'electron'
+import { app, BrowserWindow, Menu, dialog, ipcMain, screen, session, shell, safeStorage } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs'
 import { startApiServer, type ApiServerHandle } from '../backend/server'
 import {
   BACKUP_DIR_CHANNELS,
+  DATABASE_RECOVERY_CHANNELS,
   PRINT_ONLY_INFO_CHANNELS,
   LOCAL_API_BASE_URL,
   REMOTE_CONFIG_CHANNELS,
@@ -12,7 +13,11 @@ import {
   normalizeApiBaseUrl,
   type RemoteConfigSource,
   type RemoteConfigState,
+  type DatabaseRecoveryResult,
 } from './remoteConfigContract'
+import { CONNECTION_PASSWORD_HEADER, validateConnectionPassword } from '../backend/connectionAuth'
+import { createConnectionCredentials } from './connectionCredentials'
+import { needsDatabaseRecovery, recoverPlaintextDatabases } from '../backend/databaseRecovery'
 import { registerPrintIpc } from './printIpc'
 import { readPrintOnlyInfoFile, savePrintOnlyInfoFile } from './printOnlyInfoFile'
 import { registerLegacyWindowIpc } from './legacyWindow'
@@ -34,6 +39,10 @@ let quitAfterCleanup = false
 let quitCleanupStarted = false
 let remoteApiBaseUrl = ''
 let activeMode: RemoteConfigState['activeMode'] = 'local'
+let credentials: ReturnType<typeof createConnectionCredentials>
+let activeConnectionPassword = ''
+let recoveryRequired = false
+let recoveryPromise: Promise<DatabaseRecoveryResult> | null = null
 
 Menu.setApplicationMenu(null)
 
@@ -96,7 +105,7 @@ app.on('before-quit', event => {
   if (quitCleanupStarted) return
   quitCleanupStarted = true
   // 等关服备份和安装程序的 spawn/error 结果，再真正退出；重复退出请求共用此流程。
-  const cleanup = apiServer?.close() ?? Promise.resolve()
+  const cleanup = recoveryPromise ? recoveryPromise.then(() => apiServer?.close()) : apiServer?.close() ?? Promise.resolve()
   void cleanup
     .catch(error => console.error('[api] close failed:', error))
     .then(() => {
@@ -126,6 +135,50 @@ function resolveDbPath(): string {
 function resolveRuntimeDir(): string {
   if (!app.isPackaged && process.env.APP_ROOT) return process.env.APP_ROOT
   return path.dirname(app.getPath('exe'))
+}
+
+function registerConnectionHeaders() {
+  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    const headers = details.requestHeaders
+    const target = new URL(details.url)
+    const base = new URL(remoteApiBaseUrl || LOCAL_API_BASE_URL)
+    if (target.origin === base.origin && target.pathname.startsWith('/api/') && activeConnectionPassword
+      && !Object.keys(headers).some(key => key.toLowerCase() === CONNECTION_PASSWORD_HEADER.toLowerCase())) {
+      headers[CONNECTION_PASSWORD_HEADER] = activeConnectionPassword
+    }
+    callback({ requestHeaders: headers })
+  })
+}
+
+function assertMainWindow(event: Electron.IpcMainInvokeEvent) {
+  if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) {
+    throw new Error('只能在本机主窗口修改连接配置')
+  }
+}
+
+async function startLocalService() {
+  apiServer = await startApiServer({ dbPath: resolveDbPath(), updatesDir: resolveUpdatesDir(), connectionPassword: activeConnectionPassword })
+  console.log(`[api] listening on ${apiServer.baseUrl}`)
+}
+
+function registerDatabaseRecoveryIpc() {
+  ipcMain.handle(DATABASE_RECOVERY_CHANNELS.state, () => ({ required: recoveryRequired }))
+  ipcMain.handle(DATABASE_RECOVERY_CHANNELS.recover, (event, password: unknown) => {
+    assertMainWindow(event)
+    if (!recoveryRequired) return { ok: true } satisfies DatabaseRecoveryResult
+    if (recoveryPromise) return recoveryPromise
+    recoveryPromise = (async (): Promise<DatabaseRecoveryResult> => {
+      try {
+        await recoverPlaintextDatabases(resolveDbPath(), password)
+        await startLocalService()
+        recoveryRequired = false
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, message: error instanceof Error ? error.message : '恢复普通数据库失败' }
+      }
+    })().finally(() => { recoveryPromise = null })
+    return recoveryPromise
+  })
 }
 
 // Legacy location: next to the executable (or the repo root in dev). Kept readable so
@@ -194,7 +247,9 @@ function buildRemoteConfigState(): RemoteConfigState {
     activeMode,
     activeApiBaseUrl: remoteApiBaseUrl || LOCAL_API_BASE_URL,
     clientVersion: app.getVersion(),
-    restartRequired: stored.apiBaseUrl !== runningApiBaseUrl,
+    restartRequired: stored.apiBaseUrl !== runningApiBaseUrl
+      || !!stored.apiBaseUrl && credentials.get(`remote:${stored.apiBaseUrl}`) !== activeConnectionPassword,
+    connectionPasswordSet: !!stored.apiBaseUrl && !!credentials.get(`remote:${stored.apiBaseUrl}`),
   }
 }
 
@@ -208,12 +263,33 @@ function relaunchApp() {
 function registerRemoteConfigIpc() {
   ipcMain.handle(REMOTE_CONFIG_CHANNELS.get, () => buildRemoteConfigState())
 
-  ipcMain.handle(REMOTE_CONFIG_CHANNELS.save, (_event, rawApiBaseUrl: unknown) => {
+  ipcMain.handle(REMOTE_CONFIG_CHANNELS.save, (event, rawApiBaseUrl: unknown, password: unknown) => {
+    assertMainWindow(event)
     const requested = String(rawApiBaseUrl ?? '').trim()
     const normalized = requested ? normalizeApiBaseUrl(requested) : ''
     if (requested && !normalized) throw new Error('服务器地址必须以 http:// 或 https:// 开头')
+    if (normalized) {
+      if (password !== undefined && password !== '') {
+        validateConnectionPassword(password)
+        credentials.set(`remote:${normalized}`, password)
+      } else if (!credentials.get(`remote:${normalized}`)) throw new Error('请填写服务端的连接密码')
+    }
     writeStoredConfig(normalized)
     return buildRemoteConfigState()
+  })
+
+  ipcMain.handle(REMOTE_CONFIG_CHANNELS.hostPassword, event => {
+    assertMainWindow(event)
+    if (activeMode !== 'local') throw new Error('请在服务端主机查看连接密码')
+    return activeConnectionPassword
+  })
+  ipcMain.handle(REMOTE_CONFIG_CHANNELS.saveHostPassword, (event, password: unknown) => {
+    assertMainWindow(event)
+    if (activeMode !== 'local' || !apiServer) throw new Error('请在运行数据服务的主机设置连接密码')
+    validateConnectionPassword(password)
+    credentials.set('host', password)
+    apiServer.setConnectionPassword!(password)
+    activeConnectionPassword = password
   })
 
   ipcMain.handle(REMOTE_CONFIG_CHANNELS.relaunch, () => {
@@ -299,7 +375,10 @@ function registerWindowControlIpc() {
 async function reuseRunningLocalApi(): Promise<boolean> {
   const apiBaseUrl = LOCAL_API_BASE_URL
   try {
-    const response = await fetch(apiBaseUrl + '/api/health')
+    const unauthenticated = await fetch(apiBaseUrl + '/api/health', { signal: AbortSignal.timeout(5000) })
+    const rejected = await unauthenticated.json().catch(() => null) as { error?: { code?: string } } | null
+    if (unauthenticated.status !== 401 || rejected?.error?.code !== 'CONNECTION_AUTH_REQUIRED') return false
+    const response = await fetch(apiBaseUrl + '/api/health', { headers: { [CONNECTION_PASSWORD_HEADER]: activeConnectionPassword } })
     const payload = await response.json().catch(() => null) as HealthResponse | null
     const serverVersion = typeof payload?.data?.version === 'string' ? payload.data.version.trim() : ''
     if (!response.ok || payload?.ok !== true || serverVersion !== app.getVersion()) return false
@@ -344,7 +423,10 @@ app.whenReady().then(async () => {
     // 窗口只和进销存服务通信（本机、局域网或组网 100.64.x.x），外网请求都在后端 Node 里发，
     // 用不着系统代理。以前跟着系统代理走：电脑上开着翻墙软件时，组网地址被送进代理，远程连接超时
     await session.defaultSession.setProxy({ mode: 'direct' })
+    credentials = createConnectionCredentials(path.join(app.getPath('userData'), 'connection-credentials.json'), safeStorage)
+    registerConnectionHeaders()
     registerRemoteConfigIpc()
+    registerDatabaseRecoveryIpc()
     registerWindowControlIpc()
     registerBackupDirIpc()
     registerPrintIpc()
@@ -355,6 +437,7 @@ app.whenReady().then(async () => {
       getMainWindow: () => win,
       isHost: () => activeMode === 'local' && apiServer !== null,
       getRemoteApiBaseUrl: () => (activeMode === 'remote' ? remoteApiBaseUrl : ''),
+      getConnectionPassword: () => activeConnectionPassword,
       quit: () => app.quit(),
     })
 
@@ -362,6 +445,7 @@ app.whenReady().then(async () => {
     if (stored.apiBaseUrl) {
       remoteApiBaseUrl = stored.apiBaseUrl
       activeMode = 'remote'
+      activeConnectionPassword = credentials.get(`remote:${stored.apiBaseUrl}`)
       console.log(`[api] remote client mode: ${remoteApiBaseUrl} (from ${stored.source} config)`)
       // 不在这里检查服务端：以前连不上 / 版本不一致就在开窗前弹原生对话框，只能改回本地模式或退出，
       // 改不了地址。现在照常开窗，登录页底部显示连接状态（版本不一致时禁止登录），并有「连接设置」入口
@@ -371,9 +455,11 @@ app.whenReady().then(async () => {
 
     const dbPath = resolveDbPath()
     migrateDbLocation(dbPath)
+    activeConnectionPassword = credentials.hostPassword()
+    recoveryRequired = needsDatabaseRecovery(dbPath)
+    if (recoveryRequired) { createWindow(); return }
     try {
-      apiServer = await startApiServer({ dbPath, updatesDir: resolveUpdatesDir() })
-      console.log(`[api] listening on ${apiServer.baseUrl}`)
+      await startLocalService()
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | undefined)?.code
       if (code !== 'EADDRINUSE' || !(await reuseRunningLocalApi())) throw error

@@ -61,11 +61,12 @@ function createRuntime(root: string) {
   let spawnFailure: Error | null = null
   let quitCalls = 0
   let downloads = 0
+  const requestOptions: Array<RequestInit | undefined> = []
   const module = { exports: {} as any }
   vm.runInNewContext(updaterCode, {
     module, exports: module.exports, Buffer, Error,
     console: { error() {} },
-    fetch: () => { downloads++; return fetcher() },
+    fetch: (_url: string, init?: RequestInit) => { downloads++; requestOptions.push(init); return fetcher() },
     require: (name: string) => {
       if (name === 'electron') return {
         app: { getPath: () => directory, getVersion: () => '1.0.0' },
@@ -88,9 +89,10 @@ function createRuntime(root: string) {
   module.exports.registerClientUpdateIpc({
     getMainWindow: () => null, isHost: () => false,
     getRemoteApiBaseUrl: () => 'http://test.invalid', quit: () => { quitCalls++ },
+    getConnectionPassword: () => 'UpdateConnection2026!',
   })
   return {
-    directory, dialogs, launches,
+    directory, dialogs, launches, requestOptions,
     setFetcher: (fn: () => Promise<Response>) => { fetcher = fn },
     setSpawnFailure: (error: Error) => { spawnFailure = error },
     download: (pkg = expected(bytes)) => handlers.get('client-update:download')!({}, pkg) as Promise<void>,
@@ -145,6 +147,8 @@ async function main() {
     const first = runtime.download()
     const duplicate = runtime.download()
     assert.equal(runtime.downloads, 1, '同一安装包的并发调用只能发起一次下载')
+    assert.equal((runtime.requestOptions[0]?.headers as Record<string, string>)['X-Connection-Password'], 'UpdateConnection2026!')
+    assert.equal(runtime.requestOptions[0]?.redirect, 'error', '连接凭据不能跟随重定向到其他服务器')
     response.resolve(new Response(bytes))
     await Promise.all([first, duplicate])
     await runtime.download()

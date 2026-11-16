@@ -7,8 +7,7 @@ import './styles/app-layout.css'
 import './styles/app-override.css'
 import './styles/stat-tooltip.css'
 import './styles/shared-widgets.css'
-import App from './App.vue'
-import router from './router'
+import DatabaseRecoveryView from './views/DatabaseRecoveryView.vue'
 import { installPrimeVue } from './primevue'
 import FluentIcon from './components/common/FluentIcon.vue'
 import { getAuthToken, setAuthSession } from './services/authSession'
@@ -25,6 +24,19 @@ try {
 } catch { /* localStorage 不可用时忽略，按浅色启动 */ }
 
 async function start() {
+  if (window.desktop?.getDatabaseRecoveryState && (await window.desktop.getDatabaseRecoveryState()).required) {
+    const recovery = createApp(DatabaseRecoveryView, {
+      onRecovered: () => { recovery.unmount(); void startWorkspace() },
+    })
+    await installPrimeVue(recovery)
+    recovery.mount('#app')
+    return
+  }
+  await startWorkspace()
+}
+
+async function startWorkspace() {
+  const [{ default: App }, { default: router }] = await Promise.all([import('./App.vue'), import('./router')])
   // 老系统单据浮窗（#/legacy-window）：登录会话在主窗口的 sessionStorage 里，新窗口拿不到，
   // 由主进程转交。要在装路由之前写好——装路由就开始首次导航，守卫看不到会话会跳登录页
   if (!getAuthToken()) {

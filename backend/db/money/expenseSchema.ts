@@ -15,6 +15,19 @@ export function migrateAccountExpenses(db: AppDatabase) {
         PRIMARY KEY (entry_id, tracking_no)
       );
       CREATE INDEX IF NOT EXISTS idx_account_logistics_number ON account_entry_logistics_numbers(tracking_no);
+      CREATE TABLE IF NOT EXISTS account_entry_purchase_items (
+        entry_id INTEGER NOT NULL REFERENCES account_entries(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        purchase_record_id INTEGER NOT NULL UNIQUE REFERENCES purchase_records(id),
+        amount_cents INTEGER NOT NULL,
+        PRIMARY KEY (entry_id, purchase_record_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_account_entry_purchase_entry ON account_entry_purchase_items(entry_id);
+      INSERT OR IGNORE INTO account_entry_purchase_items(entry_id, position, purchase_record_id, amount_cents)
+      SELECT id, 0, purchase_record_id, amount_cents
+      FROM account_entries
+      WHERE purchase_record_id IS NOT NULL
+        AND purchase_record_id IN (SELECT id FROM purchase_records);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_account_purchase_record ON account_entries(purchase_record_id) WHERE purchase_record_id IS NOT NULL;
       UPDATE account_entries SET entry_type = '费用', expense_subtype = 'COST', version = version + 1 WHERE entry_type = '成本';
       UPDATE account_entries SET expense_subtype = 'DAILY' WHERE entry_type = '费用' AND expense_subtype = '';

@@ -29,6 +29,11 @@ const remoteConfig = ref<RemoteConfigState | null>(null)
 const remoteEnabled = ref(false)
 const remoteHost = ref('')
 const remotePort = ref(String(DEFAULT_API_PORT))
+const connectionPassword = ref('')
+const hostPassword = ref('')
+const savedHostPassword = ref('')
+const showHostPassword = ref(false)
+const hostSaving = ref(false)
 const remoteErr = ref('')
 const remoteTesting = ref(false)
 const remoteSaving = ref(false)
@@ -40,7 +45,7 @@ const targetApiBaseUrl = computed(() =>
   remoteEnabled.value ? composeApiBaseUrl(remoteHost.value, remotePort.value) : '',
 )
 
-const remoteDirty = computed(() => targetApiBaseUrl.value !== (remoteConfig.value?.apiBaseUrl ?? ''))
+const remoteDirty = computed(() => targetApiBaseUrl.value !== (remoteConfig.value?.apiBaseUrl ?? '') || !!connectionPassword.value)
 
 // True once the saved value differs from what this process actually booted with.
 const remoteRestartRequired = computed(() => remoteConfig.value?.restartRequired ?? false)
@@ -74,6 +79,10 @@ async function loadRemoteConfig() {
   try {
     const state = await getRemoteConfig()
     if (state) applyRemoteState(state)
+    if (state?.activeMode === 'local') {
+      hostPassword.value = await window.desktop!.getHostConnectionPassword()
+      savedHostPassword.value = hostPassword.value
+    }
   } catch (error) {
     remoteErr.value = errMsg(error, '读取远程连接配置失败')
   }
@@ -89,7 +98,7 @@ async function doTestConnection() {
   }
   remoteTesting.value = true
   try {
-    remoteTest.value = await testConnection(target)
+    remoteTest.value = await testConnection(target, connectionPassword.value || undefined)
   } finally {
     remoteTesting.value = false
   }
@@ -103,7 +112,8 @@ async function doSaveRemoteConfig() {
   }
   remoteSaving.value = true
   try {
-    applyRemoteState(await saveRemoteConfig(targetApiBaseUrl.value))
+    applyRemoteState(await saveRemoteConfig(targetApiBaseUrl.value, connectionPassword.value || undefined))
+    connectionPassword.value = ''
     toast.add({
       severity: 'success',
       summary: '已保存远程连接配置',
@@ -116,6 +126,29 @@ async function doSaveRemoteConfig() {
   } finally {
     remoteSaving.value = false
   }
+}
+
+async function saveHostPassword() {
+  if (hostSaving.value) return
+  hostSaving.value = true
+  remoteErr.value = ''
+  try {
+    await window.desktop!.saveHostConnectionPassword(hostPassword.value)
+    savedHostPassword.value = hostPassword.value
+    toast.add({ severity: 'success', summary: '连接密码已更新', detail: '其他客户端需在连接设置中更新密码后重连', life: 4000 })
+  } catch (error) { remoteErr.value = errMsg(error, '保存连接密码失败') }
+  finally { hostSaving.value = false }
+}
+
+async function copyHostPassword() {
+  if (hostPassword.value !== savedHostPassword.value) {
+    remoteErr.value = '请先保存连接密码，再复制给客户端'
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(hostPassword.value)
+    toast.add({ severity: 'success', summary: '已复制连接密码', life: 2000 })
+  } catch { remoteErr.value = '复制失败，请显示密码后手动复制' }
 }
 
 async function doRestartApp() {
@@ -145,26 +178,54 @@ onMounted(loadRemoteConfig)
       <div class="remote-status-hint">{{ remoteSourceText }}</div>
     </div>
 
+    <form v-if="remoteConfig?.activeMode === 'local'" class="host-password-section" method="post" aria-label="服务端连接密码" @submit.prevent="saveHostPassword">
+      <div class="field">
+        <label for="host-connection-password" class="field-label">服务端连接密码</label>
+        <InputText id="host-connection-password" v-model="hostPassword" :type="showHostPassword ? 'text' : 'password'"
+          name="host-connection-password" autocomplete="new-password" required minlength="8" maxlength="128" pattern="[!-~]{8,128}"
+          :spellcheck="false" :disabled="hostSaving" size="small" class="full"
+          aria-describedby="host-connection-help" />
+        <small id="host-connection-help">客户端连接此主机时使用，与系统账号密码独立。8–128 位字母、数字或符号，不含空格。</small>
+      </div>
+      <div class="remote-actions">
+        <Button type="button" size="small" severity="secondary" outlined :aria-pressed="showHostPassword" @click="showHostPassword = !showHostPassword">{{ showHostPassword ? '隐藏密码' : '显示密码' }}</Button>
+        <Button type="button" size="small" severity="secondary" outlined @click="copyHostPassword">复制密码</Button>
+        <Button type="submit" size="small" :loading="hostSaving" :disabled="hostSaving || hostPassword === savedHostPassword">保存连接密码</Button>
+      </div>
+    </form>
+
+    <form class="remote-settings-form" method="post" aria-label="远程连接设置" @submit.prevent="doSaveRemoteConfig">
     <div v-if="remoteEnabled" class="remote-form">
       <div class="field remote-field-host">
-        <label class="field-label">服务器 IP</label>
+        <label for="remote-host" class="field-label">服务器 IP</label>
         <InputText
+          id="remote-host"
+          name="remote-host"
+          required
           v-model="remoteHost"
           placeholder="例如 192.168.31.117"
           size="small"
           class="full"
-          @keyup.enter="doTestConnection"
         />
       </div>
       <div class="field remote-field-port">
-        <label class="field-label">端口</label>
+        <label for="remote-port" class="field-label">端口</label>
         <InputText
+          id="remote-port"
+          name="remote-port"
           v-model="remotePort"
           :placeholder="String(DEFAULT_API_PORT)"
           size="small"
           class="full"
-          @keyup.enter="doTestConnection"
         />
+      </div>
+      <div class="field remote-field-password">
+        <label for="remote-connection-password" class="field-label">连接密码</label>
+        <InputText id="remote-connection-password" v-model="connectionPassword" type="password" autocomplete="current-password"
+          name="remote-connection-password" :required="!remoteConfig?.connectionPasswordSet || targetApiBaseUrl !== remoteConfig?.apiBaseUrl" minlength="8" maxlength="128" pattern="[!-~]{8,128}"
+          :spellcheck="false" size="small" class="full" :placeholder="remoteConfig?.connectionPasswordSet ? '已保存，留空保留原密码' : '请输入服务端提供的连接密码'"
+          aria-describedby="remote-connection-help" />
+        <small id="remote-connection-help">在服务端主机的连接设置中查看。更换服务器地址时需重新填写。</small>
       </div>
     </div>
 
@@ -191,7 +252,7 @@ onMounted(loadRemoteConfig)
     <div v-if="remoteRestartRequired" class="remote-restart-banner">
       <FluentIcon name="warning" :size="16" />
       <span>配置已保存但尚未生效，重启软件后开始使用新的连接方式。</span>
-      <Button size="small" @click="doRestartApp">
+      <Button type="button" size="small" @click="doRestartApp">
         <FluentIcon name="arrow-clockwise" :size="14" />
         <span>立即重启</span>
       </Button>
@@ -209,6 +270,7 @@ onMounted(loadRemoteConfig)
 
       <div class="remote-actions">
         <Button
+          type="button"
           severity="secondary"
           outlined
           size="small"
@@ -220,16 +282,17 @@ onMounted(loadRemoteConfig)
           <span>测试连接</span>
         </Button>
         <Button
+          type="submit"
           size="small"
           :loading="remoteSaving"
           :disabled="remoteSaving || !remoteDirty"
-          @click="doSaveRemoteConfig"
         >
           <FluentIcon :name="remoteSaving ? 'sync' : 'save'" :size="14" :class="{ spin: remoteSaving }" />
           <span>保存配置</span>
         </Button>
       </div>
     </div>
+    </form>
   </div>
 
   <Dialog v-model:visible="restartVisible" modal :draggable="false" header="重启软件以生效"
@@ -255,6 +318,11 @@ onMounted(loadRemoteConfig)
 
 <style scoped src="./settings-section.css"></style>
 <style scoped>
+.host-password-section { display: grid; gap: 12px; padding-block: 16px; }
+.host-password-section .remote-actions { flex-wrap: wrap; }
+.remote-settings-form { display: flex; flex-direction: column; gap: 10px; }
+.host-password-section small, .remote-field-password small { color: var(--fui-text-2); font-size: 12px; line-height: 1.6; }
+.remote-field-password { grid-column: 1 / -1; }
 .remote-unsupported {
   display: flex;
   align-items: center;
@@ -332,9 +400,10 @@ onMounted(loadRemoteConfig)
 }
 
 .remote-form {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
   gap: 12px;
-  align-items: flex-end;
+  align-items: end;
 }
 
 .remote-field-host {
