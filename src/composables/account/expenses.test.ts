@@ -186,7 +186,27 @@ async function main() {
     await state.saveExpenseEditor()
     assert.equal(editedSettled[0].purchasePayment, undefined, '已同步货款重编时保持已关联身份，删除需按撤销处理')
     assert.equal(isPurchasePaymentRow(editedSettled[0]), true)
-    console.log('费用编辑草稿隔离、失焦查重、乱序响应、合并结算/重编撤销及幂等重试测试通过')
+    const orderDrafts: EntryRow[] = []
+    await state.openExpenseEditor(
+      { ...ordinary('order-draft'), version: 0 }, 'PURCHASE',
+      { onSave: value => orderDrafts.push(...value), getRows: () => [] },
+    )
+    state.pickExpenseSupplier('供货商')
+    for (const record of [
+      { id: -31, purchaseOrderId: 31, code: 'PO-31', subtotal: 30 },
+      { id: -32, purchaseOrderId: 32, code: 'PO-32', subtotal: 40 },
+      { id: 31, code: 'TRANSFER-31', subtotal: 10 },
+    ]) state.toggleExpensePurchase({ date: '2026-11-16', supplierName: '供货商', qty: 1, paymentVersion: 2, warehouseId: 1, ...record } as any)
+    await state.saveExpenseEditor()
+    assert.equal(state.expenseError.value, '')
+    assert.equal(orderDrafts[0].amount, -80)
+    assert.deepEqual(orderDrafts[0].purchaseItems?.map(item => [item.purchaseRecordId, item.purchaseOrderId]), [[0, 31], [0, 32], [31, undefined]])
+    assert.equal(orderDrafts[0].purchaseRecordId, null)
+    await state.openExpenseEditor(orderDrafts[0], 'PURCHASE', { onSave() {}, getRows: () => orderDrafts })
+    assert.deepEqual(state.expenseSelected.value.map(item => item.record.id), [-31, -32, 31], '重编保持采购单与调货来源独立')
+    assert.equal(state.expenseSelected.value[0].record.purchaseOrderId, 31)
+    state.closeExpenseEditor()
+    console.log('费用编辑草稿隔离、失焦查重、乱序响应、调货与整单合并/重编撤销及幂等重试测试通过')
   } finally {scope.stop()}
 }
 main().catch(error=>{console.error(error);process.exitCode=1})

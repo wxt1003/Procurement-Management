@@ -5,7 +5,6 @@ import fs from 'node:fs'
 import { startApiServer, type ApiServerHandle } from '../backend/server'
 import {
   BACKUP_DIR_CHANNELS,
-  DATABASE_RECOVERY_CHANNELS,
   PRINT_ONLY_INFO_CHANNELS,
   LOCAL_API_BASE_URL,
   REMOTE_CONFIG_CHANNELS,
@@ -13,11 +12,9 @@ import {
   normalizeApiBaseUrl,
   type RemoteConfigSource,
   type RemoteConfigState,
-  type DatabaseRecoveryResult,
 } from './remoteConfigContract'
 import { CONNECTION_PASSWORD_HEADER, validateConnectionPassword } from '../backend/connectionAuth'
 import { createConnectionCredentials } from './connectionCredentials'
-import { needsDatabaseRecovery, recoverPlaintextDatabases } from '../backend/databaseRecovery'
 import { registerPrintIpc } from './printIpc'
 import { readPrintOnlyInfoFile, savePrintOnlyInfoFile } from './printOnlyInfoFile'
 import { registerLegacyWindowIpc } from './legacyWindow'
@@ -41,8 +38,6 @@ let remoteApiBaseUrl = ''
 let activeMode: RemoteConfigState['activeMode'] = 'local'
 let credentials: ReturnType<typeof createConnectionCredentials>
 let activeConnectionPassword = ''
-let recoveryRequired = false
-let recoveryPromise: Promise<DatabaseRecoveryResult> | null = null
 
 Menu.setApplicationMenu(null)
 
@@ -105,7 +100,7 @@ app.on('before-quit', event => {
   if (quitCleanupStarted) return
   quitCleanupStarted = true
   // 等关服备份和安装程序的 spawn/error 结果，再真正退出；重复退出请求共用此流程。
-  const cleanup = recoveryPromise ? recoveryPromise.then(() => apiServer?.close()) : apiServer?.close() ?? Promise.resolve()
+  const cleanup = apiServer?.close() ?? Promise.resolve()
   void cleanup
     .catch(error => console.error('[api] close failed:', error))
     .then(() => {
@@ -159,26 +154,6 @@ function assertMainWindow(event: Electron.IpcMainInvokeEvent) {
 async function startLocalService() {
   apiServer = await startApiServer({ dbPath: resolveDbPath(), updatesDir: resolveUpdatesDir(), connectionPassword: activeConnectionPassword })
   console.log(`[api] listening on ${apiServer.baseUrl}`)
-}
-
-function registerDatabaseRecoveryIpc() {
-  ipcMain.handle(DATABASE_RECOVERY_CHANNELS.state, () => ({ required: recoveryRequired }))
-  ipcMain.handle(DATABASE_RECOVERY_CHANNELS.recover, (event, password: unknown) => {
-    assertMainWindow(event)
-    if (!recoveryRequired) return { ok: true } satisfies DatabaseRecoveryResult
-    if (recoveryPromise) return recoveryPromise
-    recoveryPromise = (async (): Promise<DatabaseRecoveryResult> => {
-      try {
-        await recoverPlaintextDatabases(resolveDbPath(), password)
-        await startLocalService()
-        recoveryRequired = false
-        return { ok: true }
-      } catch (error) {
-        return { ok: false, message: error instanceof Error ? error.message : '恢复普通数据库失败' }
-      }
-    })().finally(() => { recoveryPromise = null })
-    return recoveryPromise
-  })
 }
 
 // Legacy location: next to the executable (or the repo root in dev). Kept readable so
@@ -426,7 +401,6 @@ app.whenReady().then(async () => {
     credentials = createConnectionCredentials(path.join(app.getPath('userData'), 'connection-credentials.json'), safeStorage)
     registerConnectionHeaders()
     registerRemoteConfigIpc()
-    registerDatabaseRecoveryIpc()
     registerWindowControlIpc()
     registerBackupDirIpc()
     registerPrintIpc()
@@ -456,8 +430,6 @@ app.whenReady().then(async () => {
     const dbPath = resolveDbPath()
     migrateDbLocation(dbPath)
     activeConnectionPassword = credentials.hostPassword()
-    recoveryRequired = needsDatabaseRecovery(dbPath)
-    if (recoveryRequired) { createWindow(); return }
     try {
       await startLocalService()
     } catch (error) {

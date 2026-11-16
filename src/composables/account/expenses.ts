@@ -1,7 +1,7 @@
 import { computed, ref, watch, type Ref } from 'vue'
 import type { AccountEntryDraft, ExpenseSubtype, PurchasePaymentItem, PurchaseRecord, PurchaseSupplierSummary } from '../../types'
 import type { EntryRow } from './types'
-import { expenseSubtypeOf, formatPurchaseSubject, formatTrackingSubject, normalizeTrackingNumber, trackingNumberIssue } from '../../domain/accountExpense'
+import { expenseSubtypeOf, formatPurchaseSubject, formatTrackingSubject, normalizeTrackingNumber, trackingNumberIssue, purchasePaymentItemKey } from '../../domain/accountExpense'
 import { getLogisticsPayments } from '../../services/accountService'
 import { apiGet, ApiError } from '../../services/api'
 import { getPurchasePaymentCandidates } from '../../services/purchaseService'
@@ -29,7 +29,8 @@ interface Deps {
 interface TrackingField { key: number; value: string; error: string; note: string; checking: boolean; token: number }
 function recordFromPurchaseItem(item: PurchasePaymentItem, row: EntryRow): PurchaseRecord {
   return {
-    id: item.purchaseRecordId,
+    id: item.purchaseOrderId ? -item.purchaseOrderId : item.purchaseRecordId,
+    purchaseOrderId: item.purchaseOrderId,
     warehouseId: item.warehouseId ?? row.purchasePayment?.warehouseId ?? 0,
     date: item.date || row.date,
     goodsId: 0,
@@ -316,10 +317,12 @@ export function createAccountExpenses(deps: Deps) {
           if(!expenseMethod.value)throw new Error('请选择收付款方式')
           const items: PurchasePaymentItem[] = expenseSelected.value.map(({record,amount}) => {
             if(amount==null||!Number.isFinite(amount)||moneyToCents(amount)<=0||Math.abs(amount*100-Math.round(amount*100))>0.00001)throw new Error('每笔实际金额必须大于 0，最多两位小数')
-            if(localRows().some(row=>row.syncKey!==target.syncKey && (row.purchaseRecordId===record.id || row.purchaseItems?.some(it=>it.purchaseRecordId===record.id))))throw new Error(`调货「${record.supplierName} / ${record.code} ${record.spec}」已在其他流水或助手草稿中关联`)
+            const sourceKey = purchasePaymentItemKey({ purchaseRecordId: record.purchaseOrderId ? 0 : record.id, purchaseOrderId: record.purchaseOrderId })
+            if(localRows().some(row=>row.syncKey!==target.syncKey && ((!record.purchaseOrderId && row.purchaseRecordId===record.id) || row.purchaseItems?.some(it=>purchasePaymentItemKey(it)===sourceKey))))throw new Error(`货款「${record.supplierName} / ${record.code} ${record.spec}」已在其他流水或助手草稿中关联`)
             const signedAmount = centsToMoney(moneyToCents(amount))*(record.qty<0?1:-1)
             return {
-              purchaseRecordId: record.id,
+              purchaseRecordId: record.purchaseOrderId ? 0 : record.id,
+              purchaseOrderId: record.purchaseOrderId,
               amount: signedAmount,
               expectedPaymentVersion: record.paymentVersion ?? 1,
               warehouseId: record.warehouseId ?? 0,
@@ -348,7 +351,7 @@ export function createAccountExpenses(deps: Deps) {
             direction: netCents >= 0 ? 'INCOME' : 'EXPENSE',
             entryType: '费用',
             expenseSubtype: 'PURCHASE',
-            purchaseRecordId: items.length === 1 ? items[0].purchaseRecordId : null,
+            purchaseRecordId: items.length === 1 ? items[0].purchaseRecordId || null : null,
             purchaseItems: items,
             purchasePayment: draftPayment,
             trackingNumbers: [],

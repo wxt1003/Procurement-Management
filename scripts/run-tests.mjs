@@ -47,7 +47,7 @@ try {
         platform: 'node',
         format: 'cjs',
         target: 'node20',
-        external: ['better-sqlite3', 'better-sqlite3-multiple-ciphers'],
+        external: ['better-sqlite3'],
         define: { 'import.meta.env.VITE_API_BASE_URL': '""' },
         logLevel: 'silent',
       })

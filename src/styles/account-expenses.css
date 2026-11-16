@@ -4,39 +4,71 @@
   max-height: calc(100dvh - 24px);
 }
 
+.account-expense-dialog.p-dialog {
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-dialog);
+  background: var(--fui-neutral-bg-1);
+  overflow: hidden;
+}
+
 .account-expense-dialog .p-dialog-header {
   padding: 16px 20px;
   border-bottom: 1px solid var(--fui-stroke-2);
-  align-items: flex-start;
+  background: var(--fui-neutral-bg-1);
+  align-items: center;
+  gap: 12px;
+}
+
+.account-expense-dialog .expense-dialog-title {
+  flex: 1;
+  min-width: 0;
 }
 
 .account-expense-dialog .expense-dialog-title h2 {
   margin: 0 0 2px;
-  font-size: var(--fui-fs-xl);
-  line-height: 24px;
+  font-size: var(--fui-fs-lg);
+  line-height: 22px;
   font-weight: 600;
   color: var(--fui-text-1);
+  letter-spacing: -0.01em;
 }
 
 .account-expense-dialog .expense-dialog-title p {
   margin: 0;
-  font-size: var(--fui-fs-base);
+  font-size: var(--fui-fs-sm);
+  line-height: 18px;
   color: var(--fui-text-3);
+}
+
+.account-expense-dialog .p-dialog-header-actions .p-button {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-3);
+}
+
+.account-expense-dialog .p-dialog-header-actions .p-button:hover {
+  background: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
 }
 
 .account-expense-dialog .p-dialog-content {
   padding: 0;
   overflow: auto;
   min-height: 0;
+  background: var(--fui-neutral-bg-1);
 }
 
 .account-expense-dialog .p-dialog-footer {
   border-top: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-1);
   padding: 12px 20px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px;
 }
 
 .account-expense-dialog .expense-editor-form {
@@ -49,92 +81,92 @@
   border: 0;
 }
 
-.account-expense-dialog .expense-meta {
+/* ── Step bar (Purchase mode) ── */
+.account-expense-dialog .expense-step-bar {
   display: flex;
-  gap: 8px 20px;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 20px;
+  min-height: 38px;
   background: var(--fui-neutral-bg-2);
   border-bottom: 1px solid var(--fui-stroke-2);
-  padding: 10px 20px;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-}
-
-.account-expense-dialog .expense-meta strong {
-  font-weight: 500;
-  margin-left: 6px;
-  color: var(--fui-text-2);
 }
 
 .account-expense-dialog .expense-steps {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
-.account-expense-dialog .expense-step-pill {
+.account-expense-dialog .expense-step-item {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 24px;
-  padding: 2px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--fui-radius-md);
+  height: 38px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
   background: transparent;
   font: inherit;
   font-size: var(--fui-fs-sm);
+  font-weight: 500;
   color: var(--fui-text-3);
   cursor: default;
+  transition: color 0.12s ease, border-color 0.12s ease;
 }
 
-.account-expense-dialog .expense-step-pill.active {
+.account-expense-dialog .expense-step-item.is-active {
   color: var(--fui-brand);
-  background: var(--fui-brand-subtle);
-  border-color: var(--fui-brand-border);
-  font-weight: 500;
-}
-
-.account-expense-dialog .expense-step-pill.done {
-  color: var(--fui-text-1);
-  background: var(--fui-neutral-bg-1);
-  border-color: var(--fui-stroke-2);
-  cursor: pointer;
-}
-
-.account-expense-dialog .expense-step-pill.done:hover:enabled {
-  border-color: var(--fui-stroke-1);
-}
-
-.account-expense-dialog .expense-step-sep {
-  color: var(--fui-text-3);
-  font-size: var(--fui-fs-sm);
-}
-
-.account-expense-dialog .expense-step-num {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--fui-stroke-2);
-  color: var(--fui-text-2);
-  font-size: var(--fui-fs-xs);
+  border-bottom-color: var(--fui-brand);
   font-weight: 600;
 }
 
-.account-expense-dialog .expense-step-pill.active .expense-step-num {
+.account-expense-dialog .expense-step-item.is-done {
+  color: var(--fui-text-2);
+  cursor: pointer;
+}
+
+.account-expense-dialog .expense-step-item.is-done:hover:enabled {
+  color: var(--fui-brand);
+}
+
+.account-expense-dialog .expense-step-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-expense-dialog .expense-step-item.is-active .expense-step-badge {
   background: var(--fui-brand);
   color: var(--fui-on-brand);
 }
 
-.account-expense-dialog .expense-step-pill.done .expense-step-num {
-  background: var(--fui-success-fg);
-  color: var(--fui-on-brand);
+.account-expense-dialog .expense-step-item.is-done .expense-step-badge {
+  background: var(--fui-success-bg);
+  color: var(--fui-success-fg);
 }
 
+.account-expense-dialog .expense-step-sep {
+  color: var(--fui-text-disabled);
+}
+
+.account-expense-dialog .expense-step-source {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
+
+/* ── Shared buttons & utilities ── */
 .account-expense-dialog .expense-btn,
 .account-expense-dialog .expense-icon-btn,
 .account-expense-dialog .expense-page-btn {
@@ -147,27 +179,40 @@
   color: var(--fui-text-2);
   border-radius: var(--fui-radius-md);
   min-height: 32px;
-  padding: 4px 10px;
+  padding: 4px 12px;
   font: inherit;
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-base);
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.account-expense-dialog .expense-btn-sm {
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: var(--fui-fs-sm);
 }
 
 .account-expense-dialog .expense-btn:hover:enabled,
 .account-expense-dialog .expense-icon-btn:hover:enabled,
 .account-expense-dialog .expense-page-btn:hover:enabled {
   background: var(--fui-neutral-bg-2);
+  border-color: var(--fui-text-3);
+  color: var(--fui-text-1);
 }
 
 .account-expense-dialog .expense-btn-primary {
   background: var(--fui-brand);
   border-color: var(--fui-brand);
   color: var(--fui-on-brand);
+  font-weight: 600;
 }
 
 .account-expense-dialog .expense-btn-primary:hover:enabled {
   background: var(--fui-brand-hover);
+  border-color: var(--fui-brand-hover);
+  color: var(--fui-on-brand);
 }
 
 .account-expense-dialog .expense-icon-btn,
@@ -175,52 +220,76 @@
   width: 28px;
   min-height: 28px;
   padding: 2px;
+  font-size: var(--fui-fs-sm);
   border-color: transparent;
   background: transparent;
+  font-variant-numeric: tabular-nums;
 }
 
 .account-expense-dialog .expense-page-btn.is-active {
   color: var(--fui-brand);
   background: var(--fui-brand-subtle);
+  border-color: var(--fui-brand-border);
   font-weight: 600;
 }
 
 .account-expense-dialog .expense-btn:disabled,
 .account-expense-dialog .expense-icon-btn:disabled,
 .account-expense-dialog .expense-page-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
 }
 
-.account-expense-dialog .expense-text-btn {
+.account-expense-dialog .expense-text-btn,
+.account-expense-dialog .expense-clear-btn {
   border: 0;
   background: transparent;
   font: inherit;
   color: var(--fui-text-3);
   font-size: var(--fui-fs-sm);
+  padding: 2px 6px;
+  border-radius: var(--fui-radius-md);
   cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.account-expense-dialog .expense-text-btn:hover,
+.account-expense-dialog .expense-clear-btn:hover {
+  color: var(--fui-danger-fg);
+  background: var(--fui-danger-bg);
 }
 
 .account-expense-dialog .expense-danger-link {
-  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
   background: transparent;
   font: inherit;
   font-size: var(--fui-fs-sm);
+  font-weight: 500;
   color: var(--fui-danger-fg);
-  padding: 4px 6px;
-  margin-right: auto;
+  min-height: 28px;
+  padding: 4px 8px;
   cursor: pointer;
   border-radius: var(--fui-radius-md);
+  transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
 .account-expense-dialog .expense-danger-link:hover:enabled {
   background: var(--fui-danger-bg);
+  border-color: var(--fui-danger-stroke);
+}
+
+.account-expense-dialog .expense-danger-link:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .account-expense-dialog button:focus-visible,
 .account-expense-dialog input:focus-visible,
 .account-expense-dialog textarea:focus-visible {
-  outline: 2px solid var(--fui-brand);
+  outline: 2px solid var(--fui-stroke-focus-1);
   outline-offset: 2px;
 }
 
@@ -250,11 +319,12 @@
   gap: 6px;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
-  line-height: 1.5;
-  margin: 10px 0;
+  line-height: 18px;
+  margin: 10px 0 0;
 }
 
 .account-expense-dialog .expense-hint--tight {
+  margin-top: 8px;
   margin-bottom: 0;
 }
 
@@ -262,20 +332,52 @@
   color: var(--fui-text-3);
 }
 
+.account-expense-dialog .expense-num {
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+}
+
+.account-expense-dialog .expense-num-left {
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+}
+
 .account-expense-dialog .expense-error {
-  font-size: var(--fui-fs-base);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-danger-fg);
-  padding: 10px 20px;
+  background: var(--fui-danger-bg);
+  border-top: 1px solid var(--fui-danger-stroke);
+  padding: 8px 20px;
   margin: 0;
 }
 
-/* Logistics single input + capsule preview */
+.account-expense-dialog .expense-inline-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-danger-fg);
+  background: var(--fui-danger-bg);
+  border: 1px solid var(--fui-danger-stroke);
+  border-radius: var(--fui-radius-md);
+  padding: 8px 12px;
+  margin: 0 0 10px;
+}
+
+/* ── Logistics single input + capsule preview ── */
 .account-expense-dialog .expense-logistics-fields {
   padding: 16px 20px;
 }
 
+.account-expense-dialog .expense-logistics-head {
+  margin-bottom: 10px;
+}
+
 .account-expense-dialog .expense-tracking-entry {
-  margin-top: 10px;
   margin-bottom: 4px;
 }
 
@@ -284,14 +386,14 @@
   align-items: stretch;
   min-height: 36px;
   border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-md);
+  border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
   overflow: hidden;
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .account-expense-dialog .expense-tracking-bar:hover {
-  border-color: var(--fui-text-disabled);
+  border-color: var(--fui-text-3);
 }
 
 .account-expense-dialog .expense-tracking-bar:focus-within {
@@ -328,12 +430,13 @@
 .account-expense-dialog .expense-tracking-input.p-inputtext {
   flex: 1;
   min-width: 0;
-  min-height: 34px;
+  min-height: 36px;
   padding: 6px 12px;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+  font-family: var(--fui-font-number);
   font-size: var(--fui-fs-base);
   color: var(--fui-text-1);
 }
@@ -347,11 +450,11 @@
   border: 0;
   border-left: 1px solid var(--fui-stroke-2);
   border-radius: 0;
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-brand-subtle);
   color: var(--fui-brand);
   font: inherit;
   font-size: var(--fui-fs-base);
-  font-weight: 500;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -361,11 +464,13 @@
 }
 
 .account-expense-dialog .expense-tracking-add:hover:enabled {
-  background: var(--fui-brand-subtle);
+  background: var(--fui-brand-subtle-hover);
 }
 
 .account-expense-dialog .expense-tracking-add:disabled {
+  background: var(--fui-neutral-bg-2);
   color: var(--fui-text-disabled);
+  font-weight: 500;
   cursor: default;
 }
 
@@ -375,9 +480,9 @@
 }
 
 .account-expense-dialog .expense-tracking-status {
-  margin-top: 6px;
+  margin: 6px 0;
   padding-left: 2px;
-  min-height: 20px;
+  min-height: 18px;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   display: flex;
@@ -410,69 +515,84 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 24px;
-  margin-bottom: 6px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
 }
 
 .account-expense-dialog .expense-preview-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   font-size: var(--fui-fs-sm);
-  font-weight: 500;
+  font-weight: 600;
   color: var(--fui-text-2);
-}
-
-.account-expense-dialog .expense-preview-head small {
-  font-size: var(--fui-fs-xs);
-  font-weight: 400;
-  color: var(--fui-text-3);
-}
-
-.account-expense-dialog .expense-preview .expense-text-btn {
-  padding: 0 4px;
-  height: 22px;
-  line-height: 1.5;
 }
 
 .account-expense-dialog .expense-tracking-chips {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   align-content: flex-start;
-  gap: 10px 12px;
-  min-height: 42px;
+  gap: 8px;
+  min-height: 36px;
   max-height: min(220px, 32dvh);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 8px 8px 2px 0;
+  padding: 2px 0;
 }
 
 .account-expense-dialog .expense-preview-empty {
-  min-height: 42px;
+  min-height: 40px;
   display: flex;
   align-items: center;
-  padding: 8px 8px 2px 0;
-  font-size: var(--fui-fs-base);
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
-  line-height: 1.3;
+  line-height: 18px;
 }
 
 .account-expense-dialog .expense-tracking-chip {
-  position: relative;
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   max-width: 100%;
-  min-height: 32px;
-  padding: 6px 12px;
-  border: 1px solid var(--fui-brand-border);
+  min-height: 28px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-full);
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
+  font-family: var(--fui-font-number);
   font-size: var(--fui-fs-base);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  box-shadow: var(--fui-shadow-subtle);
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.account-expense-dialog .expense-tracking-chip:hover {
+  border-color: var(--fui-stroke-1);
+}
+
+.account-expense-dialog .expense-tracking-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fui-brand);
+  flex: none;
+}
+
+.account-expense-dialog .expense-tracking-chip.is-draft {
+  border-style: dashed;
+  border-color: var(--fui-brand-border);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+.account-expense-dialog .expense-tracking-chip-tag {
+  font-family: var(--fui-font-base);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  color: var(--fui-brand);
 }
 
 .account-expense-dialog .expense-tracking-chip.is-invalid {
@@ -481,160 +601,318 @@
   color: var(--fui-danger-fg);
 }
 
+.account-expense-dialog .expense-tracking-chip.is-invalid .expense-tracking-chip-dot {
+  background: var(--fui-danger-fg);
+}
+
 .account-expense-dialog .expense-tracking-chip.is-ok {
   border-color: var(--fui-success-stroke);
   background: var(--fui-success-bg);
   color: var(--fui-success-fg);
 }
 
+.account-expense-dialog .expense-tracking-chip.is-ok .expense-tracking-chip-dot {
+  background: var(--fui-success-fg);
+}
+
 .account-expense-dialog .expense-tracking-chip-text {
   overflow-wrap: anywhere;
-  line-height: 1.3;
+  line-height: 18px;
 }
 
 .account-expense-dialog .expense-tracking-chip-remove {
-  position: absolute;
-  top: -6px;
-  right: -6px;
   width: 18px;
   height: 18px;
   padding: 0;
+  border: 0;
   border-radius: 50%;
-  border: 1px solid var(--fui-stroke-1);
-  background: var(--fui-neutral-bg-1);
+  background: transparent;
   color: var(--fui-text-3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: var(--fui-shadow-subtle);
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.12s ease;
+  flex: none;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .account-expense-dialog .expense-tracking-chip-remove:hover {
-  background: var(--fui-danger-fg);
-  border-color: var(--fui-danger-fg);
-  color: var(--fui-on-brand);
-  transform: scale(1.06);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
 }
 
 .account-expense-dialog .expense-tracking-chip-remove:focus-visible {
-  outline: 2px solid var(--fui-brand);
+  outline: 2px solid var(--fui-stroke-focus-1);
   outline-offset: 2px;
 }
 
-/* Two-step purchase settlement modal */
+/* ── Two-column purchase settlement workspace ── */
 .account-expense-dialog .expense-purchase-grid {
   padding: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 352px;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  align-items: stretch;
+  height: min(594px, calc(100dvh - 200px));
+  overflow: hidden;
 }
 
 .account-expense-dialog .expense-candidate-pane {
-  padding: 16px 16px 12px 20px;
+  padding: 16px 20px;
+  height: 100%;
   min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--fui-neutral-bg-1);
 }
 
+.account-expense-dialog .expense-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+}
+
+.account-expense-dialog .expense-pane-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-expense-dialog .expense-pane-title-group h3 {
+  margin: 0;
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.account-expense-dialog .expense-pane-sub {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.account-expense-dialog .expense-count-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2);
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-expense-dialog .expense-count-badge.is-active {
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+/* ── Filters & Search ── */
 .account-expense-dialog .expense-candidate-filters {
   display: flex;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  align-items: center;
   margin: 12px 0;
 }
 
-.account-expense-dialog .expense-search-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
+.account-expense-dialog .expense-search-box {
   flex: 1;
   min-width: 180px;
-}
-
-.account-expense-dialog .expense-search-icon {
-  position: absolute;
-  left: 10px;
-  color: var(--fui-text-3);
-  pointer-events: none;
-}
-
-.account-expense-dialog .expense-search-wrap .p-inputtext {
-  width: 100%;
-  padding-left: 32px;
-  font-size: var(--fui-fs-sm);
-}
-
-.account-expense-dialog .expense-candidate-filters > .p-select {
-  flex: 0 0 auto;
-  min-width: 192px;
-  max-width: 224px;
-  font-size: var(--fui-fs-sm);
-}
-
-.account-expense-dialog .expense-switch-confirm {
+  height: 32px;
   display: flex;
   align-items: center;
   gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.account-expense-dialog .expense-search-box:hover {
+  border-color: var(--fui-text-3);
+}
+
+.account-expense-dialog .expense-search-box:focus-within {
+  border-color: var(--fui-brand);
+  box-shadow: 0 0 0 1px var(--fui-brand);
+}
+
+.account-expense-dialog .expense-search-icon {
+  flex-shrink: 0;
+  color: var(--fui-text-3);
+}
+
+.account-expense-dialog .expense-search-box .expense-search-input.p-inputtext {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--fui-fs-base);
+  color: var(--fui-text-1);
+}
+
+.account-expense-dialog .expense-search-box .expense-search-input.p-inputtext:focus-visible {
+  outline: 0;
+}
+
+.account-expense-dialog .expense-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fui-radius-full);
+  background: transparent;
+  color: var(--fui-text-3);
+  cursor: pointer;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.account-expense-dialog .expense-search-clear:hover {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
+}
+
+/* Segmented status filter */
+.account-expense-dialog .expense-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-segmented-bg);
+  flex-shrink: 0;
+}
+
+.account-expense-dialog .expense-seg-btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: calc(var(--fui-radius-md) - 1px);
+  background: transparent;
+  color: var(--fui-text-3);
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.account-expense-dialog .expense-seg-btn:hover:not(.is-active) {
+  color: var(--fui-text-1);
+}
+
+.account-expense-dialog .expense-seg-btn.is-active {
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-weight: 600;
+  box-shadow: var(--fui-shadow-subtle);
+}
+
+.account-expense-dialog .expense-mobile-select-all {
+  display: none;
+}
+
+/* ── Switch confirmation callout ── */
+.account-expense-dialog .expense-switch-confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
   padding: 10px 12px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   border: 1px solid var(--fui-warning-stroke);
-  border-radius: var(--fui-radius-md);
+  border-radius: var(--fui-radius-lg);
   background: var(--fui-warning-bg);
-  color: var(--fui-warning-fg);
+  color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
+}
+
+.account-expense-dialog .expense-switch-icon {
+  flex: none;
+  color: var(--fui-warning-fg);
 }
 
 .account-expense-dialog .expense-switch-confirm-text {
   flex: 1;
-  min-width: 220px;
+  min-width: 200px;
+  line-height: 18px;
 }
 
-.account-expense-dialog .expense-supplier-list {
+.account-expense-dialog .expense-switch-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* ── Step 1: Unified Supplier Ledger Sheet ── */
+.account-expense-dialog .expense-supplier-sheet {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-height: 280px;
-  max-height: 360px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 2px;
 }
 
 .account-expense-dialog .expense-supplier-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
   text-align: center;
   padding: 32px 16px;
   color: var(--fui-text-3);
   font-size: var(--fui-fs-base);
 }
 
-.account-expense-dialog .expense-supplier-card {
-  display: flex;
+.account-expense-dialog .expense-supplier-row {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 12px;
+  padding: 12px 16px;
   text-align: left;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
+  border: 0;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
+  font: inherit;
   cursor: pointer;
-  transition: border-color 0.12s ease, background-color 0.12s ease;
+  transition: background-color 0.12s ease;
 }
 
-.account-expense-dialog .expense-supplier-card:hover:enabled {
-  border-color: var(--fui-brand-border);
+.account-expense-dialog .expense-supplier-row:hover:enabled {
   background: var(--fui-neutral-bg-2);
 }
 
-.account-expense-dialog .expense-supplier-card.is-active {
-  border-color: var(--fui-brand);
+.account-expense-dialog .expense-supplier-row.is-active {
   background: var(--fui-brand-subtle);
+  box-shadow: inset 3px 0 0 var(--fui-brand);
 }
 
 .account-expense-dialog .expense-supplier-main {
-  flex: 1;
   min-width: 0;
 }
 
@@ -645,18 +923,48 @@
   flex-wrap: wrap;
 }
 
-.account-expense-dialog .expense-supplier-title-row strong {
+.account-expense-dialog .expense-supplier-name {
   font-size: var(--fui-fs-md);
+  line-height: 20px;
   font-weight: 600;
+  color: var(--fui-text-1);
 }
 
 .account-expense-dialog .expense-supplier-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
   flex-wrap: wrap;
-  margin-top: 6px;
+  margin-top: 4px;
   font-size: var(--fui-fs-sm);
+  line-height: 18px;
+  color: var(--fui-text-3);
+}
+
+.account-expense-dialog .expense-meta-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fui-text-2);
+}
+
+.account-expense-dialog .expense-meta-stat.is-refund {
+  color: var(--fui-brand);
+}
+
+.account-expense-dialog .expense-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.account-expense-dialog .expense-dot.is-warn {
+  background: var(--fui-warning-fg);
+}
+
+.account-expense-dialog .expense-dot.is-brand {
+  background: var(--fui-brand);
 }
 
 .account-expense-dialog .expense-supplier-amounts {
@@ -664,62 +972,86 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
   flex: none;
 }
 
-.account-expense-dialog .expense-supplier-amounts strong {
-  font-size: var(--fui-fs-base);
+.account-expense-dialog .expense-supplier-fig {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.account-expense-dialog .expense-supplier-fig strong {
+  font-size: var(--fui-fs-md);
+  line-height: 20px;
   font-weight: 600;
   color: var(--fui-text-1);
-  margin-left: 4px;
+}
+
+.account-expense-dialog .expense-supplier-fig.is-refund strong {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-success-fg);
 }
 
 .account-expense-dialog .expense-supplier-arrow {
   color: var(--fui-text-3);
-  flex: none;
+  transition: transform 0.14s ease, color 0.14s ease;
 }
 
-.account-expense-dialog .expense-selected-supplier-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 8px 12px;
-  margin-bottom: 12px;
-  border: 1px solid var(--fui-brand-border);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-brand-subtle);
+.account-expense-dialog .expense-supplier-row:hover .expense-supplier-arrow {
+  color: var(--fui-brand);
+  transform: translateX(2px);
 }
 
-.account-expense-dialog .expense-selected-supplier-info {
+/* ── Step 2: Supplier Context Header ── */
+.account-expense-dialog .expense-supplier-context {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  flex: 1;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+
+.account-expense-dialog .expense-supplier-context-left {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.account-expense-dialog .expense-selected-supplier-label {
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-2);
-}
-
-.account-expense-dialog .expense-selected-supplier-name {
-  font-size: var(--fui-fs-md);
+.account-expense-dialog .expense-context-name {
+  font-size: var(--fui-fs-lg);
+  line-height: 22px;
   font-weight: 600;
   color: var(--fui-text-1);
 }
 
+.account-expense-dialog .expense-context-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.account-expense-dialog .expense-sep-dot {
+  font-style: normal;
+  color: var(--fui-stroke-1);
+}
+
+/* ── Step 2: Candidate Table & Custom Checkbox ── */
 .account-expense-dialog .expense-candidate-table {
+  flex: 1;
+  min-height: 0;
   position: relative;
   overflow: auto;
   border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  min-height: 260px;
-  max-height: 360px;
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
   overscroll-behavior: contain;
 }
 
@@ -727,15 +1059,17 @@
   width: 100%;
   border-collapse: collapse;
   font-size: var(--fui-fs-base);
-  min-width: 650px;
+  min-width: 640px;
 }
 
 .account-expense-dialog .expense-candidate-table th {
   position: sticky;
   top: 0;
+  z-index: 2;
   text-align: left;
   background: var(--fui-neutral-bg-2);
-  height: 34px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  height: 36px;
   padding: 6px 8px;
   color: var(--fui-text-3);
   font-size: var(--fui-fs-sm);
@@ -746,23 +1080,105 @@
 .account-expense-dialog .expense-candidate-table td {
   height: 44px;
   padding: 6px 8px;
-  border-top: 1px solid var(--fui-stroke-subtle);
+  border-bottom: 1px solid var(--fui-stroke-subtle);
   white-space: nowrap;
+  color: var(--fui-text-1);
+}
+
+.account-expense-dialog .expense-candidate-row {
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+
+.account-expense-dialog .expense-candidate-row:hover {
+  background: var(--fui-neutral-bg-2);
+}
+
+.account-expense-dialog .expense-candidate-row.is-selected {
+  background: var(--fui-brand-subtle);
+}
+
+.account-expense-dialog .expense-candidate-row.is-selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--fui-brand);
 }
 
 .account-expense-dialog .expense-candidate-table .expense-check {
-  width: 34px;
-  padding-left: 10px;
+  width: 36px;
+  padding-left: 12px;
+  padding-right: 4px;
+}
+
+.account-expense-dialog .expense-checkbox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.account-expense-dialog .expense-checkbox-input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.account-expense-dialog .expense-checkbox-box {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--fui-radius-md);
+  border: 1.5px solid var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-1);
+  color: transparent;
+  display: inline-grid;
+  place-items: center;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.account-expense-dialog .expense-candidate-row:hover .expense-checkbox-box,
+.account-expense-dialog .expense-checkbox:hover .expense-checkbox-box {
+  border-color: var(--fui-brand);
+}
+
+.account-expense-dialog .expense-checkbox-box.is-checked,
+.account-expense-dialog .expense-checkbox-box.is-indeterminate {
+  border-color: var(--fui-brand);
+  background: var(--fui-brand);
+  color: var(--fui-on-brand);
+}
+
+.account-expense-dialog .expense-checkbox-input:focus-visible + .expense-checkbox-box {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
+}
+
+.account-expense-dialog .expense-candidate-table .expense-col-date {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
 }
 
 .account-expense-dialog .expense-candidate-table .expense-col-code {
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--fui-text-1);
 }
 
 .account-expense-dialog .expense-candidate-table .expense-col-spec {
-  max-width: 180px;
+  max-width: 190px;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--fui-text-2);
+}
+
+.account-expense-dialog .expense-candidate-table .expense-col-price {
+  color: var(--fui-text-2);
+}
+
+.account-expense-dialog .expense-candidate-table .expense-col-due {
+  font-weight: 600;
 }
 
 .account-expense-dialog .expense-candidate-table .expense-col-status {
@@ -771,218 +1187,524 @@
 
 .account-expense-dialog .expense-candidate-table .expense-num {
   text-align: right;
+  font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
 }
 
-.account-expense-dialog .expense-num-left {
-  font-variant-numeric: tabular-nums;
+.account-expense-dialog .expense-qty-return {
+  color: var(--fui-brand);
+  font-weight: 500;
 }
 
-.account-expense-dialog .expense-candidate-table .is-selected {
-  background: var(--fui-brand-subtle);
-}
-
-.account-expense-dialog .expense-candidate-table input[type=checkbox] {
-  accent-color: var(--fui-brand);
-  width: 16px;
-  height: 16px;
-  cursor: pointer;
+.account-expense-dialog .expense-unit {
+  margin-left: 2px;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
 }
 
 .account-expense-dialog .expense-candidate-table .expense-empty {
   text-align: center;
-  padding: 24px;
+  padding: 32px 16px;
   color: var(--fui-text-3);
+  border-bottom: 0;
 }
 
-.account-expense-dialog .expense-status {
-  font-size: var(--fui-fs-sm);
-  display: inline-block;
+/* ── Subtle Status Pills ── */
+.account-expense-dialog .expense-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-full);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  line-height: 16px;
   white-space: nowrap;
   flex: none;
-  padding: 2px 6px;
-  border-radius: var(--fui-radius-md);
+}
+
+.account-expense-dialog .expense-pill-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.account-expense-dialog .expense-pill.is-warn {
   background: var(--fui-warning-bg);
-  color: var(--fui-warning-fg);
-  border: 1px solid var(--fui-warning-stroke);
+  color: var(--fui-text-2);
 }
 
-.account-expense-dialog .expense-status.is-refund {
-  color: var(--fui-brand);
+.account-expense-dialog .expense-pill.is-warn .expense-pill-dot {
+  background: var(--fui-warning-fg);
+}
+
+.account-expense-dialog .expense-pill.is-brand {
   background: var(--fui-brand-subtle);
-  border-color: var(--fui-brand-border);
+  color: var(--fui-brand);
 }
 
-.account-expense-dialog .expense-status.is-done {
-  color: var(--fui-success-fg);
+.account-expense-dialog .expense-pill.is-done {
   background: var(--fui-success-bg);
-  border-color: var(--fui-success-stroke);
+  color: var(--fui-success-fg);
+}
+
+.account-expense-dialog .expense-pill.is-neutral {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2);
+}
+
+/* ── Pagination & table footer ── */
+.account-expense-dialog .expense-table-foot {
+  flex: none;
+  padding-top: 10px;
 }
 
 .account-expense-dialog .expense-pagination {
   display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
-  padding-top: 10px;
 }
 
-.account-expense-dialog .expense-pagination .expense-range {
-  margin-right: auto;
+.account-expense-dialog .expense-page-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
+/* ── Right Pane: Settlement Summary & Method Dock ── */
 .account-expense-dialog .expense-selected-pane {
-  padding: 16px;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   border-left: 1px solid var(--fui-stroke-2);
   background: var(--fui-neutral-bg-2);
-  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
-.account-expense-dialog .expense-selected-list {
-  margin-top: 10px;
-  max-height: 340px;
-  overflow: auto;
-  padding: 2px;
-  overscroll-behavior: contain;
-}
-
-.account-expense-dialog .expense-selection-empty {
-  text-align: center;
-  border: 1px dashed var(--fui-stroke-1);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
-  padding: 24px 10px;
-  font-size: var(--fui-fs-base);
-  color: var(--fui-text-3);
-}
-
-.account-expense-dialog .expense-selection-empty p {
-  margin: 8px 0 0;
-  line-height: 1.6;
-}
-
-.account-expense-dialog .expense-selection-empty small {
-  font-size: var(--fui-fs-sm);
-}
-
-.account-expense-dialog .expense-selected-item {
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
-  padding: 10px 12px;
-  margin-bottom: 8px;
-  font-size: var(--fui-fs-base);
-}
-
-.account-expense-dialog .expense-selected-item .expense-section-head {
-  justify-content: flex-start;
-}
-
-.account-expense-dialog .expense-selected-item .expense-icon-btn {
-  margin-left: auto;
-  height: 24px;
-  min-height: 24px;
-  width: 24px;
-}
-
-.account-expense-dialog .expense-selected-item small {
-  display: block;
-  color: var(--fui-text-3);
-  font-size: var(--fui-fs-sm);
-  margin-top: 4px;
-}
-
-.account-expense-dialog .expense-amount-label {
+.account-expense-dialog .expense-selected-head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+
+.account-expense-dialog .expense-selected-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-expense-dialog .expense-selection-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px 16px;
+  gap: 8px;
+}
+
+.account-expense-dialog .expense-empty-disc {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-3);
+  display: inline-grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+
+.account-expense-dialog .expense-empty-title {
+  margin: 0;
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-2);
+}
+
+.account-expense-dialog .expense-empty-desc {
+  margin: 0;
   font-size: var(--fui-fs-sm);
+  line-height: 18px;
+  color: var(--fui-text-3);
+  max-width: 280px;
+}
+
+/* Selected settlement item card */
+.account-expense-dialog .expense-selected-item {
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  padding: 10px 12px;
+  transition: border-color 0.12s ease;
+}
+
+.account-expense-dialog .expense-selected-item:hover {
+  border-color: var(--fui-stroke-1);
+}
+
+.account-expense-dialog .expense-selected-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.account-expense-dialog .expense-selected-item-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.account-expense-dialog .expense-selected-item-id strong {
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.account-expense-dialog .expense-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-3);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.account-expense-dialog .expense-remove-btn:hover {
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+}
+
+.account-expense-dialog .expense-selected-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.account-expense-dialog .expense-selected-spec {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-expense-dialog .expense-selected-due {
+  flex: none;
+  white-space: nowrap;
+}
+
+.account-expense-dialog .expense-amount-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-top: 8px;
 }
 
-.account-expense-dialog .expense-amount-label > .p-inputnumber {
-  width: 155px;
+.account-expense-dialog .expense-amount-text {
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  color: var(--fui-text-2);
+  white-space: nowrap;
 }
 
-.account-expense-dialog .expense-amount-label .p-inputnumber-input {
-  text-align: right;
+.account-expense-dialog .expense-amount-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.account-expense-dialog .expense-restore-btn {
+  border: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
+  border-radius: var(--fui-radius-md);
+  height: 24px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.1s ease, color 0.1s ease, background-color 0.1s ease;
+}
+
+.account-expense-dialog .expense-restore-btn:hover {
+  border-color: var(--fui-brand-border);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+.account-expense-dialog .expense-money-wrap {
+  display: flex;
+  align-items: center;
+  width: 144px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.account-expense-dialog .expense-money-wrap:hover {
+  border-color: var(--fui-text-3);
+}
+
+.account-expense-dialog .expense-money-wrap:focus-within {
+  border-color: var(--fui-brand);
+  box-shadow: 0 0 0 1px var(--fui-brand);
+}
+
+.account-expense-dialog .expense-money-wrap.is-invalid {
+  border-color: var(--fui-danger-fg);
+  background: var(--fui-danger-bg);
+}
+
+.account-expense-dialog .expense-money-wrap.is-invalid:focus-within {
+  box-shadow: 0 0 0 1px var(--fui-danger-fg);
+}
+
+.account-expense-dialog .expense-money-prefix {
+  flex: none;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  color: var(--fui-text-3);
+  margin-right: 4px;
+  user-select: none;
+}
+
+.account-expense-dialog .expense-money-wrap .p-inputnumber {
+  flex: 1;
+  min-width: 0;
   width: 100%;
+}
+
+.account-expense-dialog .expense-money-wrap .p-inputnumber-input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: right;
+  font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.account-expense-dialog .expense-money-wrap .p-inputnumber-input:focus-visible {
+  outline: 0;
 }
 
 .account-expense-dialog .expense-difference {
-  font-size: var(--fui-fs-sm);
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 4px 8px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-warning-bg);
+  color: var(--fui-text-2);
+  font-size: var(--fui-fs-xs);
+  line-height: 16px;
+}
+
+.account-expense-dialog .expense-difference .fui-icon {
+  margin-top: 2px;
   color: var(--fui-warning-fg);
-  margin: 6px 0 0;
 }
 
 .account-expense-dialog .expense-difference.is-error {
+  background: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
+}
+
+.account-expense-dialog .expense-difference.is-error .fui-icon {
+  color: var(--fui-danger-fg);
+}
+
+/* ── Payment Methods Dock ── */
+.account-expense-dialog .expense-methods-dock {
+  flex: none;
+  border-top: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-1);
+  padding: 12px 16px;
 }
 
 .account-expense-dialog .expense-methods {
   padding: 0;
-  margin-top: 12px;
+  margin: 0;
 }
 
 .account-expense-dialog .expense-methods legend {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  color: var(--fui-text-2);
   padding: 0;
   margin-bottom: 8px;
-  font-weight: 500;
+}
+
+.account-expense-dialog .expense-methods legend .expense-muted {
+  font-size: var(--fui-fs-xs);
+  font-weight: 400;
 }
 
 .account-expense-dialog .expense-methods-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
-.account-expense-dialog .expense-methods label {
-  display: flex;
+.account-expense-dialog .expense-method-chip {
+  flex: 1 1 calc(33.333% - 6px);
+  min-width: 96px;
+  height: 32px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  border: 1px solid var(--fui-stroke-1);
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
-  padding: 6px 8px;
-  min-height: 32px;
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
-  background: var(--fui-neutral-bg-1);
+  font-weight: 400;
   cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition: background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease;
 }
 
-.account-expense-dialog .expense-methods input {
-  accent-color: var(--fui-brand);
-  margin: 0;
-  width: 14px;
-  height: 14px;
+.account-expense-dialog .expense-method-chip:hover {
+  background: var(--fui-neutral-bg-3);
+  border-color: var(--fui-stroke-1);
+  color: var(--fui-text-1);
 }
 
-.account-expense-dialog .expense-methods .is-selected {
+.account-expense-dialog .expense-method-chip.is-selected {
   border-color: var(--fui-brand);
-  color: var(--fui-brand);
   background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-weight: 600;
+}
+
+.account-expense-dialog .expense-method-chip:has(input:focus-visible) {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
+}
+
+.account-expense-dialog .expense-method-icon {
+  color: var(--method-pill-icon, var(--fui-text-2));
+  flex: none;
+}
+
+.account-expense-dialog .expense-method-chip.is-selected .expense-method-icon {
+  color: var(--fui-brand);
+}
+
+.account-expense-dialog .expense-method-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-expense-dialog .expense-method-check {
+  color: var(--fui-brand);
+  flex: none;
+}
+
+.account-expense-dialog .expense-dock-hint {
+  margin: 8px 0 0;
+  font-size: var(--fui-fs-xs);
+  line-height: 16px;
+  color: var(--fui-text-3);
+}
+
+/* ── Footer Summary & Actions ── */
+.account-expense-dialog .expense-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.account-expense-dialog .expense-footer-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--fui-stroke-2);
+  flex: none;
 }
 
 .account-expense-dialog .expense-footer-summary {
   display: flex;
   align-items: center;
-  gap: 16px;
-  flex: 1;
+  gap: 12px;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   flex-wrap: wrap;
 }
 
-.account-expense-dialog .expense-footer-summary strong {
-  font-size: var(--fui-fs-lg);
+.account-expense-dialog .expense-summary-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.account-expense-dialog .expense-summary-item strong {
+  font-size: var(--fui-fs-md);
   color: var(--fui-text-1);
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  margin-left: 6px;
+}
+
+.account-expense-dialog .expense-summary-item.is-net strong {
+  font-size: var(--fui-fs-lg);
+}
+
+.account-expense-dialog .expense-summary-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--fui-stroke-2);
 }
 
 .account-expense-dialog .expense-income {
@@ -993,13 +1715,19 @@
   color: var(--fui-danger-fg);
 }
 
+.account-expense-dialog .expense-zero {
+  color: var(--fui-text-3);
+}
+
 .account-expense-dialog .expense-footer-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
+/* ── Account Ledger Logistics Row Subject (shared with AccountLedgerPanel) ── */
 .logistics-ledger-subject {
   display: inline-flex;
   align-items: center;
@@ -1028,55 +1756,250 @@
   color: var(--fui-text-3);
 }
 
+/* ── Tablet & Narrow Desktop (<= 1000px) ── */
 @media (max-width: 1000px) {
   .account-expense-dialog .expense-purchase-grid {
     grid-template-columns: 1fr;
+    height: auto;
+    overflow: visible;
   }
 
-  .account-expense-dialog .expense-selected-pane {
-    border-left: 0;
-    border-top: 1px solid var(--fui-stroke-2);
+  .account-expense-dialog .expense-candidate-pane {
+    height: 440px;
+    padding: 16px;
   }
 
-  .account-expense-dialog .expense-supplier-list {
+  .account-expense-dialog .expense-supplier-sheet {
+    flex: 1;
     min-height: 0;
   }
 
   .account-expense-dialog .expense-candidate-table {
-    max-height: 300px;
+    flex: 1;
     min-height: 0;
   }
 
-  .account-expense-dialog .expense-selected-list {
-    max-height: 240px;
+  .account-expense-dialog .expense-selected-pane {
+    height: auto;
+    min-height: 0;
+    border-left: 0;
+    border-top: 1px solid var(--fui-stroke-2);
+    overflow: visible;
   }
 
-  .account-expense-dialog .expense-candidate-pane {
-    padding: 12px;
+  .account-expense-dialog .expense-selected-list {
+    max-height: 280px;
   }
 }
 
-@media (max-width: 560px) {
-  .account-expense-dialog .expense-meta {
-    padding: 10px 12px;
-    gap: 8px 16px;
-  }
-
-  .account-expense-dialog .expense-steps {
-    flex-basis: 100%;
-    margin-left: 0;
-  }
-
+/* ── Mobile (<= 640px) ── */
+@media (max-width: 640px) {
   .account-expense-dialog .p-dialog-header {
-    padding: 12px;
+    padding: 12px 16px;
+    align-items: flex-start;
+  }
+
+  .account-expense-dialog .expense-step-bar {
+    padding: 6px 16px;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+
+  .account-expense-dialog .expense-step-item {
+    height: 28px;
+  }
+
+  .account-expense-dialog .expense-step-source {
+    display: none;
   }
 
   .account-expense-dialog .p-dialog-footer {
+    padding: 12px 16px;
+  }
+
+  .account-expense-dialog .expense-candidate-pane {
+    height: auto;
+    padding: 12px 16px;
+  }
+
+  .account-expense-dialog .expense-supplier-context {
+    flex-wrap: wrap;
+  }
+
+  .account-expense-dialog .expense-search-box {
+    flex-basis: 100%;
+    min-height: 40px;
+  }
+
+  .account-expense-dialog .expense-seg {
+    flex: 1;
+    height: 40px;
+  }
+
+  .account-expense-dialog .expense-seg-btn {
+    flex: 1;
+    height: 34px;
+  }
+
+  .account-expense-dialog .expense-mobile-select-all {
+    display: inline-flex;
+    min-height: 40px;
+  }
+
+  .account-expense-dialog .expense-supplier-row {
+    grid-template-columns: minmax(0, 1fr) auto;
     padding: 12px;
   }
 
+  .account-expense-dialog .expense-supplier-arrow {
+    display: none;
+  }
+
+  /* Transform candidate table into clean stacked cards on phone */
+  .account-expense-dialog .expense-candidate-table {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  .account-expense-dialog .expense-candidate-table table {
+    min-width: 0;
+  }
+
+  .account-expense-dialog .expense-candidate-table thead {
+    display: none;
+  }
+
+  .account-expense-dialog .expense-candidate-table,
+  .account-expense-dialog .expense-candidate-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .account-expense-dialog .expense-candidate-table tbody tr.expense-state-row {
+    display: block;
+    border: 1px solid var(--fui-stroke-2);
+    border-radius: var(--fui-radius-lg);
+    background: var(--fui-neutral-bg-1);
+  }
+
+  .account-expense-dialog .expense-candidate-table tbody tr.expense-state-row td {
+    display: block;
+    height: auto;
+  }
+
+  .account-expense-dialog .expense-candidate-table tbody tr.expense-candidate-row {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--fui-stroke-2);
+    border-radius: var(--fui-radius-lg);
+    background: var(--fui-neutral-bg-1);
+  }
+
+  .account-expense-dialog .expense-candidate-table tbody tr.expense-candidate-row.is-selected {
+    border-color: var(--fui-brand);
+    background: var(--fui-brand-subtle);
+  }
+
+  .account-expense-dialog .expense-candidate-table tbody tr.expense-candidate-row.is-selected td:first-child {
+    box-shadow: none;
+  }
+
+  .account-expense-dialog .expense-candidate-table td {
+    height: auto;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .account-expense-dialog .expense-candidate-table .expense-check {
+    width: auto;
+    padding: 0;
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .account-expense-dialog .expense-candidate-table .expense-col-code {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .account-expense-dialog .expense-candidate-table .expense-col-status {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: right;
+  }
+
+  .account-expense-dialog .expense-candidate-table .expense-col-spec {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    max-width: none;
+    white-space: normal;
+    font-size: var(--fui-fs-sm);
+  }
+
+  .account-expense-dialog .expense-candidate-table .expense-col-date {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .account-expense-dialog .expense-candidate-table .expense-col-qty {
+    grid-column: 2;
+    grid-row: 4;
+    text-align: left;
+  }
+
+  .account-expense-dialog .expense-candidate-table .expense-col-price {
+    display: none;
+  }
+
+  .account-expense-dialog .expense-candidate-table .expense-col-due {
+    grid-column: 3;
+    grid-row: 3 / 5;
+    text-align: right;
+    align-self: end;
+    font-size: var(--fui-fs-md);
+  }
+
+  .account-expense-dialog .expense-selected-list {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .account-expense-dialog .expense-method-chip {
+    min-height: 40px;
+    flex: 1 1 calc(50% - 6px);
+  }
+
+  .account-expense-dialog .expense-money-wrap {
+    height: 40px;
+  }
+
+  .account-expense-dialog .expense-footer-left {
+    flex-basis: 100%;
+  }
+
+  .account-expense-dialog .expense-footer-divider,
+  .account-expense-dialog .expense-summary-sep {
+    display: none;
+  }
+
+  .account-expense-dialog .expense-footer-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .account-expense-dialog .expense-btn {
+    min-height: 40px;
+  }
+
   .account-expense-dialog .expense-logistics-fields {
-    padding: 12px;
+    padding: 12px 16px;
   }
 
   .account-expense-dialog .expense-tracking-bar {
@@ -1096,70 +2019,14 @@
     padding: 0 16px;
   }
 
-  .account-expense-dialog .expense-tracking-chips {
-    gap: 12px 16px;
-    padding: 8px 8px 2px 0;
+  .account-expense-dialog .expense-tracking-chip {
+    min-height: 36px;
+    padding: 4px 8px 4px 12px;
   }
 
   .account-expense-dialog .expense-tracking-chip-remove {
-    width: 20px;
-    height: 20px;
-  }
-
-  .account-expense-dialog .expense-supplier-card {
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    padding: 12px;
-  }
-
-  .account-expense-dialog .expense-supplier-amounts {
-    flex-direction: row;
-    gap: 12px;
-    flex-basis: 100%;
-    justify-content: flex-start;
-    align-items: center;
-  }
-
-  .account-expense-dialog .expense-supplier-arrow {
-    display: none;
-  }
-
-  .account-expense-dialog .expense-candidate-table td {
-    height: 48px;
-  }
-
-  .account-expense-dialog .expense-footer-summary {
-    flex-basis: 100%;
-    gap: 10px;
-  }
-
-  .account-expense-dialog .expense-footer-actions {
-    width: 100%;
-    justify-content: flex-end;
-  }
-
-  .account-expense-dialog .expense-btn {
-    min-height: 44px;
-  }
-
-  .account-expense-dialog .expense-search-wrap .p-inputtext {
-    font-size: var(--fui-fs-lg);
-    min-height: 44px;
-  }
-
-  .account-expense-dialog .expense-candidate-filters > .p-select {
-    flex: 1;
-    max-width: none;
-    min-height: 44px;
-  }
-
-  .account-expense-dialog .expense-amount-label .p-inputnumber-input {
-    font-size: var(--fui-fs-lg);
-    min-height: 44px;
-  }
-
-  .account-expense-dialog .expense-methods label {
-    min-height: 44px;
+    width: 24px;
+    height: 24px;
   }
 }
 

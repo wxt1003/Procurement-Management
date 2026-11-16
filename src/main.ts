@@ -7,7 +7,6 @@ import './styles/app-layout.css'
 import './styles/app-override.css'
 import './styles/stat-tooltip.css'
 import './styles/shared-widgets.css'
-import DatabaseRecoveryView from './views/DatabaseRecoveryView.vue'
 import { installPrimeVue } from './primevue'
 import FluentIcon from './components/common/FluentIcon.vue'
 import { getAuthToken, setAuthSession } from './services/authSession'
@@ -22,18 +21,6 @@ try {
     document.documentElement.classList.add('dark')
   }
 } catch { /* localStorage 不可用时忽略，按浅色启动 */ }
-
-async function start() {
-  if (window.desktop?.getDatabaseRecoveryState && (await window.desktop.getDatabaseRecoveryState()).required) {
-    const recovery = createApp(DatabaseRecoveryView, {
-      onRecovered: () => { recovery.unmount(); void startWorkspace() },
-    })
-    await installPrimeVue(recovery)
-    recovery.mount('#app')
-    return
-  }
-  await startWorkspace()
-}
 
 async function startWorkspace() {
   const [{ default: App }, { default: router }] = await Promise.all([import('./App.vue'), import('./router')])
@@ -58,4 +45,4 @@ async function startWorkspace() {
   app.mount('#app')
 }
 
-void start()
+void startWorkspace()

@@ -1,7 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import {
   BACKUP_DIR_CHANNELS,
-  DATABASE_RECOVERY_CHANNELS,
   CLIENT_UPDATE_CHANNELS,
   LEGACY_WINDOW_CHANNELS,
   PRINT_CHANNELS,
@@ -9,7 +8,6 @@ import {
   REMOTE_CONFIG_CHANNELS,
   WINDOW_CONTROL_CHANNELS,
   type ClientUpdateDownload,
-  type DatabaseRecoveryResult,
   type ClientUpdateHostState,
   type ClientUpdateImportResult,
   type DesktopBridge,
@@ -31,8 +29,6 @@ const bridge: DesktopBridge = {
     ipcRenderer.invoke(REMOTE_CONFIG_CHANNELS.save, apiBaseUrl, password) as Promise<RemoteConfigState>,
   getHostConnectionPassword: () => ipcRenderer.invoke(REMOTE_CONFIG_CHANNELS.hostPassword) as Promise<string>,
   saveHostConnectionPassword: password => ipcRenderer.invoke(REMOTE_CONFIG_CHANNELS.saveHostPassword, password) as Promise<void>,
-  getDatabaseRecoveryState: () => ipcRenderer.invoke(DATABASE_RECOVERY_CHANNELS.state) as Promise<{ required: boolean }>,
-  recoverPlaintextDatabases: password => ipcRenderer.invoke(DATABASE_RECOVERY_CHANNELS.recover, password) as Promise<DatabaseRecoveryResult>,
   relaunch: () => ipcRenderer.invoke(REMOTE_CONFIG_CHANNELS.relaunch) as Promise<void>,
   pickBackupDir: (currentDir: string) =>
     ipcRenderer.invoke(BACKUP_DIR_CHANNELS.pick, currentDir) as Promise<string>,

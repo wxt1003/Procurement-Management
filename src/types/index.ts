@@ -43,6 +43,8 @@ export interface GoodsStats {
 
 export interface PurchaseRecord {
   id: number
+  /** 货款候选中的整单来源；此时 id 为 -purchaseOrderId，仅用于界面选择。 */
+  purchaseOrderId?: number
   /** 非空表示这是备货型采购单的明细行；直发型进货记录为 null */
   orderId?: number | null
   /** 进哪个仓库：录入时的当前仓库，备货型照抄采购单。只在这个仓库的待审队列里出现 */
@@ -96,7 +98,9 @@ import type { ExpenseSubtype } from '../domain/accountExpense'
 export type { ExpenseSubtype } from '../domain/accountExpense'
 export interface PurchasePaymentDraft { expectedPaymentVersion: number; warehouseId: number }
 export interface PurchasePaymentItem {
+  /** 整单付款使用 purchaseOrderId，purchaseRecordId 为 0。 */
   purchaseRecordId: number
+  purchaseOrderId?: number
   amount: number
   expectedPaymentVersion?: number
   warehouseId?: number

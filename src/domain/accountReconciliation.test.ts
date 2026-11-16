@@ -50,4 +50,9 @@ assert.equal(noAccount.total, 0, '未选择账户时不显示全部账户流水'
 assert.equal(noAccount.bookCents, 0, '未选择账户时不合计账户余额')
 assert.equal(noAccount.initialDifferenceCents, null)
 assert.equal(noAccount.differenceCents, null, '未选择账户时不能完成平账')
+const orderBaseline = { ...entry('order-source', -30), expenseSubtype: 'PURCHASE' as const,
+  purchaseItems: [{ purchaseRecordId: 0, purchaseOrderId: 1, amount: -30 }] }
+assert.equal(reconciliationChange({ checked: false, deleted: false, entry: {
+  ...orderBaseline, purchaseItems: [{ purchaseRecordId: 0, purchaseOrderId: 2, amount: -30 }],
+} }, [orderBaseline]), 'modified', '金额相同但换了采购单也必须同步')
 console.log('对账助手金额、差额、草稿恢复及并发合并测试通过')

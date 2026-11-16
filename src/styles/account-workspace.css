@@ -4536,7 +4536,7 @@
 
 /* ── 欠款地址关联弹窗（Fluent 2 / Aura 弹窗外壳）──────────────────────────
    组件内部全部用 scoped 的 .dbp-* 类，外壳在这里统一收口，
-   与 .debt-order-dialog 之前的做法一致。 */
+   与 .account-expense-dialog 保持一致的圆角、边框、留白与关闭按钮规格。 */
 .fui-dp-dialog.p-dialog {
   border: 1px solid var(--fui-stroke-2, #e2e8f0);
   border-radius: var(--fui-radius-lg, 8px);
@@ -4545,9 +4545,23 @@
 }
 
 .fui-dp-dialog.p-dialog .p-dialog-header {
-  padding: 12px 16px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--fui-stroke-2, #e2e8f0);
   background: var(--fui-neutral-bg-1, #ffffff);
+  align-items: center;
+  gap: 12px;
+}
+
+.fui-dp-dialog.p-dialog .p-dialog-header-actions .p-button {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-3);
+}
+
+.fui-dp-dialog.p-dialog .p-dialog-header-actions .p-button:hover {
+  background: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
 }
 
 .fui-dp-dialog.p-dialog .p-dialog-content {
@@ -4557,9 +4571,20 @@
 }
 
 .fui-dp-dialog.p-dialog .p-dialog-footer {
-  padding: 12px 16px;
+  padding: 12px 20px;
   border-top: 1px solid var(--fui-stroke-2, #e2e8f0);
   background: var(--fui-neutral-bg-1, #ffffff);
+}
+
+@media (max-width: 600px) {
+  .fui-dp-dialog.p-dialog .p-dialog-header {
+    padding: 12px 16px;
+    align-items: flex-start;
+  }
+
+  .fui-dp-dialog.p-dialog .p-dialog-footer {
+    padding: 12px 16px;
+  }
 }
 
 /* ===========================================================================

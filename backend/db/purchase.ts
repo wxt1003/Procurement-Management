@@ -30,6 +30,7 @@ import {
   writeLog,
 } from './log'
 import { guardLinkedPurchaseUpdate } from './money/accountExpenses'
+import { PURCHASE_PAYMENT_SOURCES_SQL } from './money/purchaseOrderPayments'
 import { storedColorCode } from './stockAlertRules'
 import { getStockNegativePolicy, resolveWarehouseId } from './stock'
 
@@ -161,7 +162,7 @@ export function getPurchases(db: AppDatabase, filters: PurchaseFilters = {}) {
   return { rows, total, page, pageSize }
 }
 
-/** Supplier options & summaries cover all unsettled direct transfers in the warehouse (plus records owned by an edited settlement entry). */
+/** Supplier summaries and candidates include transfers and whole unpaid purchase orders. */
 export function getPurchasePaymentCandidates(db: AppDatabase, filters: PurchaseFilters = {}) {
   const pageSize = filters.pageSize ?? 50
   const page = filters.page ?? 1
@@ -170,13 +171,19 @@ export function getPurchasePaymentCandidates(db: AppDatabase, filters: PurchaseF
   const includeEntrySyncKey = String(filters.includeEntrySyncKey ?? '').trim()
 
   const baseParams: unknown[] = []
-  let baseWhere = ' WHERE pr.order_id IS NULL'
+  const sourceSql = `(${PURCHASE_PAYMENT_SOURCES_SQL})`
+  let baseWhere = ' WHERE 1=1'
   if (warehouseId) {
     baseWhere += ' AND pr.warehouse_id = ?'
     baseParams.push(warehouseId)
   }
   if (includeEntrySyncKey) {
     baseWhere += ` AND (pr.pay_status = 0
+      OR EXISTS (
+        SELECT 1 FROM account_entry_purchase_order_items i
+        JOIN account_entries ae ON ae.id = i.entry_id
+        WHERE i.purchase_order_id = pr.purchase_order_id AND ae.sync_key = ?
+      )
       OR EXISTS (
         SELECT 1 FROM account_entry_purchase_items aepi
         JOIN account_entries ae ON ae.id = aepi.entry_id
@@ -186,10 +193,16 @@ export function getPurchasePaymentCandidates(db: AppDatabase, filters: PurchaseF
         SELECT 1 FROM account_entries ae
         WHERE ae.purchase_record_id = pr.id AND ae.sync_key = ?
       ))`
-    baseParams.push(includeEntrySyncKey, includeEntrySyncKey)
+    baseParams.push(includeEntrySyncKey, includeEntrySyncKey, includeEntrySyncKey)
   } else {
     baseWhere += ' AND pr.pay_status = 0'
   }
+  baseWhere += ` AND (pr.purchase_order_id IS NULL OR NOT EXISTS (
+    SELECT 1 FROM account_entry_purchase_order_items i JOIN account_entries ae ON ae.id = i.entry_id
+    WHERE i.purchase_order_id = pr.purchase_order_id AND ae.sync_key <> ?
+  ))`
+  baseParams.push(includeEntrySyncKey)
+  baseWhere += ' AND (pr.purchase_order_id IS NULL OR pr.subtotal > 0)'
 
   const summaryRows = db.prepare(`
     SELECT
@@ -200,7 +213,7 @@ export function getPurchasePaymentCandidates(db: AppDatabase, filters: PurchaseF
       COALESCE(SUM(CASE WHEN pr.qty < 0 THEN ABS(pr.subtotal) ELSE 0 END), 0) AS refundDue,
       MAX(pr.date) AS latestDate,
       COUNT(*) AS totalCount
-    FROM purchase_records pr
+    FROM ${sourceSql} pr
     ${baseWhere} AND TRIM(pr.supplier_name) <> ''
     GROUP BY TRIM(pr.supplier_name)
     ORDER BY latestDate DESC, totalCount DESC, name COLLATE NOCASE
@@ -225,14 +238,15 @@ export function getPurchasePaymentCandidates(db: AppDatabase, filters: PurchaseF
   if (filters.qtyDirection === 'in') where += ' AND pr.qty > 0'
   if (filters.qtyDirection === 'out') where += ' AND pr.qty < 0'
   if (filters.search) {
-    where += ' AND (pr.code LIKE ? OR pr.spec LIKE ? OR pr.supplier_name LIKE ? OR pr.address LIKE ? OR pr.remark LIKE ?)'
-    params.push(...Array(5).fill(`%${filters.search}%`))
+    where += ` AND (pr.code LIKE ? OR pr.spec LIKE ? OR pr.supplier_name LIKE ? OR pr.address LIKE ? OR pr.remark LIKE ?
+      OR EXISTS (SELECT 1 FROM purchase_records line WHERE line.order_id = pr.purchase_order_id AND (line.code LIKE ? OR line.spec LIKE ?)))`
+    params.push(...Array(7).fill(`%${filters.search}%`))
   }
 
-  const total = (db.prepare(`SELECT COUNT(*) AS total FROM purchase_records pr ${where}`).get(...params) as { total: number }).total
+  const total = (db.prepare(`SELECT COUNT(*) AS total FROM ${sourceSql} pr ${where}`).get(...params) as { total: number }).total
   const rows = (db.prepare(`
     SELECT pr.*, s.type AS supplier_type, g.spec_id AS goods_spec_id
-    FROM purchase_records pr
+    FROM ${sourceSql} pr
     LEFT JOIN suppliers s ON s.id = pr.supplier_id
     LEFT JOIN goods g ON g.id = pr.goods_id
     ${where}
@@ -592,6 +606,7 @@ export function getPurchase(db: AppDatabase, id: number) {
 export function rowToPurchase(row: Record<string, unknown>) {
   return {
     id: Number(row.id),
+    ...(row.purchase_order_id == null ? {} : { purchaseOrderId: Number(row.purchase_order_id) }),
     orderId: row.order_id == null ? null : Number(row.order_id),
     date: String(row.date ?? ''),
     goodsId: Number(row.goods_id ?? 0),

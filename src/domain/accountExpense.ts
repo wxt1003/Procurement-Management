@@ -25,3 +25,6 @@ export function formatPurchaseSubject(supplierName: string, items: Array<{ code?
   if (!codes.length) return supplier
   return codes.length <= 2 ? `${supplier} · ${codes.join('、')}` : `${supplier} · ${codes[0]} 等 ${codes.length} 项`
 }
+export function purchasePaymentItemKey(item: { purchaseRecordId: number; purchaseOrderId?: number }) {
+  return item.purchaseOrderId ? `order:${item.purchaseOrderId}` : `record:${item.purchaseRecordId}`
+}

@@ -17,9 +17,13 @@ import {
 import type { AppDatabase } from '../core'
 import { expenseSubtypeOf, EXPENSE_SUBTYPES, normalizeTrackingNumber, trackingNumberIssue, formatTrackingSubject } from '../../../src/domain/accountExpense'
 import { readPurchaseItems, readTrackingNumbers } from './accountExpenses'
+import { purchasePaymentItemKey } from '../../../src/domain/accountExpense'
+import type { OrderPaymentBaseline } from './purchaseOrderPayments'
 
 export interface NormalizedPurchaseItem {
   purchaseRecordId: number
+  purchaseOrderId?: number
+  orderPaymentBaseline?: OrderPaymentBaseline
   amount: number
   amountCents: number
   expectedPaymentVersion: number | null
@@ -39,7 +43,7 @@ export function rowToAccountEntry(row: Record<string, unknown>, db?: AppDatabase
     : []
   const legacyPurchaseId = Number(row.purchase_record_id) || null
   const purchaseRecordId = purchaseItems.length === 1
-    ? purchaseItems[0].purchaseRecordId
+    ? purchaseItems[0].purchaseRecordId || null
     : purchaseItems.length > 1
       ? null
       : legacyPurchaseId
@@ -116,7 +120,10 @@ export function normalizeAccountEntryInput(data: AccountEntryInput, date: string
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw createValidationError('货款关联明细格式无效')
       const obj = raw as Record<string, unknown>
       const recordId = Number(obj.purchaseRecordId)
-      if (!Number.isSafeInteger(recordId) || recordId <= 0) throw createValidationError('货款关联无效')
+      const orderId = obj.purchaseOrderId == null ? undefined : Number(obj.purchaseOrderId)
+      if (orderId !== undefined
+        ? !Number.isSafeInteger(orderId) || orderId <= 0 || recordId !== 0
+        : !Number.isSafeInteger(recordId) || recordId <= 0) throw createValidationError('货款关联无效')
       const rawAmount = Number(obj.amount)
       const itemCents = moneyToCents(obj.amount)
       if (!Number.isFinite(rawAmount) || itemCents === 0 || Math.abs(rawAmount * 100 - itemCents) > 0.00001) {
@@ -128,9 +135,9 @@ export function normalizeAccountEntryInput(data: AccountEntryInput, date: string
       const wh = whRaw == null ? null : Number(whRaw)
       if (ver != null && (!Number.isSafeInteger(ver) || ver < 1)) throw createValidationError('付款来源版本无效')
       if (wh != null && (!Number.isSafeInteger(wh) || wh < 1)) throw createValidationError('付款来源仓库无效')
-      return { purchaseRecordId: recordId, amount: centsToMoney(itemCents), amountCents: itemCents, expectedPaymentVersion: ver, warehouseId: wh }
+      return { purchaseRecordId: recordId, purchaseOrderId: orderId, amount: centsToMoney(itemCents), amountCents: itemCents, expectedPaymentVersion: ver, warehouseId: wh }
     })
-    if (new Set(purchaseItems.map(item => item.purchaseRecordId)).size !== purchaseItems.length) throw createValidationError('同一调货记录不能重复关联')
+    if (new Set(purchaseItems.map(purchasePaymentItemKey)).size !== purchaseItems.length) throw createValidationError('同一调货记录或采购单不能重复关联')
     const sumCents = purchaseItems.reduce((sum, item) => sum + item.amountCents, 0)
     if (amountCents !== sumCents) throw createValidationError('货款合计金额与调货明细不一致')
   } else {
@@ -146,7 +153,7 @@ export function normalizeAccountEntryInput(data: AccountEntryInput, date: string
     }]
   }
 
-  const purchaseRecordId = purchaseItems.length === 1 ? purchaseItems[0].purchaseRecordId : null
+  const purchaseRecordId = purchaseItems.length === 1 ? purchaseItems[0].purchaseRecordId || null : null
   const purchasePayment = purchaseItems.length === 1 && purchaseItems[0].expectedPaymentVersion != null && purchaseItems[0].warehouseId != null
     ? { expectedPaymentVersion: purchaseItems[0].expectedPaymentVersion, warehouseId: purchaseItems[0].warehouseId }
     : legacyPurchasePayment

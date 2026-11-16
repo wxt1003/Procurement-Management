@@ -45,7 +45,7 @@ export default defineConfig({
         vite: {
           build: {
             rollupOptions: {
-              external: ['better-sqlite3', 'better-sqlite3-multiple-ciphers'],
+              external: ['better-sqlite3'],
             },
           },
         },

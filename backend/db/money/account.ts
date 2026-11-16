@@ -55,6 +55,7 @@ import {
   reconcileSettlementDeposits,
 } from './reconcile'
 import { guardSalesPaymentEntries, revertSalesPayments } from './salesPaymentEntries'
+import { purchasePaymentItemKey } from '../../../src/domain/accountExpense'
 
 export function getAccountEntriesByDate(db: AppDatabase, date: unknown) {
   const cleanDate = normalizeIsoDate(date)
@@ -901,9 +902,9 @@ export function accountEntryRowMatches(previous: Record<string, unknown>, row: N
   const settlement = preservedLegacySettlement(previous, row)
   const nullableInteger = (value: unknown) => value == null ? null : Number(value)
   const prevPurchasePairs = Array.isArray(previous.purchaseItems)
-    ? (previous.purchaseItems as Array<{ purchaseRecordId: number; amount: number }>).map(it => [it.purchaseRecordId, moneyToCents(it.amount)])
+    ? (previous.purchaseItems as Array<{ purchaseRecordId: number; purchaseOrderId?: number; amount: number }>).map(it => [purchasePaymentItemKey(it), moneyToCents(it.amount)])
     : []
-  const nextPurchasePairs = row.purchaseItems.map(it => [it.purchaseRecordId, it.amountCents])
+  const nextPurchasePairs = row.purchaseItems.map(it => [purchasePaymentItemKey(it), it.amountCents])
   return String(previous.direction ?? '') === row.direction
     && String(previous.entry_type ?? '') === row.entryType
     && String(previous.expense_subtype ?? '') === (row.expenseSubtype ?? '')

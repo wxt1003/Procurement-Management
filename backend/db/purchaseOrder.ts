@@ -40,6 +40,7 @@ import {
   writeLog,
 } from './log'
 import { assertPurchaseFeeNames } from './purchaseFee'
+import { guardLinkedOrderPayment } from './money/purchaseOrderPayments'
 import { storedColorCode } from './stockAlertRules'
 import { resolveWarehouseId } from './stock'
 import {
@@ -624,6 +625,7 @@ export function deletePurchaseOrder(db: AppDatabase, id: number) {
  */
 export function voidPurchaseOrder(db: AppDatabase, id: number) {
   const voidTx = db.transaction((orderId: number) => {
+    guardLinkedOrderPayment(db, orderId)
     const row = db.prepare('SELECT order_no, supplier_name, status, pay_amount FROM purchase_orders WHERE id = ?')
       .get(orderId) as { order_no?: string; supplier_name?: string; status?: string; pay_amount?: number } | undefined
     if (!row) throw createValidationError(`采购单不存在（ID:${orderId}）`)
@@ -892,6 +894,7 @@ export function syncPurchaseOrderPayStatus(db: AppDatabase, orderId: number) {
 
 export function payPurchaseOrder(db: AppDatabase, id: number, data: PurchaseOrderPaymentInput) {
   const payTx = db.transaction((orderId: number, input: PurchaseOrderPaymentInput) => {
+    guardLinkedOrderPayment(db, orderId)
     assertStatus(db, orderId, 'OPEN', '登记付款')
     // 应付按明细现算：pay_status 有可能是改单前留下的旧值，不能拿它判断结清
     const order = db.prepare(`
@@ -941,6 +944,7 @@ export function correctPurchaseOrderPayAmount(
   data: PurchaseOrderPayCorrectionInput,
 ) {
   const correctTx = db.transaction((orderId: number, input: PurchaseOrderPayCorrectionInput) => {
+    guardLinkedOrderPayment(db, orderId)
     assertStatus(db, orderId, 'OPEN', '更正已付')
     const order = db.prepare('SELECT order_no, pay_amount FROM purchase_orders WHERE id = ?')
       .get(orderId) as { order_no: string; pay_amount: number } | undefined
@@ -970,6 +974,7 @@ export function correctPurchaseOrderPayAmount(
  */
 export function undoPurchaseOrderPayment(db: AppDatabase, id: number) {
   const undoTx = db.transaction((orderId: number) => {
+    guardLinkedOrderPayment(db, orderId)
     assertStatus(db, orderId, 'OPEN', '撤销付款')
     const order = db.prepare('SELECT order_no, pay_amount FROM purchase_orders WHERE id = ?')
       .get(orderId) as { order_no: string; pay_amount: number } | undefined

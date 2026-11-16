@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Dialog from 'primevue/dialog'
@@ -69,18 +69,33 @@ const displayLedgers = computed(() => {
 })
 
 const canToggleSettled = computed(() =>
-  !debtOrderSearch.value.trim() && (settledCount.value > 0 || showSettled.value))
+  !debtOrderLoading.value && !debtOrderSearch.value.trim() && (settledCount.value > 0 || showSettled.value))
 
-/** 当前流水行的摘要（日期 · 方式 · 金额），作为整个弹窗的「锚点」只出现一次 */
-const targetRowSummary = computed(() => {
+/** 当前流水行的元信息与金额拆分展示 */
+const targetRowMeta = computed(() => {
   const row = debtOrderTargetRow.value
-  if (!row) return ''
+  if (!row) return null
   const parts: string[] = []
   if (row.date) parts.push(row.date)
   if (row.paymentMethod) parts.push(row.paymentMethod)
-  if (Number(row.amount || 0) !== 0) parts.push(`¥${formatMoneyVal(Math.abs(Number(row.amount)))}`)
-  return parts.join(' · ')
+  const amount = Math.abs(Number(row.amount || 0))
+  return {
+    meta: parts.join(' · '),
+    amountText: amount !== 0 ? `¥${formatMoneyVal(amount)}` : '',
+  }
 })
+
+watch(debtOrderDialogVisible, async (visible) => {
+  if (!visible) return
+  showSettled.value = false
+  await nextTick()
+  document.querySelector<HTMLInputElement>('#dbp-search-input')?.focus()
+}, { immediate: true })
+
+function clearSearch() {
+  debtOrderSearch.value = ''
+  void nextTick().then(() => document.querySelector<HTMLInputElement>('#dbp-search-input')?.focus())
+}
 
 /** ↑↓ 在列表里移动选择，并把焦点带过去——选择列表的基本盘 */
 async function moveSelection(delta: number) {
@@ -104,22 +119,32 @@ async function moveSelection(delta: number) {
     modal
     :draggable="false"
     class="fui-dp-dialog"
-    :style="{ width: '720px', maxWidth: 'calc(100vw - 32px)' }"
+    :style="{ width: '720px', maxWidth: 'calc(100vw - 24px)' }"
     @hide="handleDebtOrderDialogHide"
   >
-    <!-- ── 头部：标题 + 本笔流水锚点 ── -->
+    <!-- ── 头部：简洁标题与副标题 ── -->
     <template #header>
-      <div class="dbp-header">
-        <div class="dbp-header-text">
-          <h2 class="dbp-title">关联欠款地址</h2>
-          <p class="dbp-sub">为这笔资金流水选择对应的客户欠款地址</p>
-        </div>
-        <span v-if="targetRowSummary" class="dbp-flow-chip" :title="`待登记流水：${targetRowSummary}`">
-          <FluentIcon name="link" :size="12" />
-          <span>{{ targetRowSummary }}</span>
-        </span>
+      <div class="dbp-header-text">
+        <h2 class="dbp-title">关联欠款地址</h2>
+        <p class="dbp-sub">为这笔资金流水选择对应的客户欠款地址</p>
       </div>
     </template>
+
+    <!-- ── 待关联流水上下文条 ── -->
+    <div v-if="targetRowMeta && (targetRowMeta.meta || targetRowMeta.amountText)" class="dbp-flow-bar">
+      <div class="dbp-flow-left">
+        <FluentIcon name="link" :size="13" class="dbp-flow-icon" />
+        <span class="dbp-flow-label">待关联流水</span>
+        <template v-if="targetRowMeta.meta">
+          <i class="dbp-dot" aria-hidden="true">·</i>
+          <span class="dbp-flow-meta dbp-tnum">{{ targetRowMeta.meta }}</span>
+        </template>
+      </div>
+      <div v-if="targetRowMeta.amountText" class="dbp-flow-right">
+        <span class="dbp-flow-amount-label">流水金额</span>
+        <strong class="dbp-flow-amount dbp-tnum">{{ targetRowMeta.amountText }}</strong>
+      </div>
+    </div>
 
     <div class="dbp-body">
       <!-- ── 工具条：搜索优先 ── -->
@@ -127,9 +152,10 @@ async function moveSelection(delta: number) {
         <div class="dbp-search">
           <FluentIcon name="search" :size="14" class="dbp-search-icon" />
           <InputText
+            id="dbp-search-input"
             v-model="debtOrderSearch"
             class="dbp-search-input"
-            placeholder="搜索 地址 / 客户 / 电话"
+            placeholder="搜索地址、客户名称或联系电话"
             autocomplete="off"
           />
           <button
@@ -138,7 +164,7 @@ async function moveSelection(delta: number) {
             class="dbp-search-clear"
             title="清空搜索"
             aria-label="清空搜索"
-            @click.stop="debtOrderSearch = ''"
+            @click.stop="clearSearch"
           >
             <FluentIcon name="dismiss" :size="12" />
           </button>
@@ -151,14 +177,14 @@ async function moveSelection(delta: number) {
           :disabled="debtOrderLoading"
           @click="loadDebtLedgers(true)"
         >
-          <FluentIcon name="sync" :size="15" :class="{ 'dbp-spin': debtOrderLoading }" />
+          <FluentIcon name="sync" :size="14" :class="{ 'dbp-spin': debtOrderLoading }" />
         </button>
       </div>
 
       <!-- ── 计数 + 已结清开关 ── -->
       <div class="dbp-listhead">
         <span class="dbp-count">
-          匹配 <strong>{{ displayLedgers.length }}</strong> / {{ debtLedgers.length }} 个地址
+          匹配 <strong class="dbp-tnum">{{ displayLedgers.length }}</strong> / <span class="dbp-tnum">{{ debtLedgers.length }}</span> 个地址
         </span>
         <button
           v-if="canToggleSettled"
@@ -168,109 +194,122 @@ async function moveSelection(delta: number) {
           @click="showSettled = !showSettled"
         >
           <FluentIcon :name="showSettled ? 'eye-off' : 'eye'" :size="12" />
-          <span>{{ showSettled ? '隐藏已结清地址' : `显示已结清地址 ${settledCount}` }}</span>
+          <span>{{ showSettled ? '隐藏已结清地址' : `显示已结清地址 · ${settledCount}` }}</span>
         </button>
       </div>
 
-      <!-- ── 列表 ── -->
-      <div
-        ref="listRef"
-        class="dbp-list"
-        role="radiogroup"
-        aria-label="欠款地址列表"
-        @keydown.down.prevent="moveSelection(1)"
-        @keydown.up.prevent="moveSelection(-1)"
-      >
-        <!-- 加载态：骨架行比居中转圈更稳，也不会跳 -->
-        <template v-if="debtOrderLoading && !displayLedgers.length">
-          <div v-for="n in 4" :key="`skeleton-${n}`" class="dbp-skeleton" aria-hidden="true">
-            <span class="dbp-skeleton-radio"></span>
-            <span class="dbp-skeleton-lines">
-              <span class="dbp-skeleton-bar" style="width: 44%" />
-              <span class="dbp-skeleton-bar dbp-skeleton-bar--sub" style="width: 28%" />
+      <!-- ── 统一细边框账本容器 ── -->
+      <div class="dbp-sheet-wrap">
+        <div
+          ref="listRef"
+          class="dbp-sheet"
+          role="radiogroup"
+          aria-label="欠款地址列表"
+          @keydown.down.prevent="moveSelection(1)"
+          @keydown.up.prevent="moveSelection(-1)"
+        >
+          <!-- 加载态：骨架行与实际行高一致 -->
+          <template v-if="debtOrderLoading && !displayLedgers.length">
+            <div v-for="n in 5" :key="`skeleton-${n}`" class="dbp-skeleton" aria-hidden="true">
+              <span class="dbp-skeleton-radio"></span>
+              <span class="dbp-skeleton-lines">
+                <span class="dbp-skeleton-bar" style="width: 44%" />
+                <span class="dbp-skeleton-bar dbp-skeleton-bar--sub" style="width: 28%" />
+              </span>
+              <span class="dbp-skeleton-bar dbp-skeleton-bar--amount" style="width: 80px" />
+            </div>
+          </template>
+
+          <!-- 空态：区分「没搜到」和「确实没有欠款地址」 -->
+          <div v-else-if="!displayLedgers.length" class="dbp-empty">
+            <span class="dbp-empty-disc" aria-hidden="true">
+              <FluentIcon :name="debtOrderSearch ? 'filter-dismiss' : 'receipt'" :size="18" />
             </span>
-            <span class="dbp-skeleton-bar dbp-skeleton-bar--amount" style="width: 82px" />
+            <p class="dbp-empty-title">
+              {{ debtOrderSearch ? `没有找到与「${debtOrderSearch}」匹配的地址` : '暂无欠款地址' }}
+            </p>
+            <p class="dbp-empty-desc">
+              {{ debtOrderSearch ? '换个地址名、客户名或手机号再试' : '当前没有需要关联的欠款' }}
+            </p>
+            <button
+              v-if="debtOrderSearch"
+              type="button"
+              class="dbp-empty-reset"
+              @click="clearSearch"
+            >
+              清空搜索词
+            </button>
           </div>
-        </template>
 
-        <!-- 空态：区分「没搜到」和「确实没有欠款地址」 -->
-        <div v-else-if="!displayLedgers.length" class="dbp-empty">
-          <FluentIcon :name="debtOrderSearch ? 'filter-dismiss' : 'receipt'" :size="26" class="dbp-empty-icon" />
-          <p class="dbp-empty-title">
-            {{ debtOrderSearch ? `没有找到与「${debtOrderSearch}」匹配的地址` : '暂无欠款地址' }}
-          </p>
-          <p class="dbp-empty-desc">
-            {{ debtOrderSearch ? '换个地址名、客户名或手机号再试' : '当前没有需要关联的欠款' }}
-          </p>
+          <!-- 行 -->
+          <template v-else>
+            <button
+              v-for="ledger in displayLedgers"
+              :key="ledger.id"
+              type="button"
+              class="dbp-row"
+              :class="{ 'is-selected': debtLedgerSelectedId === ledger.id }"
+              role="radio"
+              :aria-checked="debtLedgerSelectedId === ledger.id"
+              @click="selectDebtLedger(ledger)"
+            >
+              <span class="dbp-radio" aria-hidden="true">
+                <FluentIcon name="checkmark" :size="10" />
+              </span>
+
+              <span class="dbp-row-main">
+                <span class="dbp-row-title">
+                  <strong class="dbp-address">{{ ledger.address }}</strong>
+                </span>
+                <span class="dbp-row-meta">
+                  <span>{{ ledger.customer || '未登记客户' }}</span>
+                  <template v-if="ledger.phone">
+                    <i class="dbp-dot" aria-hidden="true">·</i>
+                    <span class="dbp-tnum">{{ ledger.phone }}</span>
+                  </template>
+                  <i class="dbp-dot" aria-hidden="true">·</i>
+                  <span class="dbp-tnum">{{ ledger.txCount }} 条流水</span>
+                </span>
+              </span>
+
+              <span class="dbp-row-amount">
+                <strong class="dbp-amount dbp-tnum" :class="amountTone(ledger.total)">
+                  ¥{{ formatMoneyVal(Math.abs(ledger.total)) }}
+                </strong>
+                <span class="dbp-amount-label" :class="amountTone(ledger.total)">{{ balanceLabel(ledger.total) }}</span>
+              </span>
+            </button>
+          </template>
         </div>
-
-        <!-- 行 -->
-        <template v-else>
-          <button
-            v-for="ledger in displayLedgers"
-            :key="ledger.id"
-            type="button"
-            class="dbp-row"
-            :class="{ 'is-selected': debtLedgerSelectedId === ledger.id }"
-            role="radio"
-            :aria-checked="debtLedgerSelectedId === ledger.id"
-            @click="selectDebtLedger(ledger)"
-          >
-            <span class="dbp-radio" aria-hidden="true">
-              <FluentIcon name="checkmark" :size="11" />
-            </span>
-
-            <span class="dbp-row-main">
-              <span class="dbp-row-title">
-                <strong class="dbp-address">{{ ledger.address }}</strong>
-              </span>
-              <span class="dbp-row-meta">
-                <span>{{ ledger.customer || '未登记客户' }}</span>
-                <template v-if="ledger.phone">
-                  <i class="dbp-dot">·</i>
-                  <span>{{ ledger.phone }}</span>
-                </template>
-                <i class="dbp-dot">·</i>
-                <span>{{ ledger.txCount }} 条流水</span>
-              </span>
-            </span>
-
-            <span class="dbp-row-amount">
-              <strong class="dbp-amount" :class="amountTone(ledger.total)">
-                ¥{{ formatMoneyVal(Math.abs(ledger.total)) }}
-              </strong>
-              <span class="dbp-amount-label">{{ balanceLabel(ledger.total) }}</span>
-            </span>
-          </button>
-        </template>
       </div>
     </div>
 
-    <!-- ── 底部：结论只播报一次 ── -->
+    <!-- ── 底部：结论与操作 ── -->
     <template #footer>
       <div class="dbp-footer">
         <div class="dbp-footer-info">
           <template v-if="selectedDebtLedger">
             <FluentIcon name="checkmark-circle" :size="14" class="dbp-footer-ok" />
-            <strong class="dbp-footer-address">{{ selectedDebtLedger.address }}</strong>
+            <strong class="dbp-footer-address" :title="selectedDebtLedger.address">{{ selectedDebtLedger.address }}</strong>
             <span class="dbp-footer-weak">{{ selectedDebtLedger.customer || '未登记客户' }}</span>
-            <i class="dbp-dot">·</i>
+            <span class="dbp-footer-sep" aria-hidden="true" />
             <span class="dbp-footer-amount">
-              {{ balanceLabel(selectedDebtLedger.total) }}
-              <strong :class="amountTone(selectedDebtLedger.total)">
+              <span>{{ balanceLabel(selectedDebtLedger.total) }}</span>
+              <strong class="dbp-tnum" :class="amountTone(selectedDebtLedger.total)">
                 ¥{{ formatMoneyVal(Math.abs(selectedDebtLedger.total)) }}
               </strong>
             </span>
           </template>
           <template v-else>
             <FluentIcon name="info" :size="14" class="dbp-footer-hint-icon" />
-            <span>请选择一个欠款地址；点击已选中的地址可取消选择</span>
+            <span class="dbp-footer-hint-text">请选择一个欠款地址；点击已选地址可取消选择</span>
           </template>
         </div>
 
         <div class="dbp-footer-actions">
           <Button size="small" label="取消" severity="secondary" outlined @click="debtOrderDialogVisible = false" />
-          <Button size="small"
+          <Button
+            size="small"
             :disabled="!debtOrderTargetRow || !selectedDebtLedger"
             @click="applyDebtOrderSelection"
           >
@@ -285,79 +324,109 @@ async function moveSelection(delta: number) {
 
 <style scoped>
 /* ═══════════════════════════════════════════════════════════════════════════
-   关联欠款地址 — 单栏、搜索优先、行内自带对账结论
-   颜色/圆角/描边全部走 --fui-* token（Aura + Fluent 兼容层），
-   不再出现任何硬编码品牌色。
+   关联欠款地址 — 统一细边框账本列表、克制色阶、对齐流水工作台弹窗规范
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* ── 头部 ── */
-.dbp-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-width: 0;
+.dbp-tnum {
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
 }
 
+.dbp-dot {
+  font-style: normal;
+  color: var(--fui-stroke-1);
+}
+
+/* ── 头部 ── */
 .dbp-header-text {
   flex: 1;
   min-width: 0;
 }
 
 .dbp-title {
-  margin: 0;
+  margin: 0 0 2px;
   font-size: var(--fui-fs-lg);
   font-weight: 600;
-  line-height: 21px;
-  color: var(--fui-text-1, #334155);
+  line-height: 22px;
+  letter-spacing: -0.01em;
+  color: var(--fui-text-1);
 }
 
 .dbp-sub {
-  margin: 2px 0 0;
+  margin: 0;
   font-size: var(--fui-fs-sm);
-  line-height: 17px;
-  color: var(--fui-text-3, #64748b);
+  line-height: 18px;
+  color: var(--fui-text-3);
 }
 
-.dbp-flow-chip {
+/* ── 待关联流水上下文条 ── */
+.dbp-flow-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 36px;
+  padding: 6px 20px;
+  background: var(--fui-neutral-bg-2);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+}
+
+.dbp-flow-left {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  max-width: 320px;
-  padding: 4px 10px;
-  border: 1px solid var(--fui-brand-border, #b4d6fa);
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-brand-subtle, #ebf3fc);
-  color: var(--fui-brand, #0f6cbd);
-  font-size: var(--fui-fs-sm);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dbp-flow-chip > span {
+  gap: 8px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex-wrap: wrap;
 }
 
-/* ── 主体 ──
-   高度固定：不随地址卡片数量忽高忽低。列表区域内滚，
-   卡片少时下方留白，卡片多时滚动——框子始终一样高。 */
+.dbp-flow-icon {
+  color: var(--fui-brand);
+  flex: none;
+}
+
+.dbp-flow-label {
+  font-weight: 500;
+  color: var(--fui-text-2);
+}
+
+.dbp-flow-meta {
+  color: var(--fui-text-3);
+}
+
+.dbp-flow-right {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: none;
+}
+
+.dbp-flow-amount-label {
+  color: var(--fui-text-3);
+}
+
+.dbp-flow-amount {
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+/* ── 主体：固定高度，不随列表行数忽高忽低 ── */
 .dbp-body {
   display: flex;
   flex-direction: column;
-  height: min(465px, calc(100vh - 180px));
+  height: min(500px, calc(100dvh - 220px));
+  min-height: 0;
 }
 
 .dbp-toolbar {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 16px 10px;
+  padding: 16px 20px 10px;
 }
 
 .dbp-search {
@@ -366,39 +435,43 @@ async function moveSelection(delta: number) {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
+  height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--fui-stroke-1, #cbd5e1);
-  border-radius: var(--fui-radius-lg, 8px);
-  background: var(--fui-neutral-bg-1, #ffffff);
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
+.dbp-search:hover {
+  border-color: var(--fui-text-3);
+}
+
 .dbp-search:focus-within {
-  border-color: var(--fui-brand, #0f6cbd);
-  box-shadow: 0 0 0 1px var(--fui-brand, #0f6cbd);
+  border-color: var(--fui-brand);
+  box-shadow: 0 0 0 1px var(--fui-brand);
 }
 
 .dbp-search-icon {
   flex-shrink: 0;
-  color: var(--fui-text-3, #64748b);
+  color: var(--fui-text-3);
 }
 
-.dbp-search-input {
+.dbp-search-input.p-inputtext {
   flex: 1;
   min-width: 0;
   height: 100%;
   padding: 0;
-  border: 0 !important;
+  border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  color: var(--fui-text-1, #334155);
-  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-1);
+  font-size: var(--fui-fs-base);
 }
 
-.dbp-search-input:focus {
-  box-shadow: none;
+.dbp-search-input.p-inputtext:focus-visible {
+  outline: 0;
 }
 
 .dbp-search-clear {
@@ -410,16 +483,16 @@ async function moveSelection(delta: number) {
   height: 18px;
   padding: 0;
   border: 0;
-  border-radius: var(--fui-radius-full, 9999px);
+  border-radius: var(--fui-radius-full);
   background: transparent;
-  color: var(--fui-text-3, #64748b);
+  color: var(--fui-text-3);
   cursor: pointer;
-  transition: background 100ms ease, color 100ms ease;
+  transition: background-color 100ms ease, color 100ms ease;
 }
 
 .dbp-search-clear:hover {
-  background: var(--fui-neutral-bg-3, #f1f5f9);
-  color: var(--fui-text-1, #334155);
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
 }
 
 .dbp-icon-btn {
@@ -427,137 +500,176 @@ async function moveSelection(delta: number) {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border: 1px solid var(--fui-stroke-1, #cbd5e1);
-  border-radius: var(--fui-radius-lg, 8px);
-  background: var(--fui-neutral-bg-1, #ffffff);
-  color: var(--fui-text-2, #475569);
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
   cursor: pointer;
-  transition: background 100ms ease, border-color 100ms ease, color 100ms ease;
+  transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
 }
 
 .dbp-icon-btn:hover:not(:disabled) {
-  border-color: var(--fui-brand, #0f6cbd);
-  background: var(--fui-brand-subtle, #ebf3fc);
-  color: var(--fui-brand, #0f6cbd);
+  border-color: var(--fui-text-3);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-1);
+}
+
+.dbp-icon-btn:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
 }
 
 .dbp-icon-btn:disabled {
   cursor: default;
-  opacity: 0.6;
+  opacity: 0.5;
 }
 
 .dbp-listhead {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 0 16px 8px;
+  min-height: 24px;
+  padding: 0 20px 10px;
   font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3, #64748b);
+  color: var(--fui-text-3);
 }
 
 .dbp-count strong {
-  color: var(--fui-text-1, #334155);
+  color: var(--fui-text-1);
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .dbp-filter-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px;
-  border: 1px solid var(--fui-stroke-2, #e2e8f0);
-  border-radius: var(--fui-radius-full, 9999px);
-  background: var(--fui-neutral-bg-1, #ffffff);
-  color: var(--fui-text-3, #64748b);
-  font-size: var(--fui-fs-sm);
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
+  font: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
   cursor: pointer;
-  transition: all 100ms ease;
+  transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
 }
 
 .dbp-filter-chip:hover {
-  border-color: var(--fui-stroke-1, #cbd5e1);
-  color: var(--fui-text-1, #334155);
+  border-color: var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
 }
 
 .dbp-filter-chip.is-on {
-  border-color: var(--fui-brand-border, #b4d6fa);
-  background: var(--fui-brand-subtle, #ebf3fc);
-  color: var(--fui-brand, #0f6cbd);
+  border-color: var(--fui-brand-border);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
 }
 
-/* ── 列表 ── */
-.dbp-list {
+.dbp-filter-chip:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
+}
+
+/* ── 统一细边框账本容器 ── */
+.dbp-sheet-wrap {
+  flex: 1;
+  min-height: 0;
+  padding: 0 20px 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.dbp-sheet {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 0 16px 16px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
 }
 
 .dbp-row {
   position: relative;
   display: grid;
-  flex-shrink: 0;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  align-items: start;
+  flex: none;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
   gap: 8px 12px;
   width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--fui-stroke-2, #e2e8f0);
-  border-radius: var(--fui-radius-lg, 8px);
-  background: var(--fui-neutral-bg-1, #ffffff);
+  padding: 12px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  background: var(--fui-neutral-bg-1);
   color: inherit;
+  font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
+  transition: background-color 120ms ease;
+}
+
+.dbp-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: transparent;
+  pointer-events: none;
+  transition: background-color 120ms ease;
 }
 
 .dbp-row:hover {
-  border-color: var(--fui-brand, #0f6cbd);
-  background: var(--fui-neutral-bg-2, #f8fafc);
+  background: var(--fui-neutral-bg-2);
 }
 
 .dbp-row:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1, #0f6cbd);
-  outline-offset: 1px;
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: -2px;
 }
 
 .dbp-row.is-selected {
-  border-color: var(--fui-brand, #0f6cbd);
-  border-left-width: 4px;
-  padding-left: 10px;
-  background: var(--fui-brand-subtle, #ebf3fc);
+  background: var(--fui-brand-subtle);
+}
+
+/* 左侧选中语义条改用独立伪元素绘制：App.vue 全局指针守卫会在鼠标点击后用
+   box-shadow: none !important 清除获焦元素自身阴影，直接写在 .dbp-row 上的 inset shadow 会失效 */
+.dbp-row.is-selected::before {
+  background: var(--fui-brand);
 }
 
 .dbp-radio {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
-  border: 1.5px solid var(--fui-stroke-1, #cbd5e1);
-  border-radius: var(--fui-radius-full, 9999px);
-  background: var(--fui-neutral-bg-1, #ffffff);
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--fui-stroke-1);
+  border-radius: 50%;
+  background: var(--fui-neutral-bg-1);
   color: transparent;
-  transition: all 120ms ease;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
 }
 
 .dbp-row:hover .dbp-radio {
-  border-color: var(--fui-brand, #0f6cbd);
+  border-color: var(--fui-brand);
 }
 
 .dbp-row.is-selected .dbp-radio {
-  border-color: var(--fui-brand, #0f6cbd);
-  background: var(--fui-brand, #0f6cbd);
-  color: var(--fui-on-brand, #ffffff);
+  border-color: var(--fui-brand);
+  background: var(--fui-brand);
+  color: var(--fui-on-brand);
 }
 
 .dbp-row-main {
@@ -571,15 +683,15 @@ async function moveSelection(delta: number) {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .dbp-address {
-  font-size: var(--fui-fs-base);
+  font-size: var(--fui-fs-md);
   font-weight: 600;
-  line-height: 19px;
-  color: var(--fui-text-1, #334155);
-  word-break: break-word;
+  line-height: 20px;
+  color: var(--fui-text-1);
+  overflow-wrap: anywhere;
 }
 
 .dbp-row-meta {
@@ -588,71 +700,67 @@ async function moveSelection(delta: number) {
   gap: 6px;
   flex-wrap: wrap;
   font-size: var(--fui-fs-sm);
-  line-height: 17px;
-  color: var(--fui-text-3, #64748b);
+  line-height: 18px;
+  color: var(--fui-text-3);
 }
 
-.dbp-dot {
-  font-style: normal;
-  color: var(--fui-stroke-1, #cbd5e1);
-}
-
-/* 金额列：主数字 + 口径标签，一律右对齐 */
+/* 金额列：主数字 + 口径标签，右对齐 */
 .dbp-row-amount {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
   flex-shrink: 0;
-  min-width: 104px;
+  min-width: 96px;
 }
 
 .dbp-amount {
-  font-family: var(--fui-font-number, var(--fui-font-number));
   font-size: var(--fui-fs-md);
   font-weight: 600;
-  line-height: 19px;
-  font-variant-numeric: tabular-nums;
+  line-height: 20px;
   white-space: nowrap;
-  color: var(--fui-text-1, #334155);
+  color: var(--fui-text-1);
 }
 
 .dbp-amount.is-debt {
-  color: var(--fui-danger-fg, #dc2626);
+  color: var(--fui-danger-fg);
 }
 
 .dbp-amount.is-credit {
-  color: var(--fui-success-fg, #16a34a);
+  color: var(--fui-success-fg);
 }
 
 .dbp-amount.is-zero {
-  color: var(--fui-text-2, #475569);
+  color: var(--fui-text-3);
 }
 
 .dbp-amount-label {
   font-size: var(--fui-fs-xs);
-  line-height: 15px;
-  color: var(--fui-text-3, #64748b);
+  line-height: 16px;
+  color: var(--fui-text-3);
   white-space: nowrap;
+}
+
+.dbp-amount-label.is-credit {
+  color: var(--fui-success-fg);
 }
 
 /* ── 骨架 / 空态 ── */
 .dbp-skeleton {
   display: grid;
-  flex-shrink: 0;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
+  flex: none;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--fui-stroke-2, #e2e8f0);
-  border-radius: var(--fui-radius-lg, 8px);
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
 }
 
 .dbp-skeleton-radio {
-  width: 18px;
-  height: 18px;
-  border-radius: var(--fui-radius-full, 9999px);
-  background: var(--fui-neutral-bg-3, #f1f5f9);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--fui-neutral-bg-3);
 }
 
 .dbp-skeleton-lines {
@@ -663,13 +771,13 @@ async function moveSelection(delta: number) {
 
 .dbp-skeleton-bar {
   display: block;
-  height: 10px;
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-neutral-bg-3, #f1f5f9);
+  height: 12px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-3);
 }
 
 .dbp-skeleton-bar--sub {
-  height: 8px;
+  height: 10px;
 }
 
 .dbp-skeleton-bar--amount {
@@ -683,7 +791,7 @@ async function moveSelection(delta: number) {
 
 @keyframes dbp-pulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+  50% { opacity: 0.45; }
 }
 
 .dbp-empty {
@@ -693,26 +801,54 @@ async function moveSelection(delta: number) {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 24px 20px;
-  color: var(--fui-text-3, #64748b);
+  padding: 32px 20px;
+  color: var(--fui-text-3);
   text-align: center;
 }
 
-.dbp-empty .dbp-empty-icon {
-  color: var(--fui-text-disabled, #94a3b8);
+.dbp-empty-disc {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-3);
+  display: inline-grid;
+  place-items: center;
+  margin-bottom: 4px;
 }
 
 .dbp-empty-title {
-  margin: 4px 0 0;
+  margin: 0;
   font-size: var(--fui-fs-base);
   font-weight: 600;
-  color: var(--fui-text-2, #475569);
+  color: var(--fui-text-2);
 }
 
 .dbp-empty-desc {
   margin: 0;
   font-size: var(--fui-fs-sm);
-  line-height: 17px;
+  line-height: 18px;
+}
+
+.dbp-empty-reset {
+  margin-top: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
+}
+
+.dbp-empty-reset:hover {
+  background: var(--fui-neutral-bg-2);
+  border-color: var(--fui-text-3);
+  color: var(--fui-text-1);
 }
 
 /* ── 底部 ── */
@@ -720,70 +856,84 @@ async function moveSelection(delta: number) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   width: 100%;
+  min-width: 0;
 }
 
 .dbp-footer-info {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
   font-size: var(--fui-fs-sm);
-  color: var(--fui-text-2, #475569);
+  color: var(--fui-text-2);
 }
 
 .dbp-footer-ok {
   flex-shrink: 0;
-  color: var(--fui-success-fg, #16a34a);
+  color: var(--fui-success-fg);
 }
 
 .dbp-footer-hint-icon {
   flex-shrink: 0;
-  color: var(--fui-text-disabled, #94a3b8);
+  color: var(--fui-text-disabled);
+}
+
+.dbp-footer-hint-text {
+  color: var(--fui-text-3);
 }
 
 .dbp-footer-address {
   flex: 0 1 auto;
   min-width: 0;
   font-weight: 600;
-  color: var(--fui-text-1, #334155);
+  color: var(--fui-text-1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .dbp-footer-weak {
-  color: var(--fui-text-3, #64748b);
+  flex-shrink: 0;
+  color: var(--fui-text-3);
   white-space: nowrap;
+}
+
+.dbp-footer-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--fui-stroke-2);
+  flex-shrink: 0;
 }
 
 .dbp-footer-amount {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-shrink: 0;
   white-space: nowrap;
-  color: var(--fui-text-3, #64748b);
+  color: var(--fui-text-3);
 }
 
 .dbp-footer-amount strong {
-  font-family: var(--fui-font-number, var(--fui-font-number));
-  font-variant-numeric: tabular-nums;
   font-weight: 600;
-  color: var(--fui-text-1, #334155);
+  color: var(--fui-text-1);
 }
 
 .dbp-footer-amount strong.is-debt {
-  color: var(--fui-danger-fg, #dc2626);
+  color: var(--fui-danger-fg);
 }
 
 .dbp-footer-amount strong.is-credit {
-  color: var(--fui-success-fg, #16a34a);
+  color: var(--fui-success-fg);
 }
 
 .dbp-footer-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
@@ -795,6 +945,62 @@ async function moveSelection(delta: number) {
 @keyframes dbp-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+@media (max-width: 600px) {
+  .dbp-flow-bar {
+    padding: 8px 16px;
+    gap: 4px 12px;
+  }
+
+  .dbp-body {
+    height: min(440px, calc(100dvh - 240px));
+  }
+
+  .dbp-toolbar {
+    padding: 12px 16px 8px;
+  }
+
+  .dbp-search {
+    height: 40px;
+  }
+
+  .dbp-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .dbp-listhead {
+    padding: 0 16px 8px;
+  }
+
+  .dbp-sheet-wrap {
+    padding: 0 16px 12px;
+  }
+
+  .dbp-row {
+    padding: 12px;
+    gap: 8px 10px;
+  }
+
+  .dbp-footer {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .dbp-footer-info {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+
+  .dbp-footer-sep {
+    display: none;
+  }
+
+  .dbp-footer-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
