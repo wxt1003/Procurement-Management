@@ -77,6 +77,7 @@ import {
   describeQueueDay,
   formatCost,
   defaultCostPrice,
+  inboundGridColumns,
   isCostAdjusted,
   isCostAllocated,
   lineAmount,
@@ -339,12 +340,7 @@ const allCollapsed = computed(() => visibleGroups.value.length > 0 && visibleGro
  * 看不到成本时「收货差异」用固定宽度：以前是 minmax(118px, 1fr)，把成本两列空出来的宽度全吃掉，
  * 差异数字被推到最右边，和实收数量之间空出一大段（无审核权限的用户看到的就是这样）
  */
-const columns = computed(() => {
-  const base = canViewCost.value
-    ? '34px minmax(130px, 1fr) 168px 112px 80px 112px minmax(118px, .8fr) 128px 104px'
-    : '34px minmax(130px, 1fr) 168px 112px 80px 112px 118px'
-  return canApproveInbound.value ? `${base} 32px` : base
-})
+const columns = computed(() => inboundGridColumns(canViewCost.value, canApproveInbound.value))
 
 async function load(silent = false) {
   if (!silent) loading.value = true

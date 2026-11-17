@@ -763,7 +763,7 @@ onMounted(load)
   z-index: 2;
   height: 38px;
   padding: 0 12px;
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-table-header-bg);
   border-bottom: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
@@ -948,7 +948,7 @@ onMounted(load)
   justify-content: space-between;
   gap: 12px;
   padding: 0 12px;
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-table-footer-bg);
   border-top: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-3);
   font-size: var(--fui-fs-sm);

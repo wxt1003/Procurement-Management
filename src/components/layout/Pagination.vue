@@ -120,7 +120,7 @@ function onSizeChange(e: Event) {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 12px;
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-table-footer-bg);
   border-top: 1px solid var(--fui-stroke-2);
   flex-shrink: 0;
   min-height: 38px;

@@ -830,7 +830,7 @@ onMounted(() => {
   overflow: hidden;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-neutral-bg-1);
 }
 
 .column-header {
@@ -839,7 +839,7 @@ onMounted(() => {
   justify-content: space-between;
   padding: 10px 12px;
   border-bottom: 1px solid var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-1);
+  background: var(--fui-card-head-bg);
 }
 
 .column-header > div {
@@ -932,7 +932,7 @@ onMounted(() => {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 10px;
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-neutral-bg-1);
 }
 
 .task-list::-webkit-scrollbar {

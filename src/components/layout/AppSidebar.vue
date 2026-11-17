@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /**
  * 左侧导航栏（样式与交互见 specs/002-inventory/prototypes/Sidebar-v2.html）。
- * 分组可折叠、可收成 64px 窄栏（Ctrl+B）、顶部快速过滤菜单；选中项左侧蓝条在菜单间滑动。
+ * 分组可折叠、可收成 64px 窄栏（Ctrl+B）；选中项左侧蓝条在菜单间滑动。
  * 窄栏与分组折叠状态记在 localStorage，重启后保持。
- * Ctrl+K 归标题栏的命令面板，这里的过滤框不抢这个快捷键。
  */
 import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -82,9 +81,9 @@ function readFolded(): Set<string> {
 }
 const folded = ref<Set<string>>(readFolded())
 
-// 过滤时、窄栏时都全部展开，不然搜到的项会藏在折叠的分组里
+// 窄栏时全部展开
 function isFolded(title: string) {
-  return !searchQuery.value.trim() && !collapsed.value && folded.value.has(title)
+  return !collapsed.value && folded.value.has(title)
 }
 
 function hasActive(section: NavSection) {
@@ -98,26 +97,6 @@ function toggleSection(title: string) {
   folded.value = next
   localStorage.setItem(FOLDED_KEY, JSON.stringify([...next]))
   window.setTimeout(updateIndicator, 250)
-}
-
-// ── 快速过滤 ──
-const searchQuery = ref('')
-const searchInputRef = ref<HTMLInputElement | null>(null)
-
-const filteredSections = computed<NavSection[]>(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return sections.value
-  return sections.value
-    .map(section => ({
-      ...section,
-      items: section.items.filter(item => item.label.toLowerCase().includes(q) || item.path.toLowerCase().includes(q)),
-    }))
-    .filter(section => section.items.length > 0)
-})
-
-function clearSearch() {
-  searchQuery.value = ''
-  searchInputRef.value?.blur()
 }
 
 // ── 选中项滑动蓝条 ──
@@ -147,7 +126,7 @@ function updateIndicator() {
 }
 
 watch(() => route.path, () => nextTick(updateIndicator))
-watch(filteredSections, () => nextTick(updateIndicator))
+watch(sections, () => nextTick(updateIndicator))
 
 // ── 窄栏悬浮提示 ──
 const tooltip = reactive({ text: '', top: 0, visible: false })
@@ -324,22 +303,6 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <!-- 快速过滤 -->
-    <div class="sb-search">
-      <div class="sb-search-box">
-        <FluentIcon name="search" :size="13" class="sb-search-icon" />
-        <input
-          ref="searchInputRef"
-          v-model="searchQuery"
-          type="text"
-          class="sb-search-input"
-          placeholder="快速查找菜单…"
-          autocomplete="off"
-          @keydown.esc="clearSearch"
-        />
-      </div>
-    </div>
-
     <!-- Navigation by Sections -->
     <nav ref="navRef" class="sb-nav" aria-label="侧边栏主导航">
       <div
@@ -349,7 +312,7 @@ onBeforeUnmount(() => {
       />
 
       <div
-        v-for="section in filteredSections"
+        v-for="section in sections"
         :key="section.title"
         class="sb-section"
         :class="{ 'is-folded': isFolded(section.title), 'has-active': hasActive(section) }"
@@ -386,8 +349,6 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
-
-      <div v-if="!filteredSections.length" class="sb-empty">未找到匹配的菜单</div>
     </nav>
 
     <!-- Footer -->
@@ -622,61 +583,13 @@ onBeforeUnmount(() => {
   transform: rotate(180deg);
 }
 
-/* ── 快速过滤 ── */
-.sb-search {
-  padding: 0 10px 6px;
-}
-.sidebar.is-collapsed .sb-search {
-  display: none;
-}
-
-.sb-search-box {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-3);
-  border: 1px solid transparent;
-  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
-}
-.sb-search-box:focus-within {
-  background: var(--fui-neutral-bg-1);
-  border-color: var(--fui-brand);
-  box-shadow: 0 0 0 2px var(--fui-brand-subtle);
-}
-
-.sb-search-icon {
-  color: var(--fui-text-3);
-}
-
-/* 撑满整个框高：不定高时行盒按 11px 字算，而全局 input::placeholder 是 13px，会被上下裁掉 */
-.sb-search-input {
-  width: 100%;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: none;
-  background: transparent;
-  outline: none;
-  font-family: inherit;
-  font-size: var(--fui-fs-xs);
-  line-height: 26px;
-  color: var(--fui-text-1);
-}
-.sb-search-input::placeholder {
-  font-size: inherit;
-  color: var(--fui-text-3);
-}
-
 /* ── Nav Area ── */
 .sb-nav {
   position: relative;
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 2px 8px 12px;
+  padding: 4px 8px 12px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -965,13 +878,6 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   background: var(--fui-danger-fg);
   box-shadow: 0 0 0 1.5px var(--fui-neutral-bg-1);
-}
-
-.sb-empty {
-  padding: 20px 12px;
-  text-align: center;
-  color: var(--fui-text-3);
-  font-size: var(--fui-fs-sm);
 }
 
 /* ── Footer ── */

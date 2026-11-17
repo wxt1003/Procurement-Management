@@ -116,12 +116,12 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 
 <template>
   <section
-    class="pe-panel"
+    class="sk-card pe-panel"
     :class="{ 'is-editing': !!editingRecord }"
     role="region"
     aria-label="进货快速录入面板"
   >
-    <header class="pe-head">
+    <header class="sk-card-head pe-head">
       <div class="pe-title">
         <FluentIcon :name="editingRecord ? 'edit' : 'add'" :size="16" class="pe-title-icon" />
         <template v-if="editingRecord">
@@ -334,27 +334,18 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
   </section>
 </template>
 
+<style scoped src="../stock/stock-page.css"></style>
 <style scoped>
-/* 常驻录入卡：和下面的列表卡片同一套外观（描边、无阴影），不随页面伸缩 */
-.pe-panel {
-  flex: none;
-  display: flex; flex-direction: column;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  background-color: var(--fui-neutral-bg-1);
-  transition: border-color 150ms ease;
-}
-/* 编辑态：品牌色描边 + 浅蓝表头，和新增态一眼区分 */
-.pe-panel.is-editing { border-color: var(--fui-brand); }
+/* 常驻录入卡：外壳与标题栏复用 stock-page.css 的 .sk-card / .sk-card-head（随 --fui-card-head-bg 走）；
+   仅覆写不随列表拉伸、下拉不被 overflow:hidden 裁切及编辑态浅蓝头 */
+.sk-card.pe-panel { flex: none; overflow: visible; transition: border-color 150ms ease; }
+.sk-card.pe-panel.is-editing { border-color: var(--fui-brand); }
 
-.pe-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg) var(--fui-radius-lg) 0 0;
-  background-color: var(--fui-neutral-bg-2);
+.sk-card-head.pe-head { border-radius: var(--fui-radius-lg) var(--fui-radius-lg) 0 0; }
+.sk-card.pe-panel.is-editing .sk-card-head.pe-head {
+  background-color: var(--fui-info-bg);
+  border-bottom-color: var(--fui-info-stroke);
 }
-.pe-panel.is-editing .pe-head { background-color: var(--fui-info-bg); border-bottom-color: var(--fui-info-stroke); }
 .pe-title { display: flex; align-items: center; gap: 6px; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
 .pe-title-icon { color: var(--fui-brand); }
 .pe-record-id { font-family: var(--fui-font-number); color: var(--fui-brand); }

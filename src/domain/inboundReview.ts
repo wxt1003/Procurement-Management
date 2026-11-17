@@ -451,3 +451,15 @@ export function describeQueueDay(date: string, today: string) {
   const name = age === 0 ? '今天' : age === 1 ? '昨天' : ''
   return { label: name ? `${name} · ${label}` : label, age }
 }
+
+/**
+ * 待审核入库卡片明细的 CSS grid 列定义。
+ * `hasAddress` 为真时在「实收数量 / 实退数量」后面插入「地址」列；纯采购单或无地址卡片不占位。
+ */
+export function inboundGridColumns(canViewCost: boolean, canApprove: boolean, hasAddress = false): string {
+  const addrCol = hasAddress ? 'minmax(136px, .9fr) ' : ''
+  const diffCol = canViewCost ? 'minmax(118px, .8fr)' : '118px'
+  const costCols = canViewCost ? ' 128px 104px' : ''
+  const base = `34px minmax(130px, 1fr) 168px 112px 80px 112px ${addrCol}${diffCol}${costCols}`
+  return canApprove ? `${base} 32px` : base
+}

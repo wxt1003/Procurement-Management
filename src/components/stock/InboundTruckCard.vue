@@ -47,6 +47,7 @@ import {
   isCostAllocated,
   effectiveLocation,
   formatCost,
+  inboundGridColumns,
   inheritedLocation,
   isCostAdjusted,
   returnCostOf,
@@ -171,6 +172,10 @@ const sources = computed(() => {
   }
 })
 const mixedSources = computed(() => sources.value.orders.length + (sources.value.direct ? 1 : 0) > 1)
+const hasAddress = computed(() => lines.value.some(line => line.orderId == null && Boolean(line.address?.trim())))
+const truckColsStyle = computed(() =>
+  hasAddress.value ? { '--ir-cols': inboundGridColumns(props.canViewCost, props.canApprove, true) } : undefined,
+)
 
 function codeNote(line: PendingInboundLine) {
   const source = mixedSources.value ? (line.purchaseOrderNo || '调货记录') : ''
@@ -600,6 +605,7 @@ function onKeydown(event: KeyboardEvent) {
       'is-blocked': canApprove && !!check.blocker && check.selected.length > 0,
       'is-done': lines.length === 0,
     }"
+    :style="truckColsStyle"
     @keydown="onKeydown"
   >
     <!-- 入库回执：原地显示，不只是闪一个 toast -->
@@ -693,6 +699,7 @@ function onKeydown(event: KeyboardEvent) {
           <span class="pad">库位</span>
           <span class="r">退货量</span>
           <span class="r">实退数量</span>
+          <span v-if="hasAddress" class="pad-addr">地址</span>
           <span class="r pad-r">退货差异</span>
           <template v-if="canViewCost">
             <span class="r">出库成本</span>
@@ -706,6 +713,7 @@ function onKeydown(event: KeyboardEvent) {
           </span>
           <span class="r">采购量</span>
           <span class="r">实收数量</span>
+          <span v-if="hasAddress" class="pad-addr">地址</span>
           <span class="r pad-r">收货差异</span>
           <template v-if="canViewCost">
             <span class="r">入库成本单价</span>
@@ -856,6 +864,12 @@ function onKeydown(event: KeyboardEvent) {
             </div>
             <span v-if="boxTextOf(line, draftOf(line).receivedQty)" class="sub conv">{{ boxTextOf(line, draftOf(line).receivedQty) }}</span>
           </div>
+
+          <span
+            v-if="hasAddress"
+            class="addr"
+            :title="line.orderId == null ? (line.address || undefined) : undefined"
+          >{{ line.orderId == null ? line.address : '' }}</span>
 
           <div class="diff">
             <template v-if="lineCheck(line).error">
@@ -1097,11 +1111,11 @@ function onKeydown(event: KeyboardEvent) {
 .muted { color: var(--fui-text-3); }
 .is-brand { color: var(--fui-brand); font-weight: 600; }
 
-/* ── 卡片头：灰底（原型 surface-subtle）、左右刚性锚定（绝不折行乱跳） ── */
+/* ── 卡片头：使用 --fui-card-head-bg 统一纯白底色，左右刚性锚定（绝不折行乱跳） ── */
 .truck-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 8px 16px 8px 12px;
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-card-head-bg);
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 .truck.is-collapsed .truck-head, .truck.is-done .truck-head { border-bottom: none; }
@@ -1179,6 +1193,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 .thead .r { text-align: right; }
 .thead .pad { padding-left: 8px; }
+.thead .pad-addr { padding-left: 32px; }
 .thead .pad-r { padding-right: 8px; }
 .col-link {
   border: none; background: transparent; padding: 0; cursor: pointer;
@@ -1292,6 +1307,14 @@ function onKeydown(event: KeyboardEvent) {
 .fld.is-diff { border-color: var(--fui-warning-stroke); background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
 .fld.is-adj { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
 .fld.is-err { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+
+/* 调货记录客户地址：只在卡片内存在调货地址时显示；左边留白避开前列的右对齐数量与单位 */
+.addr {
+  padding: 4px 8px 4px 32px; min-width: 0;
+  font-size: var(--fui-fs-base); line-height: 20px; color: var(--fui-text-2);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  overflow-wrap: anywhere;
+}
 
 /* 收货差异右对齐（原型 .r），紧挨着实收数量 */
 .diff { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; padding-right: 8px; font-size: var(--fui-fs-sm); text-align: right; }

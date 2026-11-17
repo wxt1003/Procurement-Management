@@ -1,10 +1,22 @@
 <template>
   <div class="auth-page">
-    <!-- 背景装饰层：细网格 + 品牌光晕 -->
+    <!-- 方案一背景层：科技细网格 + 十字节点 + 径向遮罩 + 弥散极光 + 抽象机柜线框 -->
     <div class="auth-backdrop" aria-hidden="true">
-      <div class="backdrop-glow backdrop-glow--primary"></div>
-      <div class="backdrop-glow backdrop-glow--secondary"></div>
-      <div class="backdrop-grid"></div>
+      <div class="theme-aurora-bg"></div>
+      <div class="theme-aurora-crosses"></div>
+      <div class="theme-aurora-mask"></div>
+      <div class="aurora-blob aurora-blob--1"></div>
+      <div class="aurora-blob aurora-blob--2"></div>
+      <div class="aurora-blob aurora-blob--3"></div>
+
+      <svg class="aurora-datacenter-svg" viewBox="0 0 200 200" fill="none">
+        <path d="M20 180 L100 140 L180 180 L100 220 Z" stroke="currentColor" stroke-width="1.5" />
+        <path d="M20 140 L100 100 L180 140 L100 180 Z" stroke="currentColor" stroke-width="1.5" />
+        <path d="M20 100 L100 60 L180 100 L100 140 Z" stroke="currentColor" stroke-width="1.5" />
+        <line x1="20" y1="100" x2="20" y2="180" stroke="currentColor" stroke-width="1.5" />
+        <line x1="100" y1="60" x2="100" y2="220" stroke="currentColor" stroke-width="1.5" />
+        <line x1="180" y1="100" x2="180" y2="180" stroke="currentColor" stroke-width="1.5" />
+      </svg>
     </div>
 
     <!-- 窗口是 frame: false，登录页盖住了 AppTopBar：顶部留一条可拖动区域，右侧配齐窗口控制按钮 -->
@@ -48,228 +60,184 @@
     </header>
 
     <main class="auth-main">
-      <div class="auth-shell">
-        <!-- 左侧：品牌视觉与系统遥测面板 -->
-        <aside class="auth-showcase">
-          <div class="showcase-pattern" aria-hidden="true"></div>
-
-          <div class="showcase-top">
-            <div class="brand-header">
-              <div class="brand-logo-box">
-                <img :src="appIconUrl" class="brand-logo-img" alt="AIO DataCenter" draggable="false" />
-              </div>
-              <div class="brand-meta">
-                <div class="brand-title-row">
-                  <span class="brand-name">AIO DataCenter</span>
-                  <span class="brand-badge">PRO</span>
-                </div>
-                <span class="brand-domain">Enterprise Resource &amp; Inventory</span>
-              </div>
-            </div>
-
-            <div class="showcase-hero">
-              <h2>全域进销存与经营数据中心</h2>
-              <p>采购、仓储、销售、往来账款与多维经营分析一体化实时协同，让每一笔业务清晰可溯。</p>
-            </div>
-
-            <div class="showcase-features">
-              <div class="feature-item">
-                <div class="feature-icon">
-                  <FluentIcon name="chart" :size="16" />
-                </div>
-                <div class="feature-text">
-                  <span class="feature-title">多维经营看板</span>
-                  <span class="feature-desc">毛利、周转与现金流实时透视分析</span>
-                </div>
-              </div>
-
-              <div class="feature-item">
-                <div class="feature-icon">
-                  <FluentIcon name="box" :size="16" />
-                </div>
-                <div class="feature-text">
-                  <span class="feature-title">多仓精准核算</span>
-                  <span class="feature-desc">批次追踪、成本核算与库存动态预警</span>
-                </div>
-              </div>
-
-              <div class="feature-item">
-                <div class="feature-icon">
-                  <FluentIcon name="shield" :size="16" />
-                </div>
-                <div class="feature-text">
-                  <span class="feature-title">本机与局域网协同</span>
-                  <span class="feature-desc">高速本地存储，支持多终端实时同步</span>
-                </div>
-              </div>
-            </div>
+      <div class="auth-column">
+        <!-- 卡片上方品牌标识：程序图标在上，名称在下 -->
+        <div class="brand-hero">
+          <div class="brand-icon-box" aria-hidden="true">
+            <img :src="appIconUrl" class="brand-logo-img" alt="AIO DataCenter" draggable="false" />
           </div>
+          <h1 class="brand-title-text">AIO DataCenter</h1>
+        </div>
 
-          <!-- 嵌入式服务连接遥测卡片 -->
-          <div class="showcase-bottom">
-            <div class="telemetry-card" :class="`is-${serverStatus.connection}`">
-              <div class="telemetry-header">
-                <div class="status-indicator" :title="serverStatus.error || undefined">
-                  <span class="status-dot"></span>
-                  <span class="status-label">{{ statusBadgeLabel }}</span>
-                </div>
+        <!-- 扁平化居中登录卡片 -->
+        <section class="login-card" aria-label="登录">
+          <div class="card-top-accent" aria-hidden="true"></div>
 
-                <div class="status-actions">
-                  <button
-                    v-if="serverStatus.connection === 'unreachable'"
-                    type="button"
-                    class="status-button"
-                    @click="checkServerStatus"
-                  >
-                    <FluentIcon name="arrow-clockwise" :size="12" />
-                    <span>重试</span>
-                  </button>
-                  <button
-                    v-if="canEditConnection"
-                    type="button"
-                    class="status-button"
-                    @click="connectionDialogVisible = true"
-                  >
-                    <FluentIcon name="settings" :size="12" />
-                    <span>连接设置</span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="telemetry-detail" :title="serverStatus.error || statusText">
-                {{ statusText }}
+          <form class="auth-form" novalidate @submit.prevent="handleLogin">
+            <div class="field">
+              <label for="username">用户名</label>
+              <div
+                class="field-control"
+                :class="{ 'is-disabled': loading, 'is-error': errorMessage && errorField === 'username' }"
+              >
+                <span class="field-prefix">
+                  <FluentIcon name="person" :size="16" />
+                </span>
+                <input
+                  id="username"
+                  v-model="form.username"
+                  class="field-input"
+                  type="text"
+                  placeholder="请输入登录用户名"
+                  autocomplete="username"
+                  :disabled="loading"
+                  @input="clearValidationError"
+                />
+                <button
+                  v-if="form.username && !loading"
+                  type="button"
+                  class="affix-button"
+                  tabindex="-1"
+                  title="清空用户名"
+                  aria-label="清空用户名"
+                  @click="clearUsername"
+                >
+                  <FluentIcon name="dismiss" :size="12" />
+                </button>
               </div>
             </div>
 
-            <div class="showcase-meta">
-              <span>客户端版本 v{{ appVersion }}</span>
-              <span class="meta-dot">·</span>
-              <span>{{ serverStatus.isRemote ? '远程节点模式' : '本机直连模式' }}</span>
-            </div>
-          </div>
-        </aside>
-
-        <!-- 右侧：登录表单区 -->
-        <section class="auth-panel" aria-labelledby="login-heading">
-          <div class="panel-inner">
-            <div class="auth-heading">
-              <div class="heading-eyebrow">
-                <FluentIcon name="shield-lock" :size="14" />
-                <span>IDENTITY VERIFICATION</span>
-              </div>
-              <h1 id="login-heading">欢迎登录</h1>
-              <p>请输入您的组织账号与密码以继续访问工作台</p>
-            </div>
-
-            <form class="auth-form" @submit.prevent="handleLogin">
-              <div class="field">
-                <label for="username">用户名</label>
-                <div class="field-control" :class="{ 'is-disabled': loading }">
-                  <span class="field-prefix">
-                    <FluentIcon name="person" :size="16" />
-                  </span>
-                  <input
-                    id="username"
-                    v-model="form.username"
-                    class="field-input"
-                    type="text"
-                    placeholder="请输入登录用户名"
-                    autocomplete="username"
-                    :disabled="loading"
-                    @input="errorMessage = ''"
-                  />
-                  <button
-                    v-if="form.username && !loading"
-                    type="button"
-                    class="affix-button"
-                    tabindex="-1"
-                    title="清空用户名"
-                    aria-label="清空用户名"
-                    @click="clearUsername"
-                  >
-                    <FluentIcon name="dismiss" :size="12" />
-                  </button>
-                </div>
-              </div>
-
-              <div class="field">
-                <div class="field-label-row">
-                  <label for="password">密码</label>
-                  <span v-if="capsLockOn" class="capslock-hint">
-                    <FluentIcon name="warning" :size="12" />
-                    <span>大写锁定已开启</span>
-                  </span>
-                </div>
-                <div class="field-control" :class="{ 'is-disabled': loading }">
-                  <span class="field-prefix">
-                    <FluentIcon name="lock" :size="16" />
-                  </span>
-                  <input
-                    id="password"
-                    v-model="form.password"
-                    class="field-input"
-                    :type="showPassword ? 'text' : 'password'"
-                    placeholder="请输入登录密码"
-                    autocomplete="current-password"
-                    :disabled="loading"
-                    @input="errorMessage = ''"
-                    @keydown="checkCapsLock"
-                    @keyup="checkCapsLock"
-                    @blur="capsLockOn = false"
-                  />
-                  <button
-                    type="button"
-                    class="affix-button"
-                    tabindex="-1"
-                    :title="showPassword ? '隐藏密码' : '显示密码'"
-                    :aria-label="showPassword ? '隐藏密码' : '显示密码'"
-                    @click="showPassword = !showPassword"
-                  >
-                    <FluentIcon :name="showPassword ? 'eye-off' : 'eye'" :size="16" />
-                  </button>
-                </div>
-              </div>
-
-              <div class="form-options">
-                <label class="remember">
-                  <input v-model="rememberMe" type="checkbox" class="remember-checkbox" />
-                  <span class="remember-box">
-                    <FluentIcon v-if="rememberMe" name="checkmark" :size="11" />
-                  </span>
-                  <span class="remember-label">记住用户名</span>
-                </label>
-
-                <span class="forgot-hint" title="请联系所属组织的系统管理员在「用户管理」中重置密码">
-                  忘记密码？
+            <div class="field">
+              <div class="field-label-row">
+                <label for="password">密码</label>
+                <span v-if="capsLockOn" class="capslock-hint" role="status">
+                  <FluentIcon name="warning" :size="12" />
+                  <span>大写锁定已开启</span>
                 </span>
               </div>
-
-              <transition name="auth-fade">
-                <div v-if="errorMessage" class="auth-error" role="alert">
-                  <FluentIcon name="error-circle" :size="15" class="error-icon" />
-                  <span>{{ errorMessage }}</span>
-                </div>
-              </transition>
-
-              <button
-                type="submit"
-                class="submit-button"
-                :disabled="loading || versionBlocked"
+              <div
+                class="field-control"
+                :class="{ 'is-disabled': loading, 'is-error': errorMessage && errorField === 'password' }"
               >
-                <span v-if="loading" class="spinner"></span>
-                <span>{{ loading ? '正在验证身份…' : '进入工作台' }}</span>
-                <FluentIcon v-if="!loading" name="arrow-right" :size="15" class="submit-arrow" />
-              </button>
-            </form>
-
-            <div class="panel-footer">
-              <div class="footer-note">
-                <FluentIcon name="info" :size="13" />
-                <span>如需开通新账号或重置密码，请联系系统管理员</span>
+                <span class="field-prefix">
+                  <FluentIcon name="lock" :size="16" />
+                </span>
+                <input
+                  id="password"
+                  v-model="form.password"
+                  class="field-input"
+                  :type="showPassword ? 'text' : 'password'"
+                  placeholder="请输入登录密码"
+                  autocomplete="current-password"
+                  :disabled="loading"
+                  @input="clearValidationError"
+                  @keydown="checkCapsLock"
+                  @keyup="checkCapsLock"
+                  @blur="capsLockOn = false"
+                />
+                <button
+                  type="button"
+                  class="affix-button"
+                  tabindex="-1"
+                  :title="showPassword ? '隐藏密码' : '显示密码'"
+                  :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                  @click="showPassword = !showPassword"
+                >
+                  <FluentIcon :name="showPassword ? 'eye-off' : 'eye'" :size="16" />
+                </button>
               </div>
             </div>
-          </div>
+
+            <div class="form-options">
+              <label class="remember">
+                <input v-model="rememberMe" type="checkbox" class="remember-checkbox" />
+                <span class="remember-box">
+                  <FluentIcon v-if="rememberMe" name="checkmark" :size="11" />
+                </span>
+                <span class="remember-label">记住用户名</span>
+              </label>
+
+              <button
+                type="button"
+                class="forgot-hint"
+                title="请联系所属组织的系统管理员在「用户管理」中重置密码"
+                @click="forgotTipVisible = !forgotTipVisible"
+              >
+                忘记密码？
+              </button>
+            </div>
+
+            <transition name="auth-fade">
+              <div v-if="forgotTipVisible && !errorMessage" class="auth-info" role="status">
+                <FluentIcon name="info" :size="14" class="info-icon" />
+                <span>请联系所属组织的系统管理员在「用户管理」中重置密码</span>
+              </div>
+            </transition>
+
+            <transition name="auth-fade">
+              <div v-if="errorMessage" class="auth-error" role="alert">
+                <FluentIcon name="error-circle" :size="15" class="error-icon" />
+                <span>{{ errorMessage }}</span>
+              </div>
+            </transition>
+
+            <button
+              type="submit"
+              class="submit-button"
+              :disabled="loading || versionBlocked"
+            >
+              <span v-if="loading" class="spinner"></span>
+              <span>{{ loading ? '正在验证身份…' : '进入工作台' }}</span>
+              <FluentIcon v-if="!loading" name="arrow-right" :size="15" class="submit-arrow" />
+            </button>
+          </form>
         </section>
+
+        <!-- 卡片下方：服务连接遥测卡片 -->
+        <div class="telemetry-strip" :class="`is-${serverStatus.connection}`">
+          <div class="telemetry-header">
+            <div class="status-indicator" :title="serverStatus.error || statusText">
+              <span class="status-dot"></span>
+              <span class="status-label">{{ statusBadgeLabel }}</span>
+              <span class="telemetry-inline-target">· {{ statusText }}</span>
+            </div>
+
+            <div class="status-actions">
+              <button
+                v-if="serverStatus.connection === 'unreachable'"
+                type="button"
+                class="status-button"
+                @click="checkServerStatus"
+              >
+                <FluentIcon name="arrow-clockwise" :size="12" />
+                <span>重试</span>
+              </button>
+              <button
+                v-if="canEditConnection"
+                type="button"
+                class="status-button"
+                @click="connectionDialogVisible = true"
+              >
+                <FluentIcon name="settings" :size="12" />
+                <span>连接设置</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="telemetry-detail" :title="serverStatus.error || statusText">
+            {{ statusText }}
+          </div>
+        </div>
+
+        <!-- 底部说明与客户端版本/节点模式 -->
+        <div class="footer-meta-note">
+          <span>如需开通新账号或重置密码，请联系系统管理员</span>
+          <span class="footer-meta-sub">
+            <span>客户端版本 v{{ appVersion }}</span>
+            <span class="meta-dot">·</span>
+            <span>{{ serverStatus.isRemote ? '远程节点模式' : '本机直连模式' }}</span>
+          </span>
+        </div>
       </div>
     </main>
 
@@ -313,6 +281,8 @@ const showPassword = ref(false)
 const capsLockOn = ref(false)
 const loading = ref(false)
 const errorMessage = ref('')
+const errorField = ref<'username' | 'password' | ''>('')
+const forgotTipVisible = ref(false)
 const rememberMe = ref(false)
 const connectionDialogVisible = ref(false)
 const canEditConnection = isDesktopRuntime()
@@ -403,9 +373,14 @@ function handleClose() {
   window.desktop?.closeWindow?.()
 }
 
+function clearValidationError() {
+  errorMessage.value = ''
+  errorField.value = ''
+}
+
 function clearUsername() {
   form.username = ''
-  errorMessage.value = ''
+  clearValidationError()
   document.getElementById('username')?.focus()
 }
 
@@ -418,21 +393,24 @@ function checkCapsLock(e: KeyboardEvent) {
 async function handleLogin() {
   if (versionBlocked.value) {
     errorMessage.value = '客户端与服务端版本不一致，请升级到同一版本后再登录'
+    errorField.value = ''
     return
   }
   if (!form.username.trim()) {
     errorMessage.value = '请输入用户名'
+    errorField.value = 'username'
     document.getElementById('username')?.focus()
     return
   }
   if (!form.password) {
     errorMessage.value = '请输入密码'
+    errorField.value = 'password'
     document.getElementById('password')?.focus()
     return
   }
 
   loading.value = true
-  errorMessage.value = ''
+  clearValidationError()
 
   try {
     await login({
@@ -451,15 +429,20 @@ async function handleLogin() {
     console.error('登录失败:', err)
     if (err?.code === 'TOO_MANY_REQUESTS') {
       errorMessage.value = err.message || '登录尝试过于频繁，请稍后再试'
+      errorField.value = ''
     } else if (err?.code === 'ACCOUNT_DISABLED') {
       errorMessage.value = '该账号已被禁用，请联系系统管理员'
+      errorField.value = 'username'
     } else if (err?.code === 'INVALID_CREDENTIALS' || err?.status === 401) {
       errorMessage.value = '用户名或密码错误'
+      errorField.value = 'password'
     } else if (err?.code === 'NETWORK_ERROR') {
       errorMessage.value = '无法连接到服务端，请检查网络设置'
+      errorField.value = ''
       void refreshServerStatus()
     } else {
       errorMessage.value = err?.message || '登录失败，请稍后重试'
+      errorField.value = ''
     }
   } finally {
     loading.value = false
@@ -481,7 +464,7 @@ async function handleLogin() {
   user-select: none;
 }
 
-/* ── 背景建筑网格与氛围光晕 ── */
+/* ── 方案一背景：科技细网格 + 十字节点 + 径向遮罩 + 弥散极光 ── */
 .auth-backdrop {
   position: fixed;
   inset: 0;
@@ -490,37 +473,80 @@ async function handleLogin() {
   z-index: 0;
 }
 
-.backdrop-glow {
-  position: absolute;
-  border-radius: var(--fui-radius-full);
-  filter: blur(80px);
-  opacity: 0.55;
-}
-
-.backdrop-glow--primary {
-  width: 520px;
-  height: 520px;
-  top: -140px;
-  left: -100px;
-  background: radial-gradient(circle, var(--fui-brand-subtle) 0%, transparent 70%);
-}
-
-.backdrop-glow--secondary {
-  width: 480px;
-  height: 480px;
-  right: -120px;
-  bottom: -140px;
-  background: radial-gradient(circle, var(--fui-brand-subtle-hover) 0%, transparent 72%);
-}
-
-.backdrop-grid {
+.theme-aurora-bg {
   position: absolute;
   inset: 0;
+  background-color: var(--fui-neutral-bg-2);
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--fui-stroke-2) 60%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--fui-stroke-2) 60%, transparent) 1px, transparent 1px);
+    linear-gradient(to right, color-mix(in srgb, var(--fui-brand) 6%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--fui-brand) 6%, transparent) 1px, transparent 1px);
   background-size: 32px 32px;
-  mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, var(--fui-text-1) 20%, transparent 100%);
+}
+
+.theme-aurora-crosses {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(color-mix(in srgb, var(--fui-brand) 22%, transparent) 1px, transparent 1px);
+  background-size: 128px 128px;
+  opacity: 0.6;
+}
+
+.theme-aurora-mask {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, transparent 20%, var(--fui-neutral-bg-2) 90%);
+}
+
+.aurora-blob {
+  position: absolute;
+  border-radius: var(--fui-radius-full);
+  pointer-events: none;
+}
+
+.aurora-blob--1 {
+  top: -112px;
+  left: -96px;
+  width: 520px;
+  height: 520px;
+  background: color-mix(in srgb, var(--fui-brand) 15%, transparent);
+  filter: blur(95px);
+  animation: auroraFloat1 14s infinite ease-in-out alternate;
+}
+
+.aurora-blob--2 {
+  right: -96px;
+  bottom: -128px;
+  width: 500px;
+  height: 500px;
+  background: color-mix(in srgb, var(--fui-chart-7) 14%, transparent);
+  filter: blur(95px);
+  animation: auroraFloat2 18s infinite ease-in-out alternate;
+}
+
+.aurora-blob--3 {
+  top: 25%;
+  right: 25%;
+  width: 320px;
+  height: 320px;
+  background: color-mix(in srgb, var(--fui-brand-border) 28%, transparent);
+  filter: blur(80px);
+  animation: auroraFloat1 16s infinite ease-in-out alternate-reverse;
+}
+
+.aurora-datacenter-svg {
+  position: absolute;
+  left: 32px;
+  bottom: 32px;
+  width: 256px;
+  height: 256px;
+  color: color-mix(in srgb, var(--fui-brand) 8%, transparent);
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .aurora-datacenter-svg {
+    display: block;
+  }
 }
 
 /* ── 顶部拖动条 + 窗口控制按钮 ── */
@@ -610,395 +636,79 @@ async function handleLogin() {
   z-index: 1;
   flex: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 16px 24px 32px;
+  padding: 12px 20px 24px;
 }
 
-.auth-shell {
+.auth-column {
   width: 100%;
-  max-width: 880px;
-  min-height: 540px;
-  display: grid;
-  grid-template-columns: 1.05fr 1fr;
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  box-shadow: var(--fui-shadow-dialog);
-  overflow: hidden;
-}
-
-/* ── 左侧：品牌展示与遥测区 ── */
-.auth-showcase {
-  position: relative;
+  max-width: 396px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  padding: 32px;
-  background:
-    linear-gradient(
-      145deg,
-      color-mix(in srgb, var(--fui-brand-subtle) 55%, var(--fui-neutral-bg-2)) 0%,
-      var(--fui-neutral-bg-2) 55%,
-      color-mix(in srgb, var(--fui-brand-subtle) 30%, var(--fui-neutral-bg-1)) 100%
-    );
-  border-right: 1px solid var(--fui-stroke-2);
-  overflow: hidden;
+  align-items: stretch;
 }
 
-.showcase-pattern {
-  position: absolute;
-  top: -80px;
-  right: -80px;
-  width: 280px;
-  height: 280px;
-  border-radius: var(--fui-radius-full);
-  border: 1px solid color-mix(in srgb, var(--fui-brand-border) 55%, transparent);
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--fui-brand-subtle) 65%, transparent) 0%,
-    transparent 70%
-  );
-  pointer-events: none;
-}
-
-.showcase-top {
-  position: relative;
-  z-index: 1;
+/* ── 卡片上方品牌标识（图标在上，名称在下） ── */
+.brand-hero {
   display: flex;
   flex-direction: column;
-  gap: 24px;
-}
-
-.brand-header {
-  display: flex;
   align-items: center;
   gap: 12px;
+  margin-bottom: 20px;
 }
 
-.brand-logo-box {
-  width: 40px;
-  height: 40px;
+.brand-icon-box {
+  width: 52px;
+  height: 52px;
   border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2);
-  box-shadow: var(--fui-shadow-subtle);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+:global(.dark) .brand-icon-box {
   padding: 6px;
-  box-sizing: border-box;
+  background: color-mix(in srgb, var(--fui-on-brand) 92%, transparent);
 }
 
 .brand-logo-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  display: block;
 }
 
-.brand-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.brand-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.brand-name {
-  font-size: var(--fui-fs-lg);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  letter-spacing: -0.01em;
-}
-
-.brand-badge {
-  padding: 2px 6px;
-  border-radius: var(--fui-radius-sm);
-  background: var(--fui-brand);
-  color: var(--fui-on-brand);
-  font-size: var(--fui-fs-xs);
-  font-weight: 600;
-  line-height: 14px;
-  letter-spacing: 0.04em;
-}
-
-.brand-domain {
-  font-size: var(--fui-fs-xs);
-  color: var(--fui-text-3);
-}
-
-.showcase-hero {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.showcase-hero h2 {
-  margin: 0;
-  font-size: var(--fui-fs-xl);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  line-height: 26px;
-}
-
-.showcase-hero p {
-  margin: 0;
-  font-size: var(--fui-fs-base);
-  color: var(--fui-text-2);
-  line-height: 20px;
-}
-
-/* ── 能力亮点卡片组 ── */
-.showcase-features {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.feature-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px;
-  border-radius: var(--fui-radius-lg);
-  background: color-mix(in srgb, var(--fui-neutral-bg-1) 82%, transparent);
-  border: 1px solid color-mix(in srgb, var(--fui-stroke-2) 85%, transparent);
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-
-.feature-item:hover {
-  background: var(--fui-neutral-bg-1);
-  border-color: var(--fui-brand-border);
-}
-
-.feature-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-brand-subtle);
-  color: var(--fui-brand);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.feature-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.feature-title {
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  line-height: 18px;
-}
-
-.feature-desc {
-  font-size: var(--fui-fs-xs);
-  color: var(--fui-text-3);
-  line-height: 16px;
-}
-
-/* ── 底部连接遥测卡片 ── */
-.showcase-bottom {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 24px;
-}
-
-.telemetry-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px;
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2);
-}
-
-.telemetry-card.is-version-mismatch {
-  background: var(--fui-warning-bg);
-  border-color: var(--fui-warning-stroke);
-}
-
-.telemetry-card.is-unreachable {
-  background: var(--fui-danger-bg);
-  border-color: var(--fui-danger-stroke);
-}
-
-.telemetry-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.status-indicator {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  flex-shrink: 0;
-  border-radius: var(--fui-radius-full);
-  background: var(--fui-text-disabled);
-}
-
-.is-checking .status-dot {
-  background: var(--fui-brand);
-  animation: pulse 1s ease-in-out infinite alternate;
-}
-
-.is-ok .status-dot {
-  background: var(--fui-success-fg);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fui-success-fg) 20%, transparent);
-}
-
-.is-version-mismatch .status-dot {
-  background: var(--fui-warning-fg);
-}
-
-.is-unreachable .status-dot {
-  background: var(--fui-danger-fg);
-}
-
-.status-label {
-  font-size: var(--fui-fs-xs);
-  font-weight: 600;
-  color: var(--fui-text-1);
-}
-
-.is-version-mismatch .status-label,
-.is-version-mismatch .telemetry-detail {
-  color: var(--fui-warning-fg);
-}
-
-.is-unreachable .status-label,
-.is-unreachable .telemetry-detail {
-  color: var(--fui-danger-fg);
-}
-
-.telemetry-detail {
-  font-size: var(--fui-fs-xs);
-  color: var(--fui-text-3);
-  line-height: 16px;
-  word-break: break-all;
-}
-
-.status-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.status-button {
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-2);
-  font-family: inherit;
-  font-size: var(--fui-fs-xs);
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-
-.status-button:hover {
-  background: var(--fui-neutral-bg-3);
-  border-color: var(--fui-stroke-1);
-  color: var(--fui-text-1);
-}
-
-.status-button:focus-visible {
-  outline: 2px solid var(--fui-stroke-focus-1);
-  outline-offset: -2px;
-}
-
-.showcase-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fui-fs-xs);
-  color: var(--fui-text-3);
-}
-
-.meta-dot {
-  color: var(--fui-text-disabled);
-}
-
-/* ── 右侧：登录表单工作区 ── */
-.auth-panel {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 48px 32px;
-  background: var(--fui-neutral-bg-1);
-}
-
-.panel-inner {
-  width: 100%;
-  max-width: 340px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.auth-heading {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.heading-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: fit-content;
-  padding: 2px 8px;
-  margin-bottom: 4px;
-  border-radius: var(--fui-radius-full);
-  background: var(--fui-brand-subtle);
-  color: var(--fui-brand);
-  font-size: var(--fui-fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
-.auth-heading h1 {
+.brand-title-text {
   margin: 0;
   font-size: var(--fui-fs-display);
   font-weight: 600;
   color: var(--fui-text-1);
   letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 
-.auth-heading p {
-  margin: 0;
-  font-size: var(--fui-fs-base);
-  color: var(--fui-text-3);
+/* ── 扁平化居中登录卡片 ── */
+.login-card {
+  position: relative;
+  width: 100%;
+  padding: 24px 32px;
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  overflow: hidden;
+}
+
+.card-top-accent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--fui-brand);
 }
 
 /* ── 表单控件 ── */
@@ -1032,6 +742,7 @@ async function handleLogin() {
   align-items: center;
   gap: 4px;
   font-size: var(--fui-fs-xs);
+  font-weight: 500;
   color: var(--fui-warning-fg);
 }
 
@@ -1042,21 +753,24 @@ async function handleLogin() {
   height: 38px;
   padding: 0 6px 0 10px;
   box-sizing: border-box;
-  border: 1px solid var(--fui-stroke-2);
+  border: 1px solid transparent;
   border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-2);
-  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  background: var(--fui-neutral-bg-3);
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .field-control:hover:not(.is-disabled):not(:focus-within) {
-  border-color: var(--fui-stroke-1);
-  background: var(--fui-neutral-bg-3);
+  background: var(--fui-neutral-bg-4);
 }
 
 .field-control:focus-within {
   background: var(--fui-neutral-bg-1);
   border-color: var(--fui-brand);
-  box-shadow: 0 0 0 3px var(--fui-brand-subtle);
+}
+
+.field-control.is-error:not(:focus-within) {
+  border-color: var(--fui-danger-fg);
+  background: var(--fui-danger-bg);
 }
 
 .field-control.is-disabled {
@@ -1088,7 +802,7 @@ async function handleLogin() {
   background: transparent;
   color: var(--fui-text-1);
   font-family: inherit;
-  font-size: var(--fui-fs-md);
+  font-size: var(--fui-fs-base);
   user-select: text;
 }
 
@@ -1107,7 +821,7 @@ async function handleLogin() {
 .field-input:-webkit-autofill:hover,
 .field-input:-webkit-autofill:focus {
   -webkit-text-fill-color: var(--fui-text-1);
-  -webkit-box-shadow: 0 0 0 1000px var(--fui-neutral-bg-2) inset;
+  -webkit-box-shadow: 0 0 0 1000px var(--fui-neutral-bg-3) inset;
   caret-color: var(--fui-text-1);
 }
 
@@ -1137,12 +851,13 @@ async function handleLogin() {
   color: var(--fui-text-1);
 }
 
-/* ── 记住我 & 辅助提示 ── */
+/* ── 记住我 & 忘记密码 ── */
 .form-options {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding-top: 2px;
 }
 
 .remember {
@@ -1190,11 +905,15 @@ async function handleLogin() {
 }
 
 .remember-label {
-  font-size: var(--fui-fs-base);
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-2);
 }
 
 .forgot-hint {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   cursor: help;
@@ -1205,22 +924,34 @@ async function handleLogin() {
   color: var(--fui-brand);
 }
 
-/* ── 错误横幅 ── */
+/* ── 提示与错误横幅 ── */
+.auth-info,
 .auth-error {
   margin: 0;
   padding: 8px 10px;
   border-radius: var(--fui-radius-md);
-  background: var(--fui-danger-bg);
-  border: 1px solid var(--fui-danger-stroke);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   font-size: var(--fui-fs-sm);
-  color: var(--fui-danger-fg);
   line-height: 18px;
 }
 
+.auth-info {
+  background: var(--fui-info-bg);
+  border: 1px solid var(--fui-info-stroke);
+  color: var(--fui-info-fg);
+}
+
+.auth-error {
+  background: var(--fui-danger-bg);
+  border: 1px solid var(--fui-danger-stroke);
+  color: var(--fui-danger-fg);
+}
+
+.info-icon,
 .error-icon {
+  margin-top: 2px;
   flex-shrink: 0;
 }
 
@@ -1235,10 +966,11 @@ async function handleLogin() {
   transform: translateY(-4px);
 }
 
-/* ── 主提交按钮 ── */
+/* ── 扁平化主提交按钮 ── */
 .submit-button {
+  width: 100%;
   height: 38px;
-  margin-top: 4px;
+  margin-top: 2px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1248,11 +980,10 @@ async function handleLogin() {
   background: var(--fui-brand);
   color: var(--fui-on-brand);
   font-family: inherit;
-  font-size: var(--fui-fs-md);
+  font-size: var(--fui-fs-base);
   font-weight: 500;
   cursor: pointer;
-  box-shadow: var(--fui-shadow-subtle);
-  transition: background 0.15s ease, transform 0.12s ease;
+  transition: background 0.15s ease, opacity 0.15s ease;
 }
 
 .submit-button:hover:not(:disabled) {
@@ -1265,7 +996,6 @@ async function handleLogin() {
 
 .submit-button:active:not(:disabled) {
   background: var(--fui-brand-pressed);
-  transform: scale(0.99);
 }
 
 .submit-button:focus-visible {
@@ -1274,7 +1004,7 @@ async function handleLogin() {
 }
 
 .submit-button:disabled {
-  opacity: 0.6;
+  opacity: 0.58;
   cursor: not-allowed;
 }
 
@@ -1292,19 +1022,181 @@ async function handleLogin() {
   animation: spin 0.8s linear infinite;
 }
 
-/* ── 表单底部安全说明 ── */
-.panel-footer {
-  padding-top: 16px;
-  border-top: 1px solid var(--fui-stroke-subtle);
+/* ── 卡片下方扁平化连接遥测卡片 ── */
+.telemetry-strip {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.footer-note {
+.telemetry-strip.is-version-mismatch {
+  background: var(--fui-warning-bg);
+  border-color: var(--fui-warning-stroke);
+}
+
+.telemetry-strip.is-unreachable {
+  background: var(--fui-danger-bg);
+  border-color: var(--fui-danger-stroke);
+}
+
+.telemetry-header {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.status-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-text-disabled);
+}
+
+.telemetry-strip.is-checking .status-dot {
+  background: var(--fui-brand);
+  animation: pulse 0.9s ease-in-out infinite alternate;
+}
+
+.telemetry-strip.is-ok .status-dot {
+  background: var(--fui-success-fg);
+}
+
+.telemetry-strip.is-version-mismatch .status-dot {
+  background: var(--fui-warning-fg);
+}
+
+.telemetry-strip.is-unreachable .status-dot {
+  background: var(--fui-danger-fg);
+}
+
+.status-label {
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  white-space: nowrap;
+}
+
+.telemetry-inline-target {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.telemetry-detail {
+  display: none;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.telemetry-strip.is-version-mismatch .telemetry-detail,
+.telemetry-strip.is-unreachable .telemetry-detail {
+  display: block;
+}
+
+.telemetry-strip.is-version-mismatch .telemetry-inline-target,
+.telemetry-strip.is-unreachable .telemetry-inline-target {
+  display: none;
+}
+
+.telemetry-strip.is-version-mismatch .status-label,
+.telemetry-strip.is-version-mismatch .telemetry-detail {
+  color: var(--fui-warning-fg);
+}
+
+.telemetry-strip.is-unreachable .status-label,
+.telemetry-strip.is-unreachable .telemetry-detail {
+  color: var(--fui-danger-fg);
+}
+
+.status-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.status-button {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  font-family: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.status-button:hover {
+  background: var(--fui-neutral-bg-3);
+  border-color: var(--fui-stroke-1);
+  color: var(--fui-text-1);
+}
+
+.status-button:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: -2px;
+}
+
+/* ── 底部版本与模式说明 ── */
+.footer-meta-note {
+  margin: 12px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+  text-align: center;
+  line-height: 18px;
+}
+
+.footer-meta-sub {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
   font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
+}
+
+.meta-dot {
+  color: var(--fui-text-disabled);
+}
+
+@keyframes auroraFloat1 {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(60px, 40px) scale(1.12); }
+  100% { transform: translate(-20px, 70px) scale(0.95); }
+}
+
+@keyframes auroraFloat2 {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-70px, -50px) scale(1.15); }
+  100% { transform: translate(40px, -30px) scale(0.92); }
 }
 
 @keyframes pulse {
@@ -1315,31 +1207,9 @@ async function handleLogin() {
   to { transform: rotate(360deg); }
 }
 
-/* ── 窄屏自适应 ── */
-@media (max-width: 820px) {
-  .auth-shell {
-    max-width: 420px;
-    min-height: auto;
-    grid-template-columns: 1fr;
-  }
-
-  .auth-showcase {
-    padding: 20px 24px;
-    border-right: none;
-    border-bottom: 1px solid var(--fui-stroke-2);
-  }
-
-  .showcase-hero,
-  .showcase-features {
-    display: none;
-  }
-
-  .showcase-bottom {
-    margin-top: 16px;
-  }
-
-  .auth-panel {
-    padding: 32px 24px;
+@media (max-width: 480px) {
+  .login-card {
+    padding: 20px;
   }
 }
 </style>

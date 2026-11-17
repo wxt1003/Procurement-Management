@@ -128,6 +128,8 @@ try {
     '直发型录入后有可入库量，应直接进入待审核，不需要人点提交',
   )
   assert.ok(inQueue(database, r1.id), '新录入的记录应立刻出现在待入库队列')
+  const r1Line = getPendingInbound(database).flatMap(g => g.lines).find(l => l.recordId === r1.id)
+  assert.equal(r1Line?.address, '融创棠屿A区13栋1-7', '调货记录带出客户地址')
   // 调货记录表格的快选「待审核」按审核状态筛（这时 stock_status 还是 0）
   assert.ok(getPurchases(database, { submitStatus: 1 }).rows.some(row => row.id === r1.id), '快选「待审核」能筛出它')
   assert.ok(!getPurchases(database, { submitStatus: 2 }).rows.some(row => row.id === r1.id))
@@ -249,6 +251,7 @@ try {
   const feeOrderNo = getPurchaseOrder(database, feeOrder.id).orderNo
   assert.ok(feeOrderNo, '开好的采购单有单号')
   assert.equal(feeLine?.purchaseOrderNo, feeOrderNo, '待审行带出来源采购单号')
+  assert.equal(feeLine?.address, '', '采购单明细没有调货地址，为空串')
   assert.ok(
     getPendingInbound(database, { search: feeOrderNo }).flatMap(g => g.lines).some(l => l.recordId === feeA),
     '待审队列能按采购单号搜',

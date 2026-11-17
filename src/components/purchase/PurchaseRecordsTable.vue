@@ -569,7 +569,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
       @update:page-size="emit('pageSize', $event)"
     >
       <span class="pl-summary">
-        <FluentIcon name="calculator" :size="14" /> 本页合计
+        本页合计
         · 进货数量 <strong class="tnum">{{ formatSignedNumber(totalQty) }}</strong>
         · 小计金额 <strong class="tnum">{{ formatSignedCurrency(totalSub) }}</strong>
       </span>

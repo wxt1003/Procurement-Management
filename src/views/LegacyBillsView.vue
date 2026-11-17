@@ -564,7 +564,7 @@ const descText = computed(() => {
 .lgw-table .w-who { width: 120px; }
 .lgw-table .w-amount { width: 96px; }
 .lgw-table th {
-  position: sticky; top: 0; z-index: 1; padding: 6px 8px; background: var(--fui-neutral-bg-2);
+  position: sticky; top: 0; z-index: 1; padding: 6px 8px; background: var(--fui-table-header-bg);
   border-bottom: 1px solid var(--fui-stroke-2); color: var(--fui-text-3);
   font-size: var(--fui-fs-xs); font-weight: 600; text-align: left; white-space: nowrap;
 }
@@ -587,7 +587,7 @@ const descText = computed(() => {
 .lgw-wrap { min-width: 0; overflow-wrap: anywhere; }
 .lgw-none { color: var(--fui-text-3); }
 .lgw-amount { font-weight: 600; }
-.lgw-foot { padding: 6px 12px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2); flex-shrink: 0; }
+.lgw-foot { padding: 6px 12px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-table-footer-bg); flex-shrink: 0; }
 .lgw-empty { padding: 48px 20px; text-align: center; color: var(--fui-text-3); line-height: 1.8; }
 .lgw-empty.is-error { color: var(--fui-danger-fg); }
 </style>

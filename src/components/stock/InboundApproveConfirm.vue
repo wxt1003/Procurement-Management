@@ -53,120 +53,225 @@ export type InboundApproveConfirmation = ConfirmationOptions & { inbound: Inboun
 /**
  * 审核入库前的二次确认（2026-10-29：用户经常误点「审核入库」）。挂在 StockInboundView 里，调用见那里的 approve()。
  *
- * 供货商与日期独立展示，编号、品牌 / 规格、色号、库位分列，留足逐行核对的空间。
- * 长列表在表格内部滚动，表头吸附，汇总与确认按钮保持可见。
- * 数量、单价改过的行显示原值和原因，表格上方给出变动汇总。
+ * 紧凑核对版式：720px 宽，通体白底 + 细线分层，顶部浓缩「供货商 + 到货日期 + 明细行数」，
+ * 变动行通过左侧细指示条、描边微标与原值对比突出核对重点，避免大面积深色/彩色底块。
  */
 import ConfirmDialog from 'primevue/confirmdialog'
 import Button from 'primevue/button'
+
+function payloadOf(message: unknown): InboundApproveConfirmPayload | undefined {
+  return (message as InboundApproveConfirmation | undefined)?.inbound
+}
+
+function rowChanged(row: InboundApproveConfirmRow): 'warn' | 'brand' | null {
+  if (row.qtyFrom != null) return 'warn'
+  if (row.priceFrom != null) return 'brand'
+  return null
+}
+
+function rowBadges(row: InboundApproveConfirmRow): Array<{ text: string; tone: 'warn' | 'brand' }> {
+  const list: Array<{ text: string; tone: 'warn' | 'brand' }> = []
+  if (row.qtyFrom != null) list.push({ text: '改量', tone: 'warn' })
+  if (row.priceFrom != null) list.push({ text: row.priceNote === '费用分摊' ? '分摊' : '调价', tone: 'brand' })
+  return list
+}
+
+function changedCountOf(rows: InboundApproveConfirmRow[]): number {
+  return rows.filter(row => row.qtyFrom != null || row.priceFrom != null).length
+}
+
+function specTextOf(row: InboundApproveConfirmRow): string {
+  return [row.brand, row.spec].filter(Boolean).join(' · ')
+}
+
+function locationLinesOf(location: string): string[] {
+  return location
+    .split('\n')
+    .map(part => part.trim())
+    .filter(Boolean)
+}
 </script>
 
 <template>
   <ConfirmDialog :group="INBOUND_APPROVE_CONFIRM_GROUP" class="inbound-confirm" :draggable="false">
     <template #container="{ message, acceptCallback, rejectCallback }">
-      <template v-if="(message as InboundApproveConfirmation).inbound">
+      <template v-if="payloadOf(message)">
         <header class="ic-header">
-          <h3>{{ (message as InboundApproveConfirmation).inbound.header }}</h3>
+          <div class="ic-title-group">
+            <span class="ic-title-icon" aria-hidden="true">
+              <FluentIcon name="checkmark-circle" :size="18" />
+            </span>
+            <h3>{{ payloadOf(message)!.header }}</h3>
+          </div>
           <button type="button" class="ic-close" aria-label="关闭" @click="rejectCallback">
-            <FluentIcon name="dismiss" :size="16" />
+            <FluentIcon name="dismiss" :size="14" />
           </button>
         </header>
 
         <div class="ic-body">
+          <!-- 顶部核对抬头：供货商（主） + 到货日期 / 明细行数（次） -->
           <div class="ic-context">
-            <dl class="ic-supplier">
-              <dt>供货商</dt>
-              <dd>{{ (message as InboundApproveConfirmation).inbound.supplier }}</dd>
-            </dl>
-            <dl class="ic-date">
-              <dt>到货日期</dt>
-              <dd class="tnum">{{ (message as InboundApproveConfirmation).inbound.date }}</dd>
-            </dl>
-          </div>
-
-          <p
-            v-if="(message as InboundApproveConfirmation).inbound.changes" class="ic-changes"
-            :class="`is-${(message as InboundApproveConfirmation).inbound.changes!.tone}`"
-          >
-            <FluentIcon :name="(message as InboundApproveConfirmation).inbound.changes!.tone === 'warn' ? 'warning' : 'info'" :size="14" />
-            <span>{{ (message as InboundApproveConfirmation).inbound.changes!.text }}</span>
-          </p>
-
-          <div class="ic-detail-head">
-            <h4>商品明细</h4>
-            <span>共 <b class="tnum">{{ (message as InboundApproveConfirmation).inbound.rows.length }}</b> 行</span>
-          </div>
-          <div class="ic-table-wrap" tabindex="0" role="region" aria-label="待审核商品明细">
-            <table class="ic-table" aria-label="待审核商品明细">
-              <colgroup>
-                <col class="c-no">
-                <col class="c-goods">
-                <col>
-                <col class="c-color">
-                <col class="c-location">
-                <col class="c-qty">
-                <col v-if="(message as InboundApproveConfirmation).inbound.showPrice" class="c-price">
-              </colgroup>
-              <thead>
-                <tr>
-                  <th scope="col" class="is-no">#</th>
-                  <th scope="col">商品编号</th>
-                  <th scope="col">品牌 / 规格</th>
-                  <th scope="col">色号</th>
-                  <th scope="col">库位</th>
-                  <th scope="col" class="is-num">数量</th>
-                  <th v-if="(message as InboundApproveConfirmation).inbound.showPrice" scope="col" class="is-num">成本单价</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(row, index) in (message as InboundApproveConfirmation).inbound.rows" :key="index"
-                  :class="{ 'is-changed': row.qtyFrom != null || row.priceFrom != null }"
-                >
-                  <td class="is-no tnum">{{ index + 1 }}</td>
-                  <td class="ic-goods" :title="row.code">
-                    <b>{{ row.code }}</b>
-                  </td>
-                  <td class="ic-spec" :title="[row.brand, row.spec].filter(Boolean).join(' · ')">
-                    {{ [row.brand, row.spec].filter(Boolean).join(' · ') || '—' }}
-                  </td>
-                  <td class="ic-color">{{ row.colorCode || '—' }}</td>
-                  <td class="ic-location">{{ row.location }}</td>
-                  <td
-                    class="is-num tnum ic-measure" data-label="数量"
-                    :title="row.qtyFrom != null ? `应收 ${row.qtyFrom}${row.unit} → 实收 ${row.qty}${row.unit}${row.qtyReason ? `（${row.qtyReason}）` : ''}` : ''"
-                  >
-                    <div class="ic-value" :class="{ 'is-warn': row.qtyFrom != null }">{{ row.qty }}<small>{{ row.unit }}</small></div>
-                    <div v-if="row.qtyFrom != null" class="ic-original">原 <s>{{ row.qtyFrom }}</s></div>
-                    <div v-if="row.qtyFrom != null && row.qtyReason" class="ic-row-note">{{ row.qtyReason }}</div>
-                  </td>
-                  <td
-                    v-if="(message as InboundApproveConfirmation).inbound.showPrice" class="is-num tnum ic-measure" data-label="成本单价"
-                    :title="row.priceFrom != null ? `默认 ${row.priceFrom} → ${row.price}（${row.priceNote}）` : ''"
-                  >
-                    <div class="ic-value" :class="{ 'is-brand': row.priceFrom != null }">{{ row.price == null ? '—' : `¥${row.price}` }}</div>
-                    <div v-if="row.priceFrom != null" class="ic-original">原 <s>¥{{ row.priceFrom }}</s></div>
-                    <div v-if="row.priceFrom != null && row.priceNote" class="ic-row-note">{{ row.priceNote }}</div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <dl class="ic-summary">
-            <div><dt>数量合计</dt><dd class="tnum">{{ (message as InboundApproveConfirmation).inbound.totalQty }}</dd></div>
-            <div v-if="(message as InboundApproveConfirmation).inbound.showPrice && (message as InboundApproveConfirmation).inbound.totalCost != null">
-              <dt>成本合计</dt><dd class="tnum">¥{{ (message as InboundApproveConfirmation).inbound.totalCost }}</dd>
+            <div class="ic-context-main">
+              <span class="ic-context-label">供货商</span>
+              <strong class="ic-supplier-name">{{ payloadOf(message)!.supplier }}</strong>
             </div>
-          </dl>
+            <div class="ic-context-meta">
+              <div class="ic-meta-item">
+                <span class="ic-context-label">到货日期</span>
+                <span class="ic-meta-value tnum">{{ payloadOf(message)!.date }}</span>
+              </div>
+              <span class="ic-meta-sep" aria-hidden="true"></span>
+              <div class="ic-meta-item">
+                <span class="ic-context-label">明细</span>
+                <span class="ic-meta-value tnum">{{ payloadOf(message)!.rows.length }} 行</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 差异/调价醒目提示条 -->
+          <div
+            v-if="payloadOf(message)!.changes"
+            class="ic-changes"
+            :class="`is-${payloadOf(message)!.changes!.tone}`"
+            role="status"
+          >
+            <FluentIcon
+              :name="payloadOf(message)!.changes!.tone === 'warn' ? 'warning' : 'info'"
+              :size="14"
+              class="ic-changes-icon"
+            />
+            <span>{{ payloadOf(message)!.changes!.text }}</span>
+          </div>
+
+          <!-- 一体化明细框体：表头 + 明细行 + 底部合计栏 -->
+          <div class="ic-sheet">
+            <div class="ic-table-wrap" tabindex="0" role="region" aria-label="待审核商品明细">
+              <table class="ic-table" aria-label="待审核商品明细">
+                <colgroup>
+                  <col class="c-no">
+                  <col class="c-goods">
+                  <col class="c-color">
+                  <col class="c-location">
+                  <col class="c-qty">
+                  <col v-if="payloadOf(message)!.showPrice" class="c-price">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col" class="is-no">#</th>
+                    <th scope="col">商品 / 规格</th>
+                    <th scope="col">色号</th>
+                    <th scope="col">库位</th>
+                    <th scope="col" class="is-num">数量</th>
+                    <th v-if="payloadOf(message)!.showPrice" scope="col" class="is-num">成本单价</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(row, index) in payloadOf(message)!.rows"
+                    :key="index"
+                    :class="[rowChanged(row) ? `is-changed is-changed-${rowChanged(row)}` : '']"
+                  >
+                    <td class="is-no tnum">{{ index + 1 }}</td>
+                    <td class="ic-goods">
+                      <div class="ic-goods-head">
+                        <b :title="row.code">{{ row.code }}</b>
+                        <span
+                          v-for="(badge, bi) in rowBadges(row)"
+                          :key="bi"
+                          class="ic-row-badge"
+                          :class="`is-${badge.tone}`"
+                        >
+                          {{ badge.text }}
+                        </span>
+                      </div>
+                      <div
+                        v-if="specTextOf(row)"
+                        class="ic-goods-spec"
+                        :title="specTextOf(row)"
+                      >
+                        {{ specTextOf(row) }}
+                      </div>
+                    </td>
+                    <td class="ic-color" data-label="色号">
+                      <span v-if="row.colorCode" class="ic-color-tag tnum">{{ row.colorCode }}</span>
+                      <span v-else class="ic-empty">—</span>
+                    </td>
+                    <td class="ic-location" data-label="库位">
+                      <div
+                        v-for="(loc, li) in locationLinesOf(row.location)"
+                        :key="li"
+                        class="ic-loc-line"
+                      >
+                        {{ loc }}
+                      </div>
+                    </td>
+                    <td
+                      class="is-num tnum ic-measure"
+                      data-label="数量"
+                      :title="row.qtyFrom != null ? `应收 ${row.qtyFrom}${row.unit} → 实收 ${row.qty}${row.unit}${row.qtyReason ? `（${row.qtyReason}）` : ''}` : ''"
+                    >
+                      <div class="ic-value" :class="{ 'is-warn': row.qtyFrom != null }">
+                        {{ row.qty }}<small>{{ row.unit }}</small>
+                      </div>
+                      <div v-if="row.qtyFrom != null" class="ic-diff-line">
+                        <s>{{ row.qtyFrom }}</s>
+                        <span v-if="row.qtyReason" class="ic-diff-reason">{{ row.qtyReason }}</span>
+                      </div>
+                    </td>
+                    <td
+                      v-if="payloadOf(message)!.showPrice"
+                      class="is-num tnum ic-measure"
+                      data-label="成本单价"
+                      :title="row.priceFrom != null ? `默认 ${row.priceFrom} → ${row.price}（${row.priceNote}）` : ''"
+                    >
+                      <div class="ic-value" :class="{ 'is-brand': row.priceFrom != null }">
+                        {{ row.price == null ? '—' : `¥${row.price}` }}
+                      </div>
+                      <div v-if="row.priceFrom != null" class="ic-diff-line">
+                        <s>¥{{ row.priceFrom }}</s>
+                        <span v-if="row.priceNote" class="ic-diff-note">{{ row.priceNote }}</span>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="ic-summary">
+              <div class="ic-summary-meta">
+                <span>共 <b class="tnum">{{ payloadOf(message)!.rows.length }}</b> 行明细</span>
+                <span v-if="changedCountOf(payloadOf(message)!.rows) > 0" class="ic-summary-diff">
+                  · 含 <b class="tnum">{{ changedCountOf(payloadOf(message)!.rows) }}</b> 行变动
+                </span>
+              </div>
+              <dl class="ic-summary-totals">
+                <div class="ic-total-item">
+                  <dt>数量合计</dt>
+                  <dd class="tnum">{{ payloadOf(message)!.totalQty }}</dd>
+                </div>
+                <div
+                  v-if="payloadOf(message)!.showPrice && payloadOf(message)!.totalCost != null"
+                  class="ic-total-item is-primary"
+                >
+                  <dt>成本合计</dt>
+                  <dd class="tnum">¥{{ payloadOf(message)!.totalCost }}</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
         </div>
 
         <footer class="ic-footer">
-          <span class="ic-footnote">{{ (message as InboundApproveConfirmation).inbound.footnote }}</span>
-          <Button class="ic-action" size="small" severity="secondary" outlined @click="rejectCallback">取消</Button>
-          <Button class="ic-action" size="small" autofocus @click="acceptCallback">
-            {{ (message as InboundApproveConfirmation).inbound.acceptLabel }}
-          </Button>
+          <div class="ic-footnote">
+            <FluentIcon name="info" :size="13" class="ic-footnote-icon" />
+            <span>{{ payloadOf(message)!.footnote }}</span>
+          </div>
+          <div class="ic-actions">
+            <Button class="ic-action" size="small" severity="secondary" outlined @click="rejectCallback">取消</Button>
+            <Button class="ic-action" size="small" autofocus @click="acceptCallback">
+              {{ payloadOf(message)!.acceptLabel }}
+            </Button>
+          </div>
         </footer>
       </template>
     </template>
@@ -176,28 +281,51 @@ import Button from 'primevue/button'
 <!-- 弹窗挂到 body 下，scoped 样式够不着，用 inbound-confirm / ic- 前缀的全局样式 -->
 <style>
 .inbound-confirm.p-dialog {
-  width: 960px;
+  width: 720px;
   max-width: calc(100vw - 32px);
   max-height: calc(100dvh - 32px);
-  border: none;
+  border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
-  box-shadow: none; /* taste-skill-ignore: 显式移除 Dialog 默认阴影，静态规则误报 none */
+  box-shadow: var(--fui-shadow-dialog);
   overflow: hidden;
 }
 
+/* ── 顶栏：通体白底 + 细底线，克制留白 ── */
 .inbound-confirm .ic-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 24px;
+  padding: 16px 20px 12px;
   flex-shrink: 0;
-  background: var(--fui-neutral-bg-2);
+  background: transparent;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
 }
-.inbound-confirm .ic-header h3 { margin: 0; font-size: var(--fui-fs-xl); font-weight: 600; color: var(--fui-text-1); }
+
+.inbound-confirm .ic-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inbound-confirm .ic-title-icon {
+  color: var(--fui-brand);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.inbound-confirm .ic-header h3 {
+  margin: 0;
+  font-size: var(--fui-fs-lg);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
 .inbound-confirm .ic-close {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -207,161 +335,513 @@ import Button from 'primevue/button'
   background: transparent;
   color: var(--fui-text-3);
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
 }
-.inbound-confirm .ic-close:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+
+.inbound-confirm .ic-close:hover {
+  background: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
+}
+
 .inbound-confirm .ic-close:focus-visible,
-.inbound-confirm .ic-table-wrap:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: -2px; }
+.inbound-confirm .ic-table-wrap:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: -2px;
+}
 
-.inbound-confirm .ic-body { min-height: 0; padding: 24px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; }
+/* ── 内容区：纯白画布，用留白与细线建立层级 ── */
+.inbound-confirm .ic-body {
+  min-height: 0;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
 
-/* 先核对供货商，再核对商品；长名称完整换行，不截断关键身份信息 */
+/* ── 供货商与到货日期条：去底色块，改用底部分隔线 ── */
 .inbound-confirm .ic-context {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 24px;
-  padding-bottom: 20px; border-bottom: 1px solid var(--fui-stroke-subtle);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--fui-stroke-2);
   flex-shrink: 0;
 }
-.inbound-confirm .ic-context dl { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.inbound-confirm .ic-context dt { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
-.inbound-confirm .ic-context dd { margin: 0; color: var(--fui-text-1); line-height: 24px; }
-.inbound-confirm .ic-supplier dd { font-size: var(--fui-fs-xl); line-height: 28px; font-weight: 600; overflow-wrap: anywhere; }
-.inbound-confirm .ic-date dd { font-size: var(--fui-fs-base); white-space: nowrap; }
-.inbound-confirm .ic-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
-.inbound-confirm .ic-detail-head h4 { margin: 0; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
-.inbound-confirm .ic-detail-head > span { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
-.inbound-confirm .ic-detail-head b { font-weight: 600; color: var(--fui-text-1); }
 
-/* 960 - 48px 正文留白 = 912；40px 序号 + 160px 编号 + 248px 规格 + 80px 色号 + 128px 库位 + 128px 数量 + 128px 成本 */
-/* 普通行 60px、上下各 8px 留白；长规格与调整原因自然撑高 */
-.inbound-confirm .ic-table-wrap {
-  max-height: 440px;
-  min-height: 104px;
-  flex-shrink: 1;
-  overflow: auto;
-  border-bottom: 1px solid var(--fui-stroke-2);
+.inbound-confirm .ic-context-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
-.inbound-confirm .ic-table { width: 100%; min-width: 640px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--fui-fs-md); }
-.inbound-confirm .ic-table .c-no { width: 40px; }
-.inbound-confirm .ic-table .c-goods { width: 160px; }
-.inbound-confirm .ic-table .c-color { width: 80px; }
-.inbound-confirm .ic-table .c-location,
-.inbound-confirm .ic-table .c-qty,
-.inbound-confirm .ic-table .c-price { width: 128px; }
+
+.inbound-confirm .ic-context-label {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  line-height: 16px;
+}
+
+.inbound-confirm .ic-supplier-name {
+  font-size: var(--fui-fs-lg);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.inbound-confirm .ic-context-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.inbound-confirm .ic-meta-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.inbound-confirm .ic-meta-value {
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.inbound-confirm .ic-meta-sep {
+  width: 1px;
+  height: 24px;
+  background: var(--fui-stroke-2);
+}
+
+/* ── 变动提示：仅保留左侧语义细竖线，不用整块彩色底 ── */
+.inbound-confirm .ic-changes {
+  margin: 0;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid transparent;
+  background: transparent;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.inbound-confirm .ic-changes.is-warn {
+  border-left-color: var(--fui-warning-fg);
+  color: var(--fui-warning-fg);
+}
+
+.inbound-confirm .ic-changes.is-info {
+  border-left-color: var(--fui-brand);
+  color: var(--fui-brand);
+}
+
+.inbound-confirm .ic-changes-icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* ── 一体化明细框体（表 + 底部合计） ── */
+.inbound-confirm .ic-sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  overflow: hidden;
+}
+
+.inbound-confirm .ic-table-wrap {
+  max-height: 360px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.inbound-confirm .ic-table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: var(--fui-fs-base);
+}
+
+/* 720 - 34 = 686px：32 + 226 + 88 + 116 + 108 + 116 */
+.inbound-confirm .ic-table .c-no { width: 32px; }
+.inbound-confirm .ic-table .c-goods { width: auto; }
+.inbound-confirm .ic-table .c-color { width: 88px; }
+.inbound-confirm .ic-table .c-location { width: 116px; }
+.inbound-confirm .ic-table .c-qty { width: 108px; }
+.inbound-confirm .ic-table .c-price { width: 116px; }
+
 .inbound-confirm .ic-table th,
 .inbound-confirm .ic-table td {
-  padding: 12px;
+  padding: 8px 10px;
   color: var(--fui-text-1);
   vertical-align: middle;
   overflow-wrap: anywhere;
 }
-.inbound-confirm .ic-table tbody td { height: 60px; padding-top: 8px; padding-bottom: 8px; }
+
 .inbound-confirm .ic-table th {
-  height: 40px;
-  padding-top: 10px;
-  padding-bottom: 10px;
+  height: 32px;
+  padding: 6px 10px;
   position: sticky;
   top: 0;
   z-index: 1;
   background: var(--fui-neutral-bg-1);
   border-bottom: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-3);
-  font-weight: 400;
+  font-weight: 500;
   font-size: var(--fui-fs-sm);
   text-align: left;
+  white-space: nowrap;
 }
-.inbound-confirm .ic-table tbody tr + tr td { border-top: 1px solid var(--fui-stroke-subtle); }
-.inbound-confirm .ic-table .is-no { text-align: right; color: var(--fui-text-3); padding-right: 4px; }
-.inbound-confirm .ic-table .is-num { text-align: right; }
-.inbound-confirm .ic-table td small { margin-left: 4px; font-size: var(--fui-fs-sm); font-weight: 400; color: var(--fui-text-3); }
-.inbound-confirm .ic-value { font-weight: 500; line-height: 20px; }
-.inbound-confirm .ic-original,
-.inbound-confirm .ic-row-note { margin-top: 4px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); line-height: 18px; }
-.inbound-confirm .ic-table .is-warn { color: var(--fui-text-1); font-weight: 600; }
-.inbound-confirm .ic-table .is-brand { color: var(--fui-brand); font-weight: 600; }
-.inbound-confirm .ic-goods b { font-size: var(--fui-fs-md); line-height: 20px; font-weight: 600; }
-.inbound-confirm .ic-spec,
-.inbound-confirm .ic-color { font-size: var(--fui-fs-base); line-height: 20px; }
-.inbound-confirm .ic-spec { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.inbound-confirm .ic-location { font-size: var(--fui-fs-base); line-height: 20px; white-space: pre-line; }
-.inbound-confirm .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
-.inbound-confirm .ic-summary { margin: 0; padding: 16px 20px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px 32px; flex-shrink: 0; background: var(--fui-neutral-bg-2); }
-.inbound-confirm .ic-summary > div { display: flex; align-items: baseline; gap: 12px; }
-.inbound-confirm .ic-summary dt { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
-.inbound-confirm .ic-summary dd { margin: 0; font-size: var(--fui-fs-xl); font-weight: 600; color: var(--fui-text-1); overflow-wrap: anywhere; }
 
-.inbound-confirm .ic-changes {
-  margin: 0;
-  padding: 0;
+.inbound-confirm .ic-table tbody td {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  vertical-align: top;
+}
+
+.inbound-confirm .ic-table tbody tr + tr td {
+  border-top: 1px solid var(--fui-stroke-subtle);
+}
+
+.inbound-confirm .ic-table tbody tr:hover td {
+  background: var(--fui-neutral-hover);
+}
+
+/* 变动行强调：仅用左侧 2px 细指示线与描边徽标区分，保持白底清爽 */
+.inbound-confirm .ic-table tbody tr.is-changed-warn td:first-child {
+  box-shadow: inset 2px 0 0 var(--fui-warning-fg);
+}
+
+.inbound-confirm .ic-table tbody tr.is-changed-brand td:first-child {
+  box-shadow: inset 2px 0 0 var(--fui-brand);
+}
+
+.inbound-confirm .ic-table .is-no {
+  text-align: center;
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+  padding-left: 6px;
+  padding-right: 4px;
+}
+
+.inbound-confirm .ic-table .is-num {
+  text-align: right;
+}
+
+/* 商品 / 规格双层主次排布 */
+.inbound-confirm .ic-goods-head {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  flex-shrink: 0;
-  font-size: var(--fui-fs-sm);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.inbound-confirm .ic-goods-head b {
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
   line-height: 20px;
+  color: var(--fui-text-1);
+}
+
+.inbound-confirm .ic-row-badge {
+  padding: 0 6px;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.inbound-confirm .ic-row-badge.is-warn {
+  border: 1px solid var(--fui-warning-stroke);
+  color: var(--fui-warning-fg);
+}
+
+.inbound-confirm .ic-row-badge.is-brand {
+  border: 1px solid var(--fui-brand-border);
+  color: var(--fui-brand);
+}
+
+.inbound-confirm .ic-goods-spec {
+  margin-top: 2px;
+  font-size: var(--fui-fs-sm);
+  line-height: 18px;
+  color: var(--fui-text-3);
+}
+
+/* 色号纯文本克制展示，不堆胶囊底色 */
+.inbound-confirm .ic-color-tag {
+  display: inline-block;
+  color: var(--fui-text-2);
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.inbound-confirm .ic-empty {
+  color: var(--fui-text-disabled);
+}
+
+/* 库位多行紧凑 */
+.inbound-confirm .ic-loc-line {
+  font-size: var(--fui-fs-sm);
+  line-height: 18px;
   color: var(--fui-text-2);
 }
-.inbound-confirm .ic-changes.is-info svg { color: var(--fui-brand); }
-.inbound-confirm .ic-changes svg { flex: none; margin-top: 2px; }
 
+.inbound-confirm .ic-loc-line + .ic-loc-line {
+  margin-top: 2px;
+}
+
+/* 数量与单价 */
+.inbound-confirm .ic-table td small {
+  margin-left: 2px;
+  font-size: var(--fui-fs-xs);
+  font-weight: 400;
+  color: var(--fui-text-3);
+}
+
+.inbound-confirm .ic-value {
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--fui-text-1);
+}
+
+.inbound-confirm .ic-table .is-warn {
+  color: var(--fui-warning-fg);
+}
+
+.inbound-confirm .ic-table .is-brand {
+  color: var(--fui-brand);
+}
+
+.inbound-confirm .ic-diff-line {
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: var(--fui-fs-xs);
+  line-height: 16px;
+  color: var(--fui-text-3);
+}
+
+.inbound-confirm .ic-diff-reason {
+  color: var(--fui-warning-fg);
+  font-weight: 500;
+}
+
+.inbound-confirm .ic-diff-note {
+  color: var(--fui-brand);
+}
+
+.inbound-confirm .tnum {
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 贴合表底的合计栏：白底 + 细分隔线，靠字重与字号突显 ── */
+.inbound-confirm .ic-summary {
+  padding: 10px 12px;
+  border-top: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.inbound-confirm .ic-summary-meta {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.inbound-confirm .ic-summary-meta b {
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.inbound-confirm .ic-summary-diff b {
+  color: var(--fui-warning-fg);
+}
+
+.inbound-confirm .ic-summary-totals {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.inbound-confirm .ic-total-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.inbound-confirm .ic-total-item dt {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.inbound-confirm .ic-total-item dd {
+  margin: 0;
+  font-size: var(--fui-fs-lg);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.inbound-confirm .ic-total-item.is-primary dd {
+  color: var(--fui-brand);
+}
+
+/* ── 底栏：通体白底 + 细分隔线 ── */
 .inbound-confirm .ic-footer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--fui-stroke-subtle);
+  background: transparent;
+}
+
+.inbound-confirm .ic-footnote {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fui-fs-xs);
+  line-height: 16px;
+  color: var(--fui-text-3);
+}
+
+.inbound-confirm .ic-footnote-icon {
+  flex-shrink: 0;
+}
+
+.inbound-confirm .ic-actions {
+  display: flex;
   align-items: center;
   gap: 8px;
-  padding: 16px 24px;
   flex-shrink: 0;
-  border-top: 1px solid var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-2);
 }
-.inbound-confirm .ic-footnote { min-width: 0; font-size: var(--fui-fs-sm); line-height: 20px; color: var(--fui-text-3); }
-.inbound-confirm .ic-action { min-width: 88px; min-height: 32px; justify-content: center; }
 
-@media (min-width: 601px) and (max-width: 900px) {
-  .inbound-confirm .ic-table .c-no { width: 32px; }
-  .inbound-confirm .ic-table .c-goods { width: 112px; }
-  .inbound-confirm .ic-table .c-color { width: 72px; }
-  .inbound-confirm .ic-table .c-location,
-  .inbound-confirm .ic-table .c-qty,
-  .inbound-confirm .ic-table .c-price { width: 96px; }
+.inbound-confirm .ic-action {
+  min-width: 88px;
+  min-height: 32px;
+  justify-content: center;
 }
 
 @media (max-width: 600px) {
   .inbound-confirm .ic-header,
-  .inbound-confirm .ic-footer { padding: 12px 16px; }
-  .inbound-confirm .ic-body { padding: 16px; }
-  .inbound-confirm .ic-context { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .inbound-confirm .ic-context .ic-date { flex-direction: row; align-items: baseline; gap: 12px; }
-  .inbound-confirm .ic-close { width: 44px; height: 44px; }
-  .inbound-confirm .ic-action { min-height: 44px; }
-  .inbound-confirm .ic-table { min-width: 0; }
+  .inbound-confirm .ic-footer {
+    padding: 12px 16px;
+  }
+  .inbound-confirm .ic-body {
+    padding: 12px;
+  }
+  .inbound-confirm .ic-context {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .inbound-confirm .ic-context-meta {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .inbound-confirm .ic-meta-item {
+    align-items: flex-start;
+  }
+  .inbound-confirm .ic-table {
+    min-width: 0;
+  }
   .inbound-confirm .ic-table colgroup,
-  .inbound-confirm .ic-table thead { display: none; }
+  .inbound-confirm .ic-table thead {
+    display: none;
+  }
   .inbound-confirm .ic-table,
-  .inbound-confirm .ic-table tbody { display: block; }
-  .inbound-confirm .ic-table tbody tr { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; padding: 12px 0; }
-  .inbound-confirm .ic-table tbody td { height: auto; padding: 0; border: none; }
-  .inbound-confirm .ic-table tbody tr + tr { border-top: 1px solid var(--fui-stroke-subtle); }
-  .inbound-confirm .ic-table .is-no { text-align: left; padding: 0; font-size: var(--fui-fs-sm); line-height: 20px; }
-  .inbound-confirm .ic-goods { grid-column: 2 / -1; }
-  .inbound-confirm .ic-spec { grid-column: 2 / -1; }
-  .inbound-confirm .ic-color { grid-column: 2; }
-  .inbound-confirm .ic-location { grid-column: 3; }
+  .inbound-confirm .ic-table tbody {
+    display: block;
+  }
+  .inbound-confirm .ic-table tbody tr {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 12px;
+    padding: 10px 12px;
+  }
+  .inbound-confirm .ic-table tbody td {
+    height: auto;
+    padding: 0;
+    border: none;
+  }
+  .inbound-confirm .ic-table tbody tr + tr {
+    border-top: 1px solid var(--fui-stroke-subtle);
+  }
+  .inbound-confirm .ic-table .is-no {
+    text-align: left;
+    padding: 0;
+  }
+  .inbound-confirm .ic-goods {
+    grid-column: 2 / -1;
+  }
+  .inbound-confirm .ic-color {
+    grid-column: 2;
+  }
+  .inbound-confirm .ic-location {
+    grid-column: 3;
+  }
   .inbound-confirm .ic-color::before,
-  .inbound-confirm .ic-location::before { display: block; margin-bottom: 4px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
-  .inbound-confirm .ic-color::before { content: '色号'; }
-  .inbound-confirm .ic-location::before { content: '库位'; }
-  .inbound-confirm .ic-measure { grid-column: 2; }
-  .inbound-confirm .ic-measure + .ic-measure { grid-column: 3; }
-  .inbound-confirm .ic-measure::before { content: attr(data-label); display: block; margin-bottom: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
-  .inbound-confirm .ic-table .is-num { text-align: left; }
-  .inbound-confirm .ic-summary { padding: 12px; }
-  .inbound-confirm .ic-summary > div { flex: 1; flex-direction: column; gap: 4px; }
-  .inbound-confirm .ic-summary > div:last-child { align-items: flex-end; }
-  .inbound-confirm .ic-footer { grid-template-columns: minmax(0, 1fr) auto; }
-  .inbound-confirm .ic-footnote { grid-column: 1 / -1; }
-  .inbound-confirm .ic-action:first-of-type { justify-self: end; }
+  .inbound-confirm .ic-location::before,
+  .inbound-confirm .ic-measure::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: var(--fui-fs-xs);
+    color: var(--fui-text-3);
+  }
+  .inbound-confirm .ic-measure {
+    grid-column: 2;
+  }
+  .inbound-confirm .ic-measure + .ic-measure {
+    grid-column: 3;
+  }
+  .inbound-confirm .ic-table .is-num {
+    text-align: left;
+  }
+  .inbound-confirm .ic-diff-line {
+    justify-content: flex-start;
+  }
+  .inbound-confirm .ic-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .inbound-confirm .ic-actions {
+    justify-content: flex-end;
+  }
 }
 
 @media (max-height: 720px) {
-  .inbound-confirm .ic-table-wrap { max-height: 240px; }
+  .inbound-confirm .ic-table-wrap {
+    max-height: 240px;
+  }
 }
 </style>

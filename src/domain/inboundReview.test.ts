@@ -9,6 +9,7 @@ import {
   defaultCostPrice,
   describeQueueDay,
   effectiveLocation,
+  inboundGridColumns,
   addSplit,
   checkSplit,
   endSplit,
@@ -31,7 +32,7 @@ const bt = (colorCode: string, qty: number, location = '', extra: Partial<StockB
 
 function line(patch: Partial<PendingInboundLine> = {}): PendingInboundLine {
   return {
-    recordId: 1, orderId: null, purchaseOrderNo: '', pickedQty: 0, date: '2026-09-23', goodsId: 10,
+    recordId: 1, orderId: null, purchaseOrderNo: '', pickedQty: 0, address: '', date: '2026-09-23', goodsId: 10,
     code: '48006', brand: '路易多拉', spec: '400*800', specUnit: 'mm', colorCode: 'A2', unit: '片',
     orderedQty: 160, receivedQty: 0, remainingQty: 160, price: 4.6, feeRate: 0,
     batches: [bt('A2', 218, 'A-01'), bt('1', 120)],
@@ -245,4 +246,19 @@ assert.deepEqual(describeQueueDay('2026-09-23', '2026-09-23'), { label: '今天 
 assert.deepEqual(describeQueueDay('2026-09-22', '2026-09-23'), { label: '昨天 · 9月22日 周二', age: 1 })
 assert.deepEqual(describeQueueDay('2026-09-21', '2026-09-23'), { label: '9月21日 周一', age: 2 })
 
-console.log('待入库审核（默认单价、批次匹配、行与整车校验、过账数据、库位、日期分段）测试通过')
+assert.equal(
+  inboundGridColumns(true, true, false),
+  '34px minmax(130px, 1fr) 168px 112px 80px 112px minmax(118px, .8fr) 128px 104px 32px',
+  '无地址时不占地址列',
+)
+assert.equal(
+  inboundGridColumns(true, true, true),
+  '34px minmax(130px, 1fr) 168px 112px 80px 112px minmax(136px, .9fr) minmax(118px, .8fr) 128px 104px 32px',
+  '有调货地址时紧跟实收数量之后',
+)
+assert.equal(
+  inboundGridColumns(false, false, true),
+  '34px minmax(130px, 1fr) 168px 112px 80px 112px minmax(136px, .9fr) 118px',
+)
+
+console.log('待入库审核（默认单价、批次匹配、行与整车校验、过账数据、库位、日期分段、列布局）测试通过')

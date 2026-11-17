@@ -85,6 +85,8 @@ export interface PendingInboundLine {
   purchaseOrderNo: string
   /** 已提货量。备货型的入库上限，直发型恒为 0 */
   pickedQty: number
+  /** 调货记录（直发型）收货地址；采购单明细恒为空串 */
+  address: string
   date: string
   goodsId: number
   code: string
@@ -876,6 +878,7 @@ function rowToPendingLine(row: Record<string, unknown>, batches: StockBatch[]): 
     orderId: row.order_id == null ? null : Number(row.order_id),
     purchaseOrderNo: String(row.purchase_order_no ?? ''),
     pickedQty: roundQty(Number(row.picked_qty ?? 0)),
+    address: row.order_id == null ? String(row.address ?? '').trim() : '',
     date: String(row.date ?? ''),
     goodsId: Number(row.goods_id ?? 0),
     code: String(row.code ?? ''),

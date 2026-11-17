@@ -1290,7 +1290,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-table-header-bg);
   padding: 8px 12px;
   text-align: left;
   font-size: var(--fui-fs-sm);
@@ -1639,7 +1639,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .erp-table-footer {
   flex: none;
   border-top: 1px solid var(--fui-stroke-2);
-  background-color: var(--fui-neutral-bg-2);
+  background-color: var(--fui-table-footer-bg);
 }
 
 .erp-table-footer :deep(.pg-bar) {

@@ -606,7 +606,7 @@ onBeforeUnmount(disablePurchaseShortcut)
 <style scoped src="./stock/stock-page.css"></style>
 <style scoped>
 /* 录入卡常驻在上面，列表卡片至少留出 10 行左右的高度，屏幕矮时整页滚动 */
-.sk-page > .sk-card { min-height: 480px; }
+.sk-page > .sk-card:not(.pe-panel) { min-height: 480px; }
 /* 页签条：下划线压在这条分隔线上，紧贴下面的过滤栏 */
 .pw-tabs { flex: none; margin-bottom: -4px; border-bottom: 1px solid var(--fui-stroke-2); }
 </style>

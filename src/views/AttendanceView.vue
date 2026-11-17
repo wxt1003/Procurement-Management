@@ -740,7 +740,7 @@ onMounted(() => {
   top: 0;
   z-index: 3;
   height: 38px;
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-table-header-bg);
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
   font-weight: 600;
@@ -760,7 +760,7 @@ onMounted(() => {
 
 thead .employee-col {
   z-index: 5;
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-table-header-bg);
   padding-left: 12px;
 }
 

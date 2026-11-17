@@ -3966,7 +3966,7 @@
 .account-table .p-datatable-thead > tr > th {
   height: 36px;
   border-color: var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-table-header-bg);
   color: var(--fui-text-2);
   font-weight: 600;
 }

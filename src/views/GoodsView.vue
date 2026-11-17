@@ -810,7 +810,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   gap: 16px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-card-head-bg);
 }
 
 .fui-header-left {

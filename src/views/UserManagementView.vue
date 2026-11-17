@@ -541,7 +541,7 @@ onMounted(() => fetchUsers())
 .fui-user-table th {
   height: 38px;
   padding: 0 12px;
-  background-color: var(--fui-neutral-bg-2);
+  background-color: var(--fui-table-header-bg);
   color: var(--fui-text-2);
   font-weight: 600;
   font-size: var(--fui-fs-sm);

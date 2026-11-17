@@ -44,6 +44,11 @@
   /* ── 分段控制器 / 滑块底槽背景：工作区已改为白底，凹槽保持浅灰，否则白底上看不出槽 ── */
   --fui-segmented-bg: #F8F8F8;
 
+  /* ── 列表卡片与表格语义底色（统一全站主列表卡片头、列标题、分页底栏为纯白底） ── */
+  --fui-card-head-bg:     var(--fui-neutral-bg-1);
+  --fui-table-header-bg:  var(--fui-neutral-bg-1);
+  --fui-table-footer-bg:  var(--fui-neutral-bg-1);
+
   /* ── 文本：Aura 只有 text.color / text.mutedColor 两档，--fui-text-2
      没有直接对应，用相邻的 surface.600 插值 ── */
   --fui-text-1: var(--p-text-color, #334155);

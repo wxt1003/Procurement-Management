@@ -61,7 +61,7 @@ function select(value: AccountSubView) {
   gap: 2px;
   /* 左侧不留内缩：tab 自己的 14px padding 已经和下方操作栏的 14px 对齐 */
   padding: 0;
-  background: var(--fui-neutral-bg-1);
+  background: var(--fui-card-head-bg);
   border-bottom: 1px solid var(--fui-stroke-2);
   flex-shrink: 0;
 }

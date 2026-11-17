@@ -932,7 +932,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   gap: 16px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--fui-stroke-2);
-  background-color: var(--fui-neutral-bg-2);
+  background-color: var(--fui-card-head-bg);
   flex-shrink: 0;
 }
 
@@ -1264,7 +1264,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 /* ── 8. Pagination Wrap ── */
 .fui-pagination-wrap {
   border-top: 1px solid var(--fui-stroke-2);
-  background-color: var(--fui-neutral-bg-2);
+  background-color: var(--fui-table-footer-bg);
   padding: 6px 12px;
   display: flex;
   justify-content: flex-end;
@@ -1273,10 +1273,12 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 /* ── 9. Dark Theme Adaptations ── */
 /* 工具栏已经没有底色和描边，不再列在这里 */
 .dark .page-bar,
-.dark .fui-supplier-list-card,
+.dark .fui-supplier-list-card {
+  background-color: var(--fui-neutral-bg-2);
+  border-color: var(--fui-stroke-2);
+}
 .dark .fui-supplier-list-header,
 .dark .fui-pagination-wrap {
-  background-color: var(--fui-neutral-bg-2);
   border-color: var(--fui-stroke-2);
 }
 

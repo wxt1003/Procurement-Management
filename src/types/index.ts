@@ -1221,6 +1221,8 @@ export interface PendingInboundLine {
   purchaseOrderNo: string
   /** 已提货量。备货型的入库上限，直发型恒为 0 */
   pickedQty: number
+  /** 调货记录（直发型）收货地址；采购单明细恒为空串 */
+  address: string
   date: string
   goodsId: number
   code: string
