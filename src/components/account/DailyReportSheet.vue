@@ -8,7 +8,7 @@ import { sumMoney } from '../../utils/money'
 import type { DailyReport, DailyRepaymentDifference } from '../../types'
 import DailyRepaymentReconciliation from './DailyRepaymentReconciliation.vue'
 import {
-  UNSETTLED_VIAS, feeGroups as groupFees, otherGroups as groupOthers, isReturnNo, money, repaymentNote as noteOfRepayment,
+  UNSETTLED_VIAS, feeGroups as groupFees, feeMetaText, otherGroups as groupOthers, isReturnNo, money, repaymentNote as noteOfRepayment,
   reportDateParts, shortOrderNo, totalsByVia,
 } from './dailyReportFormat'
 
@@ -31,9 +31,8 @@ const methodTotals = computed(() => ({
 const orderTotal = computed(() => sumMoney(props.report.orders.map(row => row.amount)))
 const byVia = computed(() => totalsByVia(props.report))
 const otherGroups = computed(() => groupOthers(props.report))
-const feeOut = computed(() => props.report.fees.filter(row => row.amount < 0))
-const feeIn = computed(() => props.report.fees.filter(row => row.amount > 0))
 const feeGroups = computed(() => groupFees(props.report))
+const feeMeta = computed(() => feeMetaText(props.report))
 const feeNet = computed(() => sumMoney(feeGroups.value.flatMap(group => group.rows.map(row => row.amount))))
 const repaymentNote = computed(() => noteOfRepayment(props.report))
 </script>
@@ -170,7 +169,7 @@ const repaymentNote = computed(() => noteOfRepayment(props.report))
       <section class="dsr-sec">
         <div class="dsr-sec-h">
           <h2>费用收支</h2>
-          <span class="dsr-meta">支出 {{ feeOut.length }} 笔，收入 {{ feeIn.length }} 笔，成本 {{ report.costs?.length ?? 0 }} 笔</span>
+          <span class="dsr-meta">{{ feeMeta }}</span>
         </div>
         <table class="dsr-table">
           <thead><tr><th>详情</th><th class="dsr-col-method">支付方式</th><th class="r dsr-col-amount">金额</th></tr></thead>

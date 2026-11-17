@@ -3,7 +3,7 @@
  * 负号用普通短横线：数学减号「−」在中文字体里又宽又重，打印出来特别扎眼。
  */
 import { sumMoney } from '../../utils/money'
-import type { DailyReport } from '../../types'
+import type { DailyReport, ExpenseSubtype } from '../../types'
 
 const WEEKDAYS = '日一二三四五六'
 
@@ -54,10 +54,56 @@ export function otherGroups(report: DailyReport) {
   ]
 }
 
+const FEE_SUBTYPE_GROUPS: Array<{ subtype: ExpenseSubtype; title: string }> = [
+  { subtype: 'DAILY', title: '日常开支' },
+  { subtype: 'PURCHASE', title: '货款' },
+  { subtype: 'LOGISTICS', title: '物流费' },
+  { subtype: 'COST', title: '成本' },
+]
+
+function hasFeeSubtypes(report: Pick<DailyReport, 'fees'>) {
+  return report.fees.every(row => Boolean(row.subtype))
+}
+
+function feeBuckets(report: Pick<DailyReport, 'fees' | 'costs'>) {
+  const rowsBySubtype: Record<ExpenseSubtype, DailyReport['fees']> = {
+    DAILY: [],
+    PURCHASE: [],
+    LOGISTICS: [],
+    COST: [...(report.costs ?? [])],
+  }
+  for (const row of report.fees) {
+    if (row.subtype === 'PURCHASE' || row.subtype === 'LOGISTICS' || row.subtype === 'COST') {
+      rowsBySubtype[row.subtype].push(row)
+    } else {
+      rowsBySubtype.DAILY.push(row)
+    }
+  }
+  return rowsBySubtype
+}
+
 export function feeGroups(report: Pick<DailyReport, 'fees' | 'costs'>) {
-  return [
-    { title: '支出', rows: report.fees.filter(row => row.amount < 0) },
-    { title: '收入', rows: report.fees.filter(row => row.amount > 0) },
-    { title: '成本', rows: report.costs ?? [] },
-  ].filter(group => group.rows.length)
+  if (!hasFeeSubtypes(report)) {
+    return [
+      { title: '支出', rows: report.fees.filter(row => row.amount < 0) },
+      { title: '收入', rows: report.fees.filter(row => row.amount > 0) },
+      { title: '成本', rows: report.costs ?? [] },
+    ].filter(group => group.rows.length)
+  }
+  const rowsBySubtype = feeBuckets(report)
+  return FEE_SUBTYPE_GROUPS
+    .map(({ subtype, title }) => ({ title, rows: rowsBySubtype[subtype] }))
+    .filter(group => group.rows.length)
+}
+
+export function feeMetaText(report: Pick<DailyReport, 'fees' | 'costs'>) {
+  if (!hasFeeSubtypes(report)) {
+    const outCount = report.fees.filter(row => row.amount < 0).length
+    const inCount = report.fees.filter(row => row.amount > 0).length
+    return `支出 ${outCount} 笔，收入 ${inCount} 笔，成本 ${report.costs?.length ?? 0} 笔`
+  }
+  const rowsBySubtype = feeBuckets(report)
+  return FEE_SUBTYPE_GROUPS
+    .map(({ subtype, title }) => `${title} ${rowsBySubtype[subtype].length} 笔`)
+    .join('，')
 }

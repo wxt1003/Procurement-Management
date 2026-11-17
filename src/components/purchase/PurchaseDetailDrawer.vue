@@ -4,6 +4,7 @@
  * 这些操作都回表格行上的菜单 / 付款胶囊去做。只保留复制和关闭。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import PurchasePaymentStatus from './PurchasePaymentStatus.vue'
 import {
   formatPurchaseInboundStatus,
   formatPurchasePayStatus,
@@ -255,20 +256,22 @@ onBeforeUnmount(() => {
               </span>
 
               <!-- 付款/退款状态 -->
-              <span
-                class="fui-status-pill"
-                :class="{
-                  'fui-status-pill--success': record.payStatus === 1,
-                  'fui-status-pill--warning': record.payStatus === 0,
-                }"
-              >
-                <FluentIcon
-                  :name="record.payStatus === 1 ? 'payment' : 'wallet'"
-                  :size="14"
-                  aria-hidden="true"
-                />
-                {{ formatPurchasePayStatus(record.payStatus, record.qty) }}
-              </span>
+              <PurchasePaymentStatus :payable="record.subtotal" :paid="record.payAmount" :recorded="record.payStatus === 1" :refund="record.qty < 0">
+                <span
+                  class="fui-status-pill"
+                  :class="{
+                    'fui-status-pill--success': record.payStatus === 1,
+                    'fui-status-pill--warning': record.payStatus === 0,
+                  }"
+                >
+                  <FluentIcon
+                    :name="record.payStatus === 1 ? 'payment' : 'wallet'"
+                    :size="14"
+                    aria-hidden="true"
+                  />
+                  {{ formatPurchasePayStatus(record.payStatus, record.qty) }}
+                </span>
+              </PurchasePaymentStatus>
             </div>
 
             <!-- 核心三栏数值 -->

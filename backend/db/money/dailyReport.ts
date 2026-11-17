@@ -15,11 +15,12 @@
  *   现金收款两侧未关联及金额 / 日期 / 地址 / 付款方式差异独立核对；定金抵扣和减免无需补资金流水。
  * · 流水当天收的是别的日期的单（补登往日的收款），不算今天的销售额，列在「定金与欠款回款」里记「补收货款」。
  *   这样销售单明细加上补收货款，正好是当天流水里全部「销售单」行，和付款方式一栏对得上。
- * · 定金与欠款回款明细含当天流水里的「定金」「欠款入账」，以及账本当天的定金抵扣、减免；费用与成本分别取流水「费用」「成本」行。
+ * · 定金与欠款回款明细含当天流水里的「定金」「欠款入账」，以及账本当天的定金抵扣、减免；费用收支按日常开支、货款、物流费、成本归集。
  * · 费用详情直接用流水科目，有备注接在括号里——科目是手填的自由文本，不做任何归类。
  * · 各付款方式：昨日结余 = 期初余额 + 当天之前全部流水（和每日流水页顶部同一口径），不是开账初始金额。
  * · 未抵扣定金只能按定金现在的状态算（定金不记抵扣日期），回看旧日报时这一项是今天的状态。
  */
+import { expenseSubtypeOf, type ExpenseSubtype } from '../../../src/domain/accountExpense'
 import { type AppDatabase, centsToMoney, moneyToCents, normalizeIsoDate } from '../core'
 import { getAllPaymentMethods, getPaymentBalancesBeforeDate, getPaymentMethods } from '../settings'
 import { SALES_ORDER_ACTUAL_CENTS_SQL } from '../salesAmount'
@@ -43,6 +44,7 @@ export interface DailyReportFeeRow {
   detail: string
   method: string
   amount: number
+  subtype?: ExpenseSubtype
 }
 
 export interface DailyReportMethodRow {
@@ -257,12 +259,13 @@ export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport
     } else if (type === '欠款入账') {
       const address = String(entry.ledger_address ?? '').trim()
       others.push({ kind: amount < 0 ? '欠款退款' : '欠款回款', detail: withRemark(address || subject, remark), method, amount })
-    } else if (type === '费用' && entry.expense_subtype === 'COST') {
-      costs.push({ detail: withRemark(subject, remark), method, amount })
-    } else if (type === '费用') {
-      fees.push({ detail: withRemark(subject, remark), method, amount })
-    } else if (type === '成本') {
-      costs.push({ detail: withRemark(subject, remark), method, amount })
+    } else {
+      const subtype = expenseSubtypeOf({ entryType: type, expenseSubtype: String(entry.expense_subtype ?? '') })
+      if (subtype === 'COST') {
+        costs.push({ detail: withRemark(subject, remark), method, amount, subtype })
+      } else if (subtype) {
+        fees.push({ detail: withRemark(subject, remark), method, amount, subtype })
+      }
     }
   }
   others.push(...repayment.nonCashRows)

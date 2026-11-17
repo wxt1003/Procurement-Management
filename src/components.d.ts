@@ -122,6 +122,7 @@ declare module 'vue' {
     PurchaseOrderPayPopover: typeof import('./components/purchase/PurchaseOrderPayPopover.vue')['default']
     PurchaseOrderTable: typeof import('./components/purchase/PurchaseOrderTable.vue')['default']
     PurchasePaymentPopover: typeof import('./components/purchase/PurchasePaymentPopover.vue')['default']
+    PurchasePaymentStatus: typeof import('./components/purchase/PurchasePaymentStatus.vue')['default']
     PurchasePickupDialog: typeof import('./components/purchase/PurchasePickupDialog.vue')['default']
     PurchasePickupPopover: typeof import('./components/purchase/PurchasePickupPopover.vue')['default']
     PurchasePickupRecords: typeof import('./components/purchase/PurchasePickupRecords.vue')['default']

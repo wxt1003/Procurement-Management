@@ -6,6 +6,7 @@
  * 应付 = 货款 + 行级费用 + 整单费用，三者都不单独存在单头上，靠子查询聚合。
  */
 import { randomUUID } from 'node:crypto'
+import { assertPurchasePaymentPermission } from './permission'
 import {
   type PurchaseOrderFeeInput,
   type PurchaseOrderFilters,
@@ -894,6 +895,7 @@ export function syncPurchaseOrderPayStatus(db: AppDatabase, orderId: number) {
 
 export function payPurchaseOrder(db: AppDatabase, id: number, data: PurchaseOrderPaymentInput) {
   const payTx = db.transaction((orderId: number, input: PurchaseOrderPaymentInput) => {
+    assertPurchasePaymentPermission(db)
     guardLinkedOrderPayment(db, orderId)
     assertStatus(db, orderId, 'OPEN', '登记付款')
     // 应付按明细现算：pay_status 有可能是改单前留下的旧值，不能拿它判断结清
@@ -944,6 +946,7 @@ export function correctPurchaseOrderPayAmount(
   data: PurchaseOrderPayCorrectionInput,
 ) {
   const correctTx = db.transaction((orderId: number, input: PurchaseOrderPayCorrectionInput) => {
+    assertPurchasePaymentPermission(db)
     guardLinkedOrderPayment(db, orderId)
     assertStatus(db, orderId, 'OPEN', '更正已付')
     const order = db.prepare('SELECT order_no, pay_amount FROM purchase_orders WHERE id = ?')
@@ -974,6 +977,7 @@ export function correctPurchaseOrderPayAmount(
  */
 export function undoPurchaseOrderPayment(db: AppDatabase, id: number) {
   const undoTx = db.transaction((orderId: number) => {
+    assertPurchasePaymentPermission(db)
     guardLinkedOrderPayment(db, orderId)
     assertStatus(db, orderId, 'OPEN', '撤销付款')
     const order = db.prepare('SELECT order_no, pay_amount FROM purchase_orders WHERE id = ?')

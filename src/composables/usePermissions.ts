@@ -83,6 +83,8 @@ export function usePermissions() {
     /** 进货管理（调货记录 + 采购单）：编辑含查看；两个都没有时菜单不显示、路由进不去 */
     canViewPurchase: computed(() => hasAnyPermission(permissions.value, PURCHASE_PERMISSIONS)),
     canEditPurchase: computed(() => permissions.value.includes('purchase.edit')),
+    /** 在进货管理中直接付款、退款与撤销需独立授权；每日流水货款沿用业务编辑权限。 */
+    canPayPurchase: computed(() => permissions.value.includes('purchase.edit') && permissions.value.includes('purchase.payment')),
     refreshPermissions: () => load(true),
   }
 }

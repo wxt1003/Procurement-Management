@@ -34,8 +34,8 @@ import { formatSignedNumber } from '../domain/purchasePresentation'
 import type { PurchaseOrder, PurchaseRecord } from '../types'
 
 const toast = useToast()
-/* 只有「查看进货管理」：录入区、新建采购单、编辑 / 删除 / 付款都不显示（后端同样拦写接口） */
-const { canEditPurchase } = usePermissions()
+/* 编辑控制业务维护；付款、退款另需独立授权（后端同样校验）。 */
+const { canEditPurchase, canPayPurchase } = usePermissions()
 const PURCHASE_TOAST_LIFE = 3000
 function showToast(message: ToastMessageOptions) {
   toast.add({ ...message, life: PURCHASE_TOAST_LIFE })
@@ -148,6 +148,7 @@ const {
   onPaymentMethodKeydown,
   confirmPayment,
 } = usePurchasePayment({
+  canPay: canPayPurchase,
   reloadRecords: loadRecords,
   formatDate: dateToIso,
   showToast,
@@ -163,6 +164,7 @@ const {
 const paymentPopover = ref<InstanceType<typeof PurchasePaymentPopover> | null>(null)
 
 async function onCyclePay(record: PurchaseRecord, event: MouseEvent) {
+  if (!canPayPurchase.value) return
   const anchor = (event.currentTarget ?? event.target) as HTMLElement | null
   // 再点一次同一行 = 收起，和普通浮层的手感一致
   if (paymentTarget.value?.id === record.id) {
@@ -516,6 +518,7 @@ onBeforeUnmount(disablePurchaseShortcut)
         :format-signed-number="formatSignedNumber"
         :copy-purchase-cell="copyPurchaseCell"
         :readonly="!canEditPurchase"
+        :payment-readonly="!canPayPurchase"
         @row-contextmenu="onPurchaseRowContextMenu"
         @cycle-pay="onCyclePay"
         @edit="openEdit"

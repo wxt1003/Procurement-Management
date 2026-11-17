@@ -8,6 +8,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Pagination from '../layout/Pagination.vue'
 import PurchaseDetailDrawer from './PurchaseDetailDrawer.vue'
+import PurchasePaymentStatus from './PurchasePaymentStatus.vue'
 import {
   formatPurchaseInboundStatus,
   formatPurchasePayStatus,
@@ -41,6 +42,8 @@ const props = defineProps<{
   copyPurchaseCell: (value: unknown, label: string) => void | Promise<void>
   /** 只有「查看进货管理」权限：付款状态只显示不能点，没有编辑 / 删除菜单 */
   readonly?: boolean
+  /** 付款状态独立授权，不影响普通编辑、删除。 */
+  paymentReadonly?: boolean
 }>()
 
 const detailRecord = ref<PurchaseRecord | null>(null)
@@ -287,7 +290,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
           调货记录
           <span v-if="selected.length > 0" class="pr-selected">已选 {{ selected.length }} 项</span>
         </h2>
-        <p class="sk-card-sub">悬停单元格可复制数据 · 点付款状态登记付款 · 选中某行右键可以导出数据</p>
+        <p class="sk-card-sub">悬停单元格可复制数据<span v-if="!readonly && !paymentReadonly"> · 点付款状态登记付款</span> · 选中某行右键可以导出数据</p>
       </div>
       <div class="pl-head-tools">
         <span v-if="loading && records.length > 0" class="sk-count" role="status" aria-live="polite">
@@ -462,18 +465,20 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
 
             <!-- 付款状态：点开登记付款浮层；已付款的点了是撤销确认 -->
             <td class="ctr">
-              <span
-                v-if="readonly" class="pill" :class="r.payStatus === 1 ? 'pill--done' : 'pill--pending'"
-                v-tooltip.top="getPaymentTooltipConfig(r)"
-              >{{ getPayLabel(r) }}</span>
-              <button
-                v-else
-                type="button"
-                class="pill pr-pay-btn"
-                :class="r.payStatus === 1 ? 'pill--done' : 'pill--pending'"
-                v-tooltip.top="getPaymentTooltipConfig(r)"
-                @click.stop="emit('cyclePay', r, $event)"
-              >{{ getPayLabel(r) }}</button>
+              <PurchasePaymentStatus :payable="r.subtotal" :paid="r.payAmount" :recorded="r.payStatus === 1" :refund="r.qty < 0">
+                <span
+                  v-if="readonly || paymentReadonly" class="pill" :class="r.payStatus === 1 ? 'pill--done' : 'pill--pending'"
+                  v-tooltip.top="getPaymentTooltipConfig(r)"
+                >{{ getPayLabel(r) }}</span>
+                <button
+                  v-else
+                  type="button"
+                  class="pill pr-pay-btn"
+                  :class="r.payStatus === 1 ? 'pill--done' : 'pill--pending'"
+                  v-tooltip.top="getPaymentTooltipConfig(r)"
+                  @click.stop="emit('cyclePay', r, $event)"
+                >{{ getPayLabel(r) }}</button>
+              </PurchasePaymentStatus>
             </td>
 
             <td v-if="optionalColumns.address" v-tooltip.top="getAddressTooltipConfig(r)">

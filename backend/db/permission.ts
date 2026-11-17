@@ -45,6 +45,7 @@ export const PERMISSION_KEYS = {
   DEBT_REVIEW: 'debt.review',
   PURCHASE_VIEW: 'purchase.view',
   PURCHASE_EDIT: 'purchase.edit',
+  PURCHASE_PAYMENT: 'purchase.payment',
 } as const
 
 export type PermissionKey = typeof PERMISSION_KEYS[keyof typeof PERMISSION_KEYS]
@@ -63,8 +64,7 @@ export interface PermissionDefinition {
 /** 前端权限勾选界面直接渲染这份清单，不在 .vue 里再抄一遍文案 */
 export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   {
-    // 进货管理页（调货记录 + 采购单）只分查看 / 编辑两档（2026-10-23 用户定）。
-    // 编辑包含查看；两个都没有 = 侧边栏不显示、接口 403
+    // 编辑包含查看；进货页面直接付款、退款另行授权。
     key: PERMISSION_KEYS.PURCHASE_VIEW,
     label: '查看进货管理',
     description: '可查看调货记录、采购单及导出；不能录入、修改、删除、提货、付款',
@@ -74,8 +74,15 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   {
     key: PERMISSION_KEYS.PURCHASE_EDIT,
     label: '编辑进货管理',
-    description: '可录入、修改、删除调货记录，开采购单、登记提货和付款；含查看权限',
+    description: '可录入、修改、删除调货记录，开采购单、登记提货；含查看权限，在进货管理中直接付款及退款需单独授权',
     group: '进货',
+  },
+  {
+    key: PERMISSION_KEYS.PURCHASE_PAYMENT,
+    label: '管理采购付款 / 退款',
+    description: '可在进货管理中直接登记、撤销调货记录及采购单的付款或退款，更正付款金额；需同时具备编辑进货管理权限。未授予时仍可通过每日流水「货款」登记或撤销，需具备每日流水及进货编辑权限',
+    group: '进货',
+    sensitive: true,
   },
   {
     key: PERMISSION_KEYS.STOCK_INBOUND_APPROVE,
@@ -239,6 +246,14 @@ export function assertPermission(db: AppDatabase, userId: number | undefined, ke
     const label = PERMISSION_DEFINITIONS.find(item => item.key === key)?.label ?? key
     throw createForbiddenError(`无权限执行此操作：${label}`)
   }
+}
+
+/** Direct purchase-payment writes require a separate grant; ledger linkage uses its own checks. */
+export function assertPurchasePaymentPermission(db: AppDatabase) {
+  const userId = currentUserId()
+  if (userId === undefined) return // Migrations and internal scripts do not have a request user.
+  assertPermission(db, userId, PERMISSION_KEYS.PURCHASE_EDIT)
+  assertPermission(db, userId, PERMISSION_KEYS.PURCHASE_PAYMENT)
 }
 
 /* ── 按权限脱敏 ───────────────────────────────────────────── */

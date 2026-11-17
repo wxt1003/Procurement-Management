@@ -10,7 +10,7 @@ import { paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountP
 import type { PurchaseRecord } from '../../types'
 
 const {
-  expenseKind, expenseEditorVisible, expenseBusy, expenseLoading, expenseError, expenseTarget, expenseMethod, expenseTracking,
+  expenseCanEditPurchase, expenseKind, expenseEditorVisible, expenseBusy, expenseLoading, expenseError, expenseTarget, expenseMethod, expenseTracking,
   expenseTrackingInput, expenseTrackingPreviewChips,
   expenseStep, expenseCandidates, expenseSelected, expenseSearch, expenseStatus, expenseSupplier, expenseSupplierSearch,
   expensePendingSwitchSupplier, expensePage, expenseCandidateTotal, expenseSupplierSummaries,
@@ -106,7 +106,7 @@ async function submit() {
 }
 
 async function confirmRevoke() {
-  if (!expenseEditing.value || !expenseTarget.value || expenseFrozen.value) return
+  if (!expenseCanEditPurchase.value || !expenseEditing.value || !expenseTarget.value || expenseFrozen.value) return
   const count = expenseOwnedIds.value.length || expenseTarget.value.purchaseItems?.length || (expenseTarget.value.purchaseRecordId ? 1 : 0)
   const supplierLabel = expenseSupplier.value || expenseTarget.value.subject.split(' · ')[0] || '调货'
   const isDraft = Boolean(expenseTarget.value.purchasePayment)
@@ -350,7 +350,7 @@ function clearCandidateSearch() {
           <span class="expense-step-source">来源：进货管理 / 调货记录、采购单</span>
         </div>
 
-        <fieldset class="expense-purchase-grid" :disabled="expenseFrozen">
+        <fieldset class="expense-purchase-grid" :disabled="expenseFrozen || !expenseCanEditPurchase">
           <legend class="sr-only">调货货款登记</legend>
 
           <!-- ── 左侧：供应商选择 / 调货明细勾选 ── -->
@@ -815,7 +815,7 @@ function clearCandidateSearch() {
             <button
               type="button"
               class="expense-danger-link"
-              :disabled="expenseFrozen"
+              :disabled="expenseFrozen || !expenseCanEditPurchase"
               @click="confirmRevoke"
             >
               <FluentIcon name="arrow-undo" :size="14" />
@@ -843,7 +843,7 @@ function clearCandidateSearch() {
 
         <div class="expense-footer-actions">
           <button type="button" class="expense-btn" :disabled="expenseFrozen" @click="closeExpenseEditor">取消</button>
-          <button type="submit" form="account-expense-form" class="expense-btn expense-btn-primary" :disabled="expenseBusy">
+          <button type="submit" form="account-expense-form" class="expense-btn expense-btn-primary" :disabled="expenseBusy || (expenseKind==='PURCHASE' && !expenseCanEditPurchase)">
             {{ submitLabel }}
           </button>
         </div>

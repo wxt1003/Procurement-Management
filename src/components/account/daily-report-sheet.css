@@ -94,7 +94,8 @@
 .dsr-sec-h {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   margin-bottom: 8px;
 }
 
@@ -172,27 +173,21 @@
   font-weight: 600;
 }
 
-.dsr-group td {
-  padding-top: 8px;
-  padding-bottom: 8px;
-  border-bottom: 0;
-  background: var(--fui-neutral-bg-3);
+.dsr-table .dsr-group td {
+  padding-top: 16px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--fui-stroke-2);
   font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1);
 }
 
-.dsr-group:not(:first-child) td {
-  border-top: 12px solid var(--fui-neutral-bg-1);
+.dsr-table .dsr-group:first-child td {
+  padding-top: 8px;
 }
 
-.dsr-group td:first-child {
-  border-left: 3px solid var(--fui-text-2);
-  padding-left: 10px;
-}
-
-.dsr-group-title {
-  font-size: var(--fui-fs-md);
+.dsr-table tbody tr:has(+ .dsr-group) td {
+  border-bottom: 0;
 }
 
 .dsr-group-count {
@@ -279,7 +274,9 @@
   .dsr-table th,
   .dsr-table td { padding: 4px 6px; }
   .dsr-table tfoot td { padding-top: 6px; }
-  .dsr-group td { padding-top: 8px; }
+  .dsr-group { break-after: avoid; }
+  .dsr-table .dsr-group td { padding-top: 12px; padding-bottom: 4px; }
+  .dsr-table .dsr-group:first-child td { padding-top: 6px; }
   .dsr-col-method { width: 56px; }
   .dsr-col-amount { width: 80px; }
   .dsr-foot { margin-top: 20px; }
@@ -319,7 +316,7 @@
   .dsr-table th,
   .dsr-table td,
   .dsr-table tfoot td,
-  .dsr-group td { position: relative; border-top: 0; border-bottom: 0; }
+  .dsr-table .dsr-group td { position: relative; border-top: 0; border-bottom: 0; }
   .dsr-table th::before,
   .dsr-table th::after,
   .dsr-table td::after,
@@ -338,8 +335,9 @@
   .dsr-table td::after { bottom: 0; transform-origin: bottom; }
   .dsr-table th::after { background: var(--fui-stroke-1); }
   .dsr-table tfoot td::after,
-  .dsr-table tbody tr:last-child td::after { content: none; }
-  .dsr-group td::after { background: var(--fui-stroke-2); }
+  .dsr-table tbody tr:last-child td::after,
+  .dsr-table tbody tr:has(+ .dsr-group) td::after { content: none; }
+  .dsr-table .dsr-group td::after { background: var(--fui-stroke-2); }
   .dsr-table tr { break-inside: avoid; }
   /* 表头跨页重复，合计不重复：每页都印一行「合计」会被当成这一页的合计 */
   .dsr-table tfoot { display: table-row-group; }

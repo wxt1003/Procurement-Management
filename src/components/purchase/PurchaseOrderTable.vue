@@ -8,6 +8,7 @@
 import { computed } from 'vue'
 import Button from 'primevue/button'
 import Pagination from '../layout/Pagination.vue'
+import PurchasePaymentStatus from './PurchasePaymentStatus.vue'
 import { supplierTypeClass, supplierTypeLabel } from '../../domain/purchasePresentation'
 import type { PurchaseOrder } from '../../types'
 import type { PurchaseOrderFilterState } from '../../composables/purchase/usePurchaseOrders'
@@ -179,7 +180,9 @@ const pageTotals = computed(() => {
             <td>
               <span v-if="order.status === 'DRAFT' || order.status === 'VOID'" class="muted">—</span>
               <span v-else class="po-pay">
-                <span class="pill" :class="order.payStatus === 1 ? 'pill--done' : 'pill--pending'">{{ order.payStatus === 1 ? '已结清' : '未结清' }}</span>
+                <PurchasePaymentStatus :payable="order.payableAmount" :paid="order.payAmount" :recorded="order.payAmount > 0">
+                  <span class="pill" :class="order.payStatus === 1 ? 'pill--done' : 'pill--pending'">{{ order.payStatus === 1 ? '已结清' : '未结清' }}</span>
+                </PurchasePaymentStatus>
                 <span class="tnum muted">¥{{ formatCurrency(order.payAmount) }} / {{ formatCurrency(order.payableAmount) }}</span>
               </span>
             </td>

@@ -14,11 +14,11 @@ function entry(date: string, type: string, subject: string, method: string, yuan
   seq += 1
   db.prepare(`
     INSERT INTO account_entries
-      (sync_key, date, direction, entry_type, subject, payment_method, amount_cents, remark,
+      (sync_key, date, direction, entry_type, expense_subtype, subject, payment_method, amount_cents, remark,
        deposit_id, debt_ledger_id, sort_order, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
-    `k${seq}`, date, yuan >= 0 ? 'INCOME' : 'EXPENSE', type, subject, method, Math.round(yuan * 100),
+    `k${seq}`, date, yuan >= 0 ? 'INCOME' : 'EXPENSE', type, String(extra.expenseSubtype ?? ''), subject, method, Math.round(yuan * 100),
     String(extra.remark ?? ''), extra.depositId ?? null, extra.ledgerId ?? null, seq, now, now,
   )
 }
@@ -186,8 +186,8 @@ try {
     { kind: '抹零', detail: '乙小区2栋', method: '抹零', amount: 5 },
   ])
   assert.deepEqual(report.fees, [
-    { detail: '其他收入（运费）', method: '微信', amount: 30 },
-    { detail: '陶壹货款', method: '微信', amount: -400 },
+    { detail: '其他收入（运费）', method: '微信', amount: 30, subtype: 'DAILY' },
+    { detail: '陶壹货款', method: '微信', amount: -400, subtype: 'DAILY' },
   ])
 
   /* ── 付款方式以流水为准：昨日结余 = 期初 + 之前全部流水；停用且没余额、没流水的不列 ── */
@@ -342,27 +342,31 @@ try {
   assert.deepEqual(getDailyReport(db, '2026-11-04').orders.map(row => [row.via, row.amount]), [['定金抵扣', 500]],
     '全额定金抵扣的单据不产生额外欠款行')
 
-  /* 成本单列；支付方式仍包含全部实际收付。 */
+  /* 费用子类（日常开支 / 货款 / 物流费 / 成本）分别携带 subtype；支付方式仍包含全部实际收付。 */
   const costDay = '2027-04-12'
   entry(costDay, '费用', '运费支出', '微信', -20.15)
-  entry(costDay, '费用', '运费收入', '微信', 30.20)
+  entry(costDay, '费用', '运费收入', '微信', 30.20, { expenseSubtype: 'DAILY' })
+  entry(costDay, '费用', '供应商货款', '微信', -120.00, { expenseSubtype: 'PURCHASE' })
+  entry(costDay, '费用', '物流单号：SF001', '微信', -15.50, { expenseSubtype: 'LOGISTICS' })
   entry(costDay, '成本', '采购成本', '微信', -500.25, { remark: '补货' })
-  entry(costDay, '成本', '成本退款', '微信', 50.10)
+  entry(costDay, '费用', '成本退款', '微信', 50.10, { expenseSubtype: 'COST' })
   entry('2027-04-13', '成本', '次日采购', '微信', -999)
   const costReport = getDailyReport(db, costDay)
   assert.deepEqual(costReport.fees, [
-    { detail: '运费支出', method: '微信', amount: -20.15 },
-    { detail: '运费收入', method: '微信', amount: 30.20 },
+    { detail: '运费支出', method: '微信', amount: -20.15, subtype: 'DAILY' },
+    { detail: '运费收入', method: '微信', amount: 30.20, subtype: 'DAILY' },
+    { detail: '供应商货款', method: '微信', amount: -120.00, subtype: 'PURCHASE' },
+    { detail: '物流单号：SF001', method: '微信', amount: -15.50, subtype: 'LOGISTICS' },
   ])
   assert.deepEqual(costReport.costs, [
-    { detail: '采购成本（补货）', method: '微信', amount: -500.25 },
-    { detail: '成本退款', method: '微信', amount: 50.10 },
+    { detail: '采购成本（补货）', method: '微信', amount: -500.25, subtype: 'COST' },
+    { detail: '成本退款', method: '微信', amount: 50.10, subtype: 'COST' },
   ], '正负成本均单列，并仅取日报当天流水')
   assert.equal(costReport.salesToday, 0, '成本不改变销售额')
   const costMethod = costReport.methods.find(row => row.method === '微信')!
   assert.equal(costMethod.income, 80.30)
-  assert.equal(costMethod.expense, 520.40)
-  assert.equal(Math.round((costMethod.closing - costMethod.opening) * 100), -44010)
+  assert.equal(costMethod.expense, 655.90)
+  assert.equal(Math.round((costMethod.closing - costMethod.opening) * 100), -57560)
   assert.deepEqual(getDailyReport(db, '2027-04-14').costs, [])
 
   console.log('daily-report: ok')

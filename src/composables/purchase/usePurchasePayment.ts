@@ -1,16 +1,18 @@
 import { computed, nextTick, ref } from 'vue'
+import type { Ref } from 'vue'
 import { useConfirm } from 'primevue/useconfirm'
 import type { ToastMessageOptions } from 'primevue/toast'
 import { updatePurchaseRecord } from '../../services/purchaseService'
 import type { PurchaseRecord } from '../../types'
 
 type PurchasePaymentOptions = {
+  canPay: Readonly<Ref<boolean>>
   reloadRecords: () => Promise<void>
   formatDate: (date: Date) => string
   showToast: (message: ToastMessageOptions) => void
 }
 
-export function usePurchasePayment({ reloadRecords, formatDate, showToast }: PurchasePaymentOptions) {
+export function usePurchasePayment({ canPay, reloadRecords, formatDate, showToast }: PurchasePaymentOptions) {
   const confirm = useConfirm()
   const paymentTarget = ref<PurchaseRecord | null>(null)
   const paymentAmount = ref<number | null>(null)
@@ -32,6 +34,7 @@ export function usePurchasePayment({ reloadRecords, formatDate, showToast }: Pur
     : 0)
 
   async function cyclePayStatus(record: PurchaseRecord) {
+    if (!canPay.value) return
     if (record.payStatus === 1) {
       const isReturn = record.qty < 0
       confirm.require({
@@ -43,6 +46,7 @@ export function usePurchasePayment({ reloadRecords, formatDate, showToast }: Pur
         acceptLabel: isReturn ? '确认撤销退款' : '确认撤销',
         acceptClass: 'p-button-danger',
         accept: async () => {
+          if (!canPay.value) return
           await updatePurchaseRecord(record.id, { payStatus: 0, payAmount: null, payDate: null, payMethod: null })
           await reloadRecords()
           showToast({
@@ -98,7 +102,7 @@ export function usePurchasePayment({ reloadRecords, formatDate, showToast }: Pur
   }
 
   async function confirmPayment() {
-    if (!paymentTarget.value || paymentSaving.value) return
+    if (!canPay.value || !paymentTarget.value || paymentSaving.value) return
     const value = paymentAmount.value
     if (value == null || !Number.isFinite(value)) {
       paymentErr.value = isReturnPayment.value ? '请输入有效的退款金额' : '请输入有效的付款金额'
@@ -123,7 +127,7 @@ export function usePurchasePayment({ reloadRecords, formatDate, showToast }: Pur
   }
 
   async function doConfirmPayment() {
-    if (!paymentTarget.value || paymentSaving.value || paymentAmount.value == null || !paymentMethod.value) return
+    if (!canPay.value || !paymentTarget.value || paymentSaving.value || paymentAmount.value == null || !paymentMethod.value) return
     paymentSaving.value = true
     paymentErr.value = ''
     try {

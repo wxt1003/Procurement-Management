@@ -30,6 +30,7 @@ import {
   writeLog,
 } from './log'
 import { guardLinkedPurchaseUpdate } from './money/accountExpenses'
+import { assertPurchasePaymentPermission } from './permission'
 import { PURCHASE_PAYMENT_SOURCES_SQL } from './money/purchaseOrderPayments'
 import { storedColorCode } from './stockAlertRules'
 import { getStockNegativePolicy, resolveWarehouseId } from './stock'
@@ -427,6 +428,7 @@ function assertReturnStockAvailable(
 export function createPurchase(db: AppDatabase, data: PurchaseInput) {
   const createTx = db.transaction((input: PurchaseInput) => {
     const clean = normalizePurchaseInput(input, true)
+    if (clean.payStatus !== 0 || clean.payAmount != null || clean.payDate || clean.payMethod) assertPurchasePaymentPermission(db)
     clean.colorCode = storedColorCode(db, clean.colorCode)
     const subtotal = clean.qty * clean.price
     const warehouseId = resolveWarehouseId(db, input.warehouseId)
@@ -465,10 +467,20 @@ function assertNotOrderLine(row: { order_id?: unknown; code?: unknown }) {
   throw createValidationError(`编号 ${String(row.code ?? '')} 是采购单的明细，已开单的采购单不能修改、删除明细，只能登记提货`)
 }
 
+const PURCHASE_PAYMENT_FIELDS: Array<[keyof PurchaseInput, string, (value: unknown) => unknown]> = [
+  ['payStatus', 'pay_status', value => readOptionalStatus(value) ?? 0],
+  ['payAmount', 'pay_amount', readNullableNumber],
+  ['payDate', 'pay_date', readNullableString],
+  ['payMethod', 'pay_method', readNullableString],
+]
+
 export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput) {
   const updateTx = db.transaction((purchaseId: number, input: PurchaseInput) => {
     const before = getPurchaseRow(db, purchaseId)
     assertNotOrderLine(before)
+    if (PURCHASE_PAYMENT_FIELDS.some(([key, column, normalize]) => input[key] !== undefined && normalize(input[key]) !== normalize(before[column]))) {
+      assertPurchasePaymentPermission(db)
+    }
     guardLinkedPurchaseUpdate(db, before, input as Record<string, unknown>)
     const fields: string[] = []
     const params: unknown[] = []
@@ -485,10 +497,7 @@ export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput)
       ['price', 'price', readNumber],
       ['subtotal', 'subtotal', readNumber],
       ['stockStatus', 'stock_status', value => readOptionalStatus(value) ?? 0],
-      ['payStatus', 'pay_status', value => readOptionalStatus(value) ?? 0],
-      ['payAmount', 'pay_amount', readNullableNumber],
-      ['payDate', 'pay_date', readNullableString],
-      ['payMethod', 'pay_method', readNullableString],
+      ...PURCHASE_PAYMENT_FIELDS,
       ['address', 'address', value => String(value ?? '').trim()],
       ['remark', 'remark', value => String(value ?? '').trim()],
     ]

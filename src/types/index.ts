@@ -191,9 +191,9 @@ export interface DailyReport {
   orders: Array<{ orderNo: string; via: string; amount: number; remark: string }>
   orderNoGaps: string[]
   others: Array<{ kind: string; detail: string; method: string; amount: number }>
-  fees: Array<{ detail: string; method: string; amount: number }>
+  fees: Array<{ detail: string; method: string; amount: number; subtype?: ExpenseSubtype }>
   /** 成本单列；兼容尚未返回该字段的旧服务端。 */
-  costs?: Array<{ detail: string; method: string; amount: number }>
+  costs?: Array<{ detail: string; method: string; amount: number; subtype?: ExpenseSubtype }>
 }
 
 export interface LinkedDebtOrderRef {
@@ -2068,6 +2068,7 @@ export type PermissionKey =
   | 'debt.review'
   | 'purchase.view'
   | 'purchase.edit'
+  | 'purchase.payment'
 
 export interface PermissionDefinition {
   key: PermissionKey

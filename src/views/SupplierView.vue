@@ -151,103 +151,103 @@ export interface SupplierTypeTheme {
 
 const PRESET_THEMES: Record<string, SupplierTypeTheme> = {
   manufacturer: {
-    accentColor: '#0F6CBD',
-    pillBg: '#EBF3FC',
-    pillColor: '#0F6CBD',
-    pillBorder: '#B4D6FA',
-    darkAccentColor: '#2886DE',
-    darkPillBg: '#162B44',
-    darkPillColor: '#70B8FF',
-    darkPillBorder: '#20456E',
+    accentColor: '#3B7DDD',
+    pillBg: '#EDF4FD',
+    pillColor: '#1E56A0',
+    pillBorder: '#BFD8FA',
+    darkAccentColor: '#5B9BF0',
+    darkPillBg: '#172942',
+    darkPillColor: '#93C1FA',
+    darkPillBorder: '#264B7A',
   },
   agent: {
-    accentColor: '#D97706',
-    pillBg: '#FFF4CE',
-    pillColor: '#8A6600',
-    pillBorder: '#FCE183',
-    darkAccentColor: '#F59E0B',
-    darkPillBg: '#3D2E0A',
-    darkPillColor: '#FCD34D',
-    darkPillBorder: '#784E07',
+    accentColor: '#DF9A28',
+    pillBg: '#FDF6E7',
+    pillColor: '#99610B',
+    pillBorder: '#F5DA9B',
+    darkAccentColor: '#F0B44A',
+    darkPillBg: '#38290C',
+    darkPillColor: '#F8CE78',
+    darkPillBorder: '#6D4B13',
   },
   distributor: {
-    accentColor: '#107C41',
-    pillBg: '#DFF6DD',
-    pillColor: '#0E700E',
-    pillBorder: '#A8E5A4',
-    darkAccentColor: '#22C55E',
-    darkPillBg: '#12331D',
-    darkPillColor: '#86EFAC',
-    darkPillBorder: '#1B542F',
+    accentColor: '#1F9D75',
+    pillBg: '#EAF7F2',
+    pillColor: '#106E50',
+    pillBorder: '#B2E3D2',
+    darkAccentColor: '#3CC497',
+    darkPillBg: '#0F3227',
+    darkPillColor: '#7CE3BF',
+    darkPillBorder: '#1B5E47',
   },
 }
 
 const CUSTOM_PALETTES: SupplierTypeTheme[] = [
-  // 0: Violet / Purple (紫罗兰)
+  // 0: 暮紫 / 鸢尾紫
   {
-    accentColor: '#744DA9',
-    pillBg: '#F3EDF9',
-    pillColor: '#5C2E91',
-    pillBorder: '#D6C5EC',
-    darkAccentColor: '#A855F7',
-    darkPillBg: '#2C1844',
-    darkPillColor: '#D8B4FE',
-    darkPillBorder: '#582B8A',
+    accentColor: '#7C5CE0',
+    pillBg: '#F3F0FD',
+    pillColor: '#5739B8',
+    pillBorder: '#D6CBFA',
+    darkAccentColor: '#9D84EE',
+    darkPillBg: '#241B44',
+    darkPillColor: '#C2B2F8',
+    darkPillBorder: '#48328C',
   },
-  // 1: Teal / Cyan (青蓝)
+  // 1: 青黛 / 湖青
   {
-    accentColor: '#038387',
-    pillBg: '#E0F4F5',
-    pillColor: '#005B5E',
-    pillBorder: '#9DE0E2',
-    darkAccentColor: '#14B8A6',
-    darkPillBg: '#0B2F31',
-    darkPillColor: '#5EEAD4',
-    darkPillBorder: '#0E5B5E',
+    accentColor: '#1696A8',
+    pillBg: '#EAF7F9',
+    pillColor: '#0E6875',
+    pillBorder: '#B3E1E8',
+    darkAccentColor: '#39BACB',
+    darkPillBg: '#0E2E34',
+    darkPillColor: '#7CDCE8',
+    darkPillBorder: '#185661',
   },
-  // 2: Magenta / Rose (品红/玫红)
+  // 2: 陶土橘 / 柔珊瑚
   {
-    accentColor: '#C239B3',
-    pillBg: '#FDF0FA',
-    pillColor: '#881798',
-    pillBorder: '#F6B8EB',
-    darkAccentColor: '#EC4899',
-    darkPillBg: '#38142A',
-    darkPillColor: '#F472B6',
-    darkPillBorder: '#6E1F52',
+    accentColor: '#DF6B43',
+    pillBg: '#FDF1EC',
+    pillColor: '#A34120',
+    pillBorder: '#F6C9B8',
+    darkAccentColor: '#EF8965',
+    darkPillBg: '#3A1C12',
+    darkPillColor: '#F7B39B',
+    darkPillBorder: '#78321A',
   },
-  // 3: Cobalt / Indigo (靛蓝)
+  // 3: 干枯玫瑰 / 莓果粉
   {
-    accentColor: '#4F6BED',
-    pillBg: '#EFF2FD',
-    pillColor: '#2B44B8',
-    pillBorder: '#BDCBFA',
-    darkAccentColor: '#6366F1',
-    darkPillBg: '#191D45',
-    darkPillColor: '#A5B4FC',
-    darkPillBorder: '#3730A3',
+    accentColor: '#CF567F',
+    pillBg: '#FDF0F4',
+    pillColor: '#982F54',
+    pillBorder: '#F2C3D3',
+    darkAccentColor: '#E6799E',
+    darkPillBg: '#381623',
+    darkPillColor: '#F4A9C2',
+    darkPillBorder: '#6E2842',
   },
-  // 4: Coral / Terracotta (珊瑚橙红)
+  // 4: 靛青 / 霁蓝
   {
-    accentColor: '#D83B01',
-    pillBg: '#FDF2EC',
-    pillColor: '#A82A00',
-    pillBorder: '#F5C2A5',
-    darkAccentColor: '#FB923C',
-    darkPillBg: '#3A190C',
-    darkPillColor: '#FDBA74',
-    darkPillBorder: '#7C2D12',
+    accentColor: '#5468D9',
+    pillBg: '#EEF0FC',
+    pillColor: '#3749AA',
+    pillBorder: '#C5CDFA',
+    darkAccentColor: '#7B8CEB',
+    darkPillBg: '#1B2145',
+    darkPillColor: '#ABB6F7',
+    darkPillBorder: '#344187',
   },
-  // 5: Emerald / Forest (墨绿/松绿)
+  // 5: 橄榄青 / 苔绿
   {
-    accentColor: '#008272',
-    pillBg: '#E6F5F3',
-    pillColor: '#005A4E',
-    pillBorder: '#9FE0D8',
-    darkAccentColor: '#2DD4BF',
-    darkPillBg: '#0D332D',
-    darkPillColor: '#99F6E4',
-    darkPillBorder: '#134E48',
+    accentColor: '#6FA03D',
+    pillBg: '#F1F7EA',
+    pillColor: '#476C21',
+    pillBorder: '#CBE0B3',
+    darkAccentColor: '#8EC059',
+    darkPillBg: '#1E2D11',
+    darkPillColor: '#B5DB8D',
+    darkPillBorder: '#3D5C20',
   },
 ]
 
@@ -1123,9 +1123,9 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   font-weight: 600;
   line-height: 16px;
   white-space: nowrap;
-  background-color: var(--pill-bg, #EBF3FC);
-  color: var(--pill-color, #0F6CBD);
-  border: 1px solid var(--pill-border, #B4D6FA);
+  background-color: var(--pill-bg, #EDF4FD);
+  color: var(--pill-color, #1E56A0);
+  border: 1px solid var(--pill-border, #BFD8FA);
   transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 

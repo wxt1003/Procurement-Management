@@ -9,6 +9,7 @@ function requirePurchaseAccountPermissions(db: AppDatabase) {
   const userId = currentUserId()
   if (userId === undefined) return // Direct calls in migrations/tests have no request context.
   assertPermission(db, userId, PERMISSION_KEYS.ACCOUNT_EDIT)
+  // Ledger-backed payments remain available without the direct-payment grant.
   assertPermission(db, userId, PERMISSION_KEYS.PURCHASE_EDIT)
 }
 export function readTrackingNumbers(db: AppDatabase, entryId: number): string[] {

@@ -25,6 +25,7 @@ import PurchasePickupPopover from '../components/purchase/PurchasePickupPopover.
 import PurchasePickupDialog from '../components/purchase/PurchasePickupDialog.vue'
 import PurchasePickupRecords from '../components/purchase/PurchasePickupRecords.vue'
 import PurchaseOrderPayPopover from '../components/purchase/PurchaseOrderPayPopover.vue'
+import PurchasePaymentStatus from '../components/purchase/PurchasePaymentStatus.vue'
 import GoodsFormModal from '../components/goods/GoodsFormModal.vue'
 import {
   draftFromItem, draftTotals, feeDraftFromPurchase, itemErrors, mergeDuplicateRows, toItemDraft, toPurchaseFeeDrafts,
@@ -95,7 +96,7 @@ const opened = computed(() => status.value === 'OPEN')
 /** 已作废：只读，不能改、不能提货付款 */
 const voided = computed(() => status.value === 'VOID')
 /** 只有「查看进货管理」权限：和作废的单一样整张只读，没有任何操作按钮（后端同样拦写接口） */
-const { canEditPurchase } = usePermissions()
+const { canEditPurchase, canPayPurchase } = usePermissions()
 const viewOnly = computed(() => voided.value || !canEditPurchase.value)
 const activeTab = ref<'detail' | 'pickups'>('detail')
 watch(() => route.params.id, () => { activeTab.value = 'detail' })
@@ -460,11 +461,12 @@ const payPopover = ref<InstanceType<typeof PurchaseOrderPayPopover> | null>(null
 const paymentOpen = ref(false)
 const paymentSaving = ref(false)
 function openPayment(event: Event) {
-  if (!order.value || blockedByWarehouse()) return
+  if (!canPayPurchase.value || !order.value || blockedByWarehouse()) return
   paymentOpen.value = true
   payPopover.value?.show(event, event.currentTarget as HTMLElement)
 }
 async function runPayment(action: () => Promise<PurchaseOrderDetail>, failTitle: string) {
+  if (!canPayPurchase.value) return
   paymentSaving.value = true
   try {
     const detail = await action()
@@ -488,13 +490,14 @@ function confirmPayCorrection(payload: PurchaseOrderPayCorrectionDraft) {
 /** 撤销付款：退回未付款，已付金额、日期、方式都清空 */
 function confirmUndoPayment() {
   const target = order.value
-  if (!target || target.payAmount <= 0 || blockedByWarehouse()) return
+  if (!canPayPurchase.value || !target || target.payAmount <= 0 || blockedByWarehouse()) return
   ask({
     header: `撤销 ${target.orderNo} 的付款？`,
     tone: 'danger',
     body: `已付 ${yuan(target.payAmount)} 将清零，付款日期、付款方式一并清空，这张单退回「未付款」。撤销会记入操作日志。`,
     acceptLabel: '撤销付款',
     onAccept: async () => {
+      if (!canPayPurchase.value) return
       paymentSaving.value = true
       try {
         absorb(await undoPurchaseOrderPayment(target.id))
@@ -619,7 +622,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <div class="po-num"><span>未结清</span><b class="tnum" :class="{ 'is-warn-text': order.unpaidAmount > 0 }">{{ yuan(order.unpaidAmount) }}</b></div>
             </div>
             <!-- 还欠钱：主按钮登记付款；结清了：描边按钮，进去更正已付 -->
-            <template v-if="canEditPurchase">
+            <template v-if="canPayPurchase">
             <Button
               v-if="order.unpaidAmount > 0 || order.payAmount <= 0" size="small"
               :disabled="warehouseMismatch" @click="openPayment"
@@ -675,7 +678,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <span v-if="status === 'DRAFT'" class="po-dot">草稿</span>
               <span v-if="voided" class="sd-pay-chip po-void-chip">已作废</span>
               <span v-if="pickState" class="po-dot" :class="pickState.tone">{{ pickState.label }}</span>
-              <span v-if="payState" class="sd-pay-chip" :class="payState.tone">{{ payState.label }}</span>
+              <PurchasePaymentStatus v-if="payState && order" :payable="order.payableAmount" :paid="order.payAmount" :recorded="order.payAmount > 0">
+                <span class="sd-pay-chip" :class="payState.tone">{{ payState.label }}</span>
+              </PurchasePaymentStatus>
             </div>
           </div>
 

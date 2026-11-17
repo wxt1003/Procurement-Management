@@ -8,7 +8,7 @@ import { computed } from 'vue'
 import { sumMoney } from '../../utils/money'
 import DailyRepaymentReconciliation from './DailyRepaymentReconciliation.vue'
 import type { DailyReport } from '../../types'
-import { UNSETTLED_VIAS, feeGroups as groupFees, otherGroups as groupOthers, isReturnNo, money, repaymentNote as noteOfRepayment, orderSeqNo, reportDateParts, totalsByVia } from './dailyReportFormat'
+import { UNSETTLED_VIAS, feeGroups as groupFees, feeMetaText, otherGroups as groupOthers, isReturnNo, money, repaymentNote as noteOfRepayment, orderSeqNo, reportDateParts, totalsByVia } from './dailyReportFormat'
 
 const props = defineProps<{
   report: DailyReport
@@ -35,8 +35,7 @@ const orderTotal = computed(() => sumMoney(props.report.orders.map(row => row.am
 const byVia = computed(() => totalsByVia(props.report))
 const otherGroups = computed(() => groupOthers(props.report))
 const feeGroups = computed(() => groupFees(props.report))
-const feeOutCount = computed(() => props.report.fees.filter(row => row.amount < 0).length)
-const feeInCount = computed(() => props.report.fees.filter(row => row.amount > 0).length)
+const feeMeta = computed(() => feeMetaText(props.report))
 const feeNet = computed(() => sumMoney(feeGroups.value.flatMap(group => group.rows.map(row => row.amount))))
 </script>
 
@@ -137,7 +136,7 @@ const feeNet = computed(() => sumMoney(feeGroups.value.flatMap(group => group.ro
     </section>
 
     <section class="dsm-sec">
-      <div class="dsm-sec-h"><h2>费用收支</h2><span class="dsm-meta">支出 {{ feeOutCount }} 笔，收入 {{ feeInCount }} 笔，成本 {{ report.costs?.length ?? 0 }} 笔</span></div>
+      <div class="dsm-sec-h"><h2>费用收支</h2><span class="dsm-meta">{{ feeMeta }}</span></div>
       <template v-for="group in feeGroups" :key="group.title">
         <div class="dsm-group">
           <span><span class="dsm-group-title">{{ group.title }}</span><span class="dsm-group-count">{{ group.rows.length }} 笔</span></span>

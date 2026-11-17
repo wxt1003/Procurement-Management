@@ -311,6 +311,7 @@ export function createAccountExpenses(deps: Deps) {
         const draft:EntryRow={...cloneValue(target),entryType:'费用',expenseSubtype:'LOGISTICS',purchaseRecordId:null,purchaseItems:[],purchasePayment:undefined,trackingNumbers:numbers,subject:formatTrackingSubject(numbers),depositId:null,linkedDeposit:undefined,debtLedgerId:null}
         if(options)options.onSave([draft]);else{const live=deps.rows.value.find(row=>row.syncKey===target.syncKey);if(!live)throw new Error('目标流水已不存在');Object.assign(live,draft);deps.changed()}
       } else {
+        if(!deps.canEditPurchase.value)throw new Error('需要编辑进货管理权限才能登记货款')
         if(!expensePendingRequest.value) {
           if(!expenseSupplier.value)throw new Error('请先选择供应商，再勾选未付款或待退款记录')
           if(!expenseSelected.value.length||expenseSelected.value.length>100)throw new Error(expenseEditing.value?'请至少保留一条调货记录；如需全部取消，请点击左下角「撤销本笔货款」':'请选择 1 至 100 条调货记录')
@@ -376,6 +377,7 @@ export function createAccountExpenses(deps: Deps) {
     } finally {expenseBusy.value=false}
   }
   async function revokeExpensePayment() {
+    if (!deps.canEditPurchase.value) { expenseError.value = '撤销货款需要编辑进货管理权限'; return }
     if(expenseBusy.value||!expenseTarget.value)return
     const target = expenseTarget.value
     if(options?.onDelete) {
@@ -396,6 +398,7 @@ export function createAccountExpenses(deps: Deps) {
   watch([expenseSupplier,expenseStatus],()=>{if(resettingFilters)return;expensePage.value=1;void loadExpenseCandidates()},{flush:'sync'})
   watch(expensePage,()=>{if(resettingFilters)return;void loadExpenseCandidates()},{flush:'sync'})
   return {
+    expenseCanEditPurchase: deps.canEditPurchase,
     expenseKind,expenseEditorVisible,expenseBusy,expenseLoading,expenseError,expenseTarget,expenseMethod,expenseTracking,expenseTrackingInput,expenseTrackingPreviewChips,
     expenseStep,expenseCandidates,expenseSelected,expenseSearch,expenseStatus,expenseSupplier,expenseSupplierSearch,
     expensePendingSwitchSupplier,expensePage,expenseCandidateTotal,expenseSuppliers,expenseSupplierSummaries,
