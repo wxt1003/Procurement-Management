@@ -12,15 +12,9 @@ import FluentIcon from './components/common/FluentIcon.vue'
 import { getAuthToken, setAuthSession } from './services/authSession'
 import { readLegacyBootstrap } from './services/legacyWindow'
 import type { User } from '../backend/models'
+import { initializeTheme } from './services/themeService'
 
-// 恢复上次的主题：命令面板切换时写入 fb_theme，但此前无人读取，刷新即丢。
-// 在 mount 前同步应用，避免先渲染浅色再跳暗色。
-// 类名固定用 'dark'——PrimeVue 的 darkModeSelector 与全站 CSS 都认这个。
-try {
-  if (localStorage.getItem('fb_theme') === 'dark') {
-    document.documentElement.classList.add('dark')
-  }
-} catch { /* localStorage 不可用时忽略，按浅色启动 */ }
+const themeReady = initializeTheme()
 
 async function startWorkspace() {
   const [{ default: App }, { default: router }] = await Promise.all([import('./App.vue'), import('./router')])
@@ -39,6 +33,7 @@ async function startWorkspace() {
   // 会先把侧边栏/顶栏渲染出来再跳登录页，看起来像闪了一下主界面。
   // 守卫不访问服务端（连接状态由登录页在后台查），所以这里不会因为网络卡住
   await Promise.all([
+    themeReady,
     installPrimeVue(app),
     router.isReady().catch(() => {}),
   ])

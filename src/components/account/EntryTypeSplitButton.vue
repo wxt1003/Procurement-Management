@@ -46,10 +46,10 @@ const expenseIcons: Record<ExpenseSubtype, IconName> = {
   DAILY: 'receipt', PURCHASE: 'link', COST: 'calculator', LOGISTICS: 'vehicle-truck',
 }
 const expenseHints: Record<ExpenseSubtype, string> = {
-  DAILY: '填写科目内容和金额',
-  PURCHASE: '关联调货，合并写入一笔流水',
-  COST: '填写成本内容和金额',
-  LOGISTICS: '弹窗登记单号，自动回填科目',
+  DAILY: '生活费、加油费等日常开销',
+  PURCHASE: '调货记录/采购单，自动修改付款状态',
+  COST: '运费/下车费等费用，记入成本项目',
+  LOGISTICS: '记入成本项目的物流费用',
 }
 const otherIcons: Partial<Record<AccountEntryType, IconName>> = { 定金: 'money', 欠款入账: 'book', 其他: 'receipt' }
 const currentSubtype = computed(() => expenseSubtypeOf({ entryType: props.type, expenseSubtype: props.expenseSubtype }))

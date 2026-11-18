@@ -19,6 +19,7 @@ import {
   type PrintOnlyInfo,
   type PrintOnlyInfoFile,
   type RemoteConfigState,
+  type WindowTheme,
 } from './remoteConfigContract'
 
 const bridge: DesktopBridge = {
@@ -40,6 +41,8 @@ const bridge: DesktopBridge = {
   isWindowMaximized: () => ipcRenderer.invoke(WINDOW_CONTROL_CHANNELS.isMaximized) as Promise<boolean>,
   setWindowSize: (width: number, height: number) =>
     ipcRenderer.invoke(WINDOW_CONTROL_CHANNELS.setSize, width, height) as Promise<void>,
+  setWindowTheme: (theme: WindowTheme) =>
+    ipcRenderer.invoke(WINDOW_CONTROL_CHANNELS.setTheme, theme) as Promise<void>,
   listPrinters: () => ipcRenderer.invoke(PRINT_CHANNELS.printers) as Promise<DesktopPrinter[]>,
   printSilently: (html: string, deviceName: string, size: PrintPageSize) =>
     ipcRenderer.invoke(PRINT_CHANNELS.silent, html, deviceName, size) as Promise<void>,

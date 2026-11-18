@@ -19,6 +19,7 @@
     "@primevue/themes": "^4.5.4",
     "better-sqlite3": "12.9.0",
     "echarts": "^6.1.0",
+    "koffi": "^3.3.8",
     "primevue": "^4.5.5",
     "sortablejs": "^1.15.7",
     "vue": "^3.4.21",

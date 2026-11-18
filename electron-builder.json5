@@ -3,6 +3,10 @@
   "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
   "appId": "com.cqtile.sys",
   "asar": true,
+  "asarUnpack": [
+    "**/node_modules/koffi/**/*",
+    "**/node_modules/@koromix/**/*"
+  ],
   "productName": "AIO DataCenter",
   "directories": {
     "output": "release/${version}"

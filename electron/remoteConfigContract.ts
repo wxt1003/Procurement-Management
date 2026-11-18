@@ -38,7 +38,10 @@ export const WINDOW_CONTROL_CHANNELS = {
   isMaximized: 'window-control:is-maximized',
   onMaximizeChange: 'window-control:maximize-change',
   setSize: 'window-control:set-size',
+  setTheme: 'window-control:set-theme',
 } as const
+
+export type WindowTheme = 'light' | 'dark'
 
 /**
  * 打印（2026-10-10）：针式打印四联静默打印、四联版式导出 JPG、现有 A4 / A5 版式导出 PDF。
@@ -210,6 +213,7 @@ export interface DesktopBridge {
   isWindowMaximized?(): Promise<boolean>
   onWindowMaximizeChange?(callback: (isMaximized: boolean) => void): () => void
   setWindowSize?(width: number, height: number): Promise<void>
+  setWindowTheme?(theme: WindowTheme): Promise<void>
   /** 本机打印机列表 */
   listPrinters?(): Promise<DesktopPrinter[]>
   /** 按纸张尺寸、无边距、不缩放，直接送到指定打印机（不弹系统对话框）。deviceName 为空 = 系统默认打印机 */

@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import type { IconName } from '../common/icons'
 import { isPrintOnlyMode, setPrintOnlyMode } from '../../services/printOnlyMode'
+import { toggleTheme } from '../../services/themeService'
 
 const props = withDefaults(defineProps<{
   visible: boolean
@@ -56,9 +57,7 @@ const DEFAULT_COMMANDS: CommandItem[] = [
     icon: 'dark-theme', 
     badge: 'Theme',
     action: () => {
-      document.documentElement.classList.toggle('dark')
-      const isDark = document.documentElement.classList.contains('dark')
-      localStorage.setItem('fb_theme', isDark ? 'dark' : 'light')
+      void toggleTheme()
     }
   },
 ]

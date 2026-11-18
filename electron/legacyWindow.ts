@@ -12,6 +12,7 @@
  *   只认主窗口发来的「打开」、只回给浮窗自己的「取会话」。
  */
 import { app, BrowserWindow, ipcMain, screen, type Rectangle } from 'electron'
+import { applyWindowTheme, windowBackgroundColor } from './windowTheme'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -146,12 +147,14 @@ export function registerLegacyWindowIpc(options: LegacyWindowOptions) {
       icon: options.icon,
       show: false,
       frame: false,
+      backgroundColor: windowBackgroundColor(),
       minimizable: false,
       fullscreenable: false,
       autoHideMenuBar: true,
       webPreferences: { preload: options.preload, contextIsolation: true, nodeIntegration: false },
     })
     legacy = target
+    applyWindowTheme(target)
     // 标题固定，不跟页面的 <title> 变
     target.on('page-title-updated', e => e.preventDefault())
     target.once('ready-to-show', () => { target.show(); notifyMain('shown') })

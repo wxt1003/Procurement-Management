@@ -19,6 +19,7 @@ import { registerPrintIpc } from './printIpc'
 import { readPrintOnlyInfoFile, savePrintOnlyInfoFile } from './printOnlyInfoFile'
 import { registerLegacyWindowIpc } from './legacyWindow'
 import { launchPendingInstaller, registerClientUpdateIpc, resolveUpdatesDir } from './clientUpdater'
+import { applyWindowTheme, initializeWindowTheme, registerWindowThemeIpc, windowBackgroundColor } from './windowTheme'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -46,6 +47,7 @@ function createWindow() {
     show: false,
     title: 'AIO DataCenter',
     frame: false,
+    backgroundColor: windowBackgroundColor(),
     icon: appIconPath(),
     webPreferences: {
       preload: preloadPath(),
@@ -53,6 +55,8 @@ function createWindow() {
       nodeIntegration: false,
     },
   })
+
+  applyWindowTheme(win)
 
   win.on('maximize', () => {
     win?.webContents.send(WINDOW_CONTROL_CHANNELS.onMaximizeChange, true)
@@ -304,6 +308,7 @@ function registerBackupDirIpc() {
 }
 
 function registerWindowControlIpc() {
+  registerWindowThemeIpc()
   ipcMain.handle(WINDOW_CONTROL_CHANNELS.minimize, () => {
     win?.minimize()
   })
@@ -395,6 +400,7 @@ function migrateDbLocation(targetPath: string) {
 
 app.whenReady().then(async () => {
   try {
+    initializeWindowTheme()
     // 窗口只和进销存服务通信（本机、局域网或组网 100.64.x.x），外网请求都在后端 Node 里发，
     // 用不着系统代理。以前跟着系统代理走：电脑上开着翻墙软件时，组网地址被送进代理，远程连接超时
     await session.defaultSession.setProxy({ mode: 'direct' })
