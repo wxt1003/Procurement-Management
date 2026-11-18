@@ -11,6 +11,7 @@ import {
   searchLegacyGoods,
 } from '../db/lk361History'
 import type { RouteDef } from '../router'
+import { listRelatedBills, type RelatedBillQuery } from '../db/relatedBills'
 
 const matchOf = (query: (name: string) => string | null) => ({
   phone: query('phone') ?? '',
@@ -19,6 +20,24 @@ const matchOf = (query: (name: string) => string | null) => ({
 })
 
 export const legacyRoutes: RouteDef[] = [
+  {
+    method: 'GET', path: '/api/related-bills', auth: 'user',
+    handler: ({ db, context, query }) => listRelatedBills(db, context.dbPath, {
+      ...matchOf(query),
+      customerId: Number(query('customerId')) || 0,
+      ledgerId: Number(query('ledgerId')) || 0,
+      warehouseId: Number(query('warehouseId')) || 0,
+      excludeOrderId: Number(query('excludeOrderId')) || 0,
+      isWalkIn: query('isWalkIn') === '1',
+      scope: query('scope') === 'customer' ? 'customer' : 'address',
+      manual: query('manual') === '1',
+      source: (query('source') || 'all') as RelatedBillQuery['source'],
+      segment: (query('segment') || '') as RelatedBillQuery['segment'],
+      from: query('from') || '', to: query('to') || '', search: query('search') || '',
+      showRed: query('showRed') === '1', includeInactive: query('includeInactive') === '1',
+      page: Number(query('page')) || 1, pageSize: Number(query('pageSize')) || 25,
+    }),
+  },
   { method: 'GET', path: '/api/legacy/status', auth: 'user', handler: ({ context }) => getLegacyStatus(context.dbPath) },
   {
     method: 'GET', path: '/api/legacy/bills', auth: 'user',

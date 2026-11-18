@@ -52,6 +52,10 @@ async function main() {
     const stats = await readOk(await fetch(`${base}/api/sales-orders/stats`, { headers: adminHeaders }), 'stats 路由')
     assert.equal(stats.data.monthOrders, 0, 'stats 必须排在 /api/sales-orders/:id 之前')
     assert.equal(stats.data.draftCount, 0)
+    const related = await readOk(await fetch(`${base}/api/related-bills?phone=13883660319&isWalkIn=1`, { headers: adminHeaders }), '相关单据路由')
+    assert.equal(related.data.total, 0)
+    assert.deepEqual(related.data.sourceCounts, { all: 0, current: 0, legacy: 0 })
+    assert.equal(related.data.legacyAvailable, false)
 
     const emptySearch = await readOk(
       await fetch(`${base}/api/sales-orders/goods?code=84301`, { headers: adminHeaders }),

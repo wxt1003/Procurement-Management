@@ -1,0 +1,604 @@
+.rb {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-base);
+  font-size: var(--fui-fs-base);
+  -webkit-font-smoothing: antialiased;
+}
+
+.sp { flex: 1; }
+.tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+
+/* ── 窗口标题栏 ── */
+.rb-title {
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 16px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  user-select: none;
+  -webkit-app-region: drag;
+}
+.rb-title-icon { flex-shrink: 0; color: var(--fui-text-3); }
+.rb-title-name { flex-shrink: 0; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-1); }
+.rb-title-sep { flex-shrink: 0; color: var(--fui-text-disabled); font-size: var(--fui-fs-sm); }
+.rb-who {
+  min-width: 0;
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rb-controls { display: flex; align-self: stretch; -webkit-app-region: no-drag; }
+.rb-controls button {
+  width: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--fui-text-3);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.rb-controls button:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.rb-controls button:last-child:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+
+/* ── 当前单据上下文（白底 + 细分割线，不铺多余底色） ── */
+.rb-context {
+  padding: 12px 16px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  flex-shrink: 0;
+}
+.rb-context-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rb-subject {
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  letter-spacing: -0.1px;
+}
+.rb-context-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.rb-follow {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-2);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.rb-follow input { margin: 0; accent-color: var(--fui-brand); cursor: pointer; }
+.rb-vsep { width: 1px; height: 12px; background: var(--fui-stroke-2); flex-shrink: 0; }
+
+.rb-context-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+  font-size: var(--fui-fs-sm);
+  line-height: 1.5;
+  color: var(--fui-text-2);
+  overflow-wrap: anywhere;
+}
+.rb-ctx-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.rb-ctx-item svg {
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--fui-text-3);
+}
+.rb-ctx-item.is-empty { color: var(--fui-text-3); }
+
+.rb-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+.rb-scope-hint { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.rb-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2);
+}
+.rb-seg button {
+  border: 1px solid transparent;
+  padding: 0 10px;
+  height: 24px;
+  color: var(--fui-text-3);
+  background: transparent;
+  font: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  border-radius: var(--fui-radius-sm);
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+.rb-seg button:hover { color: var(--fui-text-1); }
+.rb-seg button[aria-pressed="true"] {
+  color: var(--fui-text-1);
+  background: var(--fui-neutral-bg-1);
+  border-color: var(--fui-stroke-2);
+  font-weight: 600;
+}
+
+.link {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  min-height: 24px;
+  border-radius: var(--fui-radius-sm);
+  font: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  color: var(--fui-brand);
+  cursor: pointer;
+}
+.link:hover { text-decoration: underline; }
+
+/* ── 上下文变化提示条（左侧警示细线，白底克制展示） ── */
+.rb-pending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 16px;
+  font-size: var(--fui-fs-xs);
+  background: var(--fui-neutral-bg-1);
+  border-left: 3px solid var(--fui-warning-fg);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-1);
+  flex-shrink: 0;
+}
+.rb-pending-icon { flex-shrink: 0; color: var(--fui-warning-fg); }
+.rb-pending span { flex: 1; line-height: 1.5; }
+.rb-pending button,
+.rb-empty button {
+  border: 1px solid var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  padding: 0 10px;
+  height: 26px;
+  border-radius: var(--fui-radius-md);
+  font: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.rb-pending button:hover,
+.rb-empty button:hover { background: var(--fui-neutral-hover); border-color: var(--fui-text-3); }
+
+/* ── 一级页签（参照 ERPNext / sales-doc.css Form Tabs） ── */
+.rb-tabs {
+  display: flex;
+  gap: 24px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  flex-shrink: 0;
+}
+.rb-tabs button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fui-text-3);
+  font: inherit;
+  font-size: var(--fui-fs-base);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+.rb-tabs button:hover { color: var(--fui-text-1); }
+.rb-tabs button[aria-pressed="true"] { color: var(--fui-text-1); font-weight: 600; }
+.rb-tabs button[aria-pressed="true"]::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--fui-brand);
+}
+.rb-tab-count {
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  color: var(--fui-text-3);
+}
+.rb-tabs button[aria-pressed="true"] .rb-tab-count { color: var(--fui-brand); }
+.rb-tabs small { font-size: var(--fui-fs-xs); color: var(--fui-text-3); font-weight: 400; }
+
+/* ── 二级来源切换 + 筛选栏 ── */
+.rb-toolbar {
+  border-bottom: 1px solid var(--fui-stroke-2);
+  flex-shrink: 0;
+}
+.rb-sources {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 16px 0;
+}
+.rb-sources button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-3);
+  font: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+.rb-sources button:hover { color: var(--fui-text-1); background: var(--fui-neutral-hover); }
+.rb-sources button[aria-pressed="true"] {
+  border-color: var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-weight: 600;
+}
+.rb-sources span { color: var(--fui-text-3); font-weight: 400; }
+
+.rb-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 16px 10px;
+  font-size: var(--fui-fs-sm);
+}
+.rb-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.rb-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rb-filter-lbl {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
+.rb-filters select {
+  height: 28px;
+  padding: 0 8px;
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  cursor: pointer;
+  outline: none;
+  transition: border-color 120ms ease;
+}
+.rb-filters select:hover { border-color: var(--fui-stroke-1); }
+.rb-filters select:focus { border-color: var(--fui-stroke-focus-1); }
+
+.rb-more { position: relative; margin-left: auto; }
+.rb-more summary {
+  list-style: none;
+  cursor: pointer;
+  height: 28px;
+  padding: 0 8px;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-2);
+  font-size: var(--fui-fs-sm);
+  user-select: none;
+}
+.rb-more summary::-webkit-details-marker { display: none; }
+.rb-more summary:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.rb-more[open] summary { border-color: var(--fui-stroke-2); color: var(--fui-text-1); }
+.rb-more[open] summary svg { transform: rotate(180deg); }
+.rb-more summary svg { transition: transform 120ms ease; color: var(--fui-text-3); }
+.rb-more-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-brand);
+}
+.rb-more-pop {
+  position: absolute;
+  z-index: 4;
+  right: 0;
+  top: calc(100% + 4px);
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  box-shadow: var(--fui-shadow-flyout);
+  border-radius: var(--fui-radius-lg);
+  padding: 6px 10px;
+  min-width: 176px;
+}
+.rb-more-pop label {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rb-more-pop label:hover { color: var(--fui-text-1); }
+.rb-more-pop input { margin: 0; accent-color: var(--fui-brand); cursor: pointer; }
+
+.rb-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-3);
+  transition: border-color 120ms ease;
+}
+.rb-search:hover { border-color: var(--fui-stroke-1); }
+.rb-search:focus-within { border-color: var(--fui-stroke-focus-1); }
+.rb-search-icon { flex-shrink: 0; }
+.rb-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-1);
+  outline: none;
+}
+.rb-search input::placeholder { color: var(--fui-text-disabled); }
+.rb-search input:focus-visible { outline: none; }
+
+/* ── 单据列表 & 详情容器 ── */
+.rb-list,
+.rb-detail {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.rb-card {
+  display: block;
+  text-align: left;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  background: transparent;
+  color: var(--fui-text-1);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 100ms ease;
+}
+.rb-card:hover { background: var(--fui-neutral-hover); }
+.rb-card.is-muted .rb-card-code,
+.rb-card.is-muted .rb-card-amt { color: var(--fui-text-3); }
+
+.rb-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.rb-card-code {
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  overflow-wrap: anywhere;
+}
+.rb-card-head time {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+/* 极简状态标记：去掉大面积色块，用细线描边或小圆点表达语义 */
+.source,
+.status,
+.hit {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  font-size: var(--fui-fs-xs);
+  line-height: 16px;
+  white-space: nowrap;
+}
+.source.current { border-color: var(--fui-brand-border); color: var(--fui-brand); font-weight: 500; }
+.source.legacy { border-color: var(--fui-stroke-2); color: var(--fui-text-3); }
+.status { color: var(--fui-text-3); }
+.status.is-danger { border-color: var(--fui-danger-stroke); color: var(--fui-danger-fg); }
+
+.type {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  color: var(--fui-text-2);
+  white-space: nowrap;
+}
+.type::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fui-text-3);
+  flex-shrink: 0;
+}
+.type.out { color: var(--fui-info-fg); }
+.type.out::before { background: var(--fui-info-fg); }
+.type.ret { color: var(--fui-warning-fg); }
+.type.ret::before { background: var(--fui-warning-fg); }
+.type.exchange { color: var(--fui-text-2); }
+.type.exchange::before { background: var(--fui-text-3); }
+
+.rb-card-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+}
+.rb-card-contact { font-weight: 500; color: var(--fui-text-1); }
+.rb-card-phone { color: var(--fui-text-2); }
+.rb-card-hits { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.hit {
+  border-color: var(--fui-stroke-subtle);
+  color: var(--fui-text-3);
+}
+
+.rb-card-addr,
+.rb-card-remark {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fui-fs-xs);
+  line-height: 1.45;
+  color: var(--fui-text-3);
+  overflow-wrap: anywhere;
+}
+.rb-card-addr.is-empty { color: var(--fui-text-disabled); }
+.rb-card-remark { color: var(--fui-text-2); }
+
+.rb-card-goods {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 6px;
+}
+.rb-card-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+}
+.rb-card-amt {
+  text-align: right;
+  white-space: nowrap;
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+.rb-card-amt.is-neg { color: var(--fui-danger-fg); }
+
+/* ── 详情页顶部来源栏 ── */
+.rb-detail-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  flex-shrink: 0;
+}
+.rb-orig-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fui-brand);
+  font-weight: 500;
+  text-decoration: none;
+}
+.rb-orig-link:hover { text-decoration: underline; }
+
+/* ── 空状态与底栏 ── */
+.rb-empty {
+  padding: 32px 16px;
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-sm);
+  text-align: center;
+  line-height: 1.7;
+}
+.rb-empty.is-error { color: var(--fui-danger-fg); }
+.rb-empty strong {
+  display: block;
+  color: var(--fui-text-1);
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
+}
+.rb-empty p { margin: 4px 0 12px; }
+.rb-empty button { display: block; margin: 12px auto 0; }
+
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  flex-shrink: 0;
+}
+
+:where(button, input, select, summary, a):focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .rb-card-head time { margin-left: 0; }
+  .rb-scope-hint { width: 100%; }
+}
+
+@media (pointer: coarse) {
+  :where(button, select, summary) { min-height: 44px; }
+}

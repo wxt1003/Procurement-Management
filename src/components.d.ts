@@ -132,6 +132,7 @@ declare module 'vue' {
     PurchaseWorkspace: typeof import('./components/PurchaseWorkspace.vue')['default']
     QuickCustomerDialog: typeof import('./components/customer/QuickCustomerDialog.vue')['default']
     QuotePrintSheet: typeof import('./components/quote/QuotePrintSheet.vue')['default']
+    RelatedSalesDetail: typeof import('./components/legacy/RelatedSalesDetail.vue')['default']
     RemoteConnectionPanel: typeof import('./components/settings/RemoteConnectionPanel.vue')['default']
     RemoteConnectionSection: typeof import('./components/settings/RemoteConnectionSection.vue')['default']
     ResetPasswordModal: typeof import('./components/user/ResetPasswordModal.vue')['default']

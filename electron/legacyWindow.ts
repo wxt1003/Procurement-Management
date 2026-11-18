@@ -77,6 +77,11 @@ function readContext(raw: unknown): LegacyWindowContext {
     ? value.goodsIds.map(Number).filter(id => Number.isInteger(id) && id > 0).slice(0, 200)
     : []
   return {
+    customerId: Number(value.customerId) || 0,
+    ledgerId: Number(value.ledgerId) || 0,
+    warehouseId: Number(value.warehouseId) || 0,
+    excludeOrderId: Number(value.excludeOrderId) || 0,
+    isWalkIn: value.isWalkIn === true,
     phone: text(value.phone, 60),
     addr: text(value.addr),
     cust: text(value.cust),
@@ -91,9 +96,10 @@ function readContext(raw: unknown): LegacyWindowContext {
 /** 第一次加载时把条件放进路由，免得窗口先闪一下「全部单据」 */
 function contextHash(context: LegacyWindowContext) {
   const params = new URLSearchParams()
-  for (const key of ['phone', 'addr', 'cust', 'label', 'tab'] as const) {
+  for (const key of ['phone', 'addr', 'cust', 'label', 'tab', 'customerId', 'ledgerId', 'warehouseId', 'excludeOrderId'] as const) {
     if (context[key]) params.set(key, String(context[key]))
   }
+  if (context.isWalkIn) params.set('isWalkIn', '1')
   if (context.goodsIds?.length) params.set('goodsIds', context.goodsIds.join(','))
   if (context.goodsId) params.set('goodsId', String(context.goodsId))
   const query = params.toString()
@@ -136,7 +142,7 @@ export function registerLegacyWindowIpc(options: LegacyWindowOptions) {
       minWidth: MIN_WIDTH,
       minHeight: MIN_HEIGHT,
       parent: main ?? undefined,
-      title: '老系统单据（来肯云商 · 只读）',
+      title: '相关单据',
       icon: options.icon,
       show: false,
       frame: false,

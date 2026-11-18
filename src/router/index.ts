@@ -32,6 +32,7 @@ const DebtCustomerLedgersView = () => import('../views/debt/CustomerLedgersView.
 const DebtCustomerProfileView = () => import('../views/debt/CustomerProfileView.vue')
 
 const LegacyBillsView = () => import('../views/LegacyBillsView.vue')
+const RelatedBillsView = () => import('../views/RelatedBillsView.vue')
 
 const LoginView = () => import('../views/LoginView.vue')
 const SetupView = () => import('../views/SetupView.vue')
@@ -225,9 +226,8 @@ const routes = [
   },
   {
     path: '/legacy-window',
-    component: LegacyBillsView,
-    props: { compact: true },
-    meta: { title: '老系统单据', navKey: 'legacy-bills', bare: true },
+    component: RelatedBillsView,
+    meta: { title: '相关单据', navKey: 'legacy-bills', bare: true },
   },
   // 不认识的地址回首页，不再显示空白页
   { path: '/:pathMatch(.*)*', redirect: '/analytics' },

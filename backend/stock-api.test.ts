@@ -220,6 +220,7 @@ async function main() {
     const staffValues = await readOk(await fetch(`${base}/api/stock/balances?includeValue=true&groupBy=goods&page=1&pageSize=1`, { headers: staffHeaders }), '无成本权限看金额')
     assert.equal(staffValues.data.summary.valueCents, null, '筛选合计必须在 HTTP 出口脱敏')
     for (const row of staffValues.data.rows) {
+      assert.equal(row.averageUnitCostCents, null, '单位成本不能泄露')
       assert.equal(row.valueCents, null, '行金额不能泄露')
       assert.ok(row.locationValues.every((split: { valueCents: unknown }) => split.valueCents === null), '库位金额也必须脱敏')
     }

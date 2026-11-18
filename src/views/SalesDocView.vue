@@ -419,9 +419,11 @@ const customerOptions = computed(() => customers.value.map(c => ({
 })))
 const selectedCustomer = computed(() => customers.value.find(c => c.id === form.customerId) ?? null)
 
-/* ── 老系统（lk361）单据：按这张单的收货电话 / 地址 / 客户匹配，见 LegacyMatchButton ── */
+/* ── 相关单据：同一地址账本 / 收货电话 / 地址，浮窗内可扩大到整个客户 ── */
 const legacyButtonRef = ref<InstanceType<typeof LegacyMatchButton> | null>(null)
 const legacyEditMatch = computed(() => ({
+  customerId: form.customerId, ledgerId: form.ledgerId, warehouseId: form.warehouseId,
+  excludeOrderId: order.value?.id, isWalkIn: isWalkIn.value,
   phone: form.recipientPhone,
   addr: isWalkIn.value ? form.address : (selectedLedger.value?.address ?? ''),
   cust: isWalkIn.value ? '' : (selectedCustomer.value?.name ?? ''),
@@ -432,6 +434,8 @@ const legacyViewMatch = computed(() => {
   const target = order.value
   if (!target) return {}
   return {
+    customerId: target.customerId, ledgerId: target.ledgerId, warehouseId: target.warehouseId,
+    excludeOrderId: target.id, isWalkIn: target.isWalkIn,
     phone: target.recipientPhone,
     addr: target.address,
     cust: target.isWalkIn ? '' : target.customerName,
@@ -1775,7 +1779,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
  */
 .sd-rows-scroll { max-height: max(240px, calc(100vh - 460px)); overflow-y: auto; }
 .sd-rows-scroll .sd-table th { position: sticky; top: 0; z-index: 1; }
-/* 收货电话下面的「老系统 N 张」；本门店没有老系统数据时按钮不渲染，这一格不占高度 */
+/* 收货电话下面的相关单据入口及来源张数；无历史库也能查询本系统 */
 .sd-legacy { display: flex; }
 .sd-legacy:empty { display: none; }
 .sd-val-legacy { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

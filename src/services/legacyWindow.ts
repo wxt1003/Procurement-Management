@@ -10,6 +10,16 @@ import { getAuthToken, getAuthUser } from './authSession'
 
 export type { LegacyWindowContext, LegacyWindowVisibility }
 
+/** 路由会把未传 ID 还原成 0；IPC / 自动推送可能仍为 undefined，身份比较须统一。 */
+export function legacyContextIdentityKey(context: LegacyWindowContext) {
+  return JSON.stringify([
+    context.phone ?? '', context.addr ?? '', context.cust ?? '',
+    Number(context.customerId) || 0, Number(context.ledgerId) || 0,
+    Number(context.warehouseId) || 0, Number(context.excludeOrderId) || 0,
+    Boolean(context.isWalkIn),
+  ])
+}
+
 const CHANNEL = 'lk361-legacy-window'
 const WINDOW_NAME = 'lk361-legacy'
 let seq = 0
@@ -20,9 +30,10 @@ function browserChannel() {
 
 export function contextToQuery(context: LegacyWindowContext) {
   const query: Record<string, string> = {}
-  for (const key of ['phone', 'addr', 'cust', 'label', 'tab'] as const) {
+  for (const key of ['phone', 'addr', 'cust', 'label', 'tab', 'customerId', 'ledgerId', 'warehouseId', 'excludeOrderId'] as const) {
     if (context[key]) query[key] = String(context[key])
   }
+  if (context.isWalkIn) query.isWalkIn = '1'
   if (context.goodsIds?.length) query.goodsIds = context.goodsIds.join(',')
   if (context.goodsId) query.goodsId = String(context.goodsId)
   return query
@@ -31,6 +42,11 @@ export function contextToQuery(context: LegacyWindowContext) {
 export function contextFromQuery(query: Record<string, unknown>): LegacyWindowContext {
   const text = (value: unknown) => (typeof value === 'string' ? value : '')
   return {
+    customerId: Number(query.customerId) || 0,
+    ledgerId: Number(query.ledgerId) || 0,
+    warehouseId: Number(query.warehouseId) || 0,
+    excludeOrderId: Number(query.excludeOrderId) || 0,
+    isWalkIn: query.isWalkIn === '1',
     phone: text(query.phone),
     addr: text(query.addr),
     cust: text(query.cust),

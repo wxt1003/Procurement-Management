@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { dropdownLayer } from './dropdownLayer'
 
 const props = withDefaults(defineProps<{
   modelValue: string | null | undefined
@@ -63,7 +64,7 @@ function updateDropdownPosition() {
     width: `${Math.round(rect.width)}px`,
     minWidth: '180px',
     maxHeight: `${Math.max(140, Math.round(maxHeight))}px`,
-    zIndex: '12000',
+    zIndex: dropdownLayer(containerRef.value),
   }
 }
 

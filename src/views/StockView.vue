@@ -183,8 +183,8 @@ const netProfitCents = computed(() =>
 function formatQty(value: number) {
   return roundQty(value).toLocaleString('zh-CN')
 }
-function formatYuan(cents: number) {
-  const text = (Math.abs(cents) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+function formatYuan(cents: number, maximumFractionDigits = 2) {
+  const text = (Math.abs(cents) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits })
   return `${cents < 0 ? '−' : ''}¥${text}`
 }
 
@@ -265,6 +265,7 @@ const {
 
 const balanceErrorText = computed(() => errMsg(balanceLoadError.value, '加载库存数据失败'))
 const amountTooltip = '结存 × 批次加权平均入库成本；负库存以负金额计入。与库存健康的正库存估值口径不同'
+const unitCostTooltip = '批次加权平均入库单位成本。编号汇总按各批次结存加权；缺成本、结存为零或含正负结存的汇总显示「—」'
 function valueText(cents: number | null | undefined) {
   return cents == null ? '—' : formatYuan(cents)
 }
@@ -351,6 +352,18 @@ interface BalanceGroup {
   idleDays: number | null
   updatedAt: string
   value: StockValueSummary
+  averageUnitCostCents: number | null
+}
+
+function averageGroupUnitCost(cells: StockBalance[], qty: number): number | null {
+  if (qty === 0) return null
+  let weightedCost = 0
+  for (const cell of cells) {
+    if (cell.qty === 0) continue
+    if (cell.averageUnitCostCents == null || Math.sign(cell.qty) !== Math.sign(qty)) return null
+    weightedCost += cell.qty * cell.averageUnitCostCents
+  }
+  return weightedCost / qty
 }
 
 const groups = computed<BalanceGroup[]>(() => {
@@ -363,11 +376,12 @@ const groups = computed<BalanceGroup[]>(() => {
   return [...map.entries()].map(([goodsId, cells]) => {
     const colorCount = new Set(cells.map(c => c.colorCode)).size
     const activeColors = [...new Set(cells.filter(c => c.qty !== 0).map(c => c.colorCode))]
+    const qty = roundQty(cells.reduce((sum, c) => sum + c.qty, 0))
     return {
       goodsId,
       first: cells[0],
       cells,
-      qty: roundQty(cells.reduce((sum, c) => sum + c.qty, 0)),
+      qty,
       colorCount,
       activeColors,
       soldOutColorCount: colorCount - activeColors.length,
@@ -380,6 +394,7 @@ const groups = computed<BalanceGroup[]>(() => {
       ),
       updatedAt: cells.reduce((max, c) => (c.updatedAt > max ? c.updatedAt : max), ''),
       value: summarizeStockValues(cells),
+      averageUnitCostCents: averageGroupUnitCost(cells, qty),
     }
   })
 })
@@ -407,6 +422,10 @@ function packText(row: StockBalance, qty: number) {
 
 function costText(row: StockBalance) {
   return row.lastCostCents == null ? '—' : `¥${(row.lastCostCents / 100).toFixed(2)}`
+}
+
+function unitCostText(cents: number | null | undefined) {
+  return cents == null ? '—' : formatYuan(cents, 4)
 }
 
 /* ── 禁用 / 启用批次 ── */
@@ -830,7 +849,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           </span>
         </header>
 
-        <div class="sk-scroll">
+        <div class="sk-scroll" tabindex="0" role="region" aria-label="库存台账">
           <div v-if="loading" class="sk-empty">
             <FluentIcon name="sync" :size="24" class="spin" />
             <span>正在加载库存数据...</span>
@@ -889,6 +908,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                 <th v-if="canViewCost" style="width: 110px" class="num" title="最近一笔入库成本，仅供参考，不参与计算">
                   最近进价<span class="hint">参考</span>
                 </th>
+                <th v-if="canViewCost" scope="col" class="num nowrap" style="width: 110px" :title="unitCostTooltip">成本单价</th>
                 <th v-if="canViewCost" class="num sk-value-col" :title="amountTooltip">库存金额</th>
                 <th style="width: 150px">最后变动</th>
                 <th v-if="showActions" style="width: 56px" class="ctr">操作</th>
@@ -937,6 +957,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   <td class="num muted">{{ packText(group.first, group.first.qty) }}</td>
                   <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(group.first.idleDays) }}</td>
                   <td v-if="canViewCost" class="num" :class="{ muted: group.first.lastCostCents == null }">{{ costText(group.first) }}</td>
+                  <td v-if="canViewCost" class="num nowrap" :class="{ muted: group.first.averageUnitCostCents == null }">{{ unitCostText(group.first.averageUnitCostCents) }}</td>
                   <td v-if="canViewCost" class="num sk-value-col">
                     <StockValueCell :value-cents="group.first.valueCents" :missing-rows="group.first.qty !== 0 && group.first.valueCents == null ? 1 : 0" />
                   </td>
@@ -1009,6 +1030,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                     <td class="num muted">{{ packText(group.first, group.qty) }}</td>
                     <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(group.idleDays) }}</td>
                     <td v-if="canViewCost"></td>
+                    <td v-if="canViewCost" class="num nowrap" :class="{ muted: group.averageUnitCostCents == null }">{{ unitCostText(group.averageUnitCostCents) }}</td>
                     <td v-if="canViewCost" class="num sk-value-col">
                       <StockValueCell :value-cents="group.value.valueCents" :missing-rows="group.value.costMissingRows" />
                     </td>
@@ -1060,6 +1082,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       <td class="num muted">{{ packText(cell, cell.qty) }}</td>
                       <td v-if="showIdle" class="num tnum sk-idle">{{ idleText(cell.idleDays) }}</td>
                       <td v-if="canViewCost" class="num" :class="{ muted: cell.lastCostCents == null }">{{ costText(cell) }}</td>
+                      <td v-if="canViewCost" class="num nowrap" :class="{ muted: cell.averageUnitCostCents == null }">{{ unitCostText(cell.averageUnitCostCents) }}</td>
                       <td v-if="canViewCost" class="num sk-value-col">
                         <StockValueCell :value-cents="cell.valueCents" :missing-rows="cell.qty !== 0 && cell.valueCents == null ? 1 : 0" />
                       </td>

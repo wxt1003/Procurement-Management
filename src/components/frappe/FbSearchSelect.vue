@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import type { IconName } from '../common/icons'
+import { dropdownLayer } from './dropdownLayer'
 
 /**
  * keywords：只参与搜索、不显示的文字（比如另一个电话）。
@@ -123,7 +124,7 @@ function updateDropdownPosition() {
     width: `${Math.round(rect.width)}px`,
     minWidth: '220px',
     maxHeight: `${Math.max(160, Math.round(maxHeight))}px`,
-    zIndex: '12000',
+    zIndex: dropdownLayer(containerRef.value),
   }
 }
 

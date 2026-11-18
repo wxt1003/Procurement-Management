@@ -3,29 +3,67 @@
  * 原型：specs/002-inventory/prototypes/legacy-bills.html
  */
 
-/* 单据类型：出库蓝、退货橙、进货绿，其余灰 */
+/* 单据类型：极简圆点 + 文字，不铺大面积底色 */
 .lg-type {
-  display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
-  border-radius: var(--fui-radius-sm); border: 1px solid transparent;
-  font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  color: var(--fui-text-2);
+  white-space: nowrap;
 }
-.lg-type.is-out { background: var(--fui-info-bg); color: var(--fui-info-fg); border-color: var(--fui-info-stroke); }
-.lg-type.is-ret { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
-.lg-type.is-in { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
-.lg-type.is-other { background: var(--fui-neutral-bg-3); color: var(--fui-text-2); border-color: var(--fui-stroke-2); }
+.lg-type::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.lg-type.is-out { color: var(--fui-info-fg); }
+.lg-type.is-ret { color: var(--fui-warning-fg); }
+.lg-type.is-in { color: var(--fui-success-fg); }
+.lg-type.is-other { color: var(--fui-text-2); }
+.lg-type.is-other::before { background: var(--fui-text-3); }
+
 .lg-red {
-  display: inline-flex; align-items: center; height: 20px; padding: 0 6px; margin-left: 4px;
-  border-radius: var(--fui-radius-sm); border: 1px solid var(--fui-danger-stroke);
-  background: var(--fui-danger-bg); color: var(--fui-danger-fg);
-  font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  margin-left: 4px;
+  border-radius: var(--fui-radius-sm);
+  border: 1px solid var(--fui-danger-stroke);
+  background: transparent;
+  color: var(--fui-danger-fg);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
 }
+
 /* 命中了哪一项匹配（电话 / 地址 / 客户） */
 .lg-hit {
-  display: inline-flex; align-items: center; height: 16px; padding: 0 4px;
-  border-radius: var(--fui-radius-sm); background: var(--fui-brand-subtle); color: var(--fui-brand);
-  font-size: var(--fui-fs-xs); white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--fui-radius-sm);
+  border: 1px solid var(--fui-brand-border);
+  background: transparent;
+  color: var(--fui-brand);
+  font-size: var(--fui-fs-xs);
+  line-height: 16px;
+  white-space: nowrap;
 }
+
 .lg-muted { color: var(--fui-text-3); }
-.lg-num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lg-num {
+  text-align: right;
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .lg-neg { color: var(--fui-danger-fg); }
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }

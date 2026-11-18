@@ -3,10 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>老系统单据查询 · demo v1</title>
+<title>老系统单据 / 相关单据 · demo v2</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="../../../src/styles/fluent-tokens.css">
 <link rel="stylesheet" href="shared.css">
 <script src="legacy-bills-data.js"></script>
+<script src="legacy-bills-related.js"></script>
 <style>
 /* ── 原型顶栏里的角色切换 ───────────────────────────────── */
 .pt-role { display: flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
@@ -178,12 +180,13 @@ tr.mine td { background: var(--fui-brand-subtle); }
 .notes td, .notes th { border: 1px solid var(--fui-stroke-2); padding: 6px 10px; text-align: left; vertical-align: top; }
 .notes th { background: var(--fui-neutral-bg-2); font-weight: 500; }
 </style>
+<link rel="stylesheet" href="legacy-bills-related.css">
 </head>
 <body>
 
 <div class="pt-bar">
-  <h1>老系统单据查询</h1>
-  <span class="pt-milestone">Demo v1</span>
+  <h1>老系统单据 / 相关单据</h1>
+  <span class="pt-milestone">Demo v2</span>
   <span class="pt-spacer"></span>
   <label class="pt-role">当前账号
     <select class="sel" id="role">
@@ -229,9 +232,9 @@ tr.mine td { background: var(--fui-brand-subtle); }
 <!-- ② 开单时对照 -->
 <section class="pt-screen" id="s-dual">
   <div class="pt-note">
-    <strong>入口 ② + ③：</strong>底下是新系统的出库单（示意，<b>宽度不变</b>），电话旁边有「老系统 N 张」按钮，N 是按这张单的电话 / 地址 / 客户算出来的老单数量；点它弹出一个<b>浮在上面的独立窗口</b>，已按当前单据筛好。
-    窗口<b>拖标题栏移动、拖右下角改大小</b>，挡住要填的地方时点「—」收起成右下角小条，点小条再展开（位置大小记住）。有第二块屏幕就直接拖过去。
-    窗口可以拖到第二块屏幕，开单页面照常编辑，不受影响。开着「跟随开单页」时，左边换客户，右边自动换。明细行上的「老价」直接跳到这个商品的历史售价。
+    <strong>相关单据：</strong>收货电话下的入口同时查询<b>本系统 + 老系统</b>，按单据日期合并排列。默认查当前地址、全部日期，可切换整个客户或单独看一个来源。
+    试试换客户、修改电话或地址、切换来源，以及在查看详情时换客户。窗口可拖动、缩放、收起；「老价」仍查老系统商品价格。
+    <b>本系统记录为交互演示数据</b>，老系统使用原有历史样本；范围为渝北店。
   </div>
   <div class="desk-ctl">
     换一张单试试：
@@ -243,7 +246,7 @@ tr.mine td { background: var(--fui-brand-subtle); }
       <div class="win-body"><div class="sd" id="sd-host"></div></div>
     </div>
     <div class="win win-legacy" id="legacy-win">
-      <div class="win-bar" id="win-drag">老系统单据（来肯云商 · 只读）<span class="pin" title="始终在开单页上面">📌 置顶</span><span class="sp"></span><span class="ctl" id="win-min" title="收起到右下角">—</span><span class="ctl">☐</span><span class="ctl" id="win-close" title="关闭">✕</span></div>
+      <div class="win-bar" id="win-drag"><b>相关单据</b><span class="related-window-who" id="win-who"></span><span class="sp"></span><button type="button" class="ctl" id="win-min" aria-label="收起相关单据" title="收起到右下角">—</button><button type="button" class="ctl" id="win-max" aria-label="最大化相关单据" title="最大化 / 还原">☐</button><button type="button" class="ctl" id="win-close" aria-label="关闭相关单据" title="关闭">✕</button></div>
       <div class="win-body" id="win-host"></div>
     </div>
     <button type="button" class="win-pill" id="win-pill"></button>
@@ -253,6 +256,17 @@ tr.mine td { background: var(--fui-brand-subtle); }
 <!-- ③ 设计说明 -->
 <section class="pt-screen notes" id="s-notes">
   <div class="card card--standalone"><div class="card-body">
+    <h3 style="margin-top:0">v2：开单时查询相关单据</h3>
+    <ul>
+      <li><b>一个入口、一个列表：</b>电话下方显示「相关单据 N 张」及本系统 / 老系统张数；浮窗默认合并、按单据日期从新到旧排列，来源可单独筛选。侧边栏查询页继续专门查老系统。</li>
+      <li><b>当前地址：</b>本系统按地址账本 ID、电话、地址文字匹配；散客忽略共用的客户 ID 和地址账本 ID。老系统按电话或地址匹配。电话取最长号码，至少 7 位；地址去空白后双方至少 6 字、互相包含。每条记录标明匹配原因。</li>
+      <li><b>整个客户：</b>仅普通客户可选，本系统增加客户 ID 匹配，老系统增加客户名称精确匹配；客户名称为「零售」时忽略。范围内仍采用任一条件命中即匹配。</li>
+      <li><b>统一口径：</b>入口张数对应当前地址、全部日期、销售出库 / 退货 / 老换货，排除当前单据、草稿、作废和红冲负单；已红冲原单显示状态。来源 / 日期 / 类型筛选后的数量在窗口内重算。</li>
+      <li><b>空状态：</b>无有效条件时不展示全店记录；「手动搜索」需输入关键词后才查当前门店。无老系统记录也能查看本系统。示例含仅本系统、无记录、缺少条件和同一客户多个地址。</li>
+      <li><b>不打断开单：</b>详情在浮窗内只读查看，返回保留列表位置和筛选；本系统「打开原单」打开独立的演示预览。看详情时换客户先保留原详情，提示「查看新结果」；关闭跟随则固定查询对象。</li>
+      <li><b>演示边界：</b>本系统单据为构造数据，不访问业务库；「商品价格」继续使用老系统样本。开单示意中的保存 / 过账仅解释原有界面，不提交业务。</li>
+    </ul>
+    <h3>以下为 v1 老系统查询页的原设计记录</h3>
     <h3 style="margin-top:0">数据从哪来</h3>
     <ul>
       <li>老系统备份库 <code>lk361/lk361_archive.db</code> 已拉全：<b id="n-total"></b> 张单据（2018-07-27 ～ 2026-10-16），明细全部拉到，没有失败。</li>
@@ -470,6 +484,7 @@ tr.mine td { background: var(--fui-brand-subtle); }
         ${body('body0')}${body('body1')}
       </div>`
     }
+    this.detail = detail
 
     /* 商品价格页签（只在窄版窗口里） */
     function goodsPanel() {
@@ -556,39 +571,36 @@ tr.mine td { background: var(--fui-brand-subtle); }
   const page = new Viewer($('page-host'), { compact: false, onPopout: () => { document.querySelector('[data-screen="s-dual"]').click(); openWin() } })
 
   /* ════════════ ② 开单页 + 独立窗口 ════════════ */
-  const CUSTS = [
-    { key: 'xia', label: '夏女士（散客，电话 + 地址）', cust: '零售', walk: true, recipient: '夏女士', phone: '13883660319', addr: '中央公园懿颂5栋3单元1-2' },
-    { key: 'bai', label: '白老师（散客，只有电话）', cust: '零售', walk: true, recipient: '白老师', phone: '15618479206', addr: '御景湖山璟樾10-14-4' },
-    { key: 'yd', label: '鱼洞1+1（老客户档案）', cust: '鱼洞1+1', walk: false, recipient: '', phone: '', addr: '' },
-    { key: 'new', label: '新客户（老系统没有）', cust: '零售', walk: true, recipient: '刘先生', phone: '13900001111', addr: '龙湖春森彼岸3-8-2' },
-  ]
-  let cur = CUSTS[0]
+  const R = window.RELATED_BILLS_DEMO
+  const CUSTS = R.customers
+  let cur = { ...CUSTS[0] }
   let follow = true
   const draft = []
   const gidLines = Object.keys(D.hist).map((gid) => { for (const b of D.bills) for (const l of b.lines) if (String(l.gid) === gid) return l })
   function resetDraft() { draft.length = 0; gidLines.slice(0, 3).forEach((l) => draft.push({ ...l, qty: 10, price: l.price, from: '' })) }
   resetDraft()
 
-  const win = new Viewer($('win-host'), {
-    compact: true,
-    onAdd: (l) => { draft.push({ ...l, from: '老单' }); renderSd(); toast(`已加到当前出库单：<b>${esc(l.newCode)}</b> × ${qty(l.qty)}，单价 ${money(l.price)}。<br>色号要在出库单里重新选批次。`) },
+  const win = new R.Viewer($('win-host'), {
+    legacyViewer: Viewer, isAdmin,
+    onContext: (context) => { $('win-who').textContent = context ? context.label : '手动搜索'; if ($('win-pill').classList.contains('show')) $('win-pill').innerHTML = pillText() },
   })
-  function ctxOf(c) {
-    return { phone: c.phone, addr: c.addr, cust: c.walk ? '' : c.cust, on: { phone: true, addr: true, cust: true } }
+  const ctxOf = R.contextOf
+  function countFor(c) { return R.countFor(c) }
+
+  function matchEntry() {
+    const n = countFor(cur)
+    return `<button type="button" class="oldbtn ${n.total ? '' : 'none'}" id="old-open">相关单据 <span class="cnt">${n.total}</span> 张 ↗</button><span class="related-breakdown">本系统 ${n.current} · 老系统 ${n.legacy}</span>`
   }
-  function countFor(c) { const ctx = ctxOf(c); return D.bills.filter((b) => b.ifred !== 2 && (isAdmin() || ![501, 502].includes(b.billtype)) && matchWhy(b, ctx).length).length }
 
   function renderSd() {
-    const n = countFor(cur)
-    const btn = n ? `<button type="button" class="oldbtn" id="old-open">老系统 <span class="cnt">${n}</span> 张 ↗</button>` : '<button type="button" class="oldbtn none" id="old-open">老系统无记录</button>'
     $('sd-host').innerHTML = `
       <div class="sd-top"><h3>出库单</h3><span class="pill pill--draft">草稿</span><span class="sp"></span><button type="button" class="btn">保存</button><button type="button" class="btn btn-primary">过账</button></div>
       <div class="sd-grid">
         <div class="sd-f"><div class="k">客户</div><div class="v"><span>${cur.walk ? '散客' : esc(cur.cust)}</span></div></div>
         <div class="sd-f"><div class="k">收货人</div><div class="v"><span>${esc(cur.recipient || '—')}</span></div></div>
-        <div class="sd-f"><div class="k">电话</div><div class="v"><span style="flex:1">${esc(cur.phone || '—')}</span>${btn}</div></div>
-        <div class="sd-f span2"><div class="k">地址</div><div class="v"><span>${esc(cur.addr || '—')}</span></div></div>
         <div class="sd-f"><div class="k">日期</div><div class="v"><span>2026-10-21</span></div></div>
+        <div class="sd-f"><label class="k" for="sd-phone">收货电话</label><input class="related-input" id="sd-phone" type="tel" value="${esc(cur.phone)}"><div class="related-entry" id="sd-match-slot">${matchEntry()}</div></div>
+        <div class="sd-f span2"><label class="k" for="sd-address">送货地址</label><input class="related-input" id="sd-address" value="${esc(cur.addr)}"></div>
       </div>
       <div class="dt-sec">明细</div>
       <table class="lt"><thead><tr><th>编号</th><th>色号</th><th>规格</th><th class="r">数量</th><th class="r">单价</th><th class="r">金额</th><th></th></tr></thead><tbody>
@@ -600,36 +612,44 @@ tr.mine td { background: var(--fui-brand-subtle); }
 
   function openWin(tab, gid) {
     $('legacy-win').classList.remove('closed', 'mini'); $('win-pill').classList.remove('show')
-    win.ctx = ctxOf(cur); win.lastCtx = null
-    win.st.sel = null
-    win.st.tab = tab || 'bills'
-    if (gid) win.st.gid = String(gid)
-    win.render()
+    win.open(ctxOf(cur), tab || 'bills', gid)
   }
 
-  $('cust-seg').innerHTML = CUSTS.map((c) => `<button type="button" data-c="${c.key}" class="${c === cur ? 'on' : ''}">${c.label}</button>`).join('') +
+  $('cust-seg').innerHTML = CUSTS.map((c) => `<button type="button" data-c="${c.key}" aria-pressed="${c.key === cur.key}" class="${c.key === cur.key ? 'on' : ''}">${c.label}</button>`).join('') +
     ''
-  $('cust-seg').insertAdjacentHTML('afterend', '<label class="ftag on" style="margin-left:8px"><input type="checkbox" id="follow" checked> 老系统窗口跟随开单页</label>')
+  $('cust-seg').insertAdjacentHTML('afterend', '<label class="ftag on" for="follow"><input type="checkbox" id="follow" checked> 跟随开单页</label>')
   $('cust-seg').addEventListener('click', (e) => {
     const b = e.target.closest('[data-c]'); if (!b) return
-    cur = CUSTS.find((c) => c.key === b.dataset.c)
-    $('cust-seg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b))
+    clearTimeout(matchTimer)
+    cur = { ...CUSTS.find((c) => c.key === b.dataset.c) }
+    $('cust-seg').querySelectorAll('button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b) })
     resetDraft(); renderSd()
-    if (follow && !$('legacy-win').classList.contains('closed')) { win.ctx = ctxOf(cur); win.st.sel = null; win.render(); if ($('win-pill').classList.contains('show')) $('win-pill').innerHTML = pillText() }
+    if (follow && !$('legacy-win').classList.contains('closed')) win.receive(ctxOf(cur))
   })
-  document.addEventListener('change', (e) => { if (e.target.id === 'follow') follow = e.target.checked })
+  document.addEventListener('change', (e) => { if (e.target.id === 'follow') { follow = e.target.checked; win.pending = null; if (follow) win.receive(ctxOf(cur)); else win.render() } })
+  let matchTimer
+  $('sd-host').addEventListener('input', (e) => {
+    if (!['sd-phone', 'sd-address'].includes(e.target.id)) return
+    cur[e.target.id === 'sd-phone' ? 'phone' : 'addr'] = e.target.value
+    clearTimeout(matchTimer)
+    matchTimer = setTimeout(() => {
+      $('sd-match-slot').innerHTML = matchEntry()
+      if (follow && !$('legacy-win').classList.contains('closed')) win.receive(ctxOf(cur))
+    }, 400)
+  })
   $('sd-host').addEventListener('click', (e) => {
     if (e.target.closest('#old-open')) return openWin('bills')
     const p = e.target.closest('[data-oldprice]'); if (p) openWin('goods', p.dataset.oldprice)
   })
   const lw = $('legacy-win')
-  function pillText() { const n = countFor(cur); return `老系统 · ${esc(cur.recipient || cur.cust)} <b>${n}</b> 张 ▴` }
-  $('win-close').addEventListener('click', () => { lw.classList.add('closed'); $('win-pill').classList.remove('show') })
-  $('win-min').addEventListener('click', () => { lw.classList.add('mini'); $('win-pill').innerHTML = pillText(); $('win-pill').classList.add('show') })
-  $('win-pill').addEventListener('click', () => { lw.classList.remove('mini'); $('win-pill').classList.remove('show') })
+  function pillText() { return `相关单据 · ${esc(win.ctx?.label || '手动搜索')} <b>${win.total()}</b> 张 ▴` }
+  $('win-close').addEventListener('click', () => { lw.classList.add('closed'); $('win-pill').classList.remove('show'); $('old-open')?.focus() })
+  $('win-min').addEventListener('click', () => { lw.classList.add('mini'); $('win-pill').innerHTML = pillText(); $('win-pill').classList.add('show'); $('win-pill').focus() })
+  $('win-pill').addEventListener('click', () => { lw.classList.remove('mini'); $('win-pill').classList.remove('show'); $('win-min').focus() })
+  $('win-max').addEventListener('click', () => { const max = lw.classList.toggle('maximized'); $('win-max').setAttribute('aria-label', max ? '还原相关单据' : '最大化相关单据') })
   // 拖标题栏移动（限制在桌面范围内）
   $('win-drag').addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.ctl')) return
+    if (e.target.closest('.ctl') || lw.classList.contains('maximized')) return
     const desk = lw.parentElement.getBoundingClientRect(), r = lw.getBoundingClientRect()
     const dx = e.clientX - r.left, dy = e.clientY - r.top
     const move = (ev) => {
@@ -655,9 +675,10 @@ tr.mine td { background: var(--fui-brand-subtle); }
   if (qs.get('sel')) { page.st.sel = Number(qs.get('sel')); page.render() }
   if (qs.get('w') === 'goods') openWin('goods')
   if (qs.get('w') === 'mini') $('win-min').click()
-  if (qs.get('w') === 'bill') { win.st.sel = Number(qs.get('wsel')); win.render() }
+  if (qs.get('w') === 'bill') { win.st.sel = qs.get('wsel'); win.render() }
   const s = qs.get('s')
   if (s) document.querySelector(`[data-screen="${s}"]`)?.click()
+  if (qs.has('original')) win.showOriginal(qs.get('original'))
 })()
 </script>
 </body>

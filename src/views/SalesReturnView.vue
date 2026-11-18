@@ -764,8 +764,10 @@ function toggleExpand(line: LedgerReturnableLine) {
 
 const lines = computed(() => prepared.value?.lines ?? [])
 
-/* ── 老系统（lk361）单据：退的可能是老系统卖出去的货，按退货人电话 / 地址 / 客户匹配，见 LegacyMatchButton ── */
+/* ── 相关单据：按退货单地址账本 / 电话 / 地址，同时查询本系统与老系统 ── */
 const legacyMatch = computed(() => ({
+  customerId: customerId.value, ledgerId: ledgerId.value, warehouseId: warehouseId.value,
+  excludeOrderId: editing.value?.id, isWalkIn: isWalkIn.value,
   phone: isWalkIn.value ? walkInRecipientPhone.value : recipientPhone.value.replace(/^—$/, ''),
   addr: isWalkIn.value ? walkInAddress.value : (editing.value?.address ?? selectedLedger.value?.address ?? ''),
   cust: isWalkIn.value ? '' : (selectedLedger.value?.customer ?? ''),
@@ -1497,7 +1499,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .sd-account-amount { font-size: 24px; font-weight: 600; line-height: 1.4; }
 .sd-account-amount.has-debt { color: var(--fui-warning-fg); }
-/* 电话旁的「老系统 N 张」；本门店没有老系统数据时按钮不渲染，这一格不占高度 */
+/* 电话旁的相关单据入口及来源张数 */
 .sd-legacy { display: flex; }
 .sd-legacy:empty { display: none; }
 .sd-val-legacy { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

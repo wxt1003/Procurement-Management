@@ -127,6 +127,11 @@ export interface ClientUpdateDownload {
 
 /** 开单页交给浮窗的匹配条件 */
 export interface LegacyWindowContext {
+  customerId?: number
+  ledgerId?: number
+  warehouseId?: number
+  excludeOrderId?: number
+  isWalkIn?: boolean
   phone?: string
   addr?: string
   cust?: string

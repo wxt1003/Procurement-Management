@@ -830,7 +830,7 @@ onMounted(() => {
   overflow: hidden;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
+  background: var(--fui-neutral-bg-3);
 }
 
 .column-header {
@@ -932,7 +932,7 @@ onMounted(() => {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 10px;
-  background: var(--fui-neutral-bg-1);
+  background: var(--fui-neutral-bg-3);
 }
 
 .task-list::-webkit-scrollbar {
@@ -994,7 +994,7 @@ onMounted(() => {
 }
 
 .task-card.done {
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-neutral-bg-1);
   opacity: .85;
 }
 
@@ -1099,7 +1099,7 @@ onMounted(() => {
   gap: 6px;
   border: 1px dashed var(--fui-stroke-1);
   border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
+  background: transparent;
   color: var(--fui-text-3);
   cursor: pointer;
   font-size: var(--fui-fs-sm);

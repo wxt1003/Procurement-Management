@@ -445,22 +445,22 @@ const descText = computed(() => {
                   :class="{ 'is-selected': selectedId === row.id, 'is-red': row.red }"
                   tabindex="0" @click="toggleRow(row)" @keydown.enter="toggleRow(row)"
                 >
-                  <td class="tnum">{{ row.date }}</td>
-                  <td class="tnum">{{ row.code }}</td>
+                  <td class="tnum lgv-date">{{ row.date }}</td>
+                  <td class="tnum lgv-code">{{ row.code }}</td>
                   <td class="nowrap">
                     <span class="lg-type" :class="legacyTypeTone(row.type)">{{ row.typeLabel }}</span>
                     <span v-if="row.red" class="lg-red">{{ RED_LABEL[row.red] }}</span>
                   </td>
                   <td>
-                    <div class="lgv-clip">{{ legacyWho(row) }}</div>
-                    <div v-if="row.contact && legacyCustomerName(row)" class="muted lgv-clip">{{ legacyCustomerName(row) }}</div>
+                    <div class="lgv-clip lgv-who">{{ legacyWho(row) }}</div>
+                    <div v-if="row.contact && legacyCustomerName(row)" class="lgv-clip lgv-sub-who">{{ legacyCustomerName(row) }}</div>
                   </td>
                   <td class="tnum muted lgv-clip c-side" :title="row.phone">{{ row.phone }}</td>
                   <td class="muted c-wide"><div class="lgv-clip" :title="row.addr">{{ row.addr }}</div></td>
                   <td class="muted c-wide"><div class="lgv-clip" :title="row.remark">{{ row.remark }}</div></td>
                   <td class="c-wide"><div class="lgv-clip" :title="row.goodsSummary">{{ row.goodsSummary }}</div></td>
                   <td class="num c-side">{{ legacyQty(row.qty) }}</td>
-                  <td class="num" :class="{ 'lg-neg': row.amount < 0 }">{{ legacyMoney(row.amount) }}</td>
+                  <td class="num lgv-amount" :class="{ 'lg-neg': row.amount < 0 }">{{ legacyMoney(row.amount) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -482,18 +482,38 @@ const descText = computed(() => {
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped src="../components/legacy/legacy.css"></style>
 <style scoped>
-/* ── 查询页 ── */
+/* ── 查询页（ERPNext 极简白底 + 细线分割 + 主次排版） ── */
 .lgv-ro {
-  font-size: var(--fui-fs-xs); padding: 0 8px; line-height: 18px; border-radius: var(--fui-radius-full);
-  background: var(--fui-neutral-bg-3); color: var(--fui-text-3); border: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-xs);
+  padding: 0 8px;
+  line-height: 18px;
+  border-radius: var(--fui-radius-full);
+  background: transparent;
+  color: var(--fui-text-3);
+  border: 1px solid var(--fui-stroke-2);
 }
 .sk-actions :deep(.p-button) { gap: 6px; }
 /* 「单据」页签的内容：过滤栏 + 列表，高度撑满（同库存管理的 .sk-pane） */
 .lgv-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .lgv-body { flex: 1; min-height: 0; display: flex; }
 .lgv-body > .sk-scroll { flex: 1; min-width: 0; }
-.lgv-detail { width: 52%; flex-shrink: 0; overflow: auto; border-left: 1px solid var(--fui-stroke-2); }
+.lgv-detail {
+  width: 52%;
+  flex-shrink: 0;
+  overflow: auto;
+  border-left: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-1);
+}
+
 .lgv-table { table-layout: fixed; min-width: 1100px; }
+.lgv-table thead th { font-weight: 500; color: var(--fui-text-3); }
+.lgv-table tbody td { padding: 10px 12px; color: var(--fui-text-2); vertical-align: middle; }
+.lgv-table th:first-child,
+.lgv-table td:first-child { padding-left: 16px; }
+.lgv-table th:last-child,
+.lgv-table td:last-child { padding-right: 16px; }
+.sk-foot { padding: 6px 16px; }
+
 .has-detail .lgv-table { min-width: 0; }
 /* 右侧开着明细时，列表只留日期、单号、类型、客户、金额 */
 .has-detail .c-wide, .has-detail .c-side { display: none; }
@@ -504,55 +524,135 @@ const descText = computed(() => {
 .lgv-table .c-phone { width: 140px; }
 .lgv-table .c-qty { width: 80px; }
 .lgv-table .c-amount { width: 112px; }
+.has-detail .lgv-table .c-date { width: 92px; }
+.has-detail .lgv-table .c-code { width: 152px; }
+.has-detail .lgv-table .c-type { width: 96px; }
+.has-detail .lgv-table .c-who { width: auto; min-width: 96px; }
+.has-detail .lgv-table .c-amount { width: 96px; }
+
 .lgv-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sk-table tbody tr.is-selected td { background: var(--fui-brand-subtle); }
-.sk-table tbody tr.is-red td { color: var(--fui-text-3); }
+.lgv-date { color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
+.lgv-code { color: var(--fui-text-1); font-weight: 500; }
+.lgv-who { color: var(--fui-text-1); font-weight: 500; }
+.lgv-sub-who { margin-top: 2px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.lgv-amount { font-weight: 600; color: var(--fui-text-1); }
+.lgv-amount.lg-neg { color: var(--fui-danger-fg); }
+
+/* 选中行：不用整行蓝色底块，用左侧 3px 品牌细线 + 极浅悬停底色标出 */
+.sk-table tbody tr.is-selected td { background: var(--fui-neutral-bg-2); }
+.sk-table tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--fui-brand); }
+.sk-table tbody tr.is-selected .lgv-code { color: var(--fui-brand); font-weight: 600; }
+
+.sk-table tbody tr.is-red td,
+.sk-table tbody tr.is-red .lgv-code,
+.sk-table tbody tr.is-red .lgv-who,
+.sk-table tbody tr.is-red .lgv-amount { color: var(--fui-text-3); font-weight: 400; }
+.sk-table tbody tr.is-red .lgv-amount.lg-neg { color: var(--fui-danger-fg); }
 
 /* ── 浮窗 ── */
 .lgw {
-  height: 100vh; display: flex; flex-direction: column; overflow: hidden;
-  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-size: var(--fui-fs-sm);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-size: var(--fui-fs-sm);
 }
 /* 标题栏：同主窗口顶栏（AppTopBar）的高度和窗口按钮；空白处拖动窗口 */
 .lgw-titlebar {
-  height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding-left: 12px;
-  background: var(--fui-neutral-bg-1); border-bottom: 1px solid var(--fui-stroke-2);
-  user-select: none; -webkit-app-region: drag;
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 16px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  user-select: none;
+  -webkit-app-region: drag;
 }
-.lgw-title-icon { color: var(--fui-brand); }
+.lgw-title-icon { color: var(--fui-text-3); }
 .lgw-title { font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-1); white-space: nowrap; }
 .lgw-title-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 .lgw-winctl { display: inline-flex; align-self: stretch; -webkit-app-region: no-drag; }
 .lgw-winbtn {
-  width: 40px; display: inline-flex; align-items: center; justify-content: center;
-  border: none; background: transparent; color: var(--fui-text-2); cursor: pointer;
+  width: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--fui-text-3);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
 }
-.lgw-winbtn:hover { background: var(--fui-neutral-bg-3); color: var(--fui-text-1); }
-.lgw-winbtn.is-close:hover { background: var(--fui-danger-fg); color: var(--fui-on-brand); }
+.lgw-winbtn:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.lgw-winbtn.is-close:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 .lgw-match {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 12px;
-  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
-  font-size: var(--fui-fs-xs); color: var(--fui-text-3); flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 16px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  flex-shrink: 0;
 }
 .lgw-spacer { flex: 1; }
 .lgw-chip {
-  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 22px; padding: 0 8px;
-  border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-full);
-  background: var(--fui-brand-subtle); color: var(--fui-brand); font: inherit; font-size: var(--fui-fs-xs); cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-brand-border);
+  border-radius: var(--fui-radius-full);
+  background: transparent;
+  color: var(--fui-brand);
+  font: inherit;
+  font-size: var(--fui-fs-xs);
+  cursor: pointer;
 }
 .lgw-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
-.lgw-chip.is-off { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-1); color: var(--fui-text-3); text-decoration: line-through; }
+.lgw-chip.is-off {
+  border-color: var(--fui-stroke-2);
+  background: transparent;
+  color: var(--fui-text-3);
+  text-decoration: line-through;
+}
 .lgw-link { border: 0; background: transparent; padding: 0 4px; color: var(--fui-brand); font: inherit; font-size: var(--fui-fs-xs); cursor: pointer; }
 .lgw-link:hover { text-decoration: underline; }
 .lgw-follow { display: inline-flex; align-items: center; gap: 4px; color: var(--fui-text-2); cursor: pointer; white-space: nowrap; }
 .lgw-follow input { margin: 0; accent-color: var(--fui-brand); }
-.lgw-tabs { display: flex; gap: 16px; padding: 0 12px; border-bottom: 1px solid var(--fui-stroke-2); flex-shrink: 0; }
+.lgw-tabs { display: flex; gap: 24px; padding: 0 16px; border-bottom: 1px solid var(--fui-stroke-2); flex-shrink: 0; }
 .lgw-tabs button {
-  border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 8px 0;
-  font: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-2); cursor: pointer;
+  position: relative;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-size: var(--fui-fs-base);
+  font-weight: 500;
+  color: var(--fui-text-3);
+  cursor: pointer;
 }
-.lgw-tabs button.is-on { color: var(--fui-brand); border-bottom-color: var(--fui-brand); font-weight: 600; }
-.lgw-filters { padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-2); flex-shrink: 0; }
+.lgw-tabs button:hover { color: var(--fui-text-1); }
+.lgw-tabs button.is-on { color: var(--fui-text-1); font-weight: 600; }
+.lgw-tabs button.is-on::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--fui-brand);
+}
+.lgw-filters { padding: 8px 16px; border-bottom: 1px solid var(--fui-stroke-2); flex-shrink: 0; }
 .lgw-filters :deep(.fbar-search) { flex: 1 1 100%; max-width: none; }
 .lgw-filters :deep(.fbar-search .pm-search-box) { max-width: none; }
 .lgw-list { flex: 1; min-height: 0; overflow: auto; }
@@ -564,18 +664,33 @@ const descText = computed(() => {
 .lgw-table .w-who { width: 120px; }
 .lgw-table .w-amount { width: 96px; }
 .lgw-table th {
-  position: sticky; top: 0; z-index: 1; padding: 6px 8px; background: var(--fui-table-header-bg);
-  border-bottom: 1px solid var(--fui-stroke-2); color: var(--fui-text-3);
-  font-size: var(--fui-fs-xs); font-weight: 600; text-align: left; white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px;
+  background: var(--fui-table-header-bg);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
 }
 .lgw-table th.lg-num { text-align: right; }
-.lgw-table td { padding: 6px 8px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: top; color: var(--fui-text-1); }
+.lgw-table td { padding: 10px 8px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: top; color: var(--fui-text-2); }
+.lgw-table th:first-child,
+.lgw-table td:first-child { padding-left: 16px; }
+.lgw-table th:last-child,
+.lgw-table td:last-child { padding-right: 16px; }
 .lgw-table tbody tr { cursor: pointer; }
 .lgw-table tbody tr:hover td { background: var(--fui-neutral-hover); }
 .lgw-table tbody tr:focus-visible { outline: 1px solid var(--fui-stroke-focus-1); outline-offset: -1px; }
-.lgw-table tbody tr.is-red td { color: var(--fui-text-3); }
-.lgw-date { color: var(--fui-text-2); white-space: nowrap; }
-.lgw-code { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lgw-table tbody tr.is-red td,
+.lgw-table tbody tr.is-red .lgw-code,
+.lgw-table tbody tr.is-red .lgw-amount { color: var(--fui-text-3); font-weight: 400; }
+.lgw-table tbody tr.is-red .lgw-amount.lg-neg { color: var(--fui-danger-fg); }
+.lgw-date { color: var(--fui-text-3); white-space: nowrap; }
+.lgw-code { font-weight: 500; color: var(--fui-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lgw-sub { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 2px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 .lgw-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 联系人、电话、地址、备注各占一行，前面用图标标明是哪项 */
@@ -585,9 +700,10 @@ const descText = computed(() => {
 .lgw-phone, .lgw-remark { color: var(--fui-text-2); }
 /* 地址是认人的主要依据，备注里也常写着出货地址：都写全，长的折行 */
 .lgw-wrap { min-width: 0; overflow-wrap: anywhere; }
-.lgw-none { color: var(--fui-text-3); }
-.lgw-amount { font-weight: 600; }
-.lgw-foot { padding: 6px 12px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-table-footer-bg); flex-shrink: 0; }
+.lgw-none { color: var(--fui-text-disabled); }
+.lgw-amount { font-weight: 600; color: var(--fui-text-1); }
+.lgw-amount.lg-neg { color: var(--fui-danger-fg); }
+.lgw-foot { padding: 6px 16px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-table-footer-bg); flex-shrink: 0; }
 .lgw-empty { padding: 48px 20px; text-align: center; color: var(--fui-text-3); line-height: 1.8; }
 .lgw-empty.is-error { color: var(--fui-danger-fg); }
 </style>

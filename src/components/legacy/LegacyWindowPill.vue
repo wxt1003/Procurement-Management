@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 老系统单据浮窗收起后，主窗口右下角的小条：「老系统 · 夏女士 ▴」，点一下再把浮窗显示出来。
+ * 相关单据浮窗收起后，主窗口右下角的小条，点一下再把浮窗显示出来。
  * 浮窗显示或关掉时小条消失。只在桌面版有（浏览器里的小窗没有收起）。
  */
 import { onBeforeUnmount, ref } from 'vue'
@@ -17,9 +17,9 @@ onBeforeUnmount(stop)
 </script>
 
 <template>
-  <button v-if="hidden" type="button" class="lwp" title="展开老系统单据窗口" @click="showLegacyWindow()">
+  <button v-if="hidden" type="button" class="lwp" title="展开相关单据窗口" @click="showLegacyWindow()">
     <FluentIcon name="history" :size="14" />
-    <span>老系统单据<template v-if="label"> · {{ label }}</template></span>
+    <span>相关单据<template v-if="label"> · {{ label }}</template></span>
     <FluentIcon name="chevron-up" :size="12" />
   </button>
 </template>

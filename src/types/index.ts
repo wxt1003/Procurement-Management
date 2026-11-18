@@ -760,6 +760,8 @@ export interface StockBalance {
   locations: StockLocationSplit[]
   /** 最近一笔入库的成本（整数分）。无 `view.cost` 权限时后端置 null */
   lastCostCents: number | null
+  /** 估值使用的批次加权平均单位成本（分，可带小数）；includeValue 时返回 */
+  averageUnitCostCents?: number | null
   /** 带符号的库存金额（整数分）；includeValue 时返回，缺成本或无权限为 null */
   valueCents?: number | null
   /** 各库位分配后的金额，已处理分钱尾差；只在 includeValue 时返回 */

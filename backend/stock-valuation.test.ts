@@ -48,6 +48,8 @@ try {
   const a1 = rows({ colorCode: 'A1' })[0]
   assert.equal(a1.qty, 2)
   assert.equal(a1.lastCostCents, 101)
+  assert.ok(Math.abs(a1.averageUnitCostCents! - 301 / 3) < 0.000001, '单位成本保留小数分，不能用取整后的金额反推')
+  assert.equal(rows({ colorCode: 'M1' })[0].averageUnitCostCents, null)
   assert.equal(a1.valueCents, 201, '金额使用加权平均，不能按最近进价算成 202')
   assert.equal(a1.locations.length, 2)
   assert.deepEqual(a1.locationValues, [{ location: 'A区', valueCents: 100 }, { location: 'B区', valueCents: 101 }])
@@ -86,6 +88,7 @@ try {
   const legacy = getStockBalances(database, { warehouseId }) as StockBalance[]
   assert.ok(Array.isArray(legacy), '非分页接口仍返回数组')
   assert.equal(legacy[0].valueCents, undefined, '未请求金额的选货接口不额外计算')
+  assert.equal(legacy[0].averageUnitCostCents, undefined)
   console.log('库存行金额 / 筛选合计 / 分页 / 负库存 / 库位尾差测试通过')
 } finally {
   db?.close()

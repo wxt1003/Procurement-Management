@@ -61,6 +61,11 @@ function openHistory(storeDbPath: string): HistoryDb | null {
   return db
 }
 
+/** 相关单据查询复用按门店缓存的只读连接；不存在历史库时仍可查本系统。 */
+export function getLk361HistoryDb(storeDbPath: string) {
+  return openHistory(storeDbPath)
+}
+
 function notFound(message: string, code: string) {
   const error = new Error(message) as Error & { statusCode: number; code: string }
   error.statusCode = 404

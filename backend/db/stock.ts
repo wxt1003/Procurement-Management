@@ -138,6 +138,8 @@ export interface StockBalance {
    * 并且明确它只是参考，不参与任何计算。
    */
   lastCostCents: number | null
+  /** 估值使用的批次加权平均单位成本（分，可带小数）；includeValue 时返回 */
+  averageUnitCostCents?: number | null
   /** 台账金额（整数分）；负库存为负数；includeValue 时返回 */
   valueCents?: number | null
   locationValues?: Array<{ location: string; valueCents: number | null }>
@@ -393,7 +395,7 @@ function idleDaysSince(since: unknown, qty: number): number | null {
 }
 
 /** 结存行上属于「成本」的字段。脱敏走 permission.ts 的统一出口，不在这里手写 null。 */
-const BALANCE_COST_FIELDS = ['lastCostCents', 'valueCents'] as const
+const BALANCE_COST_FIELDS = ['lastCostCents', 'averageUnitCostCents', 'valueCents'] as const
 
 /** 与 SQLite ROUND 一致，正负半分均向绝对值较大的方向舍入。 */
 function roundValueCents(value: number) {
@@ -433,7 +435,7 @@ function rowToStockBalance(row: Record<string, unknown>, includeValue = false, s
     location: formatLocationSplits(locations),
     locations,
     lastCostCents: row.last_cost_cents == null ? null : Number(row.last_cost_cents),
-    ...(includeValue ? { valueCents, locationValues } : {}),
+    ...(includeValue ? { averageUnitCostCents: unitCost, valueCents, locationValues } : {}),
     idleDays: idleDaysSince(row.idle_since, Number(row.qty ?? 0)),
     disabled: Number(row.disabled ?? 0) === 1,
     isNew: Number(row.is_new ?? 0) === 1,
