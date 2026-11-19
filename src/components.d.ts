@@ -102,6 +102,7 @@ declare module 'vue' {
     LegacyMatchButton: typeof import('./components/legacy/LegacyMatchButton.vue')['default']
     LegacyWindowPill: typeof import('./components/legacy/LegacyWindowPill.vue')['default']
     Lk361SalesSection: typeof import('./components/settings/Lk361SalesSection.vue')['default']
+    LocationPicker: typeof import('./components/stock/LocationPicker.vue')['default']
     LockScreenOverlay: typeof import('./components/layout/LockScreenOverlay.vue')['default']
     OrganizationModal: typeof import('./components/user/OrganizationModal.vue')['default']
     PageTabs: typeof import('./components/layout/PageTabs.vue')['default']

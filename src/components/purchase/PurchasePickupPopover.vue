@@ -9,7 +9,9 @@
 import { computed, nextTick, ref } from 'vue'
 import Popover from 'primevue/popover'
 import Button from 'primevue/button'
+import DatePicker from 'primevue/datepicker'
 import { useSalesConversion } from '../../composables/useSalesConversion'
+import { dateToIso, isoToDate } from '../../utils/date'
 import { num, type PurchaseDraftItem } from './purchaseDraft'
 
 const props = defineProps<{
@@ -30,6 +32,13 @@ const popover = ref<InstanceType<typeof Popover> | null>(null)
 const qtyRef = ref<HTMLInputElement | null>(null)
 const qty = ref('')
 const date = ref('')
+const dateOpen = ref(false)
+const dateModel = computed<Date | null>({
+  get: () => isoToDate(date.value),
+  set: (val) => {
+    if (val instanceof Date && !Number.isNaN(val.getTime())) date.value = dateToIso(val)
+  },
+})
 const remark = ref('')
 
 const remaining = computed(() => props.target ? Math.round((num(props.target.qty) - props.target.pickedQty) * 10000) / 10000 : 0)
@@ -49,6 +58,7 @@ const weightText = computed(() => {
 function show(event: Event, anchor?: HTMLElement | null) {
   qty.value = String(remaining.value)
   date.value = props.defaultDate
+  dateOpen.value = false
   remark.value = props.defaultRemark
   popover.value?.show(event, anchor ?? undefined)
 }
@@ -80,7 +90,7 @@ function confirm() {
 
 <template>
   <Popover ref="popover" class="pk-popover" :dismissable="!saving" @show="onShow" @hide="emit('close')">
-    <div v-if="target" class="pk-body" @keydown.enter.prevent="confirm">
+    <div v-if="target" class="pk-body" @keydown.enter.prevent="!dateOpen && confirm()">
       <div class="pk-hd">
         <strong class="tnum">{{ target.code }}<template v-if="target.colorCode"> · {{ target.colorCode }}</template> 提货</strong>
         <span class="pk-hint">未提 {{ remaining }} {{ target.unit }}</span>
@@ -94,10 +104,21 @@ function confirm() {
         <span v-if="weightText" class="pk-hint">约 {{ weightText }}</span>
       </div>
       <div class="pk-two">
-        <label class="pk-field">
-          <span>提货日期</span>
-          <input v-model="date" type="date" class="pk-input sm tnum">
-        </label>
+        <div class="pk-field">
+          <label for="pk-pickup-date">提货日期</label>
+          <DatePicker
+            v-model="dateModel"
+            input-id="pk-pickup-date"
+            date-format="yy-mm-dd"
+            show-icon
+            icon-display="input"
+            fluid
+            class="pk-datepicker"
+            aria-label="提货日期"
+            @show="dateOpen = true"
+            @hide="dateOpen = false"
+          />
+        </div>
         <label class="pk-field">
           <span>车牌 / 司机</span>
           <input v-model="remark" class="pk-input sm" maxlength="100" placeholder="选填">
@@ -137,6 +158,13 @@ function confirm() {
 .pk-input.is-err { border-color: var(--fui-danger-fg); }
 .pk-qty .pk-input { flex: 1; height: 36px; font-size: var(--fui-fs-lg); font-weight: 600; text-align: right; }
 .pk-input.sm { width: 100%; height: 28px; font-size: var(--fui-fs-sm); }
+.pk-datepicker :deep(.p-inputtext) {
+  height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-family: var(--fui-font-number);
+  font-size: var(--fui-fs-sm);
+}
 .pk-unit { color: var(--fui-text-3); }
 .pk-quick { display: flex; align-items: center; gap: 6px; }
 .pk-quick .pk-hint { margin-left: auto; }

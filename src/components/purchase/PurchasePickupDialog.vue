@@ -9,7 +9,9 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
+import DatePicker from 'primevue/datepicker'
 import { useSalesConversion } from '../../composables/useSalesConversion'
+import { dateToIso, isoToDate } from '../../utils/date'
 import { num, type PurchaseDraftItem } from './purchaseDraft'
 import type { PurchasePickupBatchDraft } from '../../types'
 
@@ -38,6 +40,12 @@ const doneItems = computed(() => props.items.filter(item => item.id && remainOf(
 /** 勾上的行 → 本次提货量（文本，允许清空重填） */
 const selected = ref<Record<number, string>>({})
 const date = ref('')
+const dateModel = computed<Date | null>({
+  get: () => isoToDate(date.value),
+  set: (val) => {
+    if (val instanceof Date && !Number.isNaN(val.getTime())) date.value = dateToIso(val)
+  },
+})
 const remark = ref('')
 const listRef = ref<HTMLElement | null>(null)
 
@@ -164,10 +172,19 @@ function confirm() {
     <template #footer>
       <div class="pd-foot">
         <div class="pd-fields">
-          <label class="pd-field">
-            <span>提货日期 <span class="pd-req">*</span></span>
-            <input v-model="date" type="date" class="pd-input tnum">
-          </label>
+          <div class="pd-field">
+            <label for="pd-pickup-date">提货日期 <span class="pd-req">*</span></label>
+            <DatePicker
+              v-model="dateModel"
+              input-id="pd-pickup-date"
+              date-format="yy-mm-dd"
+              show-icon
+              icon-display="input"
+              fluid
+              class="pd-datepicker"
+              aria-label="提货日期"
+            />
+          </div>
           <label class="pd-field grow">
             <span>车牌 / 司机 / 备注</span>
             <input v-model="remark" class="pd-input" maxlength="100" placeholder="选填，记在这一车的每条提货流水上">
@@ -270,6 +287,13 @@ function confirm() {
   outline: none;
 }
 .pd-input:focus { border-color: var(--fui-stroke-focus-1); }
+.pd-datepicker :deep(.p-inputtext) {
+  height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-family: var(--fui-font-number);
+  font-size: var(--fui-fs-base);
+}
 .pd-sum { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .pd-nums { font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
 .pd-nums b { font-size: var(--fui-fs-md); font-weight: 600; color: var(--fui-text-1); }

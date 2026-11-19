@@ -26,6 +26,7 @@ import SplitButton from 'primevue/splitbutton'
 import SalesLedgerSelect from '../components/sales/SalesLedgerSelect.vue'
 import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
 import SalesCashierCard from '../components/sales/SalesCashierCard.vue'
+import LocationPicker from '../components/stock/LocationPicker.vue'
 import { paidSum, payStatusView } from '../domain/salesPresentation'
 import {
   conversionRowOf, feeDraftFrom, feeErrors, feeTotalCents, toFeeDtos, type SalesColorChoice, type SalesFeeDraft,
@@ -1354,15 +1355,19 @@ onBeforeUnmount(() => {
                   <td>
                     <!-- 退回的货放哪：可改；同色号要分几处放就点 + 再加一行 -->
                     <span class="rp-loc">
-                      <select
-                        v-if="storageLocations.length" class="rp-loc-select" :value="line.location"
-                        title="退回的货放到哪个库位" aria-label="退回库位"
-                        @change="relocateLine(line, ($event.target as HTMLSelectElement).value)"
-                      >
-                        <option value="">不指定</option>
-                        <option v-if="line.location && !storageLocations.includes(line.location)" :value="line.location">{{ line.location }}</option>
-                        <option v-for="name in storageLocations" :key="name" :value="name">{{ name }}</option>
-                      </select>
+                      <LocationPicker
+                        v-if="storageLocations.length"
+                        class="rp-loc-picker"
+                        variant="compact"
+                        :model-value="line.location"
+                        :locations="storageLocations"
+                        placeholder="不指定"
+                        empty-action-label="不指定库位"
+                        :pop-title="`${line.code} · 退回库位`"
+                        title="退回的货放到哪个库位"
+                        aria-label="退回库位"
+                        @select="relocateLine(line, $event)"
+                      />
                       <template v-else>
                         <span v-if="line.location" class="sd-loc">{{ line.location }}</span>
                         <span v-else class="sd-loc-none">未记库位</span>
@@ -1660,15 +1665,9 @@ onBeforeUnmount(() => {
 }
 .row-remove:hover { background: var(--fui-danger-bg); }
 
-/* 退回库位：下拉 + 「再退一处」 */
+/* 退回库位：选择器 + 「再退一处」 */
 .rp-loc { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.rp-loc-select {
-  flex: 1; min-width: 0; height: 24px; padding: 0 4px;
-  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
-  font-family: inherit; font-size: var(--fui-fs-sm); cursor: pointer;
-}
-.rp-loc-select:focus { outline: none; border-color: var(--fui-stroke-focus-1); }
+.rp-loc-picker { flex: 1; min-width: 0; }
 .rp-loc-add {
   flex: none; width: 24px; height: 24px;
   display: inline-flex; align-items: center; justify-content: center;

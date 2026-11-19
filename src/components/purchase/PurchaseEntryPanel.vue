@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import Button from 'primevue/button'
+import DatePicker from 'primevue/datepicker'
 import FbComboboxInput from '../frappe/FbComboboxInput.vue'
 import type { PurchaseRecord } from '../../types'
 import type { PurchaseEntryForm } from '../../domain/purchasePresentation'
@@ -54,21 +55,17 @@ const priceInputRef = ref<HTMLInputElement | null>(null)
 const addressInputRef = ref<InstanceType<typeof FbComboboxInput> | null>(null)
 const remarkInputRef = ref<HTMLInputElement | null>(null)
 
-// Date string formatter for input[type="date"]
-const dateString = computed({
+// PrimeVue DatePicker v-model 桥接：清空输入时不把 form.date 置空
+const dateModel = computed<Date | null>({
   get() {
-    if (!props.form.date) return ''
+    if (!props.form.date) return null
     const d = props.form.date instanceof Date ? props.form.date : new Date(props.form.date)
-    if (isNaN(d.getTime())) return ''
-    const y = d.getFullYear()
-    const m = String(d.getMonth() + 1).padStart(2, '0')
-    const day = String(d.getDate()).padStart(2, '0')
-    return `${y}-${m}-${day}`
+    return Number.isNaN(d.getTime()) ? null : d
   },
-  set(val: string) {
-    if (!val) return
-    const [y, m, d] = val.split('-').map(Number)
-    props.form.date = new Date(y, m - 1, d)
+  set(val) {
+    if (val instanceof Date && !Number.isNaN(val.getTime())) {
+      props.form.date = val
+    }
   },
 })
 
@@ -151,7 +148,16 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
       <div class="pe-grid">
         <div class="pe-field">
           <label class="pe-label" for="purchase-entry-date">进货时间</label>
-          <input id="purchase-entry-date" v-model="dateString" type="date" class="pe-input" />
+          <DatePicker
+            v-model="dateModel"
+            input-id="purchase-entry-date"
+            date-format="yy-mm-dd"
+            show-icon
+            icon-display="input"
+            fluid
+            class="pe-datepicker"
+            aria-label="进货时间"
+          />
         </div>
 
         <div class="pe-field">
@@ -377,13 +383,21 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 /* 日期 / 编号 / 色号 / 数量 / 单价 / 小计 / 地址 / 备注 */
 .pe-grid {
   display: grid;
-  grid-template-columns: 124px minmax(240px, 1.3fr) 96px 88px 88px 100px minmax(170px, 1.2fr) minmax(130px, 1fr);
+  grid-template-columns: 136px minmax(240px, 1.3fr) 96px 88px 88px 100px minmax(170px, 1.2fr) minmax(130px, 1fr);
   gap: 8px;
   align-items: end;
 }
 .pe-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pe-label { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-2); white-space: nowrap; }
 .pe-label.is-required::after { content: ' *'; color: var(--fui-danger-fg); }
+
+.pe-datepicker :deep(.p-inputtext) {
+  height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-family: var(--fui-font-number);
+  font-size: var(--fui-fs-base);
+}
 
 .pe-input {
   width: 100%; height: 32px; padding: 0 8px; box-sizing: border-box;
@@ -459,7 +473,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 .pe-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
 
 @media (max-width: 1280px) {
-  .pe-grid { grid-template-columns: 124px 1fr 96px 88px 88px 100px 1fr; }
+  .pe-grid { grid-template-columns: 136px 1fr 96px 88px 88px 100px 1fr; }
 }
 @media (max-width: 1024px) {
   .pe-grid { grid-template-columns: 1fr 1fr; }

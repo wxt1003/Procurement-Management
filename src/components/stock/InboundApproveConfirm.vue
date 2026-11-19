@@ -11,8 +11,10 @@ export interface InboundApproveConfirmRow {
   brand: string
   spec: string
   colorCode: string
-  /** 本次实际采用的库位；分放时每行一个库位及对应数量 */
+  /** 本次实际采用的库位（单库位时展示） */
   location: string
+  /** 分放多库位明细（≥ 2 处时）：主行库位列显示「分放 N 处」，下方通栏子行横向平铺 */
+  locationSplits?: Array<{ location: string; qty: string }>
   /** 数量（已格式化） */
   qty: string
   unit: string
@@ -84,11 +86,8 @@ function specTextOf(row: InboundApproveConfirmRow): string {
   return [row.brand, row.spec].filter(Boolean).join(' · ')
 }
 
-function locationLinesOf(location: string): string[] {
-  return location
-    .split('\n')
-    .map(part => part.trim())
-    .filter(Boolean)
+function hasSplits(row: InboundApproveConfirmRow): boolean {
+  return (row.locationSplits?.length ?? 0) > 1
 }
 </script>
 
@@ -166,73 +165,97 @@ function locationLinesOf(location: string): string[] {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr
-                    v-for="(row, index) in payloadOf(message)!.rows"
-                    :key="index"
-                    :class="[rowChanged(row) ? `is-changed is-changed-${rowChanged(row)}` : '']"
-                  >
-                    <td class="is-no tnum">{{ index + 1 }}</td>
-                    <td class="ic-goods">
-                      <div class="ic-goods-head">
-                        <b :title="row.code">{{ row.code }}</b>
-                        <span
-                          v-for="(badge, bi) in rowBadges(row)"
-                          :key="bi"
-                          class="ic-row-badge"
-                          :class="`is-${badge.tone}`"
+                  <template v-for="(row, index) in payloadOf(message)!.rows" :key="index">
+                    <tr
+                      class="ic-row-main"
+                      :class="[
+                        rowChanged(row) ? `is-changed is-changed-${rowChanged(row)}` : '',
+                        { 'has-splits': hasSplits(row) },
+                      ]"
+                    >
+                      <td class="is-no tnum">{{ index + 1 }}</td>
+                      <td class="ic-goods">
+                        <div class="ic-goods-head">
+                          <b :title="row.code">{{ row.code }}</b>
+                          <span
+                            v-for="(badge, bi) in rowBadges(row)"
+                            :key="bi"
+                            class="ic-row-badge"
+                            :class="`is-${badge.tone}`"
+                          >
+                            {{ badge.text }}
+                          </span>
+                        </div>
+                        <div
+                          v-if="specTextOf(row)"
+                          class="ic-goods-spec"
+                          :title="specTextOf(row)"
                         >
-                          {{ badge.text }}
+                          {{ specTextOf(row) }}
+                        </div>
+                      </td>
+                      <td class="ic-color" data-label="色号">
+                        <span v-if="row.colorCode" class="ic-color-tag tnum">{{ row.colorCode }}</span>
+                        <span v-else class="ic-empty">—</span>
+                      </td>
+                      <td class="ic-location" data-label="库位">
+                        <span v-if="hasSplits(row)" class="ic-loc-multi">
+                          分放 {{ row.locationSplits!.length }} 处
                         </span>
-                      </div>
-                      <div
-                        v-if="specTextOf(row)"
-                        class="ic-goods-spec"
-                        :title="specTextOf(row)"
+                        <span v-else class="ic-loc-line">{{ row.location || '—' }}</span>
+                      </td>
+                      <td
+                        class="is-num tnum ic-measure"
+                        data-label="数量"
+                        :title="row.qtyFrom != null ? `应收 ${row.qtyFrom}${row.unit} → 实收 ${row.qty}${row.unit}${row.qtyReason ? `（${row.qtyReason}）` : ''}` : ''"
                       >
-                        {{ specTextOf(row) }}
-                      </div>
-                    </td>
-                    <td class="ic-color" data-label="色号">
-                      <span v-if="row.colorCode" class="ic-color-tag tnum">{{ row.colorCode }}</span>
-                      <span v-else class="ic-empty">—</span>
-                    </td>
-                    <td class="ic-location" data-label="库位">
-                      <div
-                        v-for="(loc, li) in locationLinesOf(row.location)"
-                        :key="li"
-                        class="ic-loc-line"
+                        <div class="ic-value" :class="{ 'is-warn': row.qtyFrom != null }">
+                          {{ row.qty }}<small>{{ row.unit }}</small>
+                        </div>
+                        <div v-if="row.qtyFrom != null" class="ic-diff-line">
+                          <s>{{ row.qtyFrom }}</s>
+                          <span v-if="row.qtyReason" class="ic-diff-reason">{{ row.qtyReason }}</span>
+                        </div>
+                      </td>
+                      <td
+                        v-if="payloadOf(message)!.showPrice"
+                        class="is-num tnum ic-measure"
+                        data-label="成本单价"
+                        :title="row.priceFrom != null ? `默认 ${row.priceFrom} → ${row.price}（${row.priceNote}）` : ''"
                       >
-                        {{ loc }}
-                      </div>
-                    </td>
-                    <td
-                      class="is-num tnum ic-measure"
-                      data-label="数量"
-                      :title="row.qtyFrom != null ? `应收 ${row.qtyFrom}${row.unit} → 实收 ${row.qty}${row.unit}${row.qtyReason ? `（${row.qtyReason}）` : ''}` : ''"
+                        <div class="ic-value" :class="{ 'is-brand': row.priceFrom != null }">
+                          {{ row.price == null ? '—' : `¥${row.price}` }}
+                        </div>
+                        <div v-if="row.priceFrom != null" class="ic-diff-line">
+                          <s>¥{{ row.priceFrom }}</s>
+                          <span v-if="row.priceNote" class="ic-diff-note">{{ row.priceNote }}</span>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr
+                      v-if="hasSplits(row)"
+                      class="ic-row-splits"
+                      :class="[rowChanged(row) ? `is-changed is-changed-${rowChanged(row)}` : '']"
                     >
-                      <div class="ic-value" :class="{ 'is-warn': row.qtyFrom != null }">
-                        {{ row.qty }}<small>{{ row.unit }}</small>
-                      </div>
-                      <div v-if="row.qtyFrom != null" class="ic-diff-line">
-                        <s>{{ row.qtyFrom }}</s>
-                        <span v-if="row.qtyReason" class="ic-diff-reason">{{ row.qtyReason }}</span>
-                      </div>
-                    </td>
-                    <td
-                      v-if="payloadOf(message)!.showPrice"
-                      class="is-num tnum ic-measure"
-                      data-label="成本单价"
-                      :title="row.priceFrom != null ? `默认 ${row.priceFrom} → ${row.price}（${row.priceNote}）` : ''"
-                    >
-                      <div class="ic-value" :class="{ 'is-brand': row.priceFrom != null }">
-                        {{ row.price == null ? '—' : `¥${row.price}` }}
-                      </div>
-                      <div v-if="row.priceFrom != null" class="ic-diff-line">
-                        <s>¥{{ row.priceFrom }}</s>
-                        <span v-if="row.priceNote" class="ic-diff-note">{{ row.priceNote }}</span>
-                      </div>
-                    </td>
-                  </tr>
+                      <td class="is-no ic-split-no" aria-hidden="true" />
+                      <td :colspan="payloadOf(message)!.showPrice ? 5 : 4" class="ic-split-cell">
+                        <div class="ic-split-bar">
+                          <span class="ic-split-label">分放明细</span>
+                          <div class="ic-split-items">
+                            <span
+                              v-for="(piece, pi) in row.locationSplits"
+                              :key="pi"
+                              class="ic-split-item"
+                            >
+                              <span v-if="pi > 0" class="ic-split-sep" aria-hidden="true">·</span>
+                              <span class="ic-split-loc">{{ piece.location }}</span>
+                              <span class="ic-split-qty tnum">{{ piece.qty }}<small>{{ row.unit }}</small></span>
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  </template>
                 </tbody>
               </table>
             </div>
@@ -352,21 +375,20 @@ function locationLinesOf(location: string): string[] {
 /* ── 内容区：纯白画布，用留白与细线建立层级 ── */
 .inbound-confirm .ic-body {
   min-height: 0;
-  padding: 16px 20px;
+  padding: 16px 20px 12px;
   display: flex;
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
 }
 
-/* ── 供货商与到货日期条：去底色块，改用底部分隔线 ── */
+/* ── 供货商与到货日期条：直接靠留白与下方明细表顶线分层，避免出现双分割线 ── */
 .inbound-confirm .ic-context {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  padding: 0 0 12px;
-  border-bottom: 1px solid var(--fui-stroke-2);
+  padding: 0;
   flex-shrink: 0;
 }
 
@@ -449,13 +471,16 @@ function locationLinesOf(location: string): string[] {
   margin-top: 2px;
 }
 
-/* ── 一体化明细框体（表 + 底部合计） ── */
+/* ── 一体化明细区（表 + 底部合计）：无左右外框，由表格顶线、合计顶线与底栏顶线单线分层 ── */
 .inbound-confirm .ic-sheet {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
+  border-top: 1px solid var(--fui-stroke-2);
+  border-bottom: none;
+  border-left: none;
+  border-right: none;
+  border-radius: 0;
   background: var(--fui-neutral-bg-1);
   overflow: hidden;
 }
@@ -516,7 +541,19 @@ function locationLinesOf(location: string): string[] {
   border-top: 1px solid var(--fui-stroke-subtle);
 }
 
-.inbound-confirm .ic-table tbody tr:hover td {
+.inbound-confirm .ic-table tbody tr.ic-row-main.has-splits td {
+  padding-bottom: 4px;
+}
+
+.inbound-confirm .ic-table tbody tr.ic-row-splits td {
+  border-top: none;
+  padding-top: 0;
+  padding-bottom: 8px;
+}
+
+.inbound-confirm .ic-table tbody tr:hover td,
+.inbound-confirm .ic-table tbody tr.ic-row-main:hover + tr.ic-row-splits td,
+.inbound-confirm .ic-table tbody tr.ic-row-main:has(+ tr.ic-row-splits:hover) td {
   background: var(--fui-neutral-hover);
 }
 
@@ -595,15 +632,69 @@ function locationLinesOf(location: string): string[] {
   color: var(--fui-text-disabled);
 }
 
-/* 库位多行紧凑 */
+/* 库位与分放横向子行 */
 .inbound-confirm .ic-loc-line {
+  display: inline-block;
   font-size: var(--fui-fs-sm);
   line-height: 18px;
   color: var(--fui-text-2);
 }
 
-.inbound-confirm .ic-loc-line + .ic-loc-line {
-  margin-top: 2px;
+.inbound-confirm .ic-loc-multi {
+  display: inline-block;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--fui-brand);
+  white-space: nowrap;
+}
+
+.inbound-confirm .ic-split-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2);
+  font-size: var(--fui-fs-sm);
+  line-height: 18px;
+}
+
+.inbound-confirm .ic-split-label {
+  flex-shrink: 0;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  color: var(--fui-text-3);
+}
+
+.inbound-confirm .ic-split-items {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.inbound-confirm .ic-split-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.inbound-confirm .ic-split-sep {
+  margin-right: 4px;
+  color: var(--fui-text-disabled);
+}
+
+.inbound-confirm .ic-split-loc {
+  font-weight: 500;
+  color: var(--fui-text-1);
+}
+
+.inbound-confirm .ic-split-qty {
+  font-weight: 600;
+  color: var(--fui-text-2);
 }
 
 /* 数量与单价 */
@@ -657,7 +748,7 @@ function locationLinesOf(location: string): string[] {
 
 /* ── 贴合表底的合计栏：白底 + 细分隔线，靠字重与字号突显 ── */
 .inbound-confirm .ic-summary {
-  padding: 10px 12px;
+  padding: 12px 4px 0;
   border-top: 1px solid var(--fui-stroke-2);
   background: var(--fui-neutral-bg-1);
   display: flex;
@@ -795,6 +886,20 @@ function locationLinesOf(location: string): string[] {
   }
   .inbound-confirm .ic-table tbody tr + tr {
     border-top: 1px solid var(--fui-stroke-subtle);
+  }
+  .inbound-confirm .ic-table tbody tr.ic-row-main.has-splits {
+    padding-bottom: 6px;
+  }
+  .inbound-confirm .ic-table tbody tr.ic-row-splits {
+    border-top: none;
+    padding-top: 0;
+    padding-bottom: 10px;
+  }
+  .inbound-confirm .ic-table tbody tr.ic-row-splits .ic-split-no {
+    display: none;
+  }
+  .inbound-confirm .ic-table tbody tr.ic-row-splits .ic-split-cell {
+    grid-column: 2 / -1;
   }
   .inbound-confirm .ic-table .is-no {
     text-align: left;

@@ -448,13 +448,21 @@ function confirmApprove(group: PendingInboundGroup, check: ReturnType<typeof che
         }
       }
     }
+    const locationSplits = dto.locations && dto.locations.length > 1
+      ? dto.locations.map(piece => ({
+          location: piece.location,
+          qty: piece.qty.toLocaleString('zh-CN', { maximumFractionDigits: 4 }),
+        }))
+      : undefined
     return {
       code: line.code,
       brand: line.brand,
       spec: line.spec,
       colorCode: dto.colorCode,
-      location: dto.locations?.map(piece => `${piece.location}  ${piece.qty.toLocaleString('zh-CN', { maximumFractionDigits: 4 })}${line.unit}`).join('\n')
-        || dto.location || (line.isReturn ? '按批次扣减' : '未指定'),
+      location: locationSplits
+        ? ''
+        : (dto.locations?.[0]?.location || dto.location || (line.isReturn ? '按批次扣减' : '未指定')),
+      locationSplits,
       qty: qty.toLocaleString(),
       unit: line.unit,
       qtyFrom,

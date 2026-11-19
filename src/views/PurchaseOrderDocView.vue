@@ -18,6 +18,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
+import DatePicker from 'primevue/datepicker'
 import FbSearchSelect from '../components/frappe/FbSearchSelect.vue'
 import SalesFeeEditor from '../components/sales/SalesFeeEditor.vue'
 import PurchaseOrderItemsEditor from '../components/purchase/PurchaseOrderItemsEditor.vue'
@@ -55,7 +56,7 @@ import { useAppToast } from '../composables/useAppToast'
 import { useSalesConfirm } from '../composables/useSalesConfirm'
 import { useSalesConversion } from '../composables/useSalesConversion'
 import { formatMoney, rmbUpper } from '../utils/money'
-import { todayIso } from '../utils/date'
+import { dateToIso, isoToDate, todayIso } from '../utils/date'
 import type {
   Goods,
   PurchaseOrderDetail,
@@ -86,6 +87,12 @@ const paymentMethods = ref<string[]>([])
 let bootstrapped = false
 
 const form = reactive({ date: todayIso(), supplierId: 0, supplierName: '', remark: '' })
+const formDateModel = computed<Date | null>({
+  get: () => isoToDate(form.date),
+  set: (val) => {
+    if (val instanceof Date && !Number.isNaN(val.getTime())) form.date = dateToIso(val)
+  },
+})
 const items = ref<PurchaseDraftItem[]>([])
 const fees = ref<SalesFeeDraft[]>([])
 const editorRef = ref<InstanceType<typeof PurchaseOrderItemsEditor> | null>(null)
@@ -765,9 +772,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 </span>
               </div>
               <div class="sd-field">
-                <label>开单日期 <span class="sd-req">*</span></label>
+                <label for="po-doc-date">开单日期 <span class="sd-req">*</span></label>
                 <div v-if="contentLocked" class="sd-val tnum">{{ form.date }}</div>
-                <input v-else v-model="form.date" type="date" class="sd-input tnum">
+                <DatePicker
+                  v-else
+                  v-model="formDateModel"
+                  input-id="po-doc-date"
+                  date-format="yy-mm-dd"
+                  show-icon
+                  icon-display="input"
+                  fluid
+                  class="po-datepicker"
+                  aria-label="开单日期"
+                />
               </div>
               <div class="sd-field">
                 <label>入库仓库</label>
@@ -884,4 +901,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .po-num { display: flex; justify-content: space-between; align-items: center; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .po-num b { font-weight: 600; color: var(--fui-text-1); }
 .po-num b.is-warn-text { color: var(--fui-warning-fg); }
+.po-datepicker :deep(.p-inputtext) {
+  height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-family: var(--fui-font-number);
+  font-size: var(--fui-fs-base);
+}
 </style>

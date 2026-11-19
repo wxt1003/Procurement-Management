@@ -10,10 +10,11 @@
  */
 import { computed, nextTick, ref } from 'vue'
 import Popover from 'primevue/popover'
+import DatePicker from 'primevue/datepicker'
 import InputNumber, { type InputNumberInputEvent } from 'primevue/inputnumber'
 import { paymentMethodIcon } from '../../domain/accountPresentation'
 import { formatMoney, tryMoneyToCents } from '../../utils/money'
-import { todayIso } from '../../utils/date'
+import { dateToIso, isoToDate, todayIso } from '../../utils/date'
 import type { PurchaseOrder, PurchaseOrderPayCorrectionDraft, PurchaseOrderPaymentDraft } from '../../types'
 
 const props = defineProps<{
@@ -34,6 +35,12 @@ const bodyRef = ref<HTMLElement | null>(null)
 const amount = ref<number | null>(null)
 const correctedPaid = ref<number | null>(null)
 const date = ref(todayIso())
+const dateModel = computed<Date | null>({
+  get: () => isoToDate(date.value),
+  set: (val) => {
+    if (val instanceof Date && !Number.isNaN(val.getTime())) date.value = dateToIso(val)
+  },
+})
 const method = ref<string | null>(null)
 const error = ref('')
 /** pay = 登记本次付款；correct = 直接改写累计已付（金额录错了才用） */
@@ -239,10 +246,17 @@ function submit() {
 
       <footer class="pp-foot">
         <!-- 付款日期：默认今天，不抢眼，要改（前几天就付了）才去点 -->
-        <label class="pp-date" title="实际付款的日期，默认今天">
-          <span>付款日期</span>
-          <input v-model="date" type="date" class="tnum" :disabled="props.saving">
-        </label>
+        <div class="pp-date" title="实际付款的日期，默认今天">
+          <label for="po-pay-date">付款日期</label>
+          <DatePicker
+            v-model="dateModel"
+            input-id="po-pay-date"
+            date-format="yy-mm-dd"
+            :disabled="props.saving"
+            class="pp-date-picker"
+            aria-label="付款日期"
+          />
+        </div>
         <button type="button" class="pp-btn" :disabled="props.saving" @click="hide">取消</button>
         <button
           type="button" class="pp-btn" :class="correcting ? 'is-danger' : 'is-primary'" :disabled="!canSubmit"
@@ -384,22 +398,30 @@ function submit() {
   color: var(--fui-text-3);
   font-size: var(--fui-fs-sm);
 }
-.pp-date input {
-  width: 98px;
+.pp-date-picker {
+  width: 96px;
+}
+.pp-date-picker :deep(.p-inputtext) {
+  width: 100%;
   height: 24px;
   padding: 0 2px;
   border: 0;
   border-bottom: 1px dashed transparent;
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
   color: var(--fui-text-2);
-  font: inherit;
+  font-family: var(--fui-font-number);
   font-size: var(--fui-fs-sm);
   cursor: pointer;
 }
-.pp-date input:hover,
-.pp-date input:focus { border-bottom-color: var(--fui-stroke-1); outline: 0; color: var(--fui-text-1); }
-.pp-date input::-webkit-calendar-picker-indicator { display: none; }
+.pp-date-picker :deep(.p-inputtext:hover),
+.pp-date-picker :deep(.p-inputtext:focus) {
+  border-bottom-color: var(--fui-stroke-1);
+  outline: 0;
+  box-shadow: none;
+  color: var(--fui-text-1);
+}
 
 .pp-btn {
   display: inline-flex;

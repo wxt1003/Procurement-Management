@@ -14,7 +14,9 @@ import { moveBatchLocation } from '../../services/stockService'
 import { ApiError } from '../../services/api'
 import { useAppToast } from '../../composables/useAppToast'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
+import type { LocationHint } from '../../domain/locationPicker'
 import type { StockBalance } from '../../types'
+import LocationPicker from './LocationPicker.vue'
 
 const props = defineProps<{
   /** 台账的一行：一个批次在一个库位上的货（location 空串 = 未指定库位） */
@@ -31,20 +33,22 @@ const appToast = useAppToast()
 const { askConfirm } = useConfirmDialog()
 const editing = ref(false)
 const saving = ref(false)
-const selectRef = ref<HTMLSelectElement | null>(null)
-
-/** 当前库位万一已不在字典里，也要留在选项里，否则下拉会显示成空 */
-const options = computed(() => {
-  const current = props.row.location
-  return current && !props.locations.includes(current) ? [current, ...props.locations] : props.locations
-})
+const pickerRef = ref<InstanceType<typeof LocationPicker> | null>(null)
 
 const canEdit = computed(() => props.editable && (props.locations.length > 0 || props.row.location !== ''))
+
+/** 同批次其他已放库位排在推荐里，合并挪位时一眼点到 */
+const hints = computed<LocationHint[]>(() =>
+  (props.row.locations ?? [])
+    .map(split => split.location)
+    .filter(name => Boolean(name) && name !== props.row.location)
+    .map(name => ({ name, tag: '同批' })),
+)
 
 async function start() {
   editing.value = true
   await nextTick()
-  selectRef.value?.focus()
+  pickerRef.value?.focus()
 }
 
 async function move(to: string, merge: boolean): Promise<void> {
@@ -77,8 +81,7 @@ async function move(to: string, merge: boolean): Promise<void> {
   }
 }
 
-async function onChange(event: Event) {
-  const value = (event.target as HTMLSelectElement).value
+async function onPick(value: string) {
   if (value === props.row.location) {
     editing.value = false
     return
@@ -91,26 +94,36 @@ async function onChange(event: Event) {
     editing.value = false
   }
 }
+
+function onClose() {
+  if (!saving.value) editing.value = false
+}
 </script>
 
 <template>
-  <select
+  <span
     v-if="editing"
-    ref="selectRef"
-    class="loc-select"
-    :value="row.location"
-    :disabled="saving"
-    aria-label="库位"
-    @change="onChange"
-    @blur="!saving && (editing = false)"
-    @keydown.esc.stop="editing = false"
-    @keydown.enter.stop
+    class="loc-edit"
     @click.stop
     @dblclick.stop
+    @keydown.enter.stop
+    @keydown.esc.stop="onClose"
   >
-    <option value="">不指定</option>
-    <option v-for="name in options" :key="name" :value="name">{{ name }}</option>
-  </select>
+    <LocationPicker
+      ref="pickerRef"
+      variant="compact"
+      :model-value="row.location"
+      :locations="locations"
+      :hints="hints"
+      :disabled="saving"
+      placeholder="不指定"
+      empty-action-label="不指定库位"
+      :pop-title="`${row.code} · 修改库位`"
+      aria-label="库位"
+      @select="onPick"
+      @close="onClose"
+    />
+  </span>
   <button
     v-else-if="canEdit"
     type="button"
@@ -128,6 +141,11 @@ async function onChange(event: Event) {
 </template>
 
 <style scoped>
+.loc-edit {
+  display: inline-flex;
+  width: 100%;
+  min-width: 0;
+}
 .loc-btn {
   display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
   padding: 0 4px; margin: 0 -4px;
@@ -139,10 +157,4 @@ async function onChange(event: Event) {
 .loc-icon { color: var(--fui-text-3); opacity: 0; flex: none; }
 .loc-btn:hover, .loc-btn:focus-visible { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-1); }
 .loc-btn:hover .loc-icon, .loc-btn:focus-visible .loc-icon, tr:hover .loc-icon { opacity: 1; }
-.loc-select {
-  width: 100%; height: 24px; padding: 0 4px;
-  border: 1px solid var(--fui-stroke-focus-1); border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
-  font-family: inherit; font-size: var(--fui-fs-sm); cursor: pointer; outline: none;
-}
 </style>
