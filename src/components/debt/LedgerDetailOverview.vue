@@ -152,7 +152,7 @@ function handleArchive() {
   flex: 0 0 auto;
   padding: 8px 12px;
   border-bottom: 1px solid var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-neutral-bg-1);
 }
 
 .profile-summary-card,

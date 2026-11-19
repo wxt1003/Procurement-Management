@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>客户对账单 · ERPNext 极简财务版式 Demo</title>
+  <style>
+    @font-face {
+      font-family: 'HarmonyOS Sans SC';
+      src: url('../../../src/assets/fonts/HarmonyOSSansSC-Regular.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: 'HarmonyOS Sans SC';
+      src: url('../../../src/assets/fonts/HarmonyOSSansSC-Medium.woff2') format('woff2');
+      font-weight: 500;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: 'HarmonyOS Sans SC';
+      src: url('../../../src/assets/fonts/HarmonyOSSansSC-Semibold.woff2') format('woff2');
+      font-weight: 600;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: 'HarmonyOS Sans SC';
+      src: url('../../../src/assets/fonts/HarmonyOSSansSC-Bold.woff2') format('woff2');
+      font-weight: 700;
+      font-style: normal;
+    }
+
+    /* ── 打印页面设置 ── */
+    @page {
+      size: A4 portrait;
+      margin: 12mm 14mm 12mm;
+    }
+
+    :root {
+      --ink-1: #18181B;       /* 主墨色：纯中性深炭黑 */
+      --ink-2: #3F3F46;       /* 正文次级 */
+      --ink-3: #71717A;       /* 标签 / 辅助说明 */
+      --ink-4: #A1A1AA;       /* 弱提示 / 单号 */
+      --rule-strong: #18181B; /* 主分割线（ERPNext 标志性收口线） */
+      --rule-mid: #D4D4D8;    /* 区块线 / 子表线 */
+      --rule-soft: #ECECEF;   /* 行间极细横线 */
+      --tint-subtle: #FAFAFB; /* 极浅底纹（仅用于小计/表头微弱区分） */
+      --amt-debt: #991B1B;    /* 克制深红（财务色模式） */
+      --amt-paid: #065F46;    /* 克制墨绿（财务色模式） */
+    }
+
+    /* 纯黑白印刷模式（经典 ERPNext Monochrome） */
+    body.mode-mono {
+      --amt-debt: #18181B;
+      --amt-paid: #18181B;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #E4E4E7;
+      color: var(--ink-1);
+      font-family: "HarmonyOS Sans SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+      font-size: 9pt;
+      line-height: 1.5;
+      font-feature-settings: 'tnum' 1, 'kern' 1;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* ── 屏幕预览工具条（打印自动隐藏） ── */
+    .screen-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 24px;
+      background: #FFFFFF;
+      border-bottom: 1px solid #E4E4E7;
+      font-size: 13px;
+      color: #3F3F46;
+    }
+    .screen-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .screen-bar-title {
+      font-weight: 600;
+      color: #18181B;
+      font-size: 14px;
+    }
+    .seg {
+      display: inline-flex;
+      padding: 2px;
+      background: #F4F4F5;
+      border: 1px solid #E4E4E7;
+      border-radius: 6px;
+      gap: 2px;
+    }
+    .seg button {
+      border: 0;
+      background: transparent;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font: inherit;
+      font-size: 12px;
+      color: #52525B;
+      cursor: pointer;
+    }
+    .seg button.active {
+      background: #FFFFFF;
+      color: #18181B;
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
+    }
+    .screen-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #52525B;
+      cursor: pointer;
+      user-select: none;
+    }
+    .screen-toggle input { accent-color: #18181B; }
+    .print-btn {
+      padding: 6px 14px;
+      border: 1px solid #18181B;
+      border-radius: 6px;
+      background: #18181B;
+      color: #FFFFFF;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .print-btn:hover { background: #27272A; }
+
+    /* ── A4 纸张容器 ── */
+    .sheet {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 24px auto 48px;
+      padding: 12mm 14mm 12mm;
+      background: #FFFFFF;
+      box-shadow: 0 6px 28px rgba(0, 0, 0, .10), 0 1px 3px rgba(0, 0, 0, .06);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       1. ERPNext 经典单据抬头：左「标题 + 英文副题」，右「精简元信息」
+          去除了冗余的账本状态、客户类型、最近流水、流水条数与重复余额框
+       ═══════════════════════════════════════════════════════════════════════ */
+    .doc-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12mm;
+      padding-bottom: 4mm;
+      border-bottom: 1.5pt solid var(--rule-strong);
+    }
+    .doc-title-block h1 {
+      margin: 0;
+      font-size: 19pt;
+      font-weight: 700;
+      letter-spacing: .04em;
+      line-height: 1.15;
+      color: var(--ink-1);
+    }
+    .doc-title-en {
+      margin: 1.5mm 0 0;
+      font-size: 7.5pt;
+      font-weight: 600;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+    }
+    .doc-meta {
+      display: grid;
+      grid-template-columns: auto auto;
+      gap: 1.2mm 4.5mm;
+      align-items: baseline;
+      font-size: 8.5pt;
+      line-height: 1.45;
+      color: var(--ink-2);
+      font-variant-numeric: tabular-nums;
+    }
+    .doc-meta-label {
+      color: var(--ink-3);
+      text-align: left;
+      white-space: nowrap;
+    }
+    .doc-meta-value {
+      color: var(--ink-1);
+      font-weight: 500;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       2. 客户信息与本期应付总览（左右对称，无花哨灰框、无重复字段）
+       ═══════════════════════════════════════════════════════════════════════ */
+    .party-strip {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10mm;
+      align-items: end;
+      padding: 4.5mm 0;
+      border-bottom: 0.75pt solid var(--rule-mid);
+    }
+    .party-kicker {
+      font-size: 7.5pt;
+      font-weight: 600;
+      letter-spacing: .08em;
+      color: var(--ink-3);
+      margin-bottom: 1.5mm;
+    }
+    .party-name {
+      font-size: 13pt;
+      font-weight: 700;
+      color: var(--ink-1);
+      line-height: 1.3;
+    }
+    .party-addr {
+      margin-top: 1.2mm;
+      font-size: 9.5pt;
+      color: var(--ink-2);
+      line-height: 1.45;
+    }
+    .party-contact {
+      margin-top: 1.8mm;
+      font-size: 8.5pt;
+      color: var(--ink-3);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1mm 5mm;
+    }
+    .party-contact strong {
+      font-weight: 500;
+      color: var(--ink-2);
+    }
+
+    /* 右侧核心应付余额（纯排版强调，不套红底警报框） */
+    .balance-hero {
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      text-align: right;
+      padding-left: 9mm;
+      border-left: 0.75pt solid var(--rule-soft);
+    }
+    .balance-hero-label {
+      font-size: 8pt;
+      font-weight: 500;
+      color: var(--ink-3);
+      letter-spacing: .04em;
+    }
+    .balance-hero-value {
+      margin-top: 1.5mm;
+      font-size: 21pt;
+      font-weight: 700;
+      line-height: 1.05;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--amt-debt);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       3. ERPNext 开放式对账主表（无竖线、无彩底胶囊、数字严格右对齐）
+       ═══════════════════════════════════════════════════════════════════════ */
+    .ledger-table {
+      width: 100%;
+      margin-top: 3.5mm;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 8.75pt;
+    }
+    .ledger-table > thead {
+      display: table-header-group;
+    }
+    .ledger-table > thead > tr > th {
+      padding: 2.2mm 2mm;
+      border-bottom: 1pt solid var(--rule-strong);
+      font-size: 8pt;
+      font-weight: 600;
+      color: var(--ink-3);
+      letter-spacing: .04em;
+      text-align: left;
+      white-space: nowrap;
+      background: transparent;
+    }
+    .ledger-table > thead > tr > th:first-child,
+    .ledger-table > tbody > tr > td:first-child {
+      padding-left: 0;
+    }
+    .ledger-table > thead > tr > th:last-child,
+    .ledger-table > tbody > tr > td:last-child {
+      padding-right: 0;
+    }
+
+    .col-date { width: 19.5mm; }
+    .col-kind { width: 11.5mm; }
+    .col-desc { width: auto; }
+    .col-amt  { width: 21mm; }
+    .col-bal  { width: 21mm; }
+
+    .num {
+      text-align: right !important;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ledger-table > tbody > tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .ledger-table > tbody > tr.is-big {
+      break-inside: auto;
+      page-break-inside: auto;
+    }
+    .ledger-table > tbody > tr > td {
+      padding: 2.25mm 2mm;
+      border-bottom: 0.6pt solid var(--rule-soft);
+      vertical-align: top;
+      color: var(--ink-1);
+    }
+    .ledger-table > tbody > tr:last-child > td {
+      border-bottom: 1pt solid var(--rule-strong);
+    }
+
+    .cell-date {
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-2);
+      font-size: 8.5pt;
+    }
+
+    /* 类别：彻底去掉花花绿绿的胶囊，改为克制纯排版文字 */
+    .cell-kind {
+      white-space: nowrap;
+      font-size: 8.25pt;
+      font-weight: 600;
+      color: var(--ink-2);
+    }
+    .cell-kind.is-paid { color: var(--amt-paid); }
+    .cell-kind.is-return { color: var(--ink-2); }
+    .cell-kind.is-writeoff { color: var(--ink-3); }
+    .cell-kind.is-fee { color: var(--ink-3); }
+
+    .cell-amt {
+      font-weight: 600;
+      font-size: 9pt;
+    }
+    .cell-amt.is-debt { color: var(--amt-debt); }
+    .cell-amt.is-paid { color: var(--amt-paid); }
+
+    .cell-bal {
+      font-weight: 500;
+      color: var(--ink-2);
+      font-size: 8.75pt;
+    }
+
+    /* 单据摘要首行 */
+    .entry-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.5mm 2.5mm;
+    }
+    .entry-title {
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+    .entry-no {
+      font-size: 7.75pt;
+      color: var(--ink-4);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .01em;
+    }
+    .entry-remark {
+      font-size: 8pt;
+      color: var(--ink-3);
+    }
+
+    /* ── 嵌套出货明细：去底纹、去左竖线，与摘要标题左侧齐平 ── */
+    .items-box {
+      margin-top: 1.6mm;
+    }
+    body.hide-items .items-box {
+      display: none;
+    }
+    .items-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 7.75pt;
+      line-height: 1.4;
+    }
+    .items-table th {
+      padding: 0.5mm 1mm 0.7mm;
+      border-bottom: 0.5pt solid var(--rule-mid);
+      color: var(--ink-3);
+      font-weight: 600;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .items-table td {
+      padding: 0.65mm 1mm;
+      border-bottom: 0.4pt dashed var(--rule-soft);
+      color: var(--ink-2);
+      vertical-align: top;
+      word-break: break-word;
+    }
+    .items-table th:first-child,
+    .items-table td:first-child {
+      padding-left: 0;
+    }
+    .items-table th:last-child,
+    .items-table td:last-child {
+      padding-left: 2.8mm;
+      padding-right: 0;
+    }
+    .items-table tbody tr:last-of-type td {
+      border-bottom: none;
+    }
+    .items-table .it-name { color: var(--ink-1); font-weight: 500; }
+    .items-table .it-spec { white-space: nowrap; color: var(--ink-3); }
+    .items-table .it-remark { color: var(--ink-3); }
+    .items-table .it-zero { color: var(--ink-4); }
+
+    .items-table tfoot td {
+      padding: 0.9mm 1mm 0.2mm;
+      border-top: 0.5pt solid var(--rule-mid);
+      color: var(--ink-2);
+      font-weight: 600;
+    }
+    .items-table tfoot td:first-child {
+      padding-left: 0;
+    }
+    .items-table .it-sub-meta {
+      margin-left: 1.5mm;
+      font-weight: 400;
+      color: var(--ink-3);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       4. ERPNext 标志性底部结算区（左：简明备注说明，右：财务汇总账目表）
+       ═══════════════════════════════════════════════════════════════════════ */
+    .closing-block {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 68mm;
+      gap: 12mm;
+      margin-top: 4mm;
+      align-items: start;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .closing-notes {
+      font-size: 8pt;
+      line-height: 1.65;
+      color: var(--ink-3);
+      padding-top: 1mm;
+    }
+    .closing-notes-title {
+      font-weight: 600;
+      color: var(--ink-2);
+      margin-bottom: 1mm;
+    }
+    .closing-notes p {
+      margin: 0;
+    }
+
+    .totals-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.75pt;
+      font-variant-numeric: tabular-nums;
+    }
+    .totals-table td {
+      padding: 1.4mm 0;
+      color: var(--ink-2);
+    }
+    .totals-table td:last-child {
+      text-align: right;
+      font-weight: 500;
+      color: var(--ink-1);
+    }
+    .totals-table tr.is-minus td:last-child {
+      color: var(--amt-paid);
+    }
+    .totals-table tr.grand-total td {
+      padding: 2.5mm 0 1.5mm;
+      border-top: 1pt solid var(--rule-strong);
+      border-bottom: 2.25pt double var(--rule-strong);
+      font-size: 10.5pt;
+      font-weight: 700;
+      color: var(--ink-1);
+    }
+    .totals-table tr.grand-total td:last-child {
+      font-size: 12pt;
+      color: var(--amt-debt);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       5. 极简签章确认栏（自动沉底，不占用正文视觉注意力）
+       ═══════════════════════════════════════════════════════════════════════ */
+    .sign-footer {
+      margin-top: auto;
+      padding-top: 8mm;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14mm;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .sign-item {
+      border-top: 0.6pt solid var(--rule-mid);
+      padding-top: 2mm;
+      display: flex;
+      justify-content: space-between;
+      font-size: 8.25pt;
+      color: var(--ink-3);
+    }
+
+    @media print {
+      body { background: #FFFFFF; }
+      .screen-bar { display: none !important; }
+      .sheet {
+        width: auto;
+        min-height: auto;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+      }
+      .sign-footer {
+        margin-top: 9mm;
+        padding-top: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 屏幕预览控制条（打印 PDF 时自动隐藏） -->
+  <div class="screen-bar">
+    <div class="screen-bar-left">
+      <span class="screen-bar-title">对账单 PDF 版式 Demo（ERPNext 极简财务风）</span>
+      <div class="seg" role="group" aria-label="配色模式">
+        <button type="button" id="btn-tone" class="active">财务克制色（推荐）</button>
+        <button type="button" id="btn-mono">纯黑白印刷</button>
+      </div>
+      <label class="screen-toggle">
+        <input type="checkbox" id="chk-items" checked />
+        <span>显示出货商品明细</span>
+      </label>
+    </div>
+    <button type="button" class="print-btn" onclick="window.print()">打印 / 另存 PDF 预览</button>
+  </div>
+
+  <!-- A4 纸面 -->
+  <main class="sheet">
+    <!-- 1. 抬头 -->
+    <header class="doc-header">
+      <div class="doc-title-block">
+        <h1>客户对账单</h1>
+        <p class="doc-title-en">Statement of Account</p>
+      </div>
+      <div class="doc-meta">
+        <span class="doc-meta-label">对账期间</span>
+        <span class="doc-meta-value">2026-09-12 至 2026-11-18</span>
+        <span class="doc-meta-label">制单日期</span>
+        <span class="doc-meta-value">2026-11-19</span>
+      </div>
+    </header>
+
+    <!-- 2. 客户对象与核心余额 -->
+    <section class="party-strip">
+      <div>
+        <div class="party-kicker">对账客户 / 项目地址</div>
+        <div class="party-name">重庆华美装饰工程有限公司</div>
+        <div class="party-addr">两江新区礼嘉天街精装工地 B区 2栋 18-3</div>
+        <div class="party-contact">
+          <span>联系人 <strong>李项目经理</strong></span>
+          <span>电话 <strong>139 0831 7762</strong></span>
+        </div>
+      </div>
+      <div class="balance-hero">
+        <div class="balance-hero-label">当前应付余额</div>
+        <div class="balance-hero-value">¥15,440</div>
+      </div>
+    </section>
+
+    <!-- 3. 往来流水主表 -->
+    <table class="ledger-table">
+      <thead>
+        <tr>
+          <th class="col-date">日期</th>
+          <th class="col-kind">类别</th>
+          <th class="col-desc">摘要及出货明细</th>
+          <th class="col-amt num">发生额</th>
+          <th class="col-bal num">结存余额</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- 行 1：出货单（带商品明细） -->
+        <tr>
+          <td class="cell-date">2026-09-12</td>
+          <td class="cell-kind">出货</td>
+          <td>
+            <div class="entry-head">
+              <span class="entry-title">客厅主砖与厨卫墙砖</span>
+              <span class="entry-no">XSCK-20260912-008</span>
+            </div>
+            <div class="items-box">
+              <table class="items-table">
+                <colgroup>
+                  <col style="width: 33%">
+                  <col style="width: 14.5%">
+                  <col style="width: 11.5%">
+                  <col style="width: 10%">
+                  <col style="width: 13.5%">
+                  <col style="width: 17.5%">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>型号</th>
+                    <th>规格</th>
+                    <th class="num">数量</th>
+                    <th class="num">单价</th>
+                    <th class="num">金额</th>
+                    <th>备注</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="it-name">DP-8092 柔光鱼肚白</td>
+                    <td class="it-spec">800×800</td>
+                    <td class="num">180 片</td>
+                    <td class="num">¥68</td>
+                    <td class="num">¥12,240</td>
+                    <td class="it-remark">一楼客厅</td>
+                  </tr>
+                  <tr>
+                    <td class="it-name">MS-6120 素色微水泥</td>
+                    <td class="it-spec">600×1200</td>
+                    <td class="num">75 片</td>
+                    <td class="num">¥92</td>
+                    <td class="num">¥6,900</td>
+                    <td class="it-remark">主卫墙地</td>
+                  </tr>
+                  <tr>
+                    <td class="it-name">瓷砖背胶（桶装）</td>
+                    <td class="it-spec">5kg/桶</td>
+                    <td class="num">12 桶</td>
+                    <td class="num">¥125</td>
+                    <td class="num">¥1,500</td>
+                    <td class="it-remark"></td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="4">小计<span class="it-sub-meta">3 项 · 共 255 片 + 12 桶</span></td>
+                    <td class="num">¥20,640</td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </td>
+          <td class="cell-amt is-debt num">+¥20,640</td>
+          <td class="cell-bal num">¥20,640</td>
+        </tr>
+
+        <!-- 行 2：独立费用 -->
+        <tr>
+          <td class="cell-date">2026-09-12</td>
+          <td class="cell-kind is-fee">费用</td>
+          <td>
+            <div class="entry-head">
+              <span class="entry-title">搬楼费</span>
+              <span class="entry-remark">电梯转运上 18 楼，师傅现场签收</span>
+            </div>
+          </td>
+          <td class="cell-amt is-debt num">+¥480</td>
+          <td class="cell-bal num">¥21,120</td>
+        </tr>
+
+        <!-- 行 3：收款 -->
+        <tr>
+          <td class="cell-date">2026-09-20</td>
+          <td class="cell-kind is-paid">收款</td>
+          <td>
+            <div class="entry-head">
+              <span class="entry-title">银行卡转账</span>
+              <span class="entry-remark">一期材料进度款</span>
+            </div>
+          </td>
+          <td class="cell-amt is-paid num">−¥10,000</td>
+          <td class="cell-bal num">¥11,120</td>
+        </tr>
+
+        <!-- 行 4：二次补货 -->
+        <tr>
+          <td class="cell-date">2026-10-18</td>
+          <td class="cell-kind">出货</td>
+          <td>
+            <div class="entry-head">
+              <span class="entry-title">阳台补货及岩板背景墙</span>
+              <span class="entry-no">XSCK-20261018-014</span>
+            </div>
+            <div class="items-box">
+              <table class="items-table">
+                <colgroup>
+                  <col style="width: 33%">
+                  <col style="width: 14.5%">
+                  <col style="width: 11.5%">
+                  <col style="width: 10%">
+                  <col style="width: 13.5%">
+                  <col style="width: 17.5%">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>型号</th>
+                    <th>规格</th>
+                    <th class="num">数量</th>
+                    <th class="num">单价</th>
+                    <th class="num">金额</th>
+                    <th>备注</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="it-name">YB-7515 潘多拉岩板</td>
+                    <td class="it-spec">750×1500</td>
+                    <td class="num">36 片</td>
+                    <td class="num">¥260</td>
+                    <td class="num">¥9,360</td>
+                    <td class="it-remark">电视背景墙</td>
+                  </tr>
+                  <tr>
+                    <td class="it-name">DP-8092 柔光鱼肚白</td>
+                    <td class="it-spec">800×800</td>
+                    <td class="num">45 片</td>
+                    <td class="num">¥68</td>
+                    <td class="num">¥3,060</td>
+                    <td class="it-remark">阳台补片</td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="4">小计<span class="it-sub-meta">2 项 · 共 81 片</span></td>
+                    <td class="num">¥12,420</td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </td>
+          <td class="cell-amt is-debt num">+¥12,420</td>
+          <td class="cell-bal num">¥23,540</td>
+        </tr>
+
+        <!-- 行 5：退货冲减 -->
+        <tr>
+          <td class="cell-date">2026-10-29</td>
+          <td class="cell-kind is-return">退货</td>
+          <td>
+            <div class="entry-head">
+              <span class="entry-title">完工余砖退回原包装</span>
+              <span class="entry-no">XSTHD-20261029-002</span>
+            </div>
+            <div class="items-box">
+              <table class="items-table">
+                <colgroup>
+                  <col style="width: 33%">
+                  <col style="width: 14.5%">
+                  <col style="width: 11.5%">
+                  <col style="width: 10%">
+                  <col style="width: 13.5%">
+                  <col style="width: 17.5%">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>型号</th>
+                    <th>规格</th>
+                    <th class="num">数量</th>
+                    <th class="num">单价</th>
+                    <th class="num">金额</th>
+                    <th>备注</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="it-name">DP-8092 柔光鱼肚白</td>
+                    <td class="it-spec">800×800</td>
+                    <td class="num">−20 片</td>
+                    <td class="num">¥68</td>
+                    <td class="num">−¥1,360</td>
+                    <td class="it-remark">整箱完好</td>
+                  </tr>
+                  <tr>
+                    <td class="it-name">退货运输费</td>
+                    <td class="it-spec"></td>
+                    <td class="num"></td>
+                    <td class="num"></td>
+                    <td class="num">−¥240</td>
+                    <td class="it-remark">折抵</td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="4">小计<span class="it-sub-meta">2 项 · 共 −20 片</span></td>
+                    <td class="num">−¥1,600</td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </td>
+          <td class="cell-amt is-paid num">−¥1,600</td>
+          <td class="cell-bal num">¥21,940</td>
+        </tr>
+
+        <!-- 行 6：收款（定金抵扣） -->
+        <tr>
+          <td class="cell-date">2026-11-10</td>
+          <td class="cell-kind is-paid">收款</td>
+          <td>
+            <div class="entry-head">
+              <span class="entry-title">微信转账</span>
+              <span class="entry-remark">二期结款</span>
+            </div>
+          </td>
+          <td class="cell-amt is-paid num">−¥6,000</td>
+          <td class="cell-bal num">¥15,940</td>
+        </tr>
+
+        <!-- 行 7：减免 -->
+        <tr>
+          <td class="cell-date">2026-11-18</td>
+          <td class="cell-kind is-writeoff">减免</td>
+          <td>
+            <div class="entry-head">
+              <span class="entry-title">优惠让利</span>
+              <span class="entry-remark">长期合作整单让利</span>
+            </div>
+          </td>
+          <td class="cell-amt is-paid num">−¥500</td>
+          <td class="cell-bal num">¥15,440</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- 4. 底部财务汇总（ERPNext 经典右侧双线收尾） -->
+    <section class="closing-block">
+      <div class="closing-notes">
+        <div class="closing-notes-title">对账说明</div>
+        <p>1. 出货明细按实际出库单据列示，退货单数量及金额均以负数冲减。</p>
+        <p>2. 请核对以上往来明细，如有疑问请于 3 个工作日内联系核实；确认无误请签字留存。</p>
+      </div>
+      <table class="totals-table">
+        <tbody>
+          <tr>
+            <td>累计发生（含费用、扣退货）</td>
+            <td>¥31,940</td>
+          </tr>
+          <tr class="is-minus">
+            <td>累计已收</td>
+            <td>−¥16,000</td>
+          </tr>
+          <tr class="is-minus">
+            <td>累计减免</td>
+            <td>−¥500</td>
+          </tr>
+          <tr class="grand-total">
+            <td>当前应付余额</td>
+            <td>¥15,440</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 5. 签章区 -->
+    <footer class="sign-footer">
+      <div class="sign-item"><span>核对人</span></div>
+      <div class="sign-item"><span>客户签字 / 盖章确认</span></div>
+      <div class="sign-item"><span>确认日期</span></div>
+    </footer>
+  </main>
+
+  <script>
+    const btnTone = document.getElementById('btn-tone')
+    const btnMono = document.getElementById('btn-mono')
+    const chkItems = document.getElementById('chk-items')
+
+    btnTone.addEventListener('click', () => {
+      document.body.classList.remove('mode-mono')
+      btnTone.classList.add('active')
+      btnMono.classList.remove('active')
+    })
+    btnMono.addEventListener('click', () => {
+      document.body.classList.add('mode-mono')
+      btnMono.classList.add('active')
+      btnTone.classList.remove('active')
+    })
+    chkItems.addEventListener('change', () => {
+      document.body.classList.toggle('hide-items', !chkItems.checked)
+    })
+  </script>
+</body>
+</html>

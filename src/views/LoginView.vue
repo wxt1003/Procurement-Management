@@ -670,7 +670,7 @@ async function handleLogin() {
   overflow: hidden;
 }
 
-:global(.dark) .brand-icon-box {
+.dark .brand-icon-box {
   padding: 6px;
   background: color-mix(in srgb, var(--fui-on-brand) 92%, transparent);
 }

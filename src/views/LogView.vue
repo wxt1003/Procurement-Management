@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import Button from 'primevue/button'
+import Column from 'primevue/column'
+import DataTable from 'primevue/datatable'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Pagination from '../components/layout/Pagination.vue'
@@ -214,6 +216,12 @@ const auditRows = computed(() => logs.value.map(log => {
 
 const visibleRows = computed(() => auditRows.value)
 
+type AuditRow = (typeof auditRows.value)[number]
+
+function rowClass(row: AuditRow) {
+  return `accent-${row.actionInfo.tone}`
+}
+
 /** 当前页日志按操作类型分组，供顶部「本页操作」悬浮明细使用 */
 const pageActionBreakdown = computed(() => {
   const counts = new Map<ActionType, number>()
@@ -396,83 +404,93 @@ onMounted(load)
     <!-- ── 4. Main Audit DataGrid Table ── -->
     <section class="fui-audit-card" aria-label="操作日志表格">
       <div class="fui-table-wrap">
-        <table class="fui-audit-table">
-          <thead>
-            <tr>
-              <th class="col-time">时间</th>
-              <th class="col-user">操作人</th>
-              <th class="col-module center">业务模块</th>
-              <th class="col-action center">操作类型</th>
-              <th class="col-detail">详情记录</th>
-              <th class="col-client">客户端</th>
-              <th class="col-result center">结果</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="loading">
-              <td colspan="7">
-                <div class="fui-table-empty">
-                  <FluentIcon name="sync" :size="28" class="spin" />
-                  <span>日志加载中...</span>
+        <DataTable
+          :value="visibleRows"
+          :loading="loading"
+          data-key="id"
+          scrollable
+          scroll-height="flex"
+          table-style="min-width: 960px"
+          :row-hover="true"
+          :row-class="rowClass"
+          class="fui-audit-table"
+        >
+          <template #empty>
+            <div class="fui-table-empty">
+              <FluentIcon name="history" :size="34" />
+              <strong>暂无相关日志记录</strong>
+              <span>您可以调整日期区间、模块筛选或关键词后重新查询</span>
+            </div>
+          </template>
+          <template #loading>
+            <div class="fui-table-empty">
+              <FluentIcon name="sync" :size="28" class="spin" />
+              <span>日志加载中...</span>
+            </div>
+          </template>
+
+          <Column header="时间" style="width: 140px">
+            <template #body="{ data }">
+              <div class="time-cell">
+                <span class="tnum">{{ formatTime(data.datetime) }}</span>
+                <small>{{ relative(data.datetime) }}</small>
+              </div>
+            </template>
+          </Column>
+
+          <Column header="操作人" style="width: 150px">
+            <template #body="{ data }">
+              <div class="user-cell">
+                <span class="user-avatar">{{ data.actor.slice(0, 1) }}</span>
+                <div class="user-meta">
+                  <strong>{{ data.actor }}</strong>
+                  <small>{{ data.role }}</small>
                 </div>
-              </td>
-            </tr>
-            <tr v-else-if="visibleRows.length === 0">
-              <td colspan="7">
-                <div class="fui-table-empty">
-                  <FluentIcon name="history" :size="34" />
-                  <strong>暂无相关日志记录</strong>
-                  <span>您可以调整日期区间、模块筛选或关键词后重新查询</span>
-                </div>
-              </td>
-            </tr>
-            <tr
-              v-for="row in visibleRows"
-              v-else
-              :key="row.id"
-              class="fui-audit-row"
-              :class="`accent-${row.actionInfo.tone}`"
-            >
-              <td class="col-time time-cell">
-                <span class="tnum">{{ formatTime(row.datetime) }}</span>
-                <small>{{ relative(row.datetime) }}</small>
-              </td>
-              <td class="col-user">
-                <div class="user-cell">
-                  <span class="user-avatar">{{ row.actor.slice(0, 1) }}</span>
-                  <div class="user-meta">
-                    <strong>{{ row.actor }}</strong>
-                    <small>{{ row.role }}</small>
-                  </div>
-                </div>
-              </td>
-              <td class="col-module center">
-                <span class="module-tag" :class="`tone-${row.module.tone}`">
-                  {{ row.module.label }}
-                </span>
-              </td>
-              <td class="col-action center">
-                <span class="action-tag" :class="`tone-${row.actionInfo.tone}`">
-                  <FluentIcon :name="row.actionInfo.icon" :size="12" />
-                  <span>{{ row.actionInfo.label }}</span>
-                </span>
-              </td>
-              <td class="col-detail detail-cell">
-                <span class="detail-html" v-html="sanitizeLogHtml(row.content)"></span>
-              </td>
-              <td class="col-client client-cell">
-                <span>{{ row.client }}</span>
-                <small>{{ row.clientDetail }}</small>
-              </td>
-              <td class="col-result center">
-                <span class="result-badge">
-                  <FluentIcon name="checkmark-circle" :size="14" filled />
-                  <span>{{ row.result }}</span>
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </div>
+            </template>
+          </Column>
+
+          <Column header="业务模块" style="width: 110px" header-class="col-center" body-class="col-center">
+            <template #body="{ data }">
+              <span class="module-tag" :class="`tone-${data.module.tone}`">
+                {{ data.module.label }}
+              </span>
+            </template>
+          </Column>
+
+          <Column header="操作类型" style="width: 100px" header-class="col-center" body-class="col-center">
+            <template #body="{ data }">
+              <span class="action-tag" :class="`tone-${data.actionInfo.tone}`">
+                <FluentIcon :name="data.actionInfo.icon" :size="12" />
+                <span>{{ data.actionInfo.label }}</span>
+              </span>
+            </template>
+          </Column>
+
+          <Column header="详情记录" style="min-width: 320px" body-class="detail-col">
+            <template #body="{ data }">
+              <span class="detail-html" v-html="sanitizeLogHtml(data.content)"></span>
+            </template>
+          </Column>
+
+          <Column header="客户端" style="width: 140px">
+            <template #body="{ data }">
+              <div class="client-cell">
+                <span>{{ data.client }}</span>
+                <small>{{ data.clientDetail }}</small>
+              </div>
+            </template>
+          </Column>
+
+          <Column header="结果" style="width: 90px" header-class="col-center" body-class="col-center">
+            <template #body="{ data }">
+              <span class="result-badge">
+                <FluentIcon name="checkmark-circle" :size="14" filled />
+                <span>{{ data.result }}</span>
+              </span>
+            </template>
+          </Column>
+        </DataTable>
       </div>
 
       <!-- Table Footer / Pagination -->
@@ -614,8 +632,8 @@ onMounted(load)
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 0 20px 32px;
-  overflow-y: auto;
+  padding: 0 20px 16px;
+  overflow: hidden;
   background: var(--fui-page-bg);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
@@ -624,13 +642,9 @@ onMounted(load)
 
 
 /* ── 1. 顶部通栏标题栏 (对齐 CustomerView / SupplierView / GoodsView / AttendanceView) ── */
-/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片。
-   本页内容区自身滚动，故标题栏吸顶。 */
+/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片 */
 .page-bar {
   min-height: 52px;
-  position: sticky;
-  top: 0;
-  z-index: 5;
   margin: 0 -20px;
   padding: 0 20px;
   background: var(--fui-neutral-bg-1);
@@ -733,7 +747,7 @@ onMounted(load)
 /* ── 4. Audit DataGrid Table Card ── */
 .fui-audit-card {
   flex: 1;
-  min-height: 400px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -746,63 +760,50 @@ onMounted(load)
 .fui-table-wrap {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  display: flex;
+  overflow: hidden;
 }
 
 .fui-audit-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-  min-width: 960px;
-  font-size: var(--fui-fs-base);
+  flex: 1;
+  min-height: 0;
 }
 
-.fui-audit-table th {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  height: 38px;
-  padding: 0 12px;
-  background: var(--fui-table-header-bg);
-  border-bottom: 1px solid var(--fui-stroke-2);
-  color: var(--fui-text-2);
-  font-size: var(--fui-fs-sm);
-  font-weight: 600;
+.fui-audit-table :deep(.p-datatable-tbody > tr > td:first-child) {
+  box-shadow: inset 3px 0 0 transparent;
 }
 
-.fui-audit-table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--fui-stroke-subtle);
-  vertical-align: middle;
-  color: var(--fui-text-2);
+.fui-audit-table :deep(.p-datatable-tbody > tr.accent-green > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--fui-success-fg);
 }
 
-.fui-audit-row {
-  border-left: 3px solid transparent;
-  transition: background-color 0.12s ease;
+.fui-audit-table :deep(.p-datatable-tbody > tr.accent-blue > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--fui-brand);
 }
 
-.fui-audit-row:hover {
-  background: var(--fui-neutral-hover);
+.fui-audit-table :deep(.p-datatable-tbody > tr.accent-red > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--fui-danger-fg);
 }
 
-.accent-green { border-left-color: var(--fui-success-fg); }
-.accent-blue { border-left-color: var(--fui-brand); }
-.accent-red { border-left-color: var(--fui-danger-fg); }
-.accent-amber { border-left-color: var(--fui-warning-fg); }
-.accent-gray { border-left-color: var(--fui-stroke-1); }
+.fui-audit-table :deep(.p-datatable-tbody > tr.accent-amber > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--fui-warning-fg);
+}
 
-.center {
+.fui-audit-table :deep(.p-datatable-tbody > tr.accent-gray > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--fui-stroke-1);
+}
+
+.fui-audit-table :deep(.col-center),
+.fui-audit-table :deep(.col-center .p-datatable-column-header-content) {
+  justify-content: center;
   text-align: center;
 }
 
-.col-time { width: 140px; }
-.col-user { width: 150px; }
-.col-module { width: 110px; }
-.col-action { width: 100px; }
-.col-detail { min-width: 320px; }
-.col-client { width: 140px; }
-.col-result { width: 90px; }
+.fui-audit-table :deep(.p-datatable-tbody > tr > td.detail-col) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
 
 .time-cell span {
   display: block;
@@ -899,9 +900,8 @@ onMounted(load)
   border-color: var(--fui-stroke-1);
 }
 
-.detail-cell {
+.detail-html {
   color: var(--fui-text-1);
-  line-height: 1.5;
 }
 
 .detail-html :deep(strong) {
@@ -979,6 +979,10 @@ onMounted(load)
 @media (max-width: 760px) {
   .fui-log-workspace {
     padding: 0 10px 20px;
+    overflow-y: auto;
+  }
+  .fui-audit-card {
+    min-height: 360px;
   }
   .page-bar {
     margin: 0 -10px;

@@ -56,10 +56,11 @@ export function useLedgerPrint(
     // 等明细的工夫里切到了别的账本：不打
     if (inlineLedger.value?.id !== ledger.id) return
     const previousTitle = document.title
+    printGeneratedAt.value = formatPrintGeneratedAt()
     printMode.value = 'ledger'
-    document.title = `账本对账单-${ledger.customer}-${ledger.address}`
+    document.title = `客户对账单-${ledger.customer}-${ledger.address}`
     await nextTick()
-    printWithPageRule('size: A4; margin: 12mm;')
+    printWithPageRule('size: A4 portrait; margin: 12mm 14mm 12mm;')
     setTimeout(() => { document.title = previousTitle }, 600)
   }
 
@@ -69,10 +70,11 @@ export function useLedgerPrint(
       return
     }
     const previousTitle = document.title
+    printGeneratedAt.value = formatPrintGeneratedAt()
     printMode.value = 'summary'
-    document.title = `全部地址欠款汇总对账单-${new Date().toISOString().slice(0, 10)}`
+    document.title = `欠款地址汇总-${new Date().toISOString().slice(0, 10)}`
     await nextTick()
-    printWithPageRule('size: A4; margin: 12mm;')
+    printWithPageRule('size: A4 portrait; margin: 12mm 14mm 12mm;')
     setTimeout(() => {
       document.title = previousTitle
       printMode.value = 'ledger'

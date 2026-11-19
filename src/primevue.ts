@@ -85,7 +85,22 @@ const THEME_OVERRIDES = {
        colorScheme 层定义 formField.shadow 的（见 @primeuix/themes aura/base），
        写在外层的 semantic.formField.shadow 会被 colorScheme 的值盖掉，静默无效。 */
     colorScheme: {
-      light: { formField: { shadow: 'none' } },
+      light: {
+        // 亮色文字改用纯中性炭黑（与 fluent-tokens.css 的 --fui-text-* 对齐），
+        // 提升 1x 屏小字对比度，避免 Aura 默认 slate-700/500 在白底上发灰发虚。
+        text: {
+          color: '#18181B',
+          hoverColor: '#09090B',
+          mutedColor: '#52525B',
+          hoverMutedColor: '#3F3F46',
+        },
+        formField: {
+          color: '#18181B',
+          placeholderColor: '#71717A',
+          disabledColor: '#71717A',
+          shadow: 'none',
+        },
+      },
       dark:  { surface: SURFACE_DARK, formField: { shadow: 'none' } },
     },
     formField: {

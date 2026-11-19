@@ -40,7 +40,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: SegValue] }>()
 .seg {
   display: inline-flex; flex: none; gap: 2px; padding: 2px;
   border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-3);
+  background: var(--fui-segmented-bg, var(--fui-neutral-bg-3));
 }
 .seg button {
   display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 10px;

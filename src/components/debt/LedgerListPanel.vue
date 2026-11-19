@@ -94,27 +94,7 @@ function cycleSort() {
           <div class="ledger-card-inner">
             <div class="ledger-card-main">
               <div class="ledger-card-top">
-                <div class="ledger-card-title-wrap">
-                  <div class="ledger-card-title">{{ l.address }}</div>
-                  <div class="ledger-card-customer">
-                    <FluentIcon :name="customerTypeIcon(l.type)" :size="14" />
-                    <span>{{ l.customer }}</span>
-                    <span class="ledger-type-pill" :class="`type-${l.type.toLowerCase()}`">{{ customerTypeLabel(l.type) }}</span>
-                    <span v-if="l.customerStatus === 'INACTIVE'" class="ledger-customer-pill inactive">
-                      <FluentIcon name="person" :size="12" />不活跃客户
-                    </span>
-                    <span class="ledger-status-pill" :class="l.status === 'ACTIVE' ? 'active' : 'muted'">
-                      <span></span>{{ ledgerStatusLabel(l.status) }}
-                    </span>
-                    <span
-                      v-if="reminderCountByLedger.get(l.id)"
-                      class="ledger-reminder-pill"
-                      :title="`该地址有 ${reminderCountByLedger.get(l.id)} 笔资金流水待同步到账本`"
-                    >
-                      <span class="ledger-reminder-dot"></span>{{ reminderCountByLedger.get(l.id) }} 笔待办
-                    </span>
-                  </div>
-                </div>
+                <div class="ledger-card-title">{{ l.address }}</div>
                 <div class="ledger-card-amount">
                   <div class="ledger-card-amount-value num"
                        :class="{ 'num-debt': l.total > 0, 'num-credit': l.total < 0, 'pv-muted': l.total === 0 }">
@@ -123,10 +103,32 @@ function cycleSort() {
                 </div>
               </div>
 
+              <div class="ledger-card-meta">
+                <div class="ledger-card-customer">
+                  <FluentIcon :name="customerTypeIcon(l.type)" :size="14" class="ledger-customer-icon" />
+                  <span class="ledger-customer-name">{{ l.customer }}</span>
+                  <span class="ledger-meta-sep" aria-hidden="true">·</span>
+                  <span class="ledger-type-text">{{ customerTypeLabel(l.type) }}</span>
+                  <span v-if="l.customerStatus === 'INACTIVE'" class="ledger-inactive-tag">不活跃</span>
+                </div>
+                <div v-if="reminderCountByLedger.get(l.id) || l.status === 'ARCHIVED'" class="ledger-card-badges">
+                  <span
+                    v-if="reminderCountByLedger.get(l.id)"
+                    class="ledger-reminder-pill"
+                    :title="`该地址有 ${reminderCountByLedger.get(l.id)} 笔资金流水待同步到账本`"
+                  >
+                    <span class="ledger-reminder-dot"></span>{{ reminderCountByLedger.get(l.id) }} 笔待办
+                  </span>
+                  <span v-if="l.status === 'ARCHIVED'" class="ledger-archived-pill">
+                    {{ ledgerStatusLabel(l.status) }}
+                  </span>
+                </div>
+              </div>
+
               <div class="ledger-card-contact" :class="{ inherited: usesCustomerContact(l) }">
                 <span class="ledger-contact-source" :title="usesCustomerContact(l) ? '该地址未单独设置联系人，当前显示所属客户信息' : '该地址已单独设置联系人'">
-                  <FluentIcon :name="usesCustomerContact(l) ? 'people' : 'location'" :size="12" />
-                  {{ usesCustomerContact(l) ? '客户联系人 · 沿用' : '地址联系人' }}
+                  <FluentIcon :name="usesCustomerContact(l) ? 'people' : 'location'" :size="12" class="ledger-source-icon" />
+                  {{ usesCustomerContact(l) ? '沿用客户联系人' : '地址联系人' }}
                 </span>
                 <div class="ledger-contact-values">
                   <button v-if="ledgerContactName(l)" type="button" class="ledger-meta-chip" title="复制联系人" aria-label="复制联系人"
@@ -289,56 +291,102 @@ function cycleSort() {
 
 .ledger-card-inner { display: block; }
 .ledger-card-main { flex: 1; min-width: 0; }
-/* 右侧金额块绝对定位，标题区让出金额宽度 + 12px 间隔 */
-.ledger-card-top { --amount-w: 120px; display: flex; align-items: flex-start; gap: 12px; position: relative; padding-right: calc(var(--amount-w) + 12px); }
-.ledger-card-title-wrap { min-width: 0; flex: 1; }
+/* 三层网格：第 1 行地址↔金额，第 2 行客户属性↔待办/归档角标，第 3 行来源↔联系 */
+.ledger-card-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+}
 .ledger-card-title {
   display: -webkit-box;
   overflow: hidden;
   font-family: inherit;
   font-size: var(--fui-fs-lg);
-  line-height: 1.42;
+  line-height: 1.4;
   font-weight: 600;
-  color: var(--fui-text-1, #242424);
+  color: var(--fui-text-1);
   white-space: normal;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+.ledger-card-amount {
+  flex-shrink: 0;
+  text-align: right;
+}
+.ledger-card-amount-value {
+  font-family: var(--fui-font-number);
+  font-size: var(--fui-fs-xl);
+  line-height: 1.15;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--fui-text-1);
+  letter-spacing: -.02em;
+  text-align: right;
+}
+
+.ledger-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 20px;
+  margin-top: 6px;
 }
 .ledger-card-customer {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  margin-top: 6px;
   font-family: inherit;
-  font-size: var(--fui-fs-sm);
-  font-weight: 600;
-  color: var(--fui-text-3, #616161);
-  flex-wrap: wrap;
+  font-size: var(--fui-fs-base);
+  color: var(--fui-text-2);
 }
-.ledger-card-customer i { flex-shrink: 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3, #616161); }
-.ledger-card-customer span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ledger-card-customer .ledger-type-pill { margin-left: 4px; }
-.ledger-card-customer .ledger-status-pill { flex: 0 0 auto; margin-left: 2px; padding: 2px 6px; font-size: var(--fui-fs-xs); }
-.ledger-card-customer .ledger-customer-pill { flex: 0 0 auto; padding: 2px 6px; font-size: var(--fui-fs-xs); }
-.ledger-card-customer .ledger-reminder-pill { flex: 0 0 auto; overflow: visible; }
-.ledger-card-customer .ledger-reminder-dot { flex: 0 0 auto; }
-
-.ledger-card-amount { position: absolute; right: 0; bottom: 1px; width: var(--amount-w); min-width: var(--amount-w); margin-left: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 2px; flex-shrink: 0; text-align: right; }
-.ledger-card-amount-value { width: 100%; font-family: var(--fui-font-number, var(--fui-font-number)); font-size: var(--fui-fs-xl); line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fui-text-1, #242424); letter-spacing: -.02em; text-align: right; }
-
-.ledger-type-pill {
+.ledger-customer-icon {
+  flex-shrink: 0;
+  color: var(--fui-text-3);
+}
+.ledger-customer-name {
+  min-width: 0;
+  font-weight: 600;
+  color: var(--fui-text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ledger-meta-sep {
+  flex-shrink: 0;
+  color: var(--fui-text-disabled);
+}
+.ledger-type-text {
+  flex-shrink: 0;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
+.ledger-inactive-tag {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  border-radius: var(--fui-radius-md);
-  font-family: inherit;
+  flex-shrink: 0;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--fui-radius-sm);
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-3);
   font-size: var(--fui-fs-xs);
   font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
 }
-.ledger-type-pill.type-company { color: var(--fui-info-fg); background: var(--fui-info-bg); }
-.ledger-type-pill.type-individual { color: var(--fui-success-fg); background: var(--fui-success-bg); }
-.ledger-type-pill.type-retail { color: var(--fui-warning-fg); background: var(--fui-warning-bg); }
+.ledger-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
 
 .ledger-meta-chip {
   display: inline-flex;
@@ -360,90 +408,96 @@ function cycleSort() {
 }
 .ledger-meta-chip i { flex: 0 0 auto; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 button.ledger-meta-chip { cursor: pointer; transition: all .15s ease; }
-button.ledger-meta-chip:hover { border-color: transparent; background: transparent; color: var(--fui-brand, #0F6CBD); }
+button.ledger-meta-chip:hover { border-color: transparent; background: transparent; color: var(--fui-brand); }
 button.ledger-meta-chip .ledger-copy-icon { margin-left: 2px; font-size: var(--fui-fs-sm); opacity: .55; }
-button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand, #0F6CBD); opacity: 1; }
+button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand); opacity: 1; }
 
-.ledger-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  padding: 4px 10px;
-  border-radius: var(--fui-radius-full);
-  font-family: inherit;
-  font-size: var(--fui-fs-xs);
-  font-weight: 500;
-  white-space: nowrap;
-}
-.ledger-status-pill span { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
-.ledger-status-pill.active { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border: 1px solid var(--fui-warning-stroke); }
-.ledger-status-pill.muted { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); border: 1px solid var(--fui-stroke-2); }
-
-/* 待办角标 —— 让用户在列表里就能看出哪个地址欠一笔同步，不用去翻工具栏浮层 */
+/* 待办角标 —— 卡片内唯一高饱和语义胶囊，提醒该地址有待同步资金流水 */
 .ledger-reminder-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex: 0 0 auto;
-  padding: 2px 8px;
-  border: 1px solid var(--fui-danger-stroke, #F8B6BC);
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-danger-stroke);
   border-radius: var(--fui-radius-full);
-  background: var(--fui-danger-bg, #FDF3F4);
-  color: var(--fui-danger-fg, #BC1010);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
 }
 .ledger-reminder-dot {
   width: 5px;
   height: 5px;
-  border-radius: 999px;
+  flex-shrink: 0;
+  border-radius: var(--fui-radius-full);
   background: currentColor;
 }
 
-.ledger-customer-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--fui-radius-full);
-                        font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap; }
-.ledger-customer-pill.inactive { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
-.ledger-customer-pill i { font-size: var(--fui-fs-sm); }
+/* 归档标签 —— 正常记账中不显示，仅已归档账本显示 */
+.ledger-archived-pill {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
 
 .ledger-card-contact {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px;
   min-width: 0;
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid var(--fui-stroke-2);
+  border-top: 1px solid var(--fui-stroke-subtle);
+}
+.ledger-card.selected .ledger-card-contact {
+  border-top-color: var(--fui-brand-border);
 }
 .ledger-contact-source {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 8px;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-brand-subtle, #EBF3FC);
-  color: var(--fui-brand, #0F6CBD);
+  flex-shrink: 0;
+  color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
-.ledger-contact-source i { font-size: var(--fui-fs-sm); }
-.ledger-card-contact.inherited .ledger-contact-source { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); }
+.ledger-source-icon {
+  flex-shrink: 0;
+  color: var(--fui-brand);
+}
+.ledger-card-contact.inherited .ledger-contact-source {
+  color: var(--fui-text-3);
+  font-weight: 400;
+}
+.ledger-card-contact.inherited .ledger-source-icon {
+  color: var(--fui-text-3);
+}
 .ledger-contact-values { min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; overflow: hidden; }
 .ledger-contact-empty { color: var(--fui-text-3); font-size: var(--fui-fs-sm); white-space: nowrap; }
 
 /* Number utilities (scoped) */
 .num { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 600; }
 .num-debt { color: var(--fui-danger-fg); }
-.num-credit { color: var(--fui-brand, #0F6CBD); }
+.num-credit { color: var(--fui-brand); }
 
 @media (max-width: 1180px) {
   .ledger-list { width: 100%; min-height: 420px; }
-  .ledger-card-top { --amount-w: 98px; gap: 12px; }
-  .ledger-card-title { flex-basis: 100%; }
-  .ledger-card-amount { justify-content: flex-end; text-align: right; }
-  .ledger-card-amount-value { font-size: var(--fui-fs-lg); text-align: right; }
+  .ledger-card-amount-value { font-size: var(--fui-fs-lg); }
 }
 </style>

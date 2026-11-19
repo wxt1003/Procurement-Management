@@ -830,7 +830,7 @@ onMounted(() => {
   overflow: hidden;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-3);
+  background: var(--fui-neutral-bg-1);
 }
 
 .column-header {
@@ -932,7 +932,7 @@ onMounted(() => {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 10px;
-  background: var(--fui-neutral-bg-3);
+  background: var(--fui-neutral-bg-1);
 }
 
 .task-list::-webkit-scrollbar {
@@ -953,15 +953,21 @@ onMounted(() => {
 }
 
 /* ── Task Card ── */
+/* 列底统一为纯白（--fui-neutral-bg-1），任务卡用纯中性浅底（--fui-segmented-bg，无蓝偏）
+   搭配稍清晰的描边与轻投影，保证在白底列中层次分明、不融为一体；hover 时提亮为纯白浮起 */
 .task-card {
   position: relative;
   padding: 10px 12px 10px 12px;
-  border: 1px solid var(--fui-stroke-2);
+  border: 1px solid color-mix(in srgb, var(--fui-stroke-1) 50%, var(--fui-stroke-2));
   border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
+  background: var(--fui-segmented-bg);
   box-shadow: var(--fui-shadow-card);
   cursor: grab;
-  transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+  transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.dark .task-card {
+  background: var(--fui-neutral-bg-5);
 }
 
 .task-card::before {
@@ -990,16 +996,32 @@ onMounted(() => {
 .task-card:hover {
   transform: translateY(-1px);
   border-color: var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-1);
   box-shadow: var(--fui-shadow-flyout);
 }
 
+.dark .task-card:hover {
+  background: var(--fui-neutral-bg-5);
+}
+
 .task-card.done {
-  background: var(--fui-neutral-bg-1);
-  opacity: .85;
+  border-color: var(--fui-stroke-2);
+  background: var(--fui-segmented-bg);
+  box-shadow: none;
+  opacity: .78;
+}
+
+.dark .task-card.done {
+  background: var(--fui-neutral-bg-2);
 }
 
 .task-card.overdue {
   border-color: var(--fui-danger-stroke);
+  background: var(--fui-danger-bg);
+}
+
+.task-card.overdue:hover {
+  border-color: var(--fui-danger-fg);
   background: var(--fui-danger-bg);
 }
 

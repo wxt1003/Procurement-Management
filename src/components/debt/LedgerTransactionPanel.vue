@@ -266,7 +266,7 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0 16px 16px;
-  background: var(--fui-neutral-bg-2, #FAFAFA);
+  background: var(--fui-neutral-bg-1);
 }
 
 .ip-body::-webkit-scrollbar {
@@ -429,7 +429,7 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
 .ip-tx.tx-paid .tx-content::before { background: var(--fui-success-fg, #0E700E); }
 
 .ip-tx:hover .tx-content {
-  background: var(--fui-neutral-bg-2, #FAFAFA);
+  background: var(--fui-neutral-hover);
 }
 
 .ip-tx:hover .tx-content::before {

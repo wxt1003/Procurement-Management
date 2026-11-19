@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { DebtTransaction, Ledger, LedgerStatus, CustomerType } from '../../types'
+import type { DebtTransaction, Ledger } from '../../types'
 import type { DebtStatementDoc, DebtStatementLine } from '../../services/debtService'
 import { computed } from 'vue'
-import { debtTransactionMetaText } from '../../domain/ledgerPresentation'
+import { isDepositDeductionTx } from '../../domain/ledgerPresentation'
 import { sumMoney } from '../../utils/money'
 
 type PrintMode = 'ledger' | 'summary'
@@ -22,16 +22,6 @@ const props = defineProps<{
   statementDocs: Record<string, DebtStatementDoc>
   generatedAt: string
 }>()
-
-function statusLabel(status: LedgerStatus) {
-  return status === 'ACTIVE' ? '记账中' : '已归档'
-}
-
-function typeLabel(type: CustomerType) {
-  if (type === 'COMPANY') return '公司客户'
-  if (type === 'INDIVIDUAL') return '个人客户'
-  return '零售客户'
-}
 
 /** 整元不带小数，有角分就固定两位：¥9,870.20 */
 function moneyText(value: number) {
@@ -53,10 +43,17 @@ function qtyText(qty: number) {
   return Number.isInteger(qty) ? String(qty) : String(Number(qty.toFixed(2)))
 }
 
-/** 累计减免：有才打出来，「累计欠款 − 累计收款 − 累计减免 = 当前余额」才对得上 */
+/** 制单日期规范为 YYYY-MM-DD，与明细日期格式统一 */
+const issueDateText = computed(() => {
+  const m = props.generatedAt.match(/(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})/)
+  if (!m) return props.generatedAt
+  return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
+})
+
+/** 累计减免：有才打出来，「累计发生 − 累计已收 − 累计减免 = 当前应付余额」 */
 const accWriteOff = computed(() => sumMoney(props.transactions.filter(tx => tx.type === 'WRITE_OFF').map(tx => tx.amount)))
 
-/* ── 对账单流水：按时间正序，欠款流水的单号换成出货明细（原型 specs/002-inventory/prototypes/ledger-statement.html） ── */
+/* ── 对账单流水：按时间正序，ERPNext 极简财务版式（原型 specs/002-inventory/prototypes/ledger-statement-erpnext.html） ── */
 type StatementKind = 'out' | 'return' | 'fee' | 'debt' | 'paid' | 'write-off'
 const KIND_LABEL: Record<StatementKind, string> = { out: '出货', return: '退货', fee: '费用', debt: '欠款', paid: '收款', 'write-off': '减免' }
 
@@ -74,20 +71,40 @@ interface StatementRow {
 function statementRow(tx: DebtTransaction): StatementRow {
   const orderNo = tx.orderNo?.trim() ?? ''
   const txRemark = (tx.remark ?? '').replace(/\s*\n\s*/g, ' · ').trim()
-  if (tx.type !== 'DEBT') {
-    return { tx, kind: tx.type === 'PAYMENT' ? 'paid' : 'write-off', title: debtTransactionMetaText(tx), orderNo: '', remark: txRemark, doc: null, missing: false }
+
+  if (tx.type === 'PAYMENT') {
+    const title = isDepositDeductionTx(tx) ? '定金抵扣' : (tx.method?.trim() || '收款')
+    const remark = txRemark === title ? '' : txRemark
+    return { tx, kind: 'paid', title, orderNo: '', remark, doc: null, missing: false }
   }
+
+  if (tx.type === 'WRITE_OFF') {
+    const reason = tx.writeOffReason?.trim() ?? ''
+    const title = reason || txRemark || '账款减免'
+    const remark = reason && txRemark !== reason ? txRemark : ''
+    return { tx, kind: 'write-off', title, orderNo: '', remark, doc: null, missing: false }
+  }
+
   // [运费]、[搬运费] 这类费用流水本来就没有商品明细
   if (orderNo.startsWith('[')) {
     return { tx, kind: 'fee', title: orderNo.replace(/^\[|\]$/g, ''), orderNo: '', remark: txRemark, doc: null, missing: false }
   }
-  if (!orderNo) return { tx, kind: 'debt', title: '欠款', orderNo: '', remark: txRemark, doc: null, missing: false }
+
+  if (!orderNo) {
+    return { tx, kind: 'debt', title: txRemark || '手工记账', orderNo: '', remark: '', doc: null, missing: false }
+  }
+
   const kind: StatementKind = /^(XS)?THD-/.test(orderNo) || tx.amount < 0 ? 'return' : 'out'
   const doc = props.statementDocs[orderNo] ?? null
-  const remark = [...new Set([doc?.remark.trim() ?? '', txRemark].filter(Boolean))].join(' · ')
+  const combinedRemark = [...new Set([doc?.remark.trim() ?? '', txRemark].filter(Boolean))].join(' · ')
+  const fallbackTitle = kind === 'return' ? '销售退货单' : '销售出货单'
   return {
-    tx, kind, orderNo, remark, doc,
-    title: doc ? `${KIND_LABEL[kind]} · ${doc.lines.length} 项` : KIND_LABEL[kind],
+    tx,
+    kind,
+    title: combinedRemark || fallbackTitle,
+    orderNo,
+    remark: '',
+    doc,
     missing: !doc,
   }
 }
@@ -95,7 +112,39 @@ function statementRow(tx: DebtTransaction): StatementRow {
 /** 流水接口按日期倒序给，对账单按发生顺序从上往下读 */
 const statementRows = computed(() => [...props.transactions].reverse().map(statementRow))
 
-/** 明细合计行：数量按单位分开加（片 + 元），费用行没有数量不算 */
+/** 对账期间：取首末笔流水日期 */
+const statementPeriod = computed(() => {
+  const rows = statementRows.value
+  if (rows.length === 0) return ''
+  const first = rows[0].tx.date
+  const last = rows[rows.length - 1].tx.date
+  return first === last ? first : `${first} 至 ${last}`
+})
+
+/** 联系人与电话：联系人与客户名称相同时不重复印两遍 */
+const contactPerson = computed(() => {
+  const l = props.ledger
+  if (!l) return ''
+  const r = l.recipient?.trim() ?? ''
+  return r && r !== l.customer.trim() ? r : ''
+})
+
+const contactPhone = computed(() => {
+  const l = props.ledger
+  if (!l) return ''
+  return (l.recipientPhone || l.phone || '').trim()
+})
+
+const balanceHeroLabel = computed(() => {
+  const total = props.ledger?.total ?? 0
+  if (total < 0) return '当前客户结余'
+  if (total === 0) return '当前余额（已结清）'
+  return '当前应付余额'
+})
+
+const balanceToneClass = computed(() => ((props.ledger?.total ?? 0) > 0 ? 'is-debt' : 'is-paid'))
+
+/** 明细合计行：数量按单位分开加（片 + 桶），费用行没有数量不算 */
 function docQtyText(lines: DebtStatementLine[]) {
   const byUnit = new Map<string, number>()
   for (const line of lines) {
@@ -111,157 +160,228 @@ function docAmountCents(lines: DebtStatementLine[]) {
 </script>
 
 <template>
+  <!-- 1. 单户对账单（ERPNext 极简财务版式 · 财务克制色） -->
   <section v-if="props.ledger && props.mode === 'ledger'" class="ledger-print-sheet" aria-hidden="true">
-    <header class="print-head">
-      <div>
-        <p class="print-kicker">客户账本对账单</p>
-        <h1>{{ props.ledger.customer }}</h1>
-        <p class="print-address">{{ props.ledger.address }}</p>
+    <header class="doc-header">
+      <div class="doc-title-block">
+        <h1>客户对账单</h1>
+        <p class="doc-title-en">Statement of Account</p>
       </div>
-      <div class="print-status" :class="{ debt: props.ledger.total > 0, credit: props.ledger.total < 0, clear: props.ledger.total === 0 }">
-        <span>{{ props.ledger.total < 0 ? '客户结余' : (props.ledger.total === 0 ? '已结清' : '当前欠款') }}</span>
-        <strong>{{ moneyText(Math.abs(props.ledger.total)) }}</strong>
+      <div class="doc-meta">
+        <template v-if="statementPeriod">
+          <span class="doc-meta-label">对账期间</span>
+          <span class="doc-meta-value">{{ statementPeriod }}</span>
+        </template>
+        <span class="doc-meta-label">制单日期</span>
+        <span class="doc-meta-value">{{ issueDateText }}</span>
       </div>
     </header>
 
-    <div class="print-meta-grid">
-      <div><span>账本状态</span><strong>{{ statusLabel(props.ledger.status) }}</strong></div>
-      <div><span>客户类型</span><strong>{{ typeLabel(props.ledger.type) }}</strong></div>
-      <div><span>联系人</span><strong>{{ props.ledger.recipient || props.ledger.customer }}</strong></div>
-      <div><span>联系电话</span><strong>{{ props.ledger.recipientPhone || props.ledger.phone || '-' }}</strong></div>
-      <div><span>最近流水</span><strong>{{ props.ledger.lastTx || '-' }}</strong></div>
-      <div><span>打印时间</span><strong>{{ props.generatedAt }}</strong></div>
-    </div>
+    <section class="party-strip">
+      <div>
+        <div class="party-kicker">{{ props.ledger.address ? '对账客户 / 项目地址' : '对账客户' }}</div>
+        <div class="party-name">{{ props.ledger.customer }}</div>
+        <div v-if="props.ledger.address" class="party-addr">{{ props.ledger.address }}</div>
+        <div v-if="contactPerson || contactPhone" class="party-contact">
+          <span v-if="contactPerson">联系人 <strong>{{ contactPerson }}</strong></span>
+          <span v-if="contactPhone">电话 <strong>{{ contactPhone }}</strong></span>
+        </div>
+      </div>
+      <div class="balance-hero">
+        <div class="balance-hero-label">{{ balanceHeroLabel }}</div>
+        <div class="balance-hero-value" :class="balanceToneClass">{{ moneyText(props.ledger.total) }}</div>
+      </div>
+    </section>
 
-    <div class="print-summary-grid">
-      <div class="summary-cell debt"><span>累计欠款</span><strong>{{ moneyText(props.inlineAccDebt) }}</strong></div>
-      <div class="summary-cell paid"><span>累计收款</span><strong>{{ moneyText(props.inlineAccPaid) }}</strong></div>
-      <div v-if="accWriteOff > 0" class="summary-cell paid"><span>累计减免</span><strong>{{ moneyText(accWriteOff) }}</strong></div>
-      <div class="summary-cell count"><span>流水条数</span><strong>{{ props.transactions.length }}</strong></div>
-      <div class="summary-cell balance"><span>当前余额</span><strong>{{ props.ledger.total < 0 ? '结余 ' + moneyText(Math.abs(props.ledger.total)) : moneyText(props.ledger.total) }}</strong></div>
-    </div>
-
-    <table class="print-ledger-table print-statement-table">
+    <table class="ledger-table statement-table">
       <thead>
         <tr>
-          <th>日期</th>
-          <th>类型</th>
-          <th>摘要 / 出货明细</th>
-          <th class="num-col">发生额</th>
-          <th class="num-col">结存余额</th>
+          <th class="col-date">日期</th>
+          <th class="col-kind">类别</th>
+          <th class="col-desc">摘要及出货明细</th>
+          <th class="col-amt num">发生额</th>
+          <th class="col-bal num">结存余额</th>
         </tr>
       </thead>
       <tbody>
         <!-- 明细超过 8 行的大单允许跨页，不然整块被推到下一页，留下大片空白 -->
         <tr v-for="row in statementRows" :key="row.tx.id" :class="{ 'is-big': (row.doc?.lines.length ?? 0) > 8 }">
-          <td class="date-col">{{ row.tx.date }}</td>
-          <td><span class="print-type" :class="row.kind">{{ KIND_LABEL[row.kind] }}</span></td>
+          <td class="cell-date">{{ row.tx.date }}</td>
+          <td class="cell-kind" :class="`is-${row.kind}`">{{ KIND_LABEL[row.kind] }}</td>
           <td>
-            <div class="doc-line">
-              <span class="doc-title">{{ row.title }}</span>
-              <span v-if="row.orderNo" class="doc-no">{{ row.orderNo }}</span>
-              <span v-if="row.remark" class="doc-remark">{{ row.remark }}</span>
+            <div class="entry-head">
+              <span class="entry-title">{{ row.title }}</span>
+              <span v-if="row.orderNo" class="entry-no">{{ row.orderNo }}</span>
+              <span v-if="row.remark" class="entry-remark">{{ row.remark }}</span>
             </div>
-            <div v-if="row.missing" class="doc-missing">没有找到这张单据的商品明细</div>
-            <table v-if="row.doc && row.doc.lines.length" class="print-items">
-              <colgroup>
-                <col style="width: 24%"><col style="width: 15%"><col style="width: 13%">
-                <col style="width: 10%"><col style="width: 16%"><col style="width: 22%">
-              </colgroup>
-              <thead>
-                <tr><th>型号</th><th>规格</th><th class="num-col">数量</th><th class="num-col">单价</th><th class="num-col">金额</th><th>备注</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="(line, index) in row.doc.lines" :key="index">
-                  <td>{{ line.name }}</td>
-                  <td class="nowrap">{{ line.spec }}</td>
-                  <td class="num-col">{{ line.qty == null ? '' : `${qtyText(line.qty)} ${line.unit}` }}</td>
-                  <td class="num-col">{{ line.priceCents == null ? '' : centsText(line.priceCents) }}</td>
-                  <td class="num-col" :class="{ 'item-zero': line.amountCents === 0 }">{{ centsText(line.amountCents) }}</td>
-                  <td class="item-remark">{{ line.remark }}</td>
-                </tr>
-                <tr class="item-sum">
-                  <td colspan="2">共 {{ row.doc.lines.length }} 项</td>
-                  <!-- 「364 片 + 49 元」这种按单位分开的合计会比数量列宽，占上单价那一格 -->
-                  <td colspan="2" class="num-col sum-qty">{{ docQtyText(row.doc.lines) }}</td>
-                  <td class="num-col">{{ centsText(docAmountCents(row.doc.lines)) }}</td>
-                  <td></td>
-                </tr>
-              </tbody>
-            </table>
+            <div v-if="row.missing" class="doc-missing">未获取到该单据的商品明细</div>
+            <div v-if="row.doc && row.doc.lines.length" class="items-box">
+              <table class="items-table">
+                <colgroup>
+                  <col style="width: 33%">
+                  <col style="width: 14.5%">
+                  <col style="width: 11.5%">
+                  <col style="width: 10%">
+                  <col style="width: 13.5%">
+                  <col style="width: 17.5%">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>型号</th>
+                    <th>规格</th>
+                    <th class="num">数量</th>
+                    <th class="num">单价</th>
+                    <th class="num">金额</th>
+                    <th>备注</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(line, index) in row.doc.lines" :key="index">
+                    <td class="it-name">{{ line.name }}</td>
+                    <td class="it-spec">{{ line.spec }}</td>
+                    <td class="num">{{ line.qty == null ? '' : `${qtyText(line.qty)} ${line.unit}` }}</td>
+                    <td class="num">{{ line.priceCents == null ? '' : centsText(line.priceCents) }}</td>
+                    <td class="num" :class="{ 'it-zero': line.amountCents === 0 }">{{ centsText(line.amountCents) }}</td>
+                    <td class="it-remark">{{ line.remark }}</td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="4">
+                      小计<span class="it-sub-meta">{{ row.doc.lines.length }} 项<template v-if="docQtyText(row.doc.lines)"> · 共 {{ docQtyText(row.doc.lines) }}</template></span>
+                    </td>
+                    <td class="num">{{ centsText(docAmountCents(row.doc.lines)) }}</td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           </td>
-          <td class="num-col" :class="row.tx.type === 'DEBT' && row.tx.amount >= 0 ? 'print-debt' : 'print-paid'">{{ signedMoneyText(row.tx) }}</td>
-          <td class="num-col">{{ row.tx.balance < 0 ? '结余 ' + moneyText(row.tx.balance) : moneyText(row.tx.balance) }}</td>
+          <td class="cell-amt num" :class="row.tx.type === 'DEBT' && row.tx.amount >= 0 ? 'is-debt' : 'is-paid'">
+            {{ signedMoneyText(row.tx) }}
+          </td>
+          <td class="cell-bal num">
+            {{ row.tx.balance < 0 ? '结余 ' + moneyText(row.tx.balance) : moneyText(row.tx.balance) }}
+          </td>
         </tr>
         <tr v-if="props.transactions.length === 0">
-          <td colspan="5" class="print-empty-row">暂无流水记录</td>
+          <td colspan="5" class="print-empty-row">暂无往来流水记录</td>
         </tr>
       </tbody>
     </table>
-    <p v-if="props.transactions.length" class="print-note">出货明细按单据原样列出，金额以单据为准；退货单的数量、金额记为负数。</p>
 
-    <footer class="print-footer">
-      <div>核对人：</div>
-      <div>客户确认：</div>
-      <div>日期：</div>
+    <section class="closing-block">
+      <div class="closing-notes">
+        <div class="closing-notes-title">对账说明</div>
+        <p>1. 出货明细按实际出库单据列示，退货单数量及金额均以负数冲减。</p>
+        <p>2. 请核对以上往来明细，如有疑问请及时联系核实；确认无误请签字留存。</p>
+      </div>
+      <table class="totals-table">
+        <tbody>
+          <tr>
+            <td>累计发生（含费用、扣退货）</td>
+            <td>{{ props.inlineAccDebt < 0 ? '−' + moneyText(props.inlineAccDebt) : moneyText(props.inlineAccDebt) }}</td>
+          </tr>
+          <tr :class="{ 'is-minus': props.inlineAccPaid > 0 }">
+            <td>累计已收</td>
+            <td>{{ props.inlineAccPaid > 0 ? '−' + moneyText(props.inlineAccPaid) : moneyText(0) }}</td>
+          </tr>
+          <tr v-if="accWriteOff > 0" class="is-minus">
+            <td>累计减免</td>
+            <td>−{{ moneyText(accWriteOff) }}</td>
+          </tr>
+          <tr class="grand-total">
+            <td>{{ props.ledger.total < 0 ? '当前客户结余' : '当前应付余额' }}</td>
+            <td :class="balanceToneClass">{{ moneyText(props.ledger.total) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <footer class="sign-footer">
+      <div class="sign-item"><span>核对人</span></div>
+      <div class="sign-item"><span>客户签字 / 盖章确认</span></div>
+      <div class="sign-item"><span>确认日期</span></div>
     </footer>
   </section>
 
+  <!-- 2. 欠款地址汇总（同套 ERPNext 极简财务版式） -->
   <section v-if="props.mode === 'summary'" class="ledger-print-sheet" aria-hidden="true">
-    <header class="print-head">
-      <div>
-        <p class="print-kicker">全部地址欠款汇总对账单</p>
+    <header class="doc-header">
+      <div class="doc-title-block">
         <h1>欠款地址汇总</h1>
-        <p class="print-address">仅汇总当前记账中且存在欠款的地址，不包含流水明细。</p>
+        <p class="doc-title-en">Accounts Receivable Summary</p>
       </div>
-      <div class="print-status debt">
-        <span>欠款总额</span>
-        <strong>{{ moneyText(props.debtSummaryTotal) }}</strong>
+      <div class="doc-meta">
+        <span class="doc-meta-label">统计范围</span>
+        <span class="doc-meta-value">记账中 · 有欠款</span>
+        <span class="doc-meta-label">制单日期</span>
+        <span class="doc-meta-value">{{ issueDateText }}</span>
       </div>
     </header>
 
-    <div class="print-meta-grid">
-      <div><span>欠款地址数</span><strong>{{ props.debtSummaryRows.length }}</strong></div>
-      <div><span>流水总数</span><strong>{{ props.debtSummaryTxCount }}</strong></div>
-      <div><span>账本范围</span><strong>记账中 / 有欠款</strong></div>
-      <div><span>客户结余</span><strong>{{ props.creditLedgerCount }}</strong></div>
-      <div><span>全部记账中账本</span><strong>{{ props.activeLedgerCount }}</strong></div>
-      <div><span>打印时间</span><strong>{{ props.generatedAt }}</strong></div>
-    </div>
+    <section class="party-strip">
+      <div>
+        <div class="party-kicker">汇总概览</div>
+        <div class="party-name">共 {{ props.debtSummaryRows.length }} 处未结欠款地址</div>
+        <div class="party-addr">
+          涉及 {{ props.debtSummaryTxCount }} 笔往来流水（记账中账本共 {{ props.activeLedgerCount }} 个<template v-if="props.creditLedgerCount > 0">，另有 {{ props.creditLedgerCount }} 个存在客户结余</template>）
+        </div>
+      </div>
+      <div class="balance-hero">
+        <div class="balance-hero-label">应收欠款总额</div>
+        <div class="balance-hero-value is-debt">{{ moneyText(props.debtSummaryTotal) }}</div>
+      </div>
+    </section>
 
-    <table class="print-ledger-table print-summary-table">
+    <table class="ledger-table summary-table">
       <thead>
         <tr>
-          <th>序号</th>
-          <th>客户</th>
-          <th>地址</th>
-          <th>联系人</th>
-          <th>联系电话</th>
-          <th>最近流水</th>
-          <th class="num-col">欠款金额</th>
+          <th class="col-idx">序号</th>
+          <th class="col-cust">客户</th>
+          <th class="col-addr">项目地址</th>
+          <th class="col-person">联系人</th>
+          <th class="col-phone">联系电话</th>
+          <th class="col-last">最近流水</th>
+          <th class="col-total num">欠款金额</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="(row, index) in props.debtSummaryRows" :key="row.id">
-          <td>{{ index + 1 }}</td>
-          <td>{{ row.customer }}</td>
-          <td>{{ row.address }}</td>
+          <td class="cell-idx">{{ index + 1 }}</td>
+          <td class="cell-cust">{{ row.customer }}</td>
+          <td>{{ row.address || '—' }}</td>
           <td>{{ row.recipient || row.customer }}</td>
-          <td>{{ row.recipientPhone || row.phone || '-' }}</td>
-          <td>{{ row.lastTx || '-' }}</td>
-          <td class="num-col print-debt">{{ moneyText(row.total) }}</td>
-        </tr>
-        <tr>
-          <td colspan="6" class="num-col"><strong>合计</strong></td>
-          <td class="num-col print-debt"><strong>{{ moneyText(props.debtSummaryTotal) }}</strong></td>
+          <td class="cell-date">{{ row.recipientPhone || row.phone || '—' }}</td>
+          <td class="cell-date">{{ row.lastTx || '—' }}</td>
+          <td class="cell-amt is-debt num">{{ moneyText(row.total) }}</td>
         </tr>
       </tbody>
     </table>
 
-    <footer class="print-footer">
-      <div>制表人：</div>
-      <div>核对人：</div>
-      <div>日期：</div>
+    <section class="closing-block">
+      <div class="closing-notes">
+        <div class="closing-notes-title">汇总说明</div>
+        <p>仅汇总当前状态为「记账中」且存在未结欠款的地址，不含已结清、客户结余及已归档账本。</p>
+      </div>
+      <table class="totals-table">
+        <tbody>
+          <tr>
+            <td>欠款地址数</td>
+            <td>{{ props.debtSummaryRows.length }} 处</td>
+          </tr>
+          <tr class="grand-total">
+            <td>应收欠款总额</td>
+            <td class="is-debt">{{ moneyText(props.debtSummaryTotal) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <footer class="sign-footer">
+      <div class="sign-item"><span>制表人</span></div>
+      <div class="sign-item"><span>核对人</span></div>
+      <div class="sign-item"><span>确认日期</span></div>
     </footer>
   </section>
 </template>
@@ -270,11 +390,11 @@ function docAmountCents(lines: DebtStatementLine[]) {
 .ledger-print-sheet { display: none; }
 
 @media print {
-
+  :global(html),
   :global(body) {
     margin: 0 !important;
-    background: #fff !important;
-    color: #111827 !important;
+    background: #ffffff !important;
+    color: #18181b !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -284,110 +404,425 @@ function docAmountCents(lines: DebtStatementLine[]) {
   .ledger-print-sheet * { visibility: visible !important; }
 
   .ledger-print-sheet {
+    --stmt-ink-1: #18181b;
+    --stmt-ink-2: #3f3f46;
+    --stmt-ink-3: #71717a;
+    --stmt-ink-4: #a1a1aa;
+    --stmt-rule-strong: #18181b;
+    --stmt-rule-mid: #d4d4d8;
+    --stmt-rule-soft: #ececef;
+    --stmt-debt: #991b1b;
+    --stmt-paid: #065f46;
+
     position: absolute;
     left: 0;
     top: 0;
     display: block !important;
     width: 100%;
-    color: #111827;
-    background: #fff;
+    color: var(--stmt-ink-1);
+    background: #ffffff;
     font-family: var(--fui-font-base);
+    font-size: 9pt;
+    line-height: 1.5;
+    font-feature-settings: 'tnum' 1, 'kern' 1;
   }
 
-  .print-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18mm; padding-bottom: 8mm; border-bottom: 1px solid #111827; }
-  .print-kicker { margin: 0 0 3mm; color: #475569; font-size: 10pt; font-weight: 700; letter-spacing: .08em; }
-  .print-head h1 { margin: 0; color: #111827; font-size: 21pt; line-height: 1.15; }
-  .print-address { margin: 3mm 0 0; max-width: 125mm; color: #334155; font-size: 11pt; line-height: 1.45; }
-  .print-status { min-width: 42mm; padding: 5mm 6mm; border-radius: 2mm; text-align: right; }
-  .print-status span { display: block; color: #64748b; font-size: 9pt; font-weight: 700; }
-  .print-status strong { display: block; margin-top: 2mm; font-size: 18pt; line-height: 1; }
-  .print-status.debt strong, .print-debt { color: #b91c1c; }
-  .print-status.credit strong, .print-paid { color: #047857; }
-  .print-status.clear strong { color: #15803d; }
-  .print-meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin-top: 7mm; }
-  .print-meta-grid div { min-height: 13mm; padding: 2.5mm 3mm; }
-  .print-meta-grid span, .summary-cell span { display: block; color: #64748b; font-size: 8.5pt; font-weight: 700; }
-  .print-meta-grid strong, .summary-cell strong { display: block; margin-top: 1.5mm; color: #111827; font-size: 10.5pt; line-height: 1.3; word-break: break-word; }
-  .print-summary-grid { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3mm; margin-top: 5mm; }
-  .summary-cell { padding: 3mm; border-radius: 2mm; background: #f8fafc; }
-  .summary-cell strong { font-size: 13pt; font-variant-numeric: tabular-nums; }
-  .summary-cell.debt strong { color: #b91c1c; }
-  .summary-cell.paid strong { color: #047857; }
-  .print-ledger-table { width: 100%; margin-top: 7mm; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 9.5pt; }
-  /* 外层表格的规则一律用子选择器：对账单的摘要格里还嵌着出货明细小表，不能被带上 */
-  .print-ledger-table > * > tr > th, .print-ledger-table > * > tr > td { padding: 2.4mm 2.5mm; vertical-align: top; word-break: break-word; }
-  .print-ledger-table > thead > tr > th { background: #e2e8f0; color: #111827; font-size: 8.5pt; font-weight: 600; text-align: left; }
-  .print-ledger-table > thead { display: table-header-group; }
-  .print-ledger-table > tbody > tr { break-inside: avoid; page-break-inside: avoid; }
-  .print-ledger-table > tbody > tr.is-big { break-inside: auto; page-break-inside: auto; }
-  .print-statement-table > thead > tr > th:nth-child(1) { width: 20mm; }
-  .print-statement-table > thead > tr > th:nth-child(2) { width: 12mm; }
-  .print-statement-table > thead > tr > th:nth-child(4) { width: 21mm; }
-  .print-statement-table > thead > tr > th:nth-child(5) { width: 22mm; }
-  .print-summary-table > thead > tr > th:nth-child(1) { width: 12mm; }
-  .print-summary-table > thead > tr > th:nth-child(2) { width: 28mm; }
-  .print-summary-table > thead > tr > th:nth-child(3) { width: auto; }
-  .print-summary-table > thead > tr > th:nth-child(4) { width: 22mm; }
-  .print-summary-table > thead > tr > th:nth-child(5) { width: 28mm; }
-  .print-summary-table > thead > tr > th:nth-child(6) { width: 24mm; }
-  .num-col { text-align: right !important; white-space: nowrap; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
-  .date-col { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .print-type { display: inline-block; padding: .4mm 1.5mm; border-radius: 1mm; font-size: 7.5pt; font-weight: 600; white-space: nowrap; }
-  .print-type.out, .print-type.debt { background: #fee2e2; color: #991b1b; }
-  .print-type.return { background: #fef3c7; color: #92400e; }
-  .print-type.fee { background: #e0e7ff; color: #3730a3; }
-  .print-type.paid { background: #dcfce7; color: #166534; }
-  .print-type.write-off { background: #fef9c3; color: #854d0e; }
-  .print-empty-row { padding: 12mm !important; color: #64748b; text-align: center; }
-
-  /* 摘要：标题 + 单号（缩小当参考）+ 备注，下面是出货明细 */
-  .doc-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1mm 3mm; }
-  .doc-title { font-weight: 600; }
-  .doc-no { color: #64748b; font-size: 8pt; font-family: var(--fui-font-number); }
-  .doc-remark { color: #475569; font-size: 8pt; }
-  .doc-missing { margin-top: 1mm; color: #94a3b8; font-size: 8pt; font-style: italic; }
-  .print-items { width: 100%; margin-top: 1.5mm; border-collapse: collapse; table-layout: fixed; font-size: 8pt; }
-  .print-items th { padding: .8mm 1.2mm; color: #64748b; font-weight: 600; text-align: left; white-space: nowrap; }
-  .print-items td { padding: .8mm 1.2mm; vertical-align: top; word-break: break-all; }
-  .print-items .nowrap { white-space: nowrap; word-break: normal; }
-  .print-items .item-remark { color: #475569; }
-  .print-items .item-zero { color: #94a3b8; }
-  .print-items .item-sum td { color: #475569; font-weight: 600; }
-  .print-items .item-sum .sum-qty { padding-right: 4mm; }
-  .print-note { margin: 3mm 0 0; color: #94a3b8; font-size: 8pt; }
-  .print-footer { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16mm; margin-top: 12mm; padding-top: 10mm; color: #111827; font-size: 10pt; break-inside: avoid; page-break-inside: avoid; }
-  .print-footer div { padding-top: 8mm; }
-
-  /* 细线（约 0.13mm）：1px 打到 A4 上偏粗，可 Chromium 会把不足 1px 的边框凑成 1px，
-     所以线条改由伪元素画——先放大到 2 倍再缩回一半。每格各画右、下两条，
-     表格 / 信息格的左、上边由第一列 / 第一行补上，相邻格子不会叠成双线（2026-10-26） */
-  .print-status, .summary-cell, .print-meta-grid, .print-meta-grid div,
-  .print-ledger-table > * > tr > th, .print-ledger-table > * > tr > td, .print-footer div,
-  .print-items thead th, .print-items .item-sum td { position: relative; }
-  .print-status::after, .summary-cell::after, .print-meta-grid::after, .print-meta-grid div::after,
-  .print-ledger-table > * > tr > th::after, .print-ledger-table > * > tr > td::after, .print-footer div::after,
-  .print-items thead th::after, .print-items .item-sum td::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 200%;
-    height: 200%;
-    box-sizing: border-box;
-    border: 0 solid #cbd5e1;
-    transform: scale(.5);
-    transform-origin: 0 0;
-    pointer-events: none;
+  /* ── 1. ERPNext 经典单据抬头 ── */
+  .doc-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12mm;
+    padding-bottom: 4mm;
+    border-bottom: 1.5pt solid var(--stmt-rule-strong);
   }
-  .print-status::after, .summary-cell::after { border-width: 1px; border-radius: 4mm; }
-  .print-meta-grid::after { border-top-width: 1px; border-left-width: 1px; }
-  .print-meta-grid div::after,
-  .print-ledger-table > * > tr > th::after, .print-ledger-table > * > tr > td::after { border-right-width: 1px; border-bottom-width: 1px; }
-  .print-ledger-table > * > tr > :first-child::after { border-left-width: 1px; }
-  .print-ledger-table > thead > tr > th::after { border-top-width: 1px; }
-  .print-footer div::after { border-top-width: 1px; border-color: #334155; }
-  /* 明细小表只要表头下、合计上两条横线 */
-  .print-items thead th::after { border-bottom-width: 1px; }
-  .print-items .item-sum td::after { border-top-width: 1px; }
+  .doc-title-block h1 {
+    margin: 0;
+    font-size: 19pt;
+    font-weight: 700;
+    letter-spacing: .04em;
+    line-height: 1.15;
+    color: var(--stmt-ink-1);
+  }
+  .doc-title-en {
+    margin: 1.5mm 0 0;
+    font-size: 7.5pt;
+    font-weight: 600;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--stmt-ink-3);
+  }
+  .doc-meta {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 1.2mm 4.5mm;
+    align-items: baseline;
+    font-size: 8.5pt;
+    line-height: 1.45;
+    color: var(--stmt-ink-2);
+    font-family: var(--fui-font-number);
+    font-variant-numeric: tabular-nums;
+  }
+  .doc-meta-label {
+    color: var(--stmt-ink-3);
+    text-align: left;
+    white-space: nowrap;
+  }
+  .doc-meta-value {
+    color: var(--stmt-ink-1);
+    font-weight: 500;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  /* ── 2. 客户对象与核心余额 ── */
+  .party-strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10mm;
+    align-items: end;
+    padding: 4.5mm 0;
+    border-bottom: 0.75pt solid var(--stmt-rule-mid);
+  }
+  .party-kicker {
+    font-size: 7.5pt;
+    font-weight: 600;
+    letter-spacing: .08em;
+    color: var(--stmt-ink-3);
+    margin-bottom: 1.5mm;
+  }
+  .party-name {
+    font-size: 13pt;
+    font-weight: 700;
+    color: var(--stmt-ink-1);
+    line-height: 1.3;
+  }
+  .party-addr {
+    margin-top: 1.2mm;
+    font-size: 9.5pt;
+    color: var(--stmt-ink-2);
+    line-height: 1.45;
+  }
+  .party-contact {
+    margin-top: 1.8mm;
+    font-size: 8.5pt;
+    color: var(--stmt-ink-3);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1mm 5mm;
+  }
+  .party-contact strong {
+    font-weight: 500;
+    color: var(--stmt-ink-2);
+  }
+  .balance-hero {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    text-align: right;
+    padding-left: 9mm;
+    border-left: 0.75pt solid var(--stmt-rule-soft);
+  }
+  .balance-hero-label {
+    font-size: 8pt;
+    font-weight: 500;
+    color: var(--stmt-ink-3);
+    letter-spacing: .04em;
+  }
+  .balance-hero-value {
+    margin-top: 1.5mm;
+    font-size: 21pt;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    font-family: var(--fui-font-number);
+    font-variant-numeric: tabular-nums;
+    color: var(--stmt-ink-1);
+  }
+  .balance-hero-value.is-debt { color: var(--stmt-debt); }
+  .balance-hero-value.is-paid { color: var(--stmt-paid); }
+
+  /* ── 3. ERPNext 开放式主表（外层规则一律用子选择器，避免影响嵌套出货明细小表） ── */
+  .ledger-table {
+    width: 100%;
+    margin-top: 3.5mm;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 8.75pt;
+  }
+  .ledger-table > thead {
+    display: table-header-group;
+  }
+  .ledger-table > thead > tr > th {
+    padding: 2.2mm 2mm;
+    border-bottom: 1pt solid var(--stmt-rule-strong);
+    font-size: 8pt;
+    font-weight: 600;
+    color: var(--stmt-ink-3);
+    letter-spacing: .04em;
+    text-align: left;
+    white-space: nowrap;
+    background: transparent;
+  }
+  .ledger-table > thead > tr > th:first-child,
+  .ledger-table > tbody > tr > td:first-child {
+    padding-left: 0;
+  }
+  .ledger-table > thead > tr > th:last-child,
+  .ledger-table > tbody > tr > td:last-child {
+    padding-right: 0;
+  }
+  .ledger-table > tbody > tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ledger-table > tbody > tr.is-big {
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+  .ledger-table > tbody > tr > td {
+    padding: 2.25mm 2mm;
+    border-bottom: 0.6pt solid var(--stmt-rule-soft);
+    vertical-align: top;
+    color: var(--stmt-ink-1);
+    word-break: break-word;
+  }
+  .ledger-table > tbody > tr:last-child > td {
+    border-bottom: 1pt solid var(--stmt-rule-strong);
+  }
+
+  .statement-table .col-date { width: 19.5mm; }
+  .statement-table .col-kind { width: 11.5mm; }
+  .statement-table .col-desc { width: auto; }
+  .statement-table .col-amt  { width: 21mm; }
+  .statement-table .col-bal  { width: 22mm; }
+
+  .summary-table .col-idx    { width: 10mm; }
+  .summary-table .col-cust   { width: 26mm; }
+  .summary-table .col-addr   { width: auto; }
+  .summary-table .col-person { width: 20mm; }
+  .summary-table .col-phone  { width: 26mm; }
+  .summary-table .col-last   { width: 21mm; }
+  .summary-table .col-total  { width: 24mm; }
+
+  .ledger-table th.num,
+  .ledger-table td.num,
+  .items-table th.num,
+  .items-table td.num {
+    text-align: right;
+    white-space: nowrap;
+    font-family: var(--fui-font-number);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cell-date {
+    white-space: nowrap;
+    font-family: var(--fui-font-number);
+    font-variant-numeric: tabular-nums;
+    color: var(--stmt-ink-2);
+    font-size: 8.5pt;
+  }
+  .cell-idx {
+    font-family: var(--fui-font-number);
+    font-variant-numeric: tabular-nums;
+    color: var(--stmt-ink-3);
+  }
+  .cell-cust {
+    font-weight: 600;
+    color: var(--stmt-ink-1);
+  }
+
+  .cell-kind {
+    white-space: nowrap;
+    font-size: 8.25pt;
+    font-weight: 600;
+    color: var(--stmt-ink-2);
+  }
+  .cell-kind.is-paid { color: var(--stmt-paid); }
+  .cell-kind.is-fee,
+  .cell-kind.is-write-off { color: var(--stmt-ink-3); }
+
+  .cell-amt {
+    font-weight: 600;
+    font-size: 9pt;
+  }
+  .cell-amt.is-debt { color: var(--stmt-debt); }
+  .cell-amt.is-paid { color: var(--stmt-paid); }
+
+  .cell-bal {
+    font-weight: 500;
+    color: var(--stmt-ink-2);
+    font-size: 8.75pt;
+  }
+
+  .ledger-table > tbody > tr > td.print-empty-row {
+    padding: 12mm 0;
+    color: var(--stmt-ink-3);
+    text-align: center;
+  }
+
+  /* ── 摘要行与嵌套出货明细块 ── */
+  .entry-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5mm 2.5mm;
+  }
+  .entry-title {
+    font-weight: 600;
+    color: var(--stmt-ink-1);
+  }
+  .entry-no {
+    font-size: 7.75pt;
+    color: var(--stmt-ink-4);
+    font-family: var(--fui-font-number);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .01em;
+  }
+  .entry-remark {
+    font-size: 8pt;
+    color: var(--stmt-ink-3);
+  }
+  .doc-missing {
+    margin-top: 1mm;
+    color: var(--stmt-ink-4);
+    font-size: 7.75pt;
+    font-style: italic;
+  }
+
+  .items-box {
+    margin-top: 1.6mm;
+  }
+  .items-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 7.75pt;
+    line-height: 1.4;
+  }
+  .items-table th {
+    padding: 0.5mm 1mm 0.7mm;
+    border-bottom: 0.5pt solid var(--stmt-rule-mid);
+    color: var(--stmt-ink-3);
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .items-table td {
+    padding: 0.65mm 1mm;
+    border-bottom: 0.4pt dashed var(--stmt-rule-soft);
+    color: var(--stmt-ink-2);
+    vertical-align: top;
+    word-break: break-word;
+  }
+  .items-table th:first-child,
+  .items-table td:first-child {
+    padding-left: 0;
+  }
+  .items-table th:last-child,
+  .items-table td:last-child {
+    padding-left: 2.8mm;
+    padding-right: 0;
+  }
+  .items-table tbody tr:last-of-type td {
+    border-bottom: none;
+  }
+  .items-table .it-name { color: var(--stmt-ink-1); font-weight: 500; }
+  .items-table .it-spec { white-space: nowrap; color: var(--stmt-ink-3); }
+  .items-table .it-remark { color: var(--stmt-ink-3); }
+  .items-table .it-zero { color: var(--stmt-ink-4); }
+
+  .items-table tfoot td {
+    padding: 0.9mm 1mm 0.2mm;
+    border-top: 0.5pt solid var(--stmt-rule-mid);
+    color: var(--stmt-ink-2);
+    font-weight: 600;
+  }
+  .items-table tfoot td:first-child {
+    padding-left: 0;
+  }
+  .items-table .it-sub-meta {
+    margin-left: 1.5mm;
+    font-weight: 400;
+    color: var(--stmt-ink-3);
+  }
+
+  /* ── 4. 底部会计汇总（经典右侧双下划线收尾） ── */
+  .closing-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 68mm;
+    gap: 12mm;
+    margin-top: 4mm;
+    align-items: start;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .closing-notes {
+    font-size: 8pt;
+    line-height: 1.65;
+    color: var(--stmt-ink-3);
+    padding-top: 1mm;
+  }
+  .closing-notes-title {
+    font-weight: 600;
+    color: var(--stmt-ink-2);
+    margin-bottom: 1mm;
+  }
+  .closing-notes p {
+    margin: 0;
+  }
+
+  .totals-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8.75pt;
+    font-family: var(--fui-font-number);
+    font-variant-numeric: tabular-nums;
+  }
+  .totals-table td {
+    padding: 1.4mm 0;
+    color: var(--stmt-ink-2);
+  }
+  .totals-table td:last-child {
+    text-align: right;
+    font-weight: 500;
+    color: var(--stmt-ink-1);
+    white-space: nowrap;
+  }
+  .totals-table tr.is-minus td:last-child {
+    color: var(--stmt-paid);
+  }
+  .totals-table tr.grand-total td {
+    padding: 2.5mm 0 1.5mm;
+    border-top: 1pt solid var(--stmt-rule-strong);
+    border-bottom: 2.25pt double var(--stmt-rule-strong);
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: var(--stmt-ink-1);
+  }
+  .totals-table tr.grand-total td:last-child {
+    font-size: 12pt;
+  }
+  .totals-table tr.grand-total td.is-debt { color: var(--stmt-debt); }
+  .totals-table tr.grand-total td.is-paid { color: var(--stmt-paid); }
+
+  /* ── 5. 极简签章确认栏 ── */
+  .sign-footer {
+    margin-top: 9mm;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .sign-item {
+    border-top: 0.6pt solid var(--stmt-rule-mid);
+    padding-top: 2mm;
+    display: flex;
+    justify-content: space-between;
+    font-size: 8.25pt;
+    color: var(--stmt-ink-3);
+  }
 }
 </style>

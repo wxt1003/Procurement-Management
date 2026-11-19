@@ -290,7 +290,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
           调货记录
           <span v-if="selected.length > 0" class="pr-selected">已选 {{ selected.length }} 项</span>
         </h2>
-        <p class="sk-card-sub">悬停单元格可复制数据<span v-if="!readonly && !paymentReadonly"> · 点付款状态登记付款</span> · 选中某行右键可以导出数据</p>
+        <p class="sk-card-sub">同行调货为主，跟踪和管理入库、付款状态</p>
       </div>
       <div class="pl-head-tools">
         <span v-if="loading && records.length > 0" class="sk-count" role="status" aria-live="polite">

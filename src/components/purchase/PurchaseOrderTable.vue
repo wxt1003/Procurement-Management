@@ -85,7 +85,7 @@ const pageTotals = computed(() => {
     <header class="sk-card-head">
       <div>
         <h2 class="sk-card-title">{{ cardTitle }}</h2>
-        <p class="sk-card-sub">点一行打开采购单 · 提货、付款都在单据页做</p>
+        <p class="sk-card-sub">批量采购或需要分批次提货的采购订单</p>
       </div>
       <div class="pl-head-tools">
         <span class="sk-count">共 <strong>{{ total }}</strong> 张</span>

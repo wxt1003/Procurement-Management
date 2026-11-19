@@ -49,12 +49,12 @@
   --fui-table-header-bg:  var(--fui-neutral-bg-1);
   --fui-table-footer-bg:  var(--fui-neutral-bg-1);
 
-  /* ── 文本：Aura 只有 text.color / text.mutedColor 两档，--fui-text-2
-     没有直接对应，用相邻的 surface.600 插值 ── */
-  --fui-text-1: var(--p-text-color, #334155);
-  --fui-text-2: var(--p-surface-600, #475569);
-  --fui-text-3: var(--p-text-muted-color, #64748b);
-  --fui-text-disabled: var(--p-surface-400, #94a3b8);
+  /* ── 文本（纯中性炭黑，亮色对比度对齐暗色模式，1x 屏 12~13px 小字不发虚；
+     同步定义在 src/primevue.ts 的 colorScheme.light.text）── */
+  --fui-text-1: var(--p-text-color, #18181B);
+  --fui-text-2: var(--p-text-hover-muted-color, #3F3F46);
+  --fui-text-3: var(--p-text-muted-color, #52525B);
+  --fui-text-disabled: #A1A1AA;
 
   /* ── 描边 ── */
   --fui-stroke-1: var(--p-surface-300, #cbd5e1);
