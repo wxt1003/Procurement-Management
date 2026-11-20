@@ -886,7 +886,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           <table v-else class="sk-table">
             <thead>
               <tr>
-                <th style="width: 140px">编号</th>
+                <th class="sk-code-col">编号</th>
                 <th style="width: 130px" title="商品档案上绑定的供货商；编号会重名，靠它区分">供货商</th>
                 <th style="width: 110px">品牌</th>
                 <th style="width: 100px">规格</th>
@@ -925,7 +925,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   @dblclick="openLedger(group.first)"
                   @keydown.enter="openLedger(group.first)"
                 >
-                  <td>
+                  <td class="sk-code-col">
                     <!-- 占住箭头的位置，编号才和可折叠的行对齐 -->
                     <span class="sk-caret-gap" aria-hidden="true"></span>
                     <button type="button" class="sk-link strong" @click="openLedger(group.first, false)">{{ group.first.code }}</button>
@@ -981,7 +981,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                     @dblclick="openLedger(group.first, false)"
                     @keydown.enter="openLedger(group.first, false)"
                   >
-                    <td>
+                    <td class="sk-code-col">
                       <button
                         type="button"
                         class="sk-caret"
@@ -1054,7 +1054,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       @dblclick="openLedger(cell)"
                       @keydown.enter="openLedger(cell)"
                     >
-                      <td class="muted">{{ cell.code }}</td>
+                      <td class="sk-code-col muted">{{ cell.code }}</td>
                       <td></td>
                       <td></td>
                       <td></td>
@@ -1179,6 +1179,8 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 <style scoped>
 /* 一个页签的内容：工具栏 + 列表，高度撑满 */
 .sk-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.sk-table .sk-code-col { width: 210px; min-width: 210px; white-space: nowrap; }
+.sk-table .sk-code-col .sk-link { white-space: nowrap; }
 .sk-table .sk-value-col { width: 156px; min-width: 156px; }
 .sk-foot-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .sk-value-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; color: var(--fui-text-2); }

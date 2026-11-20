@@ -660,6 +660,8 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       -- 审核入库后才有：入库单、实际入库单价（审核时可能手改过）
       inbound_order_id   INTEGER NOT NULL DEFAULT 0,
       inbound_cost_cents INTEGER,
+      -- 同记录同一批重新分摊后，已被更新分摊顶掉的旧未挂单行标记为 1，防止分批提货时误捞旧试算
+      superseded         INTEGER NOT NULL DEFAULT 0,
       FOREIGN KEY (allocation_id) REFERENCES freight_allocations(id) ON DELETE CASCADE,
       CHECK (own_mode IN ('none', 'fixed', 'rate'))
     );
@@ -1389,6 +1391,8 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'goods_merges', column: 'spec', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'goods_merges', column: 'unit', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'goods_merges', column: 'supplier_name', definition: "TEXT NOT NULL DEFAULT ''" },
+  // 分批提货防重挂旧运费试算（2026-11-20）：已被更新分摊顶掉且未挂单的行退出待挂单池
+  { table: 'freight_allocation_lines', column: 'superseded', definition: 'INTEGER NOT NULL DEFAULT 0' },
 ]
 
 export const COLUMN_MIGRATIONS: ColumnMigration[] = [...AUTH_COLUMN_MIGRATIONS, ...BUSINESS_COLUMN_MIGRATIONS]

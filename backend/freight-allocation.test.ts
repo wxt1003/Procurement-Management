@@ -14,6 +14,8 @@ import {
   createFreightAllocation,
   createGoods,
   createPurchase,
+  createPurchaseOrder,
+  createPurchasePickup,
   createUser,
   deleteFreightAllocation,
   ensureDefaultOrganization,
@@ -163,6 +165,49 @@ try {
   const relinkedA = getFreightAllocation(database, second.id).lines.find(line => line.recordId === rA.id)!
   assert.equal(relinkedA.inboundOrderNo, reapproved.orderNo, '重新审核入库又挂回这条分摊')
   assert.equal(relinkedA.inboundCostPrice, 5.17)
+
+  /* ── 8. 分批提货：第一批被替换掉的旧分摊，绝不能在第二批直接入库时被捞出来挂单 ── */
+  const batchOrder = createPurchaseOrder(database, {
+    date: '2026-10-14',
+    supplierId: 1,
+    supplierName: '佛山宏达陶瓷',
+    warehouseId,
+    items: [{ goodsId: tileA.id, code: tileA.code, spec: tileA.spec, unit: '片', qty: 100, price: 4.6 }],
+  })
+  const batchRecordId = batchOrder.items[0].id
+  createPurchasePickup(database, { recordId: batchRecordId, date: '2026-10-14', qty: 40 })
+  const staleAlloc = createFreightAllocation(database, {
+    warehouseId,
+    basis: 'qty',
+    fees: [{ name: '旧试算运费', amount: 999 }],
+    lines: [{ recordId: batchRecordId, basisValue: 40, boxes: 40, ownMode: 'none', ownValue: 0 }],
+  }, bob.id)
+  const activeAlloc = createFreightAllocation(database, {
+    warehouseId,
+    basis: 'qty',
+    fees: [{ name: '确认运费', amount: 120 }],
+    lines: [{ recordId: batchRecordId, basisValue: 40, boxes: 40, ownMode: 'none', ownValue: 0 }],
+  }, bob.id)
+  const batchIo1 = approveInbound(database, {
+    warehouseId,
+    lines: [{ recordId: batchRecordId, receivedQty: 40, colorCode: 'P1', costPrice: 7.6 }],
+  }, bob.id)
+  assert.equal(getFreightAllocation(database, activeAlloc.id).status, 'done', '第一批应挂上最新的 ¥120 分摊')
+  assert.equal(getFreightAllocation(database, staleAlloc.id).status, 'pending', '旧的 ¥999 仍保持未入库')
+
+  // 第二批提货 60 片，没有新分摊，直接入库：不得预填也不得挂上旧的 ¥999
+  createPurchasePickup(database, { recordId: batchRecordId, date: '2026-10-15', qty: 60 })
+  assert.equal(pendingLine(batchRecordId).freightAllocationId, 0, '第二批待审不应带出第一批被替换的旧分摊')
+  assert.equal(pendingLine(batchRecordId).allocatedUnitFee, null)
+  approveInbound(database, {
+    warehouseId,
+    lines: [{ recordId: batchRecordId, receivedQty: 60, colorCode: 'P1', costPrice: 4.6 }],
+  }, bob.id)
+  assert.equal(getFreightAllocation(database, staleAlloc.id).status, 'pending', '第二批直接入库后，旧的 ¥999 绝不能被重新挂单')
+
+  // 第一批红冲后，只应恢复最新的 ¥120 分摊，不复活 ¥999
+  reverseInboundOrder(database, batchIo1.id, { reason: '测试分批红冲' }, bob.id)
+  assert.equal(pendingLine(batchRecordId).freightAllocationId, activeAlloc.id, '红冲第一批应恢复 ¥120 而非被替换的 ¥999')
 
   console.log('费用分摊记录测试通过')
 } finally {

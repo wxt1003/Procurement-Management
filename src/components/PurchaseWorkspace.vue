@@ -337,8 +337,83 @@ function disablePurchaseShortcut() {
   purchaseShortcutActive = false
 }
 
+const route = useRoute()
+const router = useRouter()
+const recordsTable = ref<InstanceType<typeof PurchaseRecordsTable> | null>(null)
+
+function parseQueryInt(raw: unknown): number | null {
+  const value = Array.isArray(raw) ? raw[0] : raw
+  if (value == null || value === '') return null
+  const num = Number(value)
+  return Number.isInteger(num) ? num : null
+}
+
+/**
+ * 同步吸收路由带来的下钻筛选（tab / supplierId / payStatus / qtyDirection / pickState / search），
+ * 必须在 onMounted 首屏发请求之前跑，免得先发一轮默认全量请求再被覆盖。
+ */
+function applyRouteFilterQuery(): { appliedDirect: boolean; appliedOrders: boolean } {
+  const q = route.query
+  const tabParam = q.tab === 'orders' ? 'orders' : (q.tab === 'direct' ? 'direct' : null)
+  const supplierId = parseQueryInt(q.supplierId)
+  const payParam = parseQueryInt(q.payStatus)
+  const payStatus = payParam === 0 || payParam === 1 ? payParam : null
+  const qtyDirection = q.qtyDirection === 'in' || q.qtyDirection === 'out' ? q.qtyDirection : null
+  const pickParam = typeof q.pickState === 'string' ? q.pickState : null
+  const search = typeof q.search === 'string' ? q.search.trim() : ''
+
+  const hasFilterParams = Boolean(
+    supplierId != null || payStatus != null || qtyDirection != null || pickParam != null || search,
+  )
+  if (!tabParam && !hasFilterParams) return { appliedDirect: false, appliedOrders: false }
+
+  if (tabParam) activeTab.value = tabParam
+
+  let appliedDirect = false
+  let appliedOrders = false
+  if (hasFilterParams) {
+    if (activeTab.value === 'orders') {
+      orderFilters.dateFrom = null
+      orderFilters.dateTo = null
+      orderFilters.supplierId = supplierId && supplierId > 0 ? supplierId : null
+      orderFilters.payStatus = payStatus
+      orderFilters.status = null
+      orderFilters.pickState = pickParam === 'all'
+        ? null
+        : (pickParam === 'done' || pickParam === 'pending' ? pickParam : null)
+      orderFilters.search = search
+      orderPage.value = 1
+      appliedOrders = true
+    } else {
+      filters.dateFrom = null
+      filters.dateTo = null
+      filters.submitStatus = null
+      filters.supplierId = supplierId && supplierId > 0 ? supplierId : null
+      filters.payStatus = payStatus
+      filters.qtyDirection = qtyDirection
+      filters.search = search
+      page.value = 1
+      appliedDirect = true
+    }
+  }
+
+  void router.replace({
+    query: {
+      ...route.query,
+      tab: undefined,
+      supplierId: undefined,
+      payStatus: undefined,
+      qtyDirection: undefined,
+      pickState: undefined,
+      search: undefined,
+    },
+  })
+  return { appliedDirect, appliedOrders }
+}
+
 onMounted(() => {
   enablePurchaseShortcut()
+  applyRouteFilterQuery()
   loadRecords()
   loadSuppliers()
   loadGoodsMeta()
@@ -357,26 +432,46 @@ onMounted(() => {
 
 onActivated(() => {
   enablePurchaseShortcut()
+  const { appliedDirect, appliedOrders } = applyRouteFilterQuery()
+  if (appliedDirect) applyFilters()
+  if (appliedOrders) {
+    ordersLoadedOnce.value = true
+    applyOrderFilters()
+  }
   focusCodeInput()
   void openFromRoute()
 })
 
 /*
- * 从别的页面带着 ?edit=<进货记录 id> 跳过来时，直接打开那条记录的编辑。
- * 采购入库页待审核卡片每行的「到进货记录修改」（2026-09-28 加回）带着它跳过来。
- * 直发记录在本页顶部的录入区编辑；备货型记录属于采购单，打开所属采购单。
+ * 从别的页面带着 ?edit=<进货记录 id> 或 ?view=<进货记录 id> 跳过来时，直接打开那条记录：
+ * · ?view=<id>（采购分析看板下钻）：所有有查看权限的账号都能看，调货记录弹只读详情抽屉，采购单跳采购单详情；
+ * · ?edit=<id>（采购入库待审核「到进货记录修改」）：需编辑权限，调货记录进入顶部编辑区。
  * 页面被 KeepAlive 缓存时首次进入也会触发 onActivated，没缓存时只有 onMounted，
  * 两个都挂上，用 deepLinkBusy 防止同一次跳转处理两遍。
  */
-const route = useRoute()
-const router = useRouter()
 let deepLinkBusy = false
 async function openFromRoute() {
-  // 从采购单据页「返回进货管理」回来带 ?tab=orders：停在采购单页签
-  if (route.query.tab === 'orders') {
-    activeTab.value = 'orders'
-    void router.replace({ query: { ...route.query, tab: undefined } })
+  const viewId = Number(route.query.view)
+  if (viewId > 0 && !deepLinkBusy) {
+    deepLinkBusy = true
+    try {
+      void router.replace({ query: { ...route.query, view: undefined } })
+      const record = await getPurchaseRecord(viewId)
+      if (record.orderId) {
+        await router.push(`/purchase/orders/${record.orderId}`)
+      } else {
+        activeTab.value = 'direct'
+        await nextTick()
+        recordsTable.value?.openDetails(record)
+      }
+    } catch (error) {
+      showToast({ severity: 'error', summary: '打不开这条进货记录', detail: error instanceof Error ? error.message : String(error), life: 4000 })
+    } finally {
+      deepLinkBusy = false
+    }
+    return
   }
+
   const id = Number(route.query.edit)
   if (!(id > 0) || deepLinkBusy) return
   if (!canEditPurchase.value) {
@@ -448,6 +543,14 @@ onBeforeUnmount(disablePurchaseShortcut)
       <div class="sk-actions">
         <Button
           size="small" severity="secondary" outlined
+          title="查看采购分析看板（调货 + 采购单 + 运费分摊）"
+          @click="router.push({ path: '/analytics', query: { tab: 'purchase' } })"
+        >
+          <FluentIcon name="chart" :size="14" />
+          <span>采购分析</span>
+        </Button>
+        <Button
+          size="small" severity="secondary" outlined
           :disabled="exportBusy || (activeTab === 'direct' && total === 0)" :aria-busy="exportBusy"
           :title="exportTitle" @click="exportCurrentTab"
         >
@@ -505,6 +608,7 @@ onBeforeUnmount(disablePurchaseShortcut)
       />
 
       <PurchaseRecordsTable
+        ref="recordsTable"
         v-model:selected="selected"
         :records="records"
         :loading="loading"

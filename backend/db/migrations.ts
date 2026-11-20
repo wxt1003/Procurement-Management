@@ -1202,3 +1202,24 @@ export function relaxSalesItemUniqueness(db: AppDatabase) {
     if (foreignKeysOn) db.pragma('foreign_keys = ON')
   }
 }
+
+/**
+ * 清理历史遗留的被替换运费分摊行（2026-11-20）：
+ * 同一条进货记录曾保存过多次分摊且已有更新的一次挂单入库，把此前未挂单的旧行标为 superseded = 1，
+ * 避免备货型采购单后续分批提货时被 linkFreightAllocation / 待审核队列重新捞出。幂等。
+ */
+export function backfillSupersededFreightAllocations(db: AppDatabase) {
+  if (!tableExists(db, 'freight_allocation_lines')) return
+  if (!tableColumns(db, 'freight_allocation_lines').has('superseded')) return
+  db.prepare(`
+    UPDATE freight_allocation_lines
+    SET superseded = 1
+    WHERE inbound_order_id = 0 AND superseded = 0
+      AND EXISTS (
+        SELECT 1 FROM freight_allocation_lines newer
+        WHERE newer.record_id = freight_allocation_lines.record_id
+          AND newer.inbound_order_id > 0
+          AND newer.allocation_id > freight_allocation_lines.allocation_id
+      )
+  `).run()
+}

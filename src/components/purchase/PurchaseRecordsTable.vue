@@ -171,6 +171,8 @@ function closeDetails() {
   detailRecord.value = null
 }
 
+defineExpose({ openDetails })
+
 function toggleActionMenu(row: PurchaseRecord) {
   showColumnSettings.value = false
   openActionMenuId.value = openActionMenuId.value === row.id ? null : row.id

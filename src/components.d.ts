@@ -31,6 +31,7 @@ declare module 'vue' {
     AnalyticsAi: typeof import('./components/analytics/AnalyticsAi.vue')['default']
     AnalyticsBriefCard: typeof import('./components/analytics/AnalyticsBriefCard.vue')['default']
     AnalyticsOverview: typeof import('./components/analytics/AnalyticsOverview.vue')['default']
+    AnalyticsPurchase: typeof import('./components/analytics/AnalyticsPurchase.vue')['default']
     AnalyticsSales: typeof import('./components/analytics/AnalyticsSales.vue')['default']
     AnalyticsStock: typeof import('./components/analytics/AnalyticsStock.vue')['default']
     AppSidebar: typeof import('./components/layout/AppSidebar.vue')['default']

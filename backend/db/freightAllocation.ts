@@ -223,18 +223,27 @@ export function createFreightAllocation(db: AppDatabase, input: Record<string, u
 }
 
 /**
- * 审核入库时调用（在 approveInbound 的事务里）：这条进货记录最新一次、还没挂单的分摊行，
- * 写上入库单和实际入库单价。没有分摊过就什么都不做。
+ * 审核入库时调用（在 approveInbound 的事务里）：这条进货记录最新一次、还没挂单且未被替换的分摊行，
+ * 写上入库单和实际入库单价，同时把此前更早的未挂单旧试算标为 superseded，防止分批提货时误挂旧分摊。
+ * 没有分摊过就什么都不做。
  */
 export function linkFreightAllocation(db: AppDatabase, recordId: number, inboundOrderId: number, costPrice: number) {
+  const candidate = db.prepare(`
+    SELECT id, allocation_id FROM freight_allocation_lines
+    WHERE record_id = ? AND inbound_order_id = 0 AND superseded = 0
+    ORDER BY allocation_id DESC LIMIT 1
+  `).get(recordId) as { id: number; allocation_id: number } | undefined
+  if (!candidate) return
+
   db.prepare(`
     UPDATE freight_allocation_lines SET inbound_order_id = ?, inbound_cost_cents = ?
-    WHERE id = (
-      SELECT id FROM freight_allocation_lines
-      WHERE record_id = ? AND inbound_order_id = 0
-      ORDER BY allocation_id DESC LIMIT 1
-    )
-  `).run(inboundOrderId, cents(costPrice), recordId)
+    WHERE id = ?
+  `).run(inboundOrderId, cents(costPrice), candidate.id)
+
+  db.prepare(`
+    UPDATE freight_allocation_lines SET superseded = 1
+    WHERE record_id = ? AND inbound_order_id = 0 AND superseded = 0 AND allocation_id < ?
+  `).run(recordId, candidate.allocation_id)
 }
 
 /**

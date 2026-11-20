@@ -251,6 +251,8 @@ async function checkHttp() {
     // 进货管理：没有 purchase.view / purchase.edit 读写都 403；只给查看能读不能写；给编辑全能
     assert.equal((await fetch(`${base}/api/purchases`, { headers: clerk })).status, 403, '无进货权限不能看调货记录')
     assert.equal((await fetch(`${base}/api/purchase-orders`, { headers: clerk })).status, 403, '无进货权限不能看采购单')
+    const purchaseAnalyticsUrl = `/api/analytics/purchase?from=${today}&to=${today}&prevFrom=${today}&prevTo=${today}`
+    assert.equal((await fetch(`${base}${purchaseAnalyticsUrl}`, { headers: clerk })).status, 403, '无进货权限不能看采购分析')
     const grantPurchase = async (keys: string[]) => {
       const result = await readBody(await fetch(`${base}/api/users/${created.data?.id}/permissions`, {
         method: 'PUT', headers: admin, body: JSON.stringify({ permissions: keys }),
@@ -260,6 +262,7 @@ async function checkHttp() {
     await grantPurchase(['purchase.view'])
     assert.equal((await fetch(`${base}/api/purchases`, { headers: clerk })).status, 200, '查看权限能看调货记录')
     assert.equal((await fetch(`${base}/api/purchase-orders/stats`, { headers: clerk })).status, 200, '查看权限能看采购单指标')
+    assert.equal((await fetch(`${base}${purchaseAnalyticsUrl}`, { headers: clerk })).status, 200, '查看权限能看采购分析')
     for (const [method, url] of [
       ['POST', '/api/purchases'],
       ['PUT', '/api/purchases/1'],

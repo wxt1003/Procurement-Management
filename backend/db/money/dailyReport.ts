@@ -13,6 +13,8 @@
  *   同条件的退货单合计单独作为「未退款」显示，不抵减今日欠款。
  * · 今日欠款回款 = 当天每日流水的正数「欠款入账」+ 地址账本当天的定金抵扣、减免。
  *   现金收款两侧未关联及金额 / 日期 / 地址 / 付款方式差异独立核对；定金抵扣和减免无需补资金流水。
+ * · 累计欠款 = 截至所选日期，余额大于 0 的非散客地址账本余额之和（与地址账本页「待收总欠款」同口径，
+ *   负余额即客户结余不冲减其他地址欠款）；未结清地址数同口径。
  * · 流水当天收的是别的日期的单（补登往日的收款），不算今天的销售额，列在「定金与欠款回款」里记「补收货款」。
  *   这样销售单明细加上补收货款，正好是当天流水里全部「销售单」行，和付款方式一栏对得上。
  * · 定金与欠款回款明细含当天流水里的「定金」「欠款入账」，以及账本当天的定金抵扣、减免；费用收支按日常开支、货款、物流费、成本归集。
@@ -277,9 +279,16 @@ export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport
   const debtOf = (type: string) => debtDay.find(row => row.type === type) ?? { n: 0, cents: 0 }
 
   const ledgerBalances = db.prepare(`
-    SELECT SUM(CASE WHEN type = 'DEBT' THEN amount_cents ELSE -amount_cents END) AS balance
-    FROM debt_transactions WHERE date <= ? AND ${NOT_DELETED} GROUP BY ledger_id
+    SELECT SUM(CASE WHEN t.type = 'DEBT' THEN t.amount_cents ELSE -t.amount_cents END) AS balance
+    FROM debt_transactions t
+    JOIN debt_ledgers l ON l.id = t.ledger_id
+    JOIN debt_customers c ON c.id = l.customer_id
+    WHERE t.date <= ? AND COALESCE(t.deleted_at, '') = '' AND c.is_walk_in = 0
+    GROUP BY t.ledger_id
   `).all(date) as Array<{ balance: number }>
+  const owingLedgerBalances = ledgerBalances
+    .map(row => Number(row.balance ?? 0))
+    .filter(balance => balance > 0)
 
   const pendingDeposit = db.prepare(`
     SELECT COUNT(*) AS n, COALESCE(SUM(d.deposit_amount_cents - COALESCE((
@@ -332,8 +341,8 @@ export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport
     repaymentTodayCount: repayment.count,
     repaymentReconciliation: repayment.reconciliation,
     writeOffToday: centsToMoney(Number(debtOf('WRITE_OFF').cents)),
-    outstandingDebt: centsToMoney(sumCents(ledgerBalances.map(row => Number(row.balance ?? 0)))),
-    owingLedgerCount: ledgerBalances.filter(row => Number(row.balance ?? 0) > 0).length,
+    outstandingDebt: centsToMoney(sumCents(owingLedgerBalances)),
+    owingLedgerCount: owingLedgerBalances.length,
     pendingDepositTotal: centsToMoney(Number(pendingDeposit.cents)),
     pendingDepositCount: Number(pendingDeposit.n),
     newDepositCount: Number(newDeposit.n),

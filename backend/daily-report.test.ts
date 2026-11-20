@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { addPaymentMethod, createDebtTransaction, getDailyReport, getSalesStats, openAppDatabase, setPaymentMethodActive, type AppDatabase } from './db'
+import { addPaymentMethod, createDebtTransaction, ensureWalkInCustomer, getDailyReport, getDebtDashboardStats, getDebtLedgers, getSalesStats, openAppDatabase, setPaymentMethodActive, type AppDatabase } from './db'
 
 // 销售日报（2026-10-22）：只读现算，口径见 backend/db/money/dailyReport.ts 顶部注释。
 const tempDir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'procurement-daily-report-'))
@@ -172,8 +172,24 @@ try {
   assert.equal(report.repaymentToday, 125, '流水回款加地址账本抹零')
   assert.equal(report.repaymentTodayCount, 2)
   assert.equal(report.writeOffToday, 5)
-  assert.equal(report.outstandingDebt, 150 + 300 + 20 - 120 - 5)
+  assert.equal(report.outstandingDebt, 150 + 300, '累计欠款仅统计余额大于 0 的账本，不以客户结余（负余额）冲减欠款')
   assert.equal(report.owingLedgerCount, 1)
+  const expectedLedgerReceivable = getDebtLedgers(db)
+    .filter(ledger => ledger.status === 'ACTIVE' && ledger.total > 0)
+    .reduce((sum, ledger) => sum + ledger.total, 0)
+  assert.equal(report.outstandingDebt, expectedLedgerReceivable, '累计欠款与地址账本页「待收总欠款」口径一致')
+  assert.equal(report.outstandingDebt, getDebtDashboardStats(db).totalReceivable, '累计欠款与账本统计接口待收总欠款一致')
+  // 散客账本即使历史存在异常流水，也不计入累计欠款
+  const walkIn = ensureWalkInCustomer(db)
+  debt(walkIn.ledgerId, 'DEBT', DAY, 88)
+  assert.equal(getDailyReport(db, DAY).outstandingDebt, 150 + 300, '累计欠款排除散客账本')
+  assert.equal(getDailyReport(db, DAY).owingLedgerCount, 1)
+  db.prepare('DELETE FROM debt_transactions WHERE ledger_id = ?').run(walkIn.ledgerId)
+  // 晚于日报日期的账本欠款在回看往日日报时不提前计入，到对应日期才计入
+  debt(ledgerA, 'DEBT', '2026-10-19', 50, 'XSCKD-20261019-9999')
+  assert.equal(getDailyReport(db, DAY).outstandingDebt, 150 + 300)
+  assert.equal(getDailyReport(db, '2026-10-19').outstandingDebt, 150 + 300 + 50)
+  db.prepare("DELETE FROM debt_transactions WHERE order_no = 'XSCKD-20261019-9999'").run()
   assert.equal(report.pendingDepositTotal, 600)
   assert.equal(report.pendingDepositCount, 1)
   assert.equal(report.newDepositCount, 1)

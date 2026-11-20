@@ -1,6 +1,8 @@
 /** 数据分析看板（登录后首页）。全部只读；毛利、成本、库存金额在 db 层按「看成本」权限脱敏 */
 import {
+  PERMISSION_KEYS,
   getAnalyticsOverview,
+  getAnalyticsPurchase,
   getAnalyticsSales,
   getAnalyticsStock,
   getAnalyticsYoy,
@@ -13,9 +15,11 @@ import {
 } from '../db'
 import { readOptionalNumber } from '../http'
 import { httpError } from '../apiContext'
-import type { RouteDef } from '../router'
+import type { RouteAuth, RouteDef } from '../router'
 import { askAi, generateAiBrief, getAiBrief, getAiStatus, testAiConnection } from '../ai/analyticsAi'
 import { AiError } from '../ai/client'
+
+const PURCHASE_VIEW: RouteAuth = { permission: [PERMISSION_KEYS.PURCHASE_EDIT, PERMISSION_KEYS.PURCHASE_VIEW] }
 
 /** AI 接口的错误（没配置、超时、对方返回 4xx/5xx）原样告诉用户，不当成服务器内部错误 */
 async function aiCall<T>(run: () => Promise<T>): Promise<T> {
@@ -40,6 +44,15 @@ export const analyticsRoutes: RouteDef[] = [
   {
     method: 'GET', path: '/api/analytics/sales', auth: 'user',
     handler: ({ db, query }) => getAnalyticsSales(db, readDateRange(query('from'), query('to')), readOptionalNumber(query('warehouseId'))),
+  },
+  {
+    method: 'GET', path: '/api/analytics/purchase', auth: PURCHASE_VIEW,
+    handler: ({ db, query }) => getAnalyticsPurchase(
+      db,
+      readDateRange(query('from'), query('to')),
+      readDateRange(query('prevFrom'), query('prevTo'), '对比期间'),
+      readOptionalNumber(query('warehouseId')),
+    ),
   },
   {
     method: 'GET', path: '/api/analytics/stock', auth: 'user',

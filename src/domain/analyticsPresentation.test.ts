@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { axisYuan, bucketDaily, classifyAbc, deltaOf, periodOf, shiftYear, yuan } from './analyticsPresentation'
+import { axisYuan, bucketDaily, bucketPurchaseDaily, classifyAbc, deltaOf, periodOf, shiftYear, yuan } from './analyticsPresentation'
 
 // 时间段与对比期间
 assert.deepEqual(periodOf('d7', '2026-10-12').range, { from: '2026-10-06', to: '2026-10-12' })
@@ -42,5 +42,19 @@ assert.equal(deltaOf(100, 0).text, '无可比数据')
 assert.equal(yuan(987600), '¥9,876')
 assert.equal(yuan(42700000), '¥427,000', '金额写全，不折成「万」')
 assert.equal(axisYuan(123456700), '1,234,567')
+
+// 采购趋势按周汇总（周一开头）
+const purchaseWeeks = bucketPurchaseDaily([
+  { date: '2026-10-04', directNetCents: 1000, orderNetCents: 0, freightCents: 200, returnCents: 0 }, // 周日
+  { date: '2026-10-05', directNetCents: 2000, orderNetCents: 5000, freightCents: 300, returnCents: 100 }, // 周一
+  { date: '2026-10-06', directNetCents: 1500, orderNetCents: 0, freightCents: 100, returnCents: 0 },
+], 'week')
+assert.equal(purchaseWeeks.length, 2)
+assert.equal(purchaseWeeks[0].totalNetCents, 1200)
+assert.equal(purchaseWeeks[1].directNetCents, 3500)
+assert.equal(purchaseWeeks[1].orderNetCents, 5000)
+assert.equal(purchaseWeeks[1].freightCents, 400)
+assert.equal(purchaseWeeks[1].returnCents, 100)
+assert.equal(purchaseWeeks[1].totalNetCents, 8900)
 
 console.log('✅ analyticsPresentation tests passed')

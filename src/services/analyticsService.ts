@@ -109,6 +109,155 @@ export interface AnalyticsYoy {
   years: Array<{ year: number; since: string; ytd: SalesSummary; full: SalesSummary | null; monthlyNetCents: Array<number | null> }>
 }
 
+export interface PurchasePeriodSummary {
+  directInCents: number
+  directInCount: number
+  directReturnCents: number
+  directReturnCount: number
+  inboundDirectReturnCents: number
+  inboundOrderReturnCents: number
+  inboundReturnCents: number
+  inboundReturnCount: number
+  returnCents: number
+  returnCount: number
+  orderGoodsCents: number
+  orderFeeCents: number
+  orderTotalCents: number
+  orderCount: number
+  freightCents: number
+  freightDirectCents: number
+  freightOrderCents: number
+  freightCount: number
+  grossGoodsCents: number
+  netCostCents: number
+  returnRate: number
+}
+
+export interface PurchaseSnapshot {
+  unpaidDirectCents: number
+  unpaidDirectCount: number
+  unpaidOrderCents: number
+  unpaidOrderCount: number
+  unpaidTotalCents: number
+  unpaidSupplierCount: number
+  unpaidOver30Cents: number
+  unpaidOver30Count: number
+  unrefundedCents: number
+  unrefundedCount: number
+  pendingPickupAmountCents: number
+  pendingPickupPaidAmountCents: number
+  pendingPickupOrderCount: number
+  pendingPickupPaidOrderCount: number
+  pendingPickupSupplierCount: number
+  pendingInboundCount: number
+  pendingInboundCents: number
+  draftOrderCount: number
+}
+
+export interface PurchaseDailyPoint {
+  date: string
+  directNetCents: number
+  orderNetCents: number
+  freightCents: number
+  returnCents: number
+}
+
+export interface PurchaseSupplierTypeRow {
+  type: string
+  directCents: number
+  orderCents: number
+  freightCents: number
+  totalCents: number
+  supplierCount: number
+}
+
+export interface PurchasePayableRow {
+  supplierId: number
+  supplierName: string
+  supplierType: string
+  directUnpaidCents: number
+  directUnpaidCount: number
+  orderUnpaidCents: number
+  orderUnpaidCount: number
+  totalUnpaidCents: number
+  unrefundedCents: number
+  oldestUnpaidDate: string
+  maxAgingDays: number
+}
+
+export interface PurchasePendingPickupRow {
+  orderId: number
+  orderNo: string
+  date: string
+  ageDays: number
+  supplierName: string
+  supplierType: string
+  totalQty: number
+  pickedQty: number
+  remainingQty: number
+  pickRate: number
+  pendingAmountCents: number
+  payableCents: number
+  paidCents: number
+  payStatus: number
+}
+
+export interface PurchaseTopSupplierRow {
+  supplierId: number
+  supplierName: string
+  supplierType: string
+  directCents: number
+  orderCents: number
+  freightCents: number
+  totalCents: number
+  returnCents: number
+  returnRate: number
+  unpaidCents: number
+}
+
+export interface PurchaseSpecRow {
+  spec: string
+  goodsCents: number
+  freightCents: number
+  totalCents: number
+  recordCount: number
+}
+
+export interface PurchasePriceAlertRow {
+  goodsId: number
+  code: string
+  spec: string
+  unit: string
+  prevUnit: string
+  latestUnit: string
+  supplierName: string
+  prevPriceCents: number
+  prevNormPriceCents: number
+  prevDate: string
+  latestPriceCents: number
+  latestNormPriceCents: number
+  latestDate: string
+  converted: boolean
+  changeRate: number
+  latestRecordId: number
+  latestOrderId: number | null
+  rangeCount: number
+}
+
+export interface AnalyticsPurchase {
+  today: string
+  current: PurchasePeriodSummary
+  previous: PurchasePeriodSummary
+  snapshot: PurchaseSnapshot
+  daily: PurchaseDailyPoint[]
+  supplierTypes: PurchaseSupplierTypeRow[]
+  payables: PurchasePayableRow[]
+  pendingPickups: PurchasePendingPickupRow[]
+  topSuppliers: PurchaseTopSupplierRow[]
+  specs: PurchaseSpecRow[]
+  priceAlerts: PurchasePriceAlertRow[]
+}
+
 export interface Lk361SalesStatus {
   firstDate: string
   lastDate: string
@@ -126,6 +275,12 @@ export function getAnalyticsOverview(range: DateRange, previous: DateRange, ware
 
 export function getAnalyticsSales(range: DateRange, warehouseId?: number) {
   return apiGet<AnalyticsSales>(`/api/analytics/sales${toQueryString({ ...range, warehouseId: warehouseId || undefined })}`)
+}
+
+export function getAnalyticsPurchase(range: DateRange, previous: DateRange, warehouseId?: number) {
+  return apiGet<AnalyticsPurchase>(`/api/analytics/purchase${toQueryString({
+    from: range.from, to: range.to, prevFrom: previous.from, prevTo: previous.to, warehouseId: warehouseId || undefined,
+  })}`)
 }
 
 export function getAnalyticsStock(warehouseId?: number) {

@@ -147,6 +147,8 @@ export type { DirectTrackRow, DirectTrackStatus, DirectTrackTab } from './db/dir
 export { getStockAlerts } from './db/stockAlert'
 export { getAnalyticsOverview, getAnalyticsSales, getAnalyticsStock, getAnalyticsYoy, getSalesSummary, readDateRange, shiftYear } from './db/analytics'
 export type { AnalyticsOverview, AnalyticsSales, AnalyticsStock, AnalyticsYoy, DateRange, SalesSummary } from './db/analytics'
+export { getAnalyticsPurchase } from './db/analyticsPurchase'
+export type { AnalyticsPurchase, PurchaseDailyPoint, PurchasePayableRow, PurchasePendingPickupRow, PurchasePeriodSummary, PurchasePriceAlertRow, PurchaseSnapshot, PurchaseSpecRow, PurchaseSupplierTypeRow, PurchaseTopSupplierRow } from './db/analyticsPurchase'
 export { getEffectiveLk361Cutoff, getLk361SalesStatus, importLk361Sales, setLk361Cutoff } from './db/lk361Sales'
 export type { Lk361SalesImportResult, Lk361SalesStatus } from './db/lk361Sales'
 export { DEFAULT_AI_SETTINGS, countAiCallsToday, getAiCallLogs, getAiSettings, getAiSettingsView, readApiKey, setAiSettings, writeAiCallLog } from './db/aiSettings'

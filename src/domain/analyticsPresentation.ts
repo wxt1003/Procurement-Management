@@ -2,7 +2,7 @@
  * 数据分析看板的纯函数：时间段、按日 / 周 / 月汇总、ABC 分级、数字格式。
  * 不碰 DOM、不调接口，单测见 analyticsPresentation.test.ts。日期一律 'YYYY-MM-DD' 字符串。
  */
-import type { DailyPoint, DateRange, GoodsSalesRow } from '../services/analyticsService'
+import type { DailyPoint, DateRange, GoodsSalesRow, PurchaseDailyPoint } from '../services/analyticsService'
 
 export type PeriodKey = 'd7' | 'd30' | 'mtd' | 'lm' | 'd90'
 
@@ -106,6 +106,47 @@ export function bucketDaily(points: DailyPoint[], granularity: Granularity): Tre
     from: bucket.from,
     netCents: bucket.net,
     marginRate: bucket.hasCost && bucket.costed ? bucket.profit / bucket.costed : null,
+  }))
+}
+
+export interface PurchaseTrendBucket {
+  label: string
+  from: string
+  directNetCents: number
+  orderNetCents: number
+  freightCents: number
+  returnCents: number
+  totalNetCents: number
+}
+
+/** 采购趋势按日 / 周（周一开头）/ 月汇总 */
+export function bucketPurchaseDaily(points: PurchaseDailyPoint[], granularity: Granularity): PurchaseTrendBucket[] {
+  const keyOf = (date: string) => {
+    if (granularity === 'month') return date.slice(0, 7)
+    if (granularity === 'week') {
+      const weekday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7
+      return shiftDate(date, -weekday)
+    }
+    return date
+  }
+  const buckets = new Map<string, { from: string; direct: number; order: number; freight: number; ret: number }>()
+  for (const point of points) {
+    const key = keyOf(point.date)
+    const bucket = buckets.get(key) ?? { from: point.date, direct: 0, order: 0, freight: 0, ret: 0 }
+    bucket.direct += point.directNetCents
+    bucket.order += point.orderNetCents
+    bucket.freight += point.freightCents
+    bucket.ret += point.returnCents
+    buckets.set(key, bucket)
+  }
+  return [...buckets.values()].map(bucket => ({
+    label: granularity === 'month' ? `${Number(bucket.from.slice(5, 7))}月` : bucket.from.slice(5),
+    from: bucket.from,
+    directNetCents: bucket.direct,
+    orderNetCents: bucket.order,
+    freightCents: bucket.freight,
+    returnCents: bucket.ret,
+    totalNetCents: bucket.direct + bucket.order + bucket.freight,
   }))
 }
 

@@ -176,10 +176,10 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
     FROM purchase_records r
     LEFT JOIN goods g ON g.id = r.goods_id
     LEFT JOIN purchase_orders po ON po.id = r.order_id
-    -- 最新一次、还没入库的费用分摊（同 linkFreightAllocation 挂单的口径）
+    -- 最新一次、还没入库且未被替换的费用分摊（同 linkFreightAllocation 挂单的口径）
     LEFT JOIN freight_allocation_lines fa ON fa.id = (
       SELECT fl.id FROM freight_allocation_lines fl
-      WHERE fl.record_id = r.id AND fl.inbound_order_id = 0
+      WHERE fl.record_id = r.id AND fl.inbound_order_id = 0 AND fl.superseded = 0
       ORDER BY fl.allocation_id DESC LIMIT 1
     )
     WHERE ${where.join(' AND ')}
