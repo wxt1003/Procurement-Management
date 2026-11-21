@@ -497,6 +497,7 @@ export interface AccountPaymentReminder {
   action: 'CREATE_PAYMENT' | 'DELETE_PAYMENT'
   accountEntryId?: number
   transactionId?: number
+  version?: number
   syncKey: string
   date: string
   ledgerId: number
@@ -506,14 +507,18 @@ export interface AccountPaymentReminder {
   paymentMethod: string
   remark: string
   ledgerStatus: 'ACTIVE' | 'ARCHIVED'
-  /** 非空 = 用户确认「账本里已经记过了」，不再计入角标与横幅 */
+  /** 非空表示用户确认忽略此提醒 */
   ignoredAt?: string
-  /** 账本里疑似就是这笔的那条收款（同金额、±7 天、未被关联）——给用户判断用 */
-  likelyMatch?: AccountPaymentLikelyMatch
+  /** 用户可核对的同地址、同金额历史收款 */
+  ledgerMatches?: AccountPaymentLedgerMatch[]
 }
 
-export interface AccountPaymentLikelyMatch {
+export interface AccountPaymentLedgerMatch {
   transactionId: number
+  version: number
+  amount: number
+  ledgerAddress: string
+  previousLink: boolean
   date: string
   paymentMethod: string
   remark: string
@@ -719,6 +724,8 @@ export interface DebtLedgerInput {
 }
 
 export interface DebtTransactionInput {
+  expectedVersion?: unknown
+  expectedAccountVersion?: unknown
   ledgerId?: unknown
   type?: unknown
   amount?: unknown

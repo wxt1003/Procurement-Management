@@ -158,6 +158,7 @@ export interface MutationMetadata {
   affectedDates?: string[]
   accountSyncKeys?: string[]
   depositIds?: number[]
+  receiptLedgerIds?: number[]
   auditDetails?: unknown
 }
 

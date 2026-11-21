@@ -36,6 +36,7 @@ import {
   postSalesOrder,
   postStockMovement,
   reverseSalesOrder,
+  updateDebtTransaction,
   updateSalesOrder,
   type AppDatabase,
 } from './db'
@@ -239,6 +240,11 @@ try {
   const paidAtPost = postSalesOrder(database, draft({ paymentMethod: method }).id).order
   assert.equal(paidAtPost.paidDate, today)
   assert.ok(paidAtPost.paidAt.startsWith(today))
+  const paidSaleDebt = { ledgerId: ledger.id, type: 'DEBT', amount: paidAtPost.totalCents / 100, date: today, orderNo: paidAtPost.orderNo }
+  expectError(() => createDebtTransaction(database, paidSaleDebt), '已经登记付款', '已付销售单不能再记欠款')
+  const legacyDebt = createDebtTransaction(database, { ...paidSaleDebt, orderNo: '外部系统结转单号' })
+  expectError(() => updateDebtTransaction(database, legacyDebt.id, paidSaleDebt), '已经登记付款', '编辑欠款也不能换到已付销售单')
+  assert.equal(getSalesOrder(database, paidAtPost.id).debtState, 'paid')
   const unpaidAtPost = postSalesOrder(database, draft().id).order
   assert.equal(unpaidAtPost.paidDate, '', '未付款的单没有付款时间')
   assert.equal(draft({ paymentMethod: method }).paidAt, '', '草稿期间不记付款时间，过账才算成交')

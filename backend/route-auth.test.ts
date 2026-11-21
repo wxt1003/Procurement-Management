@@ -44,8 +44,6 @@ const USER_WRITE_ROUTES = [
   'POST /api/debt/customers/with-ledger',
   'POST /api/debt/ledgers',
   'POST /api/debt/ledgers/:id/archive',
-  'POST /api/debt/payment-reminders/ignore',
-  'POST /api/debt/payment-reminders/restore',
   'POST /api/debt/transactions',
   'POST /api/goods',
   'POST /api/goods-specs',
@@ -280,6 +278,85 @@ async function checkHttp() {
       method: 'POST', headers: clerk, body: JSON.stringify({ date: today, supplierId: 0, supplierName: '', items: [] }),
     }))
     assert.notEqual(draftOrder.error?.code, 'FORBIDDEN', '编辑权限能开采购单')
+
+    // 普通员工可记账。请求重试沿用原标识，同金额的下一笔收款用新标识。
+    const createDebtRow = (url: string, input: unknown) => fetch(`${base}${url}`, {
+      method: 'POST', headers: clerk, body: JSON.stringify(input),
+    })
+    const debtCustomer = await readBody(await createDebtRow('/api/debt/customers', { name: '重试测试客户' }))
+    assert.equal(debtCustomer.ok, true)
+    const debtLedger = await readBody(await createDebtRow('/api/debt/ledgers', {
+      customerId: debtCustomer.data.id, address: '重试测试地址',
+    }))
+    assert.equal(debtLedger.ok, true)
+    const ledgerId = Number(debtLedger.data.id)
+    const seedDebt = await readBody(await createDebtRow('/api/debt/transactions', { ledgerId, date: today, type: 'DEBT', amount: 100 }))
+    assert.equal(seedDebt.ok, true)
+    const payment = { ledgerId, date: today, type: 'PAYMENT', amount: 40, method: '现金', commandId: 'debt-test-payment-1' }
+    const sendPayment = (input = payment) => createDebtRow('/api/debt/transactions', input)
+    const [first, retry] = await Promise.all([sendPayment().then(readBody), sendPayment().then(readBody)])
+    assert.equal(first.ok, true)
+    assert.equal(first.data.balance, 60)
+    assert.deepEqual(retry.data, first.data)
+    const conflict = await sendPayment({ ...payment, amount: 41 })
+    assert.equal(conflict.status, 409)
+    assert.equal((await readBody(conflict)).error?.code, 'COMMAND_ID_REUSED')
+    const secondPayment = await readBody(await sendPayment({ ...payment, commandId: 'debt-test-payment-2' }))
+    assert.equal(secondPayment.ok, true)
+    assert.notEqual(secondPayment.data.id, first.data.id)
+    assert.equal(secondPayment.data.balance, 20)
+    const transactionUrl = `${base}/api/debt/transactions/${secondPayment.data.id}`
+    const editPayment = { ...payment, amount: 35, expectedVersion: secondPayment.data.version, commandId: 'debt-test-payment-edit' }
+    const sendEdit = (headers = admin, input = editPayment) => fetch(transactionUrl, {
+      method: 'PUT', headers, body: JSON.stringify(input),
+    })
+    assert.equal((await sendEdit(clerk)).status, 403, '普通员工不能更正已同步的收款')
+    const editedPayment = await readBody(await sendEdit())
+    assert.equal(editedPayment.ok, true)
+    assert.equal(editedPayment.data.balance, 25)
+    assert.deepEqual(await readBody(await sendEdit()), editedPayment)
+    const stale = await sendEdit(admin, { ...editPayment, amount: 30, commandId: 'stale-debt-edit' })
+    assert.equal(stale.status, 409)
+    assert.equal((await readBody(stale)).error?.code, 'DEBT_TRANSACTION_CHANGED')
+
+    const snapshot = await readBody(await fetch(`${base}/api/account-entries?date=${today}&snapshot=1`, { headers: clerk }))
+    const linked = snapshot.data.rows.filter((row: { debtLedgerId?: number }) => row.debtLedgerId === ledgerId)
+    assert.deepEqual(linked.map((row: { linkedDebtTransactionId: number; amount: number }) => [row.linkedDebtTransactionId, row.amount]),
+      [[first.data.id, 40], [editedPayment.data.id, 35]])
+    const unauthorizedSupplement = await fetch(`${base}/api/debt/transactions/${first.data.id}/record-account`, { method: 'POST', headers: clerk })
+    assert.equal(unauthorizedSupplement.status, 403)
+
+    const supplementUrl = `${base}/api/debt/transactions/${first.data.id}/record-account`
+    const supplement = () => fetch(supplementUrl, {
+      method: 'POST', headers: admin,
+      body: JSON.stringify({ expectedVersion: first.data.version, commandId: 'receipt-supplement-retry' }),
+    }).then(readBody)
+    const originalSupplement = await supplement()
+    assert.equal(originalSupplement.ok, true)
+    const { status: changedAccountStatus } = await fetch(`${base}/api/account-entries/${encodeURIComponent(linked[0].syncKey)}`, {
+      method: 'PATCH', headers: admin,
+      body: JSON.stringify({
+        date: today, entry: { ...linked[0], amount: 41 }, expectedVersion: linked[0].version,
+        expectedDatabaseGeneration: snapshot.data.databaseGeneration, commandId: 'daily-receipt-edit-before-ledger',
+      }),
+    })
+    assert.equal(changedAccountStatus, 200)
+    const staleLedgerSnapshot = await fetch(`${base}/api/debt/transactions/${first.data.id}`, {
+      method: 'PUT', headers: admin, body: JSON.stringify({
+        ...payment, expectedVersion: first.data.version, remark: '账本旧表单', commandId: 'stale-cross-page-edit',
+      }),
+    })
+    assert.equal(staleLedgerSnapshot.status, 409)
+    assert.deepEqual(await supplement(), originalSupplement, '重放关联回执不会用旧版本覆盖两侧的新数据')
+
+    const deleteUrl = `${base}/api/debt/ledgers/${ledgerId}/transactions/${secondPayment.data.id}`
+    const deleteDebt = (headers: typeof admin, expectedVersion: number, commandId: string) =>
+      fetch(deleteUrl, { method: 'DELETE', headers, body: JSON.stringify({ expectedVersion, commandId }) })
+    assert.equal((await deleteDebt(clerk, editedPayment.data.version, 'clerk-debt-delete')).status, 403)
+    assert.equal((await deleteDebt(admin, secondPayment.data.version, 'stale-debt-delete')).status, 409)
+    const removedReceipt = await readBody(await deleteDebt(admin, editedPayment.data.version, 'finance-debt-delete'))
+    assert.equal(removedReceipt.ok, true)
+    assert.deepEqual(await readBody(await deleteDebt(admin, editedPayment.data.version, 'finance-debt-delete')), removedReceipt)
 
     // 未登录的健康检查只给版本信息，不给在线用户名单和客户端 IP
     const publicHealth = await readBody(await fetch(`${base}/api/health`))

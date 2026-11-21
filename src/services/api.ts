@@ -3,6 +3,7 @@ import { getAuthToken, clearAuthSession } from './authSession'
 import { getCurrentStoreId, resetMissingStore, storeScopedKey } from './storeSession'
 import { readStorage, writeStorage } from '../utils/safeStorage'
 import { isPrintOnlyMode } from './printOnlyMode'
+import { notifyLocalReceiptChange } from './localReceiptChanges'
 
 type ApiSuccess<T> = {
   ok: true
@@ -197,6 +198,7 @@ async function apiRequest<T>(
     }
     throw new ApiError(error.message || `API request failed: ${response.status}`, response.status, error.code, error.details)
   }
+  if (method !== 'GET' && getCurrentStoreId() === storeId) notifyLocalReceiptChange(payload.data)
   return payload.data
 }
 

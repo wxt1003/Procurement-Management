@@ -20,6 +20,7 @@ const {
   actionableReminders: reminders,
   openPaymentReminder,
   openReminderPanel,
+  canEditAccount,
 } = useLedgerWorkspace()
 
 const pendingCreates = computed(() => reminders.value.filter(r => r.action === 'CREATE_PAYMENT'))
@@ -32,12 +33,12 @@ const single = computed(() => (reminders.value.length === 1 ? reminders.value[0]
 const summary = computed(() => {
   const one = single.value
   if (one) {
-    const what = one.action === 'CREATE_PAYMENT' ? '资金流水收款未登记' : '账本收款的资金流水已删除'
+    const what = one.action === 'CREATE_PAYMENT' ? '资金流水收款未登记' : '账本收款失去资金来源'
     return `${one.ledgerAddress} 有 1 笔${what} · ¥${one.amount.toLocaleString()}`
   }
   const parts: string[] = []
   if (pendingCreates.value.length) parts.push(`${pendingCreates.value.length} 笔资金流水收款未登记`)
-  if (pendingDeletes.value.length) parts.push(`${pendingDeletes.value.length} 笔账本收款的资金流水已删除`)
+  if (pendingDeletes.value.length) parts.push(`${pendingDeletes.value.length} 笔账本收款失去资金来源`)
   return `${parts.join('，')} · 共 ¥${pendingTotal.value.toLocaleString()}`
 })
 </script>
@@ -54,12 +55,12 @@ const summary = computed(() => {
 
     <!-- 实心 = 执行（就地办完这一条） -->
     <button
-      v-if="single"
+      v-if="single && canEditAccount && !single.ledgerMatches?.length"
       type="button"
       class="lrb-act"
       :class="{ 'is-delete': single.action === 'DELETE_PAYMENT' }"
       @click="openPaymentReminder(single)"
-    >{{ single.action === 'DELETE_PAYMENT' ? '处理删除' : '去登记' }}</button>
+    >{{ single.action === 'DELETE_PAYMENT' ? '处理撤销' : '去登记' }}</button>
 
     <!-- 描边 = 导航（送到工具栏 Popover 逐条办）；描边跟着横幅色调走，黄/红两态都不违和 -->
     <button

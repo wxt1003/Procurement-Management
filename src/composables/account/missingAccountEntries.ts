@@ -13,13 +13,12 @@ import type { ToastServiceMethods } from 'primevue/toastservice'
 import { getMissingAccountEntries, ignoreMissingAccountEntry, restoreMissingAccountEntry } from '../../services/debtService'
 import { useDataSyncRefresh } from '../useDataSyncRefresh'
 import { errMsg } from '../../utils/errors'
-import type { MissingAccountEntry } from '../../types'
+import type { DebtReceiptAccountMatch, MissingAccountEntry } from '../../types'
 
 export interface MissingAccountEntriesDeps {
   readOnly: Readonly<Ref<boolean>>
   toast: ToastServiceMethods
-  /** 切到收款那天、预填一条欠款入账；补不了时返回 false */
-  fillEntry: (item: MissingAccountEntry) => Promise<boolean>
+  fillEntry: (item: MissingAccountEntry, match?: DebtReceiptAccountMatch) => Promise<boolean>
 }
 
 export function createMissingAccountEntries(deps: MissingAccountEntriesDeps) {
@@ -50,11 +49,11 @@ export function createMissingAccountEntries(deps: MissingAccountEntriesDeps) {
     }
   }
 
-  async function recordMissingEntry(item: MissingAccountEntry) {
+  async function recordMissingEntry(item: MissingAccountEntry, match?: DebtReceiptAccountMatch) {
     if (readOnly.value || missingEntryBusyId.value) return
     missingEntryBusyId.value = item.transactionId
     try {
-      await fillEntry(item)
+      if (await fillEntry(item, match)) await loadMissingEntries()
     } finally {
       missingEntryBusyId.value = null
     }

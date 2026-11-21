@@ -23,9 +23,9 @@ const single = computed(() => (missingEntries.value.length === 1 ? missingEntrie
 const summary = computed(() => {
   const one = single.value
   if (one) {
-    return `${one.ledgerAddress} 的账本 ${one.date} 记了一笔收款 ¥${one.amount.toLocaleString()}，每日流水里没有对应的欠款入账`
+    return `${one.ledgerAddress} ${one.date} 收款 ¥${one.amount.toLocaleString()} 待核对`
   }
-  return `地址账本有 ${missingEntries.value.length} 笔收款在每日流水里没有记录 · 共 ¥${missingEntriesTotal.value.toLocaleString()}`
+  return `地址账本有 ${missingEntries.value.length} 笔收款待核对 · 共 ¥${missingEntriesTotal.value.toLocaleString()}`
 })
 </script>
 
@@ -34,8 +34,9 @@ const summary = computed(() => {
     <FluentIcon name="alert" :size="16" />
     <span class="amb-text" :title="summary">{{ summary }}</span>
 
-    <template v-if="single && !readOnly">
+    <template v-if="single && !readOnly && !single.accountMatches?.length">
       <button
+        v-if="!single.requiresReconciliation"
         type="button"
         class="amb-nav"
         :disabled="Boolean(missingEntryBusyId)"
@@ -47,7 +48,7 @@ const summary = computed(() => {
         class="amb-act"
         :disabled="Boolean(missingEntryBusyId)"
         @click="recordMissingEntry(single)"
-      >去补记</button>
+      >{{ single.account ? '去核对' : '去补记' }}</button>
     </template>
     <button v-else type="button" class="amb-nav" @click="openMissingPanel">
       查看 {{ missingEntries.length }} 笔

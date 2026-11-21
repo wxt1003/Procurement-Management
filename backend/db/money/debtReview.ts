@@ -15,16 +15,21 @@ import {
 } from '../core'
 import { writeLog } from '../log'
 import {
+  ACCOUNT_RECEIPT_NEEDS_LEDGER_SQL,
   DEBT_PAYMENT_MISSING_ACCOUNT_SQL,
+  DEBT_RECEIPT_ACCOUNT_KEY_SQL,
   DEBT_TX_NEEDS_REVIEW_SQL,
   debtMissingAccountParams,
   debtReviewParams,
+  debtReviewVersion,
   getDebtTransactionRow,
   rowToDebtTx,
+  accountCashReceiptSql,
 } from './debt'
 
 export interface PendingDebtReview {
   transactionId: number
+  reviewVersion: string
   ledgerId: number
   ledgerAddress: string
   ledgerStatus: 'ACTIVE' | 'ARCHIVED'
@@ -42,7 +47,7 @@ export interface PendingDebtReview {
 /** 全部待复核的流水，含已归档地址 —— 假收款冲平欠款后顺手归档，正是最需要被看见的那种 */
 export function getPendingDebtReviews(db: AppDatabase): PendingDebtReview[] {
   const rows = db.prepare(`
-    SELECT t.id, t.ledger_id, t.type, t.amount_cents, t.date, t.method, t.remark, t.created_at, t.write_off_reason,
+    SELECT t.id, t.version, t.ledger_id, t.type, t.amount_cents, t.date, t.order_no, t.method, t.remark, t.created_at, t.amended_at, t.write_off_reason,
       l.address AS ledger_address, l.status AS ledger_status, c.name AS customer
     FROM debt_transactions t
     JOIN debt_ledgers l ON l.id = t.ledger_id
@@ -52,6 +57,7 @@ export function getPendingDebtReviews(db: AppDatabase): PendingDebtReview[] {
   `).all(...debtReviewParams(db)) as Record<string, unknown>[]
   return rows.map(row => ({
     transactionId: Number(row.id),
+    reviewVersion: debtReviewVersion(row),
     ledgerId: Number(row.ledger_id ?? 0),
     ledgerAddress: String(row.ledger_address ?? ''),
     ledgerStatus: String(row.ledger_status ?? 'ACTIVE') === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
@@ -72,12 +78,14 @@ export function getPendingDebtReviews(db: AppDatabase): PendingDebtReview[] {
  *
  * 已归档地址照样能复核 —— 复核不改账，只是给这笔流水盖个章。
  */
-export function reviewDebtTransaction(db: AppDatabase, txId: number, note: unknown, reviewerName: string) {
+export function reviewDebtTransaction(
+  db: AppDatabase, txId: number, note: unknown, reviewerName: string, expectedReviewVersion: unknown,
+) {
   const cleanNote = String(note ?? '').trim()
   if (cleanNote.length > 200) throw createValidationError('复核说明不能超过 200 字')
   return db.transaction(() => {
     const row = db.prepare(`
-      SELECT t.id, t.type, t.amount_cents, t.date, l.address AS ledger_address,
+      SELECT t.*, l.address AS ledger_address,
         CASE WHEN ${DEBT_TX_NEEDS_REVIEW_SQL} THEN 1 ELSE 0 END AS needs_review
       FROM debt_transactions t
       JOIN debt_ledgers l ON l.id = t.ledger_id
@@ -86,6 +94,9 @@ export function reviewDebtTransaction(db: AppDatabase, txId: number, note: unkno
     if (!row) throw createValidationError('流水不存在')
     if (Number(row.needs_review) !== 1) {
       throw createConflictError('这笔流水已不需要复核，请刷新后查看', 'DEBT_REVIEW_NOT_PENDING')
+    }
+    if (expectedReviewVersion !== debtReviewVersion(row)) {
+      throw createConflictError('这笔流水已变更，请重新打开核对后再复核', 'DEBT_REVIEW_CHANGED')
     }
     db.prepare('UPDATE debt_transactions SET reviewed_at = ?, reviewed_by = ?, review_note = ? WHERE id = ?')
       .run(nowLocal(), reviewerName, cleanNote, txId)
@@ -100,8 +111,18 @@ export function reviewDebtTransaction(db: AppDatabase, txId: number, note: unkno
   })()
 }
 
+interface DebtReceiptAccountMatch {
+  syncKey: string
+  version: number
+  date: string
+  amount: number
+  method: string
+  ledgerAddress: string
+}
+
 export interface MissingAccountEntry {
   transactionId: number
+  version: number
   ledgerId: number
   ledgerAddress: string
   ledgerStatus: 'ACTIVE' | 'ARCHIVED'
@@ -111,6 +132,9 @@ export interface MissingAccountEntry {
   method: string
   remark: string
   createdAt: string
+  requiresReconciliation?: boolean
+  account?: DebtReceiptAccountMatch
+  accountMatches?: DebtReceiptAccountMatch[]
   /** 只有已忽略的才有 */
   ignoredAt?: string
   ignoredBy?: string
@@ -125,20 +149,35 @@ const IGNORED_MISSING_LIMIT = 50
  * 含已归档地址 —— 冲平欠款后顺手归档的假收款，正是最需要被看见的那种。
  */
 export function getMissingAccountEntries(db: AppDatabase): { pending: MissingAccountEntry[], ignored: MissingAccountEntry[] } {
+  const findCandidates = db.prepare(`
+    SELECT a.sync_key, a.version, a.date, a.amount_cents, a.payment_method, l.address
+    FROM account_entries a JOIN debt_ledgers l ON l.id = a.debt_ledger_id
+    WHERE a.debt_ledger_id = ? AND a.amount_cents = ? AND a.payment_reminder_ignored_at = ''
+      AND ${ACCOUNT_RECEIPT_NEEDS_LEDGER_SQL}
+    ORDER BY ABS(julianday(a.date) - julianday(?)), a.id DESC
+  `)
   const select = (ignored: boolean) => db.prepare(`
-    SELECT t.id, t.ledger_id, t.amount_cents, t.date, t.method, t.remark, t.created_at,
+    SELECT t.id, t.version, t.ledger_id, t.amount_cents, t.date, t.method, t.remark, t.created_at,
+      CASE WHEN (${DEBT_RECEIPT_ACCOUNT_KEY_SQL}) <> '' THEN 1 ELSE 0 END AS requires_reconciliation,
       t.reviewed_at, t.reviewed_by, t.review_note,
+      a.sync_key AS account_key, a.version AS account_version, a.date AS account_date,
+      a.amount_cents AS account_cents, a.payment_method AS account_method, al.address AS account_address,
       l.address AS ledger_address, l.status AS ledger_status, c.name AS customer
     FROM debt_transactions t
     JOIN debt_ledgers l ON l.id = t.ledger_id
     JOIN debt_customers c ON c.id = l.customer_id
+    LEFT JOIN account_entries a ON a.sync_key = (${DEBT_RECEIPT_ACCOUNT_KEY_SQL}) AND ${accountCashReceiptSql('a')}
+      AND a.debt_ledger_id IS NOT NULL
+    LEFT JOIN debt_ledgers al ON al.id = a.debt_ledger_id
     WHERE ${DEBT_PAYMENT_MISSING_ACCOUNT_SQL}
-      AND t.reviewed_at ${ignored ? "<> ''" : "= ''"}
+      AND ${ignored ? `t.reviewed_at <> '' AND (${DEBT_RECEIPT_ACCOUNT_KEY_SQL}) = ''`
+        : `(t.reviewed_at = '' OR (${DEBT_RECEIPT_ACCOUNT_KEY_SQL}) <> '')`}
     ORDER BY ${ignored ? 't.reviewed_at DESC, t.id DESC' : 't.date ASC, t.id ASC'}
     ${ignored ? `LIMIT ${IGNORED_MISSING_LIMIT}` : ''}
   `).all(...debtMissingAccountParams(db)) as Record<string, unknown>[]
   const toItem = (row: Record<string, unknown>): MissingAccountEntry => ({
     transactionId: Number(row.id),
+    version: Number(row.version),
     ledgerId: Number(row.ledger_id ?? 0),
     ledgerAddress: String(row.ledger_address ?? ''),
     ledgerStatus: String(row.ledger_status ?? 'ACTIVE') === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
@@ -148,7 +187,19 @@ export function getMissingAccountEntries(db: AppDatabase): { pending: MissingAcc
     method: row.method == null ? '' : String(row.method),
     remark: String(row.remark ?? ''),
     createdAt: String(row.created_at ?? ''),
-    ...(row.reviewed_at ? {
+    ...(Number(row.requires_reconciliation) === 1 ? { requiresReconciliation: true } : {}),
+    ...(row.account_key ? { account: {
+      syncKey: String(row.account_key), version: Number(row.account_version), date: String(row.account_date),
+      amount: centsToMoney(Number(row.account_cents)), method: String(row.account_method ?? ''),
+      ledgerAddress: String(row.account_address ?? ''),
+    } } : !row.requires_reconciliation && !row.reviewed_at ? {
+      accountMatches: (findCandidates.all(row.ledger_id, row.amount_cents, row.date) as Record<string, unknown>[]).map(candidate => ({
+        syncKey: String(candidate.sync_key), version: Number(candidate.version), date: String(candidate.date),
+        amount: centsToMoney(Number(candidate.amount_cents)), method: String(candidate.payment_method),
+        ledgerAddress: String(candidate.address),
+      })),
+    } : {}),
+    ...(row.reviewed_at && !row.requires_reconciliation ? {
       ignoredAt: String(row.reviewed_at),
       ignoredBy: String(row.reviewed_by ?? ''),
       ignoreNote: String(row.review_note ?? ''),
@@ -160,6 +211,7 @@ export function getMissingAccountEntries(db: AppDatabase): { pending: MissingAcc
 function getMissingAccountRow(db: AppDatabase, txId: number) {
   return db.prepare(`
     SELECT t.id, t.amount_cents, t.date, t.reviewed_at, l.address AS ledger_address,
+      (${DEBT_RECEIPT_ACCOUNT_KEY_SQL}) AS linked_account_key,
       CASE WHEN ${DEBT_PAYMENT_MISSING_ACCOUNT_SQL} THEN 1 ELSE 0 END AS missing
     FROM debt_transactions t
     JOIN debt_ledgers l ON l.id = t.ledger_id
@@ -181,6 +233,7 @@ export function ignoreMissingAccountEntry(db: AppDatabase, txId: number, note: u
     if (Number(row.missing) !== 1 || String(row.reviewed_at ?? '') !== '') {
       throw createConflictError('这笔收款已不需要处理，请刷新后查看', 'MISSING_ACCOUNT_NOT_PENDING')
     }
+    if (row.linked_account_key) throw createConflictError('请核对关联收款或补记缺失的记录', 'DEBT_RECEIPT_RECONCILIATION_REQUIRED')
     db.prepare('UPDATE debt_transactions SET reviewed_at = ?, reviewed_by = ?, review_note = ? WHERE id = ?')
       .run(nowLocal(), operatorName, cleanNote, txId)
     writeLog(

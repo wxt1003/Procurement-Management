@@ -15,7 +15,7 @@ import { getPaymentMethods } from '../../services/settingsService'
 import { getDebtWriteOffSettings } from '../../services/debtService'
 import { DEBT_WRITE_OFF_REASONS } from '../../domain/ledgerPresentation'
 import { centsToMoney, moneyToCents } from '../../utils/money'
-import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto, AccountPaymentReminder } from '../../types'
+import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto } from '../../types'
 
 interface PaymentPrefill {
   key: number
@@ -32,13 +32,13 @@ interface PaymentPrefill {
 
 const props = defineProps<{
   visible: boolean
+  saving: boolean
+  conflict?: string
   mode: DebtTxType
   ledger: Ledger | null
   editingTx?: DebtTransaction | null
   resetKey?: number
   paymentPrefill?: PaymentPrefill | null
-  /** 资金流水待办（全量）：用来判断这笔收款会对上哪条「欠款入账」 */
-  accountReminders?: AccountPaymentReminder[]
   /** 从待办快捷入口进来时，这笔收款就是在补这条待办 */
   activeReminderKey?: string | null
 }>()
@@ -47,6 +47,7 @@ const emit = defineEmits<{
   save:  [data: CreateDebtTxDto, options?: { closeAfterSave: boolean }]
   close: []
   openDepositPicker: []
+  reloadConflict: []
 }>()
 
 interface FormState {
@@ -83,7 +84,8 @@ const form = reactive<FormState>({
 const currentMode = ref<DebtTxType>(props.mode)
 const depositEnabled = ref(false)
 const depositPickerErr = ref(false)
-const isReminderEdit = computed(() => props.editingTx?.sourceType === 'ACCOUNT_PAYMENT_REMINDER')
+const isFundingReminder = computed(() => Boolean(props.activeReminderKey)
+  || props.editingTx?.sourceType === 'ACCOUNT_PAYMENT_REMINDER')
 const isDepositDeduction = computed(() => currentMode.value === 'PAYMENT' && Boolean(form.depositId || form.depositOrderNo))
 const depositAvailableCents = computed(() => moneyToCents(form.depositAvailable))
 const editingSameDeposit = computed(() => Boolean(props.editingTx?.depositId && props.editingTx.depositId === form.depositId))
@@ -97,6 +99,7 @@ const amountInput = ref<any>(null)
 const orderSeqInput = ref<any>(null)
 const remarkInput = ref<any>(null)
 const amountErr = ref(false)
+const writeOffLimitError = ref('')
 const orderSeqErr = ref(false)
 const methodErr = ref(false)
 const writeOffRemarkErr = ref(false)
@@ -148,6 +151,7 @@ function toggleOrderDateLock() {
 
 function resetForm(resetMode = false) {
   amountErr.value = false
+  writeOffLimitError.value = ''
   orderSeqErr.value = false
   methodErr.value = false
   writeOffRemarkErr.value = false
@@ -222,6 +226,7 @@ function saveExpenseCategory() {
 
 function onAmountInput(event: any) {
   amountErr.value = false
+  writeOffLimitError.value = ''
   const val = event?.value ?? event?.target?.value
   if (val === undefined || val === null || val === '') {
     form.amount = null
@@ -293,43 +298,40 @@ function applyPaymentPrefill() {
   return true
 }
 
-watch(() => props.visible, async (v) => {
+watch(() => props.visible, async (v, _previous, onCleanup) => {
   if (!v) {
     if (focusTimer) window.clearTimeout(focusTimer)
     focusTimer = null
     return
   }
+  resetForm(true)
+  const prefilled = applyPaymentPrefill()
+  const openingMethod = form.method
+  focusAmount(prefilled)
+  let active = true
+  onCleanup(() => { active = false })
   const [methods, writeOff] = await Promise.all([
     getPaymentMethods(),
     getDebtWriteOffSettings().catch(() => null),
   ])
-  // 编辑的那笔用的方式后来被停用了：仍要显示成选中，不然看着像没选、保存时也会被当成改了方式
+  if (!active) return
+  // 继续显示既有收款或定金所用的付款方式，包括后来停用的方式。
   const editingMethod = props.editingTx?.type === 'PAYMENT' ? props.editingTx.method || '' : ''
-  paymentMethods.value = editingMethod && !methods.includes(editingMethod) ? [...methods, editingMethod] : methods
+  const sourceMethod = props.paymentPrefill?.method || editingMethod
+  paymentMethods.value = sourceMethod && !methods.includes(sourceMethod) ? [...methods, sourceMethod] : methods
+  // 设置到达后只补默认方式，保留用户已经输入的金额和备注。
+  if (!form.method || (form.method === openingMethod && !paymentMethods.value.includes(form.method))) {
+    form.method = methods[0] || ''
+  }
   if (writeOff) {
     if (writeOff.reasons?.length) writeOffReasons.value = writeOff.reasons
     writeOffThreshold.value = writeOff.reviewThreshold
   }
-  resetForm(true)
-  /*
-   * 开窗和写入 prefill 发生在同一 tick，而这个 watch 是 async 的：上面的 await 会把
-   * resetForm 推到 prefill watch 之后，正好把刚填好的金额/收款方式冲成空。
-   * 所以开窗流程自己再补一次 —— resetForm 依赖 paymentMethods 取默认方式，
-   * 不能反过来把它挪到 await 前面。
-   */
-  const prefilled = applyPaymentPrefill()
-  focusAmount(prefilled)
 })
 
 watch(() => props.resetKey, () => {
   if (!props.visible) return
   resetForm(false)
-  focusAmount()
-})
-
-watch(() => props.editingTx, () => {
-  if (!props.visible) return
-  resetForm(true)
   focusAmount()
 })
 
@@ -341,7 +343,7 @@ watch(() => props.paymentPrefill?.key, () => {
 
 // Switching tabs resets the volatile fields but keeps date/remark/amount for convenience
 function switchMode(m: DebtTxType) {
-  if (isReminderEdit.value && m !== 'PAYMENT') return
+  if ((isFundingReminder.value || isLinkedCash.value) && m !== 'PAYMENT') return
   if (props.editingTx?.depositId && m !== 'PAYMENT') return
   if (currentMode.value === m) return
   if (isDepositDeduction.value) clearDeposit()
@@ -487,34 +489,10 @@ const previewBalance = computed(() => {
   return centsToMoney(paymentBaseCents.value - amtCents - waiveCents.value)
 })
 
-/**
- * 这笔收款保存后会销掉哪条资金流水待办。
- *
- * 走待办快捷入口就是那一条；手录则照后端 findClaimableAccountPaymentReminderKey 的口径
- * 去猜：同地址、同金额，日期撞上的优先，其次最早的。带定金的收款后端不认领，这里也不猜。
- */
-const claimedReminder = computed<AccountPaymentReminder | null>(() => {
-  if (currentMode.value !== 'PAYMENT' || props.editingTx || !props.ledger) return null
-  if (form.depositId != null || form.depositOrderNo) return null
-  const reminders = (props.accountReminders ?? []).filter(reminder => reminder.action === 'CREATE_PAYMENT')
-  if (props.activeReminderKey) return reminders.find(reminder => reminder.syncKey === props.activeReminderKey) ?? null
-  const amountCents = moneyToCents(form.amount)
-  if (amountCents <= 0) return null
-  const date = toIsoDate(form.date)
-  const candidates = reminders
-    .filter(reminder => reminder.ledgerId === props.ledger!.id && moneyToCents(reminder.amount) === amountCents)
-    .sort((left, right) =>
-      Number(left.date !== date) - Number(right.date !== date)
-      || left.date.localeCompare(right.date)
-      || Number(left.accountEntryId ?? 0) - Number(right.accountEntryId ?? 0))
-  return candidates[0] ?? null
-})
-
-/** 选中的收款方式和对应资金流水的不一样 —— 只提示，不拦保存 */
-function isMethodMismatch(method: string) {
-  const expected = claimedReminder.value?.paymentMethod
-  return Boolean(expected) && form.method === method && method !== expected
-}
+const isLinkedCash = computed(() => props.editingTx?.sourceType === 'LINKED_DEBT_RECEIPT')
+const willSyncAccount = computed(() => currentMode.value === 'PAYMENT'
+  && !depositEnabled.value && !isDepositDeduction.value && !onlyWaive.value
+  && (!props.editingTx || isLinkedCash.value))
 
 const previewDelta = computed(() => {
   const amt = Number(form.amount) || 0
@@ -575,7 +553,7 @@ function toIsoDate(d: Date) {
 }
 
 function doSave(closeAfterSave: boolean) {
-  if (!props.ledger) return
+  if (!props.ledger || props.saving) return
   depositPickerErr.value = currentMode.value === 'PAYMENT' && depositEnabled.value && !isDepositDeduction.value
   if (depositPickerErr.value) {
     nextTick(() => document.querySelector<HTMLButtonElement>('.dtx-deposit-pick')?.focus())
@@ -583,19 +561,25 @@ function doSave(closeAfterSave: boolean) {
   }
   const amt = Number(form.amount) || 0
   const mode = currentMode.value
+  const amountCents = moneyToCents(amt)
+  const writeOffLimit = Math.max(0, paymentBaseCents.value)
+  const changingWriteOff = props.editingTx?.type !== 'WRITE_OFF' || moneyToCents(props.editingTx.amount) !== amountCents
+  writeOffLimitError.value = mode === 'WRITE_OFF' && changingWriteOff && amountCents > writeOffLimit
+    ? `减免不能超过账本还欠的 ¥${formatYuan(writeOffLimit)}`
+    : ''
   amountErr.value = (mode === 'DEBT' && amt === 0)
     || (mode === 'WRITE_OFF' && amt <= 0)
     || (mode === 'PAYMENT' && amt <= 0 && !waiving.value)
-    || Boolean(depositAmountError.value)
+    || Boolean(depositAmountError.value || writeOffLimitError.value)
   orderSeqErr.value = mode === 'DEBT' && form.debtType === 'order' && !form.orderSeq.trim()
-  methodErr.value = mode === 'PAYMENT' && amt > 0 && !form.method
+  methodErr.value = mode === 'PAYMENT' && amt > 0 && !form.method && !props.activeReminderKey
   waiveErr.value = !waiving.value ? ''
     : waiveCents.value <= 0 ? '减免金额要大于 0；不减免可关闭减免开关'
       : waiveCents.value > remainderCents.value ? `减免不能超过还差的 ¥${formatYuan(remainderCents.value)}`
         : ''
   writeOffRemarkErr.value = remarkRequired.value && !form.remark.trim()
 
-  if (amountErr.value) { focusInput(amountInput); return }
+  if (amountErr.value) { nextTick(() => focusInput(amountInput)); return }
   if (waiveErr.value) { focusInput(waiveInput); return }
   if (writeOffRemarkErr.value) { focusInput(remarkInput); return }
   if (mode === 'DEBT' && form.debtType === 'order' && (orderSeqErr.value || orderSeqInvalid.value)) {
@@ -636,7 +620,8 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 
 <template>
   <Dialog :visible="visible" @update:visible="onUpdateVisible" modal
-          :style="{ width: '490px', maxWidth: 'calc(100vw - 32px)' }" :draggable="false" :dismissable-mask="true"
+          :style="{ width: '490px', maxWidth: 'calc(100vw - 32px)' }" :draggable="false"
+          :dismissable-mask="!saving" :close-on-escape="!saving" :closable="!saving"
           class="tx-dialog"
           :pt="{
             header: { class: 'dtx-hd' },
@@ -709,6 +694,11 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
     <!-- ── Form Body ── -->
     <!-- 新建时能切页签、点「减免掉」：正文固定成最高那种的高度，内容少时备注框拉长补齐，弹窗不忽高忽低 -->
     <div class="dtx-body" :class="{ 'is-fixed': !editingTx }">
+      <div v-if="conflict" class="dtx-order-error" role="status">
+        {{ conflict }}
+        <Button v-if="editingTx" type="button" size="small" outlined label="核对最新记录"
+                :disabled="saving" @click="emit('reloadConflict')" />
+      </div>
 
       <!-- Segmented Tab Control -->
       <div class="dtx-seg-wrap">
@@ -724,7 +714,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                   :aria-selected="currentMode === 'DEBT'"
                   :tabindex="currentMode === 'DEBT' ? 0 : -1"
                   :class="{ active: currentMode === 'DEBT' }"
-                  :disabled="isReminderEdit || Boolean(editingTx?.depositId)"
+                  :disabled="isFundingReminder || isLinkedCash || Boolean(editingTx?.depositId)"
                   @keydown="onModeTabKeydown"
                   @click="switchMode('DEBT')">
             <FluentIcon name="receipt" :size="16" class="dtx-tab-icon" />
@@ -749,7 +739,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
             <label class="dtx-lbl">{{ amountLabel }}</label>
             <span v-if="onlyWaive" class="dtx-lbl-aside">只减免，不收钱</span>
           </div>
-          <div v-if="currentMode === 'PAYMENT' && (!editingTx || isDepositDeduction)" class="dtx-feature-toggle">
+          <div v-if="currentMode === 'PAYMENT' && !isFundingReminder && (!editingTx || isDepositDeduction)" class="dtx-feature-toggle">
             <label for="dtx-deposit-enabled">定金分次抵扣</label>
             <ToggleSwitch :model-value="depositEnabled" input-id="dtx-deposit-enabled"
                           aria-controls="dtx-deposit-card"
@@ -762,23 +752,31 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                        :min="currentMode !== 'DEBT' ? 0 : undefined" :max-fraction-digits="2"
                        :placeholder="onlyWaive ? '不收钱可以不填' : '输入金额'" mode="decimal" :use-grouping="false"
                        :show-buttons="false" class="dtx-amount-num"
-                       :disabled="isReminderEdit"
+                       :disabled="isFundingReminder"
                        :update-on-input="true"
                        @input="onAmountInput"
-                       :pt="{ pcInputText: { root: { autofocus: true } } }"
+                       :pt="{ pcInputText: { root: {
+                         autofocus: true,
+                         'aria-invalid': amountErr,
+                         'aria-describedby': writeOffLimitError ? 'dtx-write-off-limit-error' : undefined,
+                       } } }"
                        @keydown.enter.prevent="focusNextTxInput('amount')" />
           <button v-if="currentMode === 'DEBT'" type="button" class="dtx-type-toggle"
                   @click="form.debtType = form.debtType === 'order' ? 'expense' : 'order'">
             <FluentIcon name="sync" :size="12" />
             <span>{{ form.debtType === 'order' ? '费用' : '单据号' }}</span>
           </button>
-          <button v-if="currentMode === 'PAYMENT' && (!editingTx || isDepositDeduction)"
+          <button v-if="currentMode === 'PAYMENT' && !isFundingReminder && (!editingTx || isDepositDeduction)"
                   type="button" class="dtx-deposit-btn" :class="{ 'is-active': isDepositDeduction }"
                   @click="emit('openDepositPicker')">
             <FluentIcon name="money" :size="12" />
             <span>定金</span>
           </button>
         </div>
+
+        <small v-if="writeOffLimitError" id="dtx-write-off-limit-error" class="dtx-order-error">
+          {{ writeOffLimitError }}
+        </small>
 
         <!-- 右侧吸附式黄色信息框：单个信息框承载定金分次抵扣与减免，双开时合并展示并平滑向下展开 -->
         <div v-if="currentMode === 'PAYMENT' && (depositEnabled || (!editingTx && form.settle === 'waive'))"
@@ -787,7 +785,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
           <div class="dtx-subdialog" aria-live="polite">
             <!-- 分区 1：定金分次抵扣（无标题栏，超链接按钮） -->
             <Transition name="dtx-callout-expand">
-              <div v-if="depositEnabled" id="dtx-deposit-card" class="dtx-callout-sec">
+              <div v-if="depositEnabled && !isFundingReminder" id="dtx-deposit-card" class="dtx-callout-sec">
                 <div class="dtx-callout-sec-inner">
                   <div v-if="!isDepositDeduction" class="dtx-deposit-empty">
                     <span>选择一笔定金，填写本次抵扣金额</span>
@@ -1003,12 +1001,10 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                         :class="['dtx-pill', 'payment-pill', { active: form.method === m && !onlyWaive }]"
                         role="radio" :aria-checked="form.method === m && !onlyWaive"
                         :tabindex="form.method === m ? 0 : -1"
-                        :disabled="isDepositDeduction || onlyWaive"
-                        @keydown="onOptionRadioKeydown($event, paymentMethods, m, selectPaymentMethod, '.payment-pill')"
+                        :disabled="isDepositDeduction || onlyWaive || Boolean(activeReminderKey)"
+                        @keydown="!activeReminderKey && onOptionRadioKeydown($event, paymentMethods, m, selectPaymentMethod, '.payment-pill')"
                         @click="selectPaymentMethod(m)">
                   {{ m }}
-                  <span v-if="isMethodMismatch(m)" v-tooltip.top="'和每日流水付款方式不一致'"
-                        class="dtx-pill-mismatch" aria-label="和每日流水付款方式不一致">!</span>
                 </button>
                 <span v-if="!paymentMethods.length" class="dtx-pill-empty">未配置付款方式，请前往系统设置添加</span>
               </div>
@@ -1028,7 +1024,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
           <span v-else class="dtx-lbl-hint">(选填)</span>
         </label>
         <Textarea ref="remarkInput" v-model="form.remark"
-                  :placeholder="remarkPlaceholder" rows="1"
+                  :placeholder="remarkPlaceholder" :readonly="Boolean(activeReminderKey)" rows="1"
                   :auto-resize="Boolean(editingTx)" class="dtx-full dtx-remark" :class="{ 'p-invalid': writeOffRemarkErr }"
                   @keydown.enter.prevent="focusNextTxInput('remark')" />
         <small v-if="writeOffRemarkErr" class="dtx-order-error">
@@ -1043,20 +1039,21 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
         <div class="dtx-ft-date" title="点击修改记账日期">
           <FluentIcon name="calendar" :size="14" />
           <span class="dtx-ft-date-val">{{ formattedDateLabel }}</span>
-          <DatePicker v-model="form.date" date-format="yy-mm-dd" class="dtx-ft-datepicker" />
+          <DatePicker v-if="!activeReminderKey" v-model="form.date" date-format="yy-mm-dd" class="dtx-ft-datepicker" />
         </div>
       </div>
-      <div class="dtx-ft-actions">
-        <button type="button" class="dtx-btn-cancel" @click="emit('close')">取消</button>
+      <small v-if="willSyncAccount" role="status">{{ activeReminderKey ? '将关联原每日流水' : '保存后同步每日流水' }}</small>
+      <div class="dtx-ft-actions" :aria-busy="saving">
+        <button type="button" class="dtx-btn-cancel" :disabled="saving" @click="emit('close')">取消</button>
         <Button size="small" v-if="!editingTx" label="保存并继续"
                 severity="secondary" outlined
-                class="dtx-btn-continue" @click="doSave(false)">
+                class="dtx-btn-continue" :disabled="saving || Boolean(conflict)" @click="doSave(false)">
           <FluentIcon name="copy" :size="14" />
           <span>保存并继续</span>
         </Button>
-        <button type="button" class="dtx-btn-save" @click="doSave(true)">
+        <button type="button" class="dtx-btn-save" :disabled="saving || Boolean(conflict)" @click="doSave(true)">
           <FluentIcon name="save" :size="14" />
-          {{ editingTx ? '保存修改' : '保存并关闭' }}
+          {{ saving ? '保存中…' : editingTx ? '保存修改' : '保存并关闭' }}
         </button>
       </div>
     </template>
@@ -2322,26 +2319,6 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
 }
 
 /* 选中的收款方式和资金流水对不上：角标挂在按钮右上角，不挤占按钮文字 */
-.dtx-pill-mismatch {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 16px;
-  height: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--fui-warning-fg);
-  border-radius: var(--fui-radius-full);
-  /* 底色只为盖住按钮边角，让圈和「!」不和选中态的蓝底混在一起 */
-  background-color: var(--fui-neutral-bg-1);
-  color: var(--fui-warning-fg);
-  font-size: var(--fui-fs-xs);
-  font-weight: 400;
-  line-height: 1;
-  cursor: help;
-}
-
 .dtx-pill-remove {
   position: absolute;
   right: 5px;

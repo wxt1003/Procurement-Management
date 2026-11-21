@@ -41,10 +41,12 @@ import {
   rowToAccountEntry,
 } from './accountEntry'
 import {
-  ACCOUNT_ENTRY_DEBT_SOURCE,
-  ACCOUNT_PAYMENT_MATCH_WINDOW_DAYS,
-  ACCOUNT_PAYMENT_REMINDER_SOURCE,
-  findLikelyRecordedLedgerPayment,
+  ACCOUNT_RECEIPT_NEEDS_LEDGER_SQL,
+  DEBT_PAYMENT_ORPHANED_SQL,
+  DEBT_RECEIPT_ACCOUNT_KEY_SQL,
+  findHistoricalDebtReceiptCandidates,
+  findActiveDebtReceiptSource,
+  syncDebtReceiptsFromAccount,
 } from './debt'
 import {
   getActiveDepositRecords,
@@ -103,72 +105,11 @@ export function getLinkedDebtOrderRefs(db: AppDatabase): LinkedDebtOrderRef[] {
   return refs
 }
 
-/**
- * 把一条「欠款入账」和账本里那笔先记上的收款接上（同地址、同金额、±7 天、未被关联）。
- * 接上之后这笔收款就有了资金流水作证，不再待复核；日后流水被删，它也会进「待删除」提醒。
- */
-function linkAccountEntryToLedgerPayment(
-  db: AppDatabase,
-  syncKey: string,
-  entry: { ledgerId: number, amountCents: number, date: string, ledgerAddress: string },
-) {
-  const match = findLikelyRecordedLedgerPayment(db, entry.ledgerId, entry.amountCents, entry.date)
-  if (!match) return null
-  db.prepare('UPDATE debt_transactions SET source_type = ?, source_key = ? WHERE id = ?')
-    .run(ACCOUNT_PAYMENT_REMINDER_SOURCE, syncKey, match.transactionId)
-  db.prepare("UPDATE account_entries SET payment_reminder_ignored_at = '' WHERE sync_key = ?").run(syncKey)
-  writeLog(
-    db,
-    `资金流水关联已有收款：<strong>${escapeHtml(entry.ledgerAddress)}</strong> ${match.date} 的流水 ID ${match.transactionId}`,
-    'other',
-  )
-  return match
-}
-
-/**
- * 保存每日流水后，替这一天还没被认领的「欠款入账」去账本里找先记上的那笔收款。
- *
- * 和账本那侧的自动认领（findClaimableAccountPaymentReminderKey）对称：
- * 不管先记账本还是先记流水，两边金额地址对得上就自动接上，不用再去待办里点「忽略」。
- * 这里要卡 ±7 天 —— 候选是账本里历史上所有没关联的收款，不卡就会认到陈年旧账。
- */
-function autoLinkAccountDebtEntries(db: AppDatabase, date: string) {
-  const rows = db.prepare(`
-    SELECT a.sync_key, a.date, a.debt_ledger_id, a.amount_cents, l.address AS ledger_address
-    FROM account_entries a
-    JOIN debt_ledgers l ON l.id = a.debt_ledger_id
-    WHERE a.date = ?
-      AND a.entry_type = '欠款入账'
-      AND a.amount_cents > 0
-      AND TRIM(COALESCE(a.sync_key, '')) <> ''
-      AND NOT EXISTS (
-        SELECT 1
-        FROM debt_transactions t
-        WHERE (
-            (t.source_type = ? AND t.source_key = a.sync_key)
-            OR (
-              t.source_type = ?
-              AND (t.source_key = a.sync_key OR t.source_key LIKE a.sync_key || ':%')
-            )
-          )
-          AND COALESCE(t.deleted_at, '') = ''
-      )
-    ORDER BY a.sort_order ASC, a.id ASC
-  `).all(date, ACCOUNT_PAYMENT_REMINDER_SOURCE, ACCOUNT_ENTRY_DEBT_SOURCE) as Record<string, unknown>[]
-  for (const row of rows) {
-    linkAccountEntryToLedgerPayment(db, String(row.sync_key), {
-      ledgerId: Number(row.debt_ledger_id),
-      amountCents: Number(row.amount_cents),
-      date: String(row.date),
-      ledgerAddress: String(row.ledger_address ?? ''),
-    })
-  }
-}
-
 export function getAccountPaymentReminders(db: AppDatabase): AccountPaymentReminder[] {
   const missingPaymentRows = db.prepare(`
     SELECT
       a.id AS account_entry_id,
+      a.version,
       a.sync_key,
       a.date,
       a.debt_ledger_id AS ledger_id,
@@ -176,35 +117,23 @@ export function getAccountPaymentReminders(db: AppDatabase): AccountPaymentRemin
       a.payment_method,
       a.remark,
       a.payment_reminder_ignored_at,
+      EXISTS (SELECT 1 FROM debt_transactions t WHERE t.deleted_at = ''
+        AND (${DEBT_RECEIPT_ACCOUNT_KEY_SQL}) = a.sync_key) AS has_previous_link,
       l.address AS ledger_address,
       l.status AS ledger_status,
       c.name AS customer
     FROM account_entries a
     JOIN debt_ledgers l ON l.id = a.debt_ledger_id
     JOIN debt_customers c ON c.id = l.customer_id
-    WHERE a.entry_type = '欠款入账'
-      AND a.amount_cents > 0
-      AND a.debt_ledger_id IS NOT NULL
-      AND TRIM(COALESCE(a.sync_key, '')) <> ''
-      AND NOT EXISTS (
-        SELECT 1
-        FROM debt_transactions t
-        WHERE (
-            (t.source_type = ? AND t.source_key = a.sync_key)
-            OR (
-              t.source_type = ?
-              AND (t.source_key = a.sync_key OR t.source_key LIKE a.sync_key || ':%')
-            )
-          )
-          AND COALESCE(t.deleted_at, '') = ''
-      )
+    WHERE ${ACCOUNT_RECEIPT_NEEDS_LEDGER_SQL}
     ORDER BY a.date ASC, a.id ASC
-  `).all(ACCOUNT_PAYMENT_REMINDER_SOURCE, ACCOUNT_ENTRY_DEBT_SOURCE) as Record<string, unknown>[]
+  `).all() as Record<string, unknown>[]
 
   const orphanedPaymentRows = db.prepare(`
     SELECT
       t.id AS transaction_id,
-      t.source_key AS sync_key,
+      t.version,
+      (${DEBT_RECEIPT_ACCOUNT_KEY_SQL}) AS sync_key,
       t.date,
       t.ledger_id,
       t.amount_cents,
@@ -216,30 +145,19 @@ export function getAccountPaymentReminders(db: AppDatabase): AccountPaymentRemin
     FROM debt_transactions t
     JOIN debt_ledgers l ON l.id = t.ledger_id
     JOIN debt_customers c ON c.id = l.customer_id
-    WHERE t.source_type = ?
-      AND t.type = 'PAYMENT'
-      AND COALESCE(t.deleted_at, '') = ''
-      AND TRIM(COALESCE(t.source_key, '')) <> ''
-      AND NOT EXISTS (
-        SELECT 1
-        FROM account_entries a
-        WHERE a.sync_key = t.source_key
-          AND a.entry_type = '欠款入账'
-          AND a.amount_cents > 0
-          AND a.debt_ledger_id = t.ledger_id
-          AND a.amount_cents = t.amount_cents
-      )
+    WHERE COALESCE(t.deleted_at, '') = '' AND ${DEBT_PAYMENT_ORPHANED_SQL}
     ORDER BY t.date ASC, t.id ASC
-  `).all(ACCOUNT_PAYMENT_REMINDER_SOURCE) as Record<string, unknown>[]
+  `).all() as Record<string, unknown>[]
 
   const missingPayments: AccountPaymentReminder[] = missingPaymentRows.map(row => {
-    const ignoredAt = String(row.payment_reminder_ignored_at ?? '')
+    const ignoredAt = row.has_previous_link ? '' : String(row.payment_reminder_ignored_at ?? '')
     const ledgerId = Number(row.ledger_id ?? 0)
     const amountCents = Number(row.amount_cents ?? 0)
     const date = String(row.date ?? '')
     return {
       action: 'CREATE_PAYMENT',
       accountEntryId: Number(row.account_entry_id ?? 0),
+      version: Number(row.version),
       syncKey: String(row.sync_key ?? ''),
       date,
       ledgerId,
@@ -252,18 +170,14 @@ export function getAccountPaymentReminders(db: AppDatabase): AccountPaymentRemin
       // 两个字段都「没有就不写」：待办对象是直接 JSON 出去的，
       // 挂一堆 undefined 键只会让消费端的等值比较凭空多出噪声。
       ...(ignoredAt ? { ignoredAt } : {}),
-      // 还挂着的待办才需要找「疑似账本里已有」——挂在行上给用户看，
-      // 让他点「忽略」之前有据可依，而不是凭记忆赌一把。
-      ...(ignoredAt ? {} : (() => {
-        const likelyMatch = findLikelyRecordedLedgerPayment(db, ledgerId, amountCents, date)
-        return likelyMatch ? { likelyMatch } : {}
-      })()),
+      ...(ignoredAt ? {} : { ledgerMatches: findHistoricalDebtReceiptCandidates(db, String(row.sync_key), ledgerId, amountCents, date) }),
     }
   })
 
   const orphanedPayments: AccountPaymentReminder[] = orphanedPaymentRows.map(row => ({
     action: 'DELETE_PAYMENT',
     transactionId: Number(row.transaction_id ?? 0),
+    version: Number(row.version),
     syncKey: String(row.sync_key ?? ''),
     date: String(row.date ?? ''),
     ledgerId: Number(row.ledger_id ?? 0),
@@ -282,21 +196,7 @@ export function getAccountPaymentReminders(db: AppDatabase): AccountPaymentRemin
   )
 }
 
-/**
- * 「这笔账本里已经记过了，别再提醒我」。
- *
- * 先找证据：账本里有没有一笔同地址、同金额、没被认领、日期在 ±7 天内的收款。
- *
- * - **找得到** → 直接把两边接上（写 source_type/source_key），而不是把提醒藏起来。
- *   接上才是对事实的记录：日后这条资金流水被删，账本那笔也会被提醒清理；
- *   而单纯藏起来的话，两边从此各说各话，没人再对得上。
- * - **找不到** → 不许一键静音。force 为假时抛 NO_MATCH，由前端弹窗把后果讲清楚，
- *   用户确认后再带 force 回来。**能忽略的只有「找不到证据」这一种情况**，
- *   所以这个标记的含义始终是「用户亲口担保过」，不是系统猜的。
- *
- * 不动 version / revision：忽略标记不属于流水本身的可编辑内容，
- * 碰它会让其他客户端正在编辑的这一天平白撞上版本冲突。
- */
+/** 忽略提醒只改变提醒状态。关联已有记录必须明确指定另一条记录。 */
 export function ignoreAccountPaymentReminder(db: AppDatabase, syncKey: unknown, force: unknown) {
   const cleanKey = requireAccountSyncKey(syncKey)
   const forced = force === true
@@ -319,31 +219,14 @@ export function ignoreAccountPaymentReminder(db: AppDatabase, syncKey: unknown, 
       throw createValidationError('这条资金流水没有对应的收款待办')
     }
 
-    // 别的客户端可能刚刚把它登记掉了——待办本来就已经不在了，直接当作已完成。
-    const claimed = db.prepare(`
-      SELECT 1 FROM debt_transactions
-      WHERE (
-          (source_type = ? AND source_key = ?)
-          OR (source_type = ? AND (source_key = ? OR source_key LIKE ? || ':%'))
-        )
-        AND COALESCE(deleted_at, '') = ''
-      LIMIT 1
-    `).get(
-      ACCOUNT_PAYMENT_REMINDER_SOURCE, cleanKey,
-      ACCOUNT_ENTRY_DEBT_SOURCE, cleanKey, cleanKey,
-    )
-    if (claimed) return { resolution: 'ALREADY_LINKED' as const, syncKey: cleanKey }
-
-    const match = linkAccountEntryToLedgerPayment(db, cleanKey, {
-      ledgerId, amountCents, date, ledgerAddress: String(entry.ledger_address ?? ''),
-    })
-    if (match) return { resolution: 'LINKED' as const, syncKey: cleanKey, match }
-
+    if (findActiveDebtReceiptSource(db, cleanKey)) return { resolution: 'ALREADY_LINKED' as const, syncKey: cleanKey }
+    if (db.prepare(`
+      SELECT 1 FROM debt_transactions t WHERE t.deleted_at = '' AND (${DEBT_RECEIPT_ACCOUNT_KEY_SQL}) = ?
+    `).get(cleanKey)) {
+      throw createConflictError('请先核对这笔收款的历史关联', 'DEBT_RECEIPT_RECONCILIATION_REQUIRED')
+    }
     if (!forced) {
-      throw createConflictError(
-        `账本里找不到与这笔资金流水对应的收款（同金额、前后 ${ACCOUNT_PAYMENT_MATCH_WINDOW_DAYS} 天内、且未被关联）`,
-        'ACCOUNT_PAYMENT_REMINDER_NO_MATCH',
-      )
+      throw createConflictError('请确认这笔收款无需补登记', 'ACCOUNT_PAYMENT_REMINDER_NO_MATCH')
     }
 
     db.prepare('UPDATE account_entries SET payment_reminder_ignored_at = ? WHERE sync_key = ?')
@@ -461,13 +344,12 @@ export function saveAccountEntriesForDate(
     reconcileAccountExpenses(db, previousRows, normalized)
     reconcileLinkedDeposits(db, cleanDate, previousRows, normalized)
     reconcileSettlementDeposits(db, cleanDate, previousRows, normalized)
-    // 欠款入账只用于生成地址账本待办，不再自动写入 debt_transactions。
+    const receiptChange = syncDebtReceiptsFromAccount(db, cleanDate, previousRows, normalized)
     testHooks?.afterReconcile?.()
 
     const now = nowLocal()
     applyAccountDayRows(db, cleanDate, previousRows, normalized, now)
     const salesReverted = revertSalesPayments(db, revertedOrderIds)
-    autoLinkAccountDebtEntries(db, cleanDate)
 
     incrementAccountDayRevision(db, cleanDate)
     writeLog(db, `保存每日流水：<strong>${escapeHtml(cleanDate)}</strong>，共 ${normalized.length} 条`, 'system')
@@ -475,7 +357,7 @@ export function saveAccountEntriesForDate(
     const affectedDepositIds = Array.from(new Set(snapshot.rows.flatMap(row => [row.depositId, row.settlementDepositId])
       .filter((id): id is number => Number.isSafeInteger(id) && Number(id) > 0)))
     const affectedDeposits = affectedDepositIds.map(id => getDepositRecord(db, id))
-    const result = { ...snapshot, affectedDeposits, salesReverted, idempotentReplay: false }
+    const result = { ...snapshot, affectedDeposits, salesReverted, receiptChange, idempotentReplay: false }
     db.prepare(`
       INSERT INTO command_receipts(command_id, command_type, request_hash, result_json, created_at)
       VALUES (?, 'SAVE_ACCOUNT_DAY', ?, ?, ?)
@@ -559,11 +441,10 @@ export function patchAccountEntry(
     reconcileAccountExpenses(db, previousRows, normalized)
     reconcileLinkedDeposits(db, cleanDate, previousRows, normalized)
     reconcileSettlementDeposits(db, cleanDate, previousRows, normalized)
-    // 欠款入账只用于生成地址账本待办，不再自动写入 debt_transactions。
+    const receiptChange = syncDebtReceiptsFromAccount(db, cleanDate, previousRows, normalized)
     testHooks?.afterReconcile?.()
     const now = nowLocal()
     applyAccountDayRows(db, cleanDate, previousRows, normalized, now)
-    autoLinkAccountDebtEntries(db, cleanDate)
     incrementAccountDayRevision(db, cleanDate)
     writeLog(db, `保存流水：<strong>${escapeHtml(cleanDate)}</strong> / ${escapeHtml(cleanSyncKey)}`, 'system')
 
@@ -573,6 +454,7 @@ export function patchAccountEntry(
     const target = normalized.find(row => row.syncKey === cleanSyncKey)
     const result = {
       row: rowToAccountEntry(savedRow, db),
+      receiptChange,
       revision: getAccountEntriesRevision(db, cleanDate),
       databaseGeneration: getDatabaseGeneration(db),
       affectedDeposits: getActiveDepositRecords(db, [
@@ -634,7 +516,7 @@ export function deleteAccountEntry(
     reconcileAccountExpenses(db, previousRows, normalized)
     reconcileLinkedDeposits(db, cleanDate, previousRows, normalized)
     reconcileSettlementDeposits(db, cleanDate, previousRows, normalized)
-    // 欠款入账只用于生成地址账本待办，不再自动写入 debt_transactions。
+    const receiptChange = syncDebtReceiptsFromAccount(db, cleanDate, previousRows, normalized)
     testHooks?.afterReconcile?.()
     applyAccountDayRows(db, cleanDate, previousRows, normalized, nowLocal())
     // 删的是销售单收款流水：单据退回未付款，同一张单其余的收款流水一起删
@@ -644,6 +526,7 @@ export function deleteAccountEntry(
 
     const result = {
       deletedSyncKey: cleanSyncKey,
+      receiptChange,
       date: cleanDate,
       salesReverted,
       revision: getAccountEntriesRevision(db, cleanDate),

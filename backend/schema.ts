@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 20261115
+export const CURRENT_SCHEMA_VERSION = 20261121
 
 export const DEFAULT_PAYMENT_METHODS = ['微信', '支付宝', '现金', '农业银行'] as const
 
@@ -107,6 +107,8 @@ export const CREATE_DEBT_TRANSACTIONS_TABLE_SQL = `
       deposit_id INTEGER,
       source_type TEXT NOT NULL DEFAULT '',
       source_key  TEXT NOT NULL DEFAULT '',
+      version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+      receipt_review_key TEXT NOT NULL DEFAULT '',
       remark     TEXT    NOT NULL DEFAULT '',
       balance_cents INTEGER NOT NULL DEFAULT 0,
       created_at TEXT    NOT NULL,
@@ -303,6 +305,7 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       affected_dates_json TEXT NOT NULL DEFAULT '[]',
       account_sync_keys_json TEXT NOT NULL DEFAULT '[]',
       deposit_ids_json  TEXT NOT NULL DEFAULT '[]',
+      receipt_ledger_ids_json TEXT NOT NULL DEFAULT '[]',
       source_client_id  TEXT NOT NULL DEFAULT '',
       changed_at        TEXT NOT NULL
     );
@@ -1272,6 +1275,9 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'debt_transactions', column: 'deposit_id', definition: 'INTEGER' },
   { table: 'debt_transactions', column: 'source_type', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'debt_transactions', column: 'source_key', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'debt_transactions', column: 'version', definition: 'INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1)' },
+  { table: 'debt_transactions', column: 'receipt_review_key', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'data_change_events', column: 'receipt_ledger_ids_json', definition: "TEXT NOT NULL DEFAULT '[]'" },
   { table: 'debt_transactions', column: 'amended_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'debt_transactions', column: 'reviewed_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'debt_transactions', column: 'reviewed_by', definition: "TEXT NOT NULL DEFAULT ''" },
@@ -1448,6 +1454,8 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
     CREATE INDEX IF NOT EXISTS idx_account_entries_method ON account_entries(payment_method);
     CREATE INDEX IF NOT EXISTS idx_account_entries_direction ON account_entries(direction);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_account_entries_sync_key ON account_entries(sync_key) WHERE sync_key <> '';
+    CREATE INDEX IF NOT EXISTS idx_account_debt_receipts ON account_entries(debt_ledger_id, amount_cents)
+      WHERE entry_type = '欠款入账' AND direction = 'INCOME' AND amount_cents > 0;
     CREATE UNIQUE INDEX IF NOT EXISTS idx_account_entries_source_deposit ON account_entries(deposit_id) WHERE deposit_id IS NOT NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS idx_account_entries_settlement_deposit ON account_entries(settlement_deposit_id) WHERE settlement_deposit_id IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_deposit_records_order_no ON deposit_records(order_no);
@@ -1479,6 +1487,7 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
     CREATE INDEX IF NOT EXISTS idx_debt_transactions_deposit_id ON debt_transactions(deposit_id)
       WHERE deposit_id IS NOT NULL AND COALESCE(deleted_at, '') = '';
     CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_transactions_source ON debt_transactions(source_type, source_key) WHERE source_type <> '' AND source_key <> '';
+    CREATE INDEX IF NOT EXISTS idx_debt_receipt_review_key ON debt_transactions(receipt_review_key) WHERE receipt_review_key <> '' AND deleted_at = '';
     CREATE INDEX IF NOT EXISTS idx_quotes_quote_no ON quotes(quote_no);
     CREATE INDEX IF NOT EXISTS idx_quotes_status_date ON quotes(status, quote_date DESC, id DESC);
     DROP INDEX IF EXISTS idx_quotes_customer_id;

@@ -302,17 +302,12 @@ try {
   assert.equal(getDailyReport(db, repaymentDay).repaymentToday, 0)
   createDebtTransaction(db, { ledgerId: ledgerA, type: 'PAYMENT', date: repaymentDay, amount: 123.45, method: '微信' })
   const accountCount = db.prepare('SELECT COUNT(*) AS n FROM account_entries WHERE date = ?').get(repaymentDay) as { n: number }
-  assert.equal(accountCount.n, 0,
-    '账本记收款不会自动新增每日流水')
-  const ledgerOnlyReport = getDailyReport(db, repaymentDay)
-  assert.equal(ledgerOnlyReport.repaymentToday, 0, '仅账本记收款，不计入今日资金回款')
-  assert.equal(ledgerOnlyReport.repaymentTodayCount, 0)
-  assert.equal(ledgerOnlyReport.repaymentReconciliation.pendingAccountAmount, 123.45)
-  assert.equal(ledgerOnlyReport.repaymentReconciliation.pendingAccountCount, 1)
-  entry(repaymentDay, '欠款入账', '甲小区1栋', '微信', 123.45, { ledgerId: ledgerA })
+  assert.equal(accountCount.n, 1, '账本收款同步一条每日流水')
   const linkedReport = getDailyReport(db, repaymentDay)
-  assert.equal(linkedReport.repaymentToday, 123.45, '补录每日流水后，只计算一次资金回款')
+  assert.equal(linkedReport.repaymentToday, 123.45, '同一笔资金回款只计一次')
   assert.equal(linkedReport.repaymentTodayCount, 1)
+  assert.equal(linkedReport.repaymentReconciliation.pendingAccountAmount, 0)
+  assert.equal(linkedReport.repaymentReconciliation.pendingAccountCount, 0)
 
   /* ── 账本非现金结算进入回款明细和合计，不影响资金结余或增加核对差异 ── */
   db.prepare(`INSERT INTO debt_transactions
@@ -324,6 +319,11 @@ try {
   const adjustedReport = getDailyReport(db, repaymentDay)
   assert.equal(adjustedReport.repaymentToday, 323.85)
   assert.equal(adjustedReport.repaymentTodayCount, 3)
+  const adjustedMonth = getDebtDashboardStats(db, '2027-02')
+  assert.equal(adjustedMonth.monthAccountReceipt, 123.45, '到账只汇总每日流水的欠款入账')
+  assert.equal(adjustedMonth.monthAccountReceiptCount, 1)
+  assert.equal(adjustedMonth.monthPayment, 323.70, '账本收款包含定金抵扣')
+  assert.equal(adjustedMonth.monthWriteOff, 0.15, '减免单列，不混入资金到账')
   assert.deepEqual(adjustedReport.others, [
     { kind: '欠款回款', detail: '甲小区1栋', method: '微信', amount: 123.45 },
     { kind: '定金抵扣', detail: '甲小区1栋（原定金转结款）', method: '定金抵扣', amount: 200.25 },

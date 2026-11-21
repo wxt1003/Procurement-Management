@@ -21,13 +21,13 @@ function account(key: string, cents: number, options: { date?: string; method?: 
 }
 function payment(cents: number, key = '', options: {
   date?: string; method?: string; ledgerId?: number; deleted?: boolean; ignored?: boolean
-  sourceType?: string; type?: string; depositId?: number; reason?: string; remark?: string
+  sourceType?: string; reviewKey?: string; type?: string; depositId?: number; reason?: string; remark?: string
 } = {}) {
   db.prepare(`INSERT INTO debt_transactions
-    (ledger_id, type, amount_cents, date, method, source_type, source_key, created_at, deleted_at, reviewed_at, deposit_id, write_off_reason, remark)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    (ledger_id, type, amount_cents, date, method, source_type, source_key, receipt_review_key, created_at, deleted_at, reviewed_at, deposit_id, write_off_reason, remark)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(options.ledgerId ?? ledgerA.id, options.type ?? 'PAYMENT', cents, options.date ?? DAY, options.method ?? '微信',
-      options.sourceType ?? (key ? 'ACCOUNT_PAYMENT_REMINDER' : ''), key, DAY, options.deleted ? DAY : '', options.ignored ? DAY : '', options.depositId ?? null,
+      options.sourceType ?? (key ? 'LINKED_DEBT_RECEIPT' : ''), key, options.reviewKey ?? '', DAY, options.deleted ? DAY : '', options.ignored ? DAY : '', options.depositId ?? null,
       options.reason ?? '', options.remark ?? '')
 }
 
@@ -45,7 +45,7 @@ try {
   account('address-diff', 70000); payment(70000, 'address-diff', { ledgerId: ledgerB.id })
   account('duplicate-link', 80000)
   payment(50000, 'duplicate-link')
-  payment(30000, 'duplicate-link', { sourceType: 'ACCOUNT_ENTRY' })
+  payment(30000, '', { reviewKey: 'duplicate-link' })
   // 相同地址、金额不是关联凭证，不能把两笔钱猜成同一笔。
   account('same-amount', 90000); payment(90000)
   payment(100000, 'missing-account')

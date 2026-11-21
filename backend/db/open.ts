@@ -4,6 +4,7 @@
  * 迁移备份命名为 procurement-migration-*，不归 backup.ts 的保留份数规则管，不会被自动清掉。
  */
 import { migrateAccountExpenses } from './money/expenseSchema'
+import { migrateDebtReceipts } from './money/debtReceiptMigration'
 import fs from 'node:fs'
 import path from 'node:path'
 import Database from 'better-sqlite3'
@@ -270,6 +271,7 @@ export function runApiMigrations(
   // 要在金额换成分（migrateAccountMoneyToCents）之后：比对的是 deposit_amount_cents
   repairDebtLinkedDepositStatus(db)
   upgradeDebtWriteOffType(db)
+  migrateDebtReceipts(db, existingSchemaVersion)
 
   migrateAccountExpenses(db)
   db.exec(indexesSql)

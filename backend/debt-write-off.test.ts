@@ -120,6 +120,9 @@ try {
   assert.throws(() => createDebtTransaction(db, { ...base, amount: 0, writeOffReason: '抹零' }), /大于 0/)
   assert.throws(() => createDebtTransaction(db, { ...base, amount: 5, writeOffReason: '抹零', sourceType: 'ACCOUNT_PAYMENT_REMINDER', sourceKey: 'x' }), /不能关联资金流水/)
   const before = ledgerTotal()
+  assert.throws(() => createDebtTransaction(db, {
+    ...base, amount: before / 100 + 0.01, writeOffReason: '抹零',
+  }), /减免不能超过账本还欠/)
   const small = createDebtTransaction(db, { ...base, amount: 5, writeOffReason: '抹零', method: '微信', orderNo: 'XSCKD-1' })
   assert.equal(small.type, 'WRITE_OFF')
   assert.equal(small.method, undefined, '减免不记付款方式')
@@ -148,12 +151,21 @@ try {
   assert.throws(() => setDebtWriteOffThreshold(db, ''), /请填写/)
   setDebtWriteOffThreshold(db, 50)
   assert.equal(txOf(legacyDiscount).needsReview, false, '起算日之前的历史减免不追溯')
-  reviewDebtTransaction(db, Number(big.id), '质检单已核对', '老板')
+  reviewDebtTransaction(db, Number(big.id), '质检单已核对', '老板', pending?.reviewVersion)
   assert.equal(txOf(big.id).needsReview, false)
   assert.equal(txOf(big.id).reviewedBy, '老板')
   // 改了金额，复核作废
   updateDebtTransaction(db, big.id, { ...base, amount: 320, writeOffReason: '质量折让' })
   assert.equal(txOf(big.id).needsReview, true, '复核后改金额要重新复核')
+  assert.throws(() => reviewDebtTransaction(db, Number(big.id), '', '老板', pending?.reviewVersion),
+    (error: { code?: string }) => error.code === 'DEBT_REVIEW_CHANGED')
+  assert.equal(txOf(big.id).needsReview, true, '旧版本不能复核修改后的金额')
+  assert.throws(() => reviewDebtTransaction(db, Number(big.id), '', '老板', undefined),
+    (error: { code?: string }) => error.code === 'DEBT_REVIEW_CHANGED')
+  const latestReview = reviewDebtTransaction(db, Number(big.id), '已核对新金额', '老板', txOf(big.id).reviewVersion)
+  assert.equal(latestReview.needsReview, false)
+  const changedReason = updateDebtTransaction(db, big.id, { ...base, amount: 320, writeOffReason: '优惠让利' })
+  assert.equal(changedReason.needsReview, true, '复核后改原因也要重新复核')
   // 收款改成减免同样落在复核口径里
   const cash = createDebtTransaction(db, { ledgerId, type: 'PAYMENT', amount: 120, date: '2026-08-03', method: '微信' })
   updateDebtTransaction(db, cash.id, { ledgerId, type: 'WRITE_OFF', amount: 120, date: '2026-08-03', writeOffReason: '坏账核销' })
@@ -194,7 +206,7 @@ try {
   createDebtTransaction(db, { ledgerId: ledger2, type: 'DEBT', amount: 500, date: '2026-09-03', orderNo: 'XSCKD-20260903-0001' })
   const before2 = count2()
   // 减免超过收款后还欠的：整笔不存，收款也不存
-  assert.throws(() => createDebtTransaction(db, { ...pay, amount: 400, date: '2026-09-04', writeOff: { amount: 100.01, reason: '抹零' } }), /不能超过收款后还欠的 ¥100\.00/)
+  assert.throws(() => createDebtTransaction(db, { ...pay, amount: 400, date: '2026-09-04', writeOff: { amount: 100.01, reason: '抹零' } }), /减免不能超过账本还欠的 ¥100\.00/)
   // 减免本身不合格（原因「其他」没写备注、金额 0）：收款也回滚
   assert.throws(() => createDebtTransaction(db, { ...pay, amount: 400, date: '2026-09-04', remark: '', writeOff: { amount: 50, reason: '其他' } }), /写明/)
   assert.throws(() => createDebtTransaction(db, { ...pay, amount: 400, date: '2026-09-04', writeOff: { amount: 0, reason: '抹零' } }), /大于 0/)
@@ -208,6 +220,12 @@ try {
   assert.equal(part.writeOff?.needsReview, true, '一并减免的那条超过 ¥50 也要复核')
   assert.equal(part.needsReview, false, '收款那条不受影响')
   assert.equal(owed2(), 4000, '还欠 ¥40')
+  const editWriteOff = { ledgerId: ledger2, date: part.date, type: 'WRITE_OFF', writeOffReason: '优惠让利' }
+  assert.throws(() => updateDebtTransaction(db, part.writeOff!.id, { ...editWriteOff, amount: 100.01 }),
+    /减免不能超过账本还欠的 ¥100\.00/)
+  assert.equal(owed2(), 4000, '超额编辑被拒，原余额不变')
+  updateDebtTransaction(db, part.writeOff!.id, { ...editWriteOff, amount: 100 })
+  assert.equal(owed2(), 0, '编辑减免时可用余额包含原减免')
 
   console.log('地址账本减免测试通过')
 } finally {

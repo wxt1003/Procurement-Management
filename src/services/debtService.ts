@@ -1,4 +1,6 @@
-import { apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
+import { API_CLIENT_ID, ApiError, apiDelete, apiGet, apiPost, apiPut, toQueryString } from './api'
+import { getCurrentStoreId } from './storeSession'
+import { getAuthUser } from './authSession'
 import type {
   Customer, Ledger, DebtTransaction,
   CreateCustomerDto, CreateLedgerDto, CustomerProfileDto, CustomerProfileResult, CreateDebtTxDto, CreatedDebtTx, DebtSalesOrder, AccountPaymentReminder,
@@ -19,6 +21,8 @@ export async function getDebtStats(month?: string): Promise<DebtDashboardStats> 
       monthDebtCount: 0,
       monthPayment: 0,
       monthPaymentCount: 0,
+      monthAccountReceipt: 0,
+      monthAccountReceiptCount: 0,
       monthWriteOff: 0,
       monthWriteOffCount: 0,
       topCustomers: [],
@@ -55,16 +59,41 @@ export async function getAccountPaymentReminders(): Promise<AccountPaymentRemind
   return apiGet<AccountPaymentReminder[]>('/api/debt/payment-reminders')
 }
 
-/**
- * 忽略一条收款待办。force 为假时，后端找不到「账本里疑似已有」的那笔就抛
- * ACCOUNT_PAYMENT_REMINDER_NO_MATCH —— 由调用方弹窗讲清后果，用户确认后再带 force 重来。
- */
+/** 确认忽略仅隐藏提醒。 */
 export async function ignoreAccountPaymentReminder(syncKey: string, force = false): Promise<AccountPaymentReminderIgnoreResult> {
   return apiPost<AccountPaymentReminderIgnoreResult>('/api/debt/payment-reminders/ignore', { syncKey, force })
 }
 
 export async function restoreAccountPaymentReminder(syncKey: string): Promise<{ syncKey: string }> {
   return apiPost<{ syncKey: string }>('/api/debt/payment-reminders/restore', { syncKey })
+}
+
+const pendingReceiptCommands = new Map<string, string>()
+let receiptCommandSequence = 0
+
+async function sendReceiptCommand<T>(method: 'POST' | 'DELETE', path: string, data: Record<string, unknown>) {
+  const key = JSON.stringify([getCurrentStoreId(), getAuthUser()?.id, method, path, data])
+  const commandId = pendingReceiptCommands.get(key) ?? `${API_CLIENT_ID}-receipt-${++receiptCommandSequence}`
+  pendingReceiptCommands.set(key, commandId)
+  try {
+    const send = method === 'POST' ? apiPost : apiDelete
+    const saved = await send<T>(path, { ...data, commandId })
+    pendingReceiptCommands.delete(key)
+    return saved
+  } catch (error) {
+    if (error instanceof ApiError && error.status >= 400 && error.status < 500) pendingReceiptCommands.delete(key)
+    throw error
+  }
+}
+
+export function linkExistingDebtReceipt(syncKey: string, transactionId: number, expectedVersion: number, expectedAccountVersion: number) {
+  return sendReceiptCommand<DebtTransaction>('POST', '/api/debt/payment-reminders/link', {
+    syncKey, transactionId, expectedVersion, expectedAccountVersion,
+  })
+}
+
+export function recordAccountForDebtReceipt(transactionId: number, expectedVersion: number) {
+  return sendReceiptCommand<DebtTransaction>('POST', `/api/debt/transactions/${transactionId}/record-account`, { expectedVersion })
 }
 
 export async function createCustomer(dto: CreateCustomerDto): Promise<Customer> {
@@ -113,8 +142,13 @@ export async function updateDebtTransaction(txId: number | string, dto: CreateDe
   return apiPut<DebtTransaction>(`/api/debt/transactions/${txId}`, dto)
 }
 
-export async function deleteDebtTransaction(ledgerId: number, txId: number | string): Promise<void> {
-  return apiDelete<void>(`/api/debt/ledgers/${ledgerId}/transactions/${txId}`)
+export async function deleteDebtTransaction(
+  ledgerId: number, txId: number | string, expectedVersion: number, orphanedAccountSource = false,
+) {
+  const query = orphanedAccountSource ? '?orphanedAccountSource=1' : ''
+  return sendReceiptCommand<{ ledgerReopened: boolean } | null>(
+    'DELETE', `/api/debt/ledgers/${ledgerId}/transactions/${txId}${query}`, { expectedVersion },
+  )
 }
 
 export interface DebtReviewWindow {
@@ -169,8 +203,8 @@ export async function restoreMissingAccountEntry(txId: number): Promise<{ transa
   return apiPost<{ transactionId: number }>(`/api/debt/transactions/${txId}/restore-missing-account`, {})
 }
 
-export async function reviewDebtTransaction(txId: number | string, note: string): Promise<DebtTransaction> {
-  return apiPost<DebtTransaction>(`/api/debt/transactions/${txId}/review`, { note })
+export async function reviewDebtTransaction(txId: number | string, note: string, reviewVersion: string): Promise<DebtTransaction> {
+  return apiPost<DebtTransaction>(`/api/debt/transactions/${txId}/review`, { note, reviewVersion })
 }
 
 export async function archiveLedger(ledgerId: number): Promise<Ledger> {

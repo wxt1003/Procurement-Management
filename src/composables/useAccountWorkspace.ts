@@ -6,7 +6,7 @@ import { isPurchasePaymentRow } from './account/entryRules'
 import { useWarehouseSwitchGuard } from './useCurrentWarehouse'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import type { InjectionKey } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { useAppToast } from './useAppToast'
 import { useConfirmDialog } from './useConfirmDialog'
 import { usePermissions } from './usePermissions'
@@ -21,6 +21,7 @@ import {
   saveAccountPurchasePayments,
 } from '../services/accountService'
 import { ApiError } from '../services/api'
+import { linkExistingDebtReceipt, recordAccountForDebtReceipt } from '../services/debtService'
 import { errMsg } from '../utils/errors'
 import { KeyedSerialTaskQueue, LatestRequestGuard } from '../utils/asyncCoordination'
 import {
@@ -34,11 +35,11 @@ import { moneyToCents, sumMoney } from '../utils/money'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import type { DataChangeEvent } from '../services/dataSync'
 import { ACCOUNT_ENTRY_TYPE_OPTIONS, depositStatusLabel, displayBillSubject, normalizeDepositStatus } from '../domain/accountPresentation'
-import type { AccountDirection, AccountEntry, AccountEntryDraft, AccountEntrySummary, AccountEntryType, DepositRecord, MissingAccountEntry } from '../types'
+import type { AccountDirection, AccountEntry, AccountEntryDraft, AccountEntrySummary, AccountEntryType, DebtReceiptAccountMatch, DepositRecord, MissingAccountEntry } from '../types'
 
 export type { EntryRow, AddRowEntry, PaymentGroupEntry, TableRow, AccountSubView, DepositFormDraft, EntryCellField } from './account/types'
 import type { EntryRow, AddRowEntry, PaymentGroupEntry, TableRow, AccountSubView } from './account/types'
-import { SALES_ORDER_OUT_PREFIX, isSalesPaymentRow, salesPaymentOrderId, dateToIso, compactIsoDate, saleOrderPrefix, isBillEntryType, matchFullBillNo, formatBillNoSuffix, isSettlementEntryType, salesSettlementBalance, hasSalesSettlement, salesSettlementBadgeText, salesSettlementTitle, releaseSalesSettlementDeposit, debtLedgerBalanceLabel, isMeaningfulRow, isBlankRow, isIncompleteRow, isAddRowEntry, isPaymentGroupEntry, paymentGroupName, createAccountEntrySyncKey, createCommandId, getPreviousDayIso, mapSavedRows, shouldRetryLineRequest, cloneValue, recoveryStorage, buildDebtEntrySubject } from './account/entryRules'
+import { SALES_ORDER_OUT_PREFIX, isSalesPaymentRow, salesPaymentOrderId, dateToIso, compactIsoDate, saleOrderPrefix, isBillEntryType, matchFullBillNo, formatBillNoSuffix, isSettlementEntryType, salesSettlementBalance, hasSalesSettlement, salesSettlementBadgeText, salesSettlementTitle, releaseSalesSettlementDeposit, debtLedgerBalanceLabel, isMeaningfulRow, isBlankRow, isIncompleteRow, isAddRowEntry, isPaymentGroupEntry, paymentGroupName, createAccountEntrySyncKey, createCommandId, getPreviousDayIso, mapSavedRows, shouldRetryLineRequest, cloneValue, recoveryStorage } from './account/entryRules'
 import { depositSummary, rowDepositId, findDepositRecordForRow, canEditDepositRecord } from './account/depositLink'
 import { formatNumber, formatMoney, formatSignedMoney, formatLedgerAmount, amountClass, debtOrderAmountClass, expenseFlowIcon, expenseFlowClass } from './account/format'
 import { handleAmountFocus, focusInputInRow, handlePaymentEnter, handleEntryTypeEnter } from './account/gridDom'
@@ -63,8 +64,9 @@ const accountSyncHandle = {
   markSynced: () => accountSync.markSynced(),
 }
 
+const route = useRoute()
 const { toast } = useAppToast()
-const { confirm } = useConfirmDialog()
+const { confirm, askConfirm } = useConfirmDialog()
 /**
  * 没有「编辑每日流水 / 定金」权限 = 只读：格子不进编辑、不加行、不删行、不排序、不开定金 / 欠款弹窗，也不自动保存。
  * 权限还没取回来时也按只读，免得先让人改、取回来才发现存不进去
@@ -174,6 +176,7 @@ let suppressAutoSave = false
 const saveQueue = new KeyedSerialTaskQueue()
 let syncNeedsFullRefresh = false
 let syncNeedsDayRefresh = false
+let syncNeedsOpeningBalanceRefresh = false
 let syncNeedsDepositRefresh = false
 let syncNeedsSettingsRefresh = false
 let syncNeedsDebtRefresh = false
@@ -793,6 +796,7 @@ function mergeSavedRowIntoDraft(
   current.version = persisted.version
   current.sortOrder = persisted.sortOrder
   current.depositId = persisted.depositId
+  current.linkedDebtTransactionId = persisted.linkedDebtTransactionId
   if (current.linkedDeposit && persisted.depositId) {
     const deposit = affectedDeposits.find(item => item.id === persisted.depositId)
     current.linkedDeposit = {
@@ -1108,58 +1112,64 @@ async function openReportAccountEntry(date: string, entryId: number | null) {
   return true
 }
 
-/**
- * 切到收款那天，预填一条「欠款入账」（地址、金额、收款方式照账本那笔）。
- * 自动保存后，后端按同地址、同金额、±7 天把它和账本那笔收款接上，提醒随之消失。
- * 当天已有一条还没保存的同地址同金额欠款入账（刚补过、还在保存）就不再重复加。
- */
-async function fillMissingAccountEntry(item: MissingAccountEntry) {
+const linkedReceiptTarget = computed(() => {
+  if (route.path !== '/account' || typeof route.query.date !== 'string' || typeof route.query.receipt !== 'string') return null
+  const date = route.query.date
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || dateToIso(new Date(`${date}T00:00:00`)) !== date) return null
+  return { date, syncKey: route.query.receipt }
+})
+let accountMounted = false
+
+async function openLinkedAccountReceipt(date: string, syncKey: string) {
+  const alreadyOnTargetDay = activeDate.value === date && dateToIso(selectedDate.value) === date
+  if (!await openReportAccountEntry(date, null)) return
+  if (alreadyOnTargetDay) await loadDay(true)
+  const row = rows.value.find(item => item.syncKey === syncKey)
+  if (row) focusAndFlashRow(row)
+  else toast.add({ severity: 'info', summary: '找不到对应的每日流水，请核对收款日期', life: 3000 })
+}
+
+function followLinkedReceipt(target: { date: string; syncKey: string } | null) {
+  if (target) void openLinkedAccountReceipt(target.date, target.syncKey).catch(error => {
+    toast.add({ severity: 'error', summary: '打开关联流水失败', detail: errMsg(error), life: 3500 })
+  })
+}
+
+watch(linkedReceiptTarget, target => {
+  if (accountMounted) followLinkedReceipt(target)
+})
+
+async function fillMissingAccountEntry(item: MissingAccountEntry, match?: DebtReceiptAccountMatch) {
   if (readOnly.value) return false
-  if (reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || destructiveEditSyncKey.value) {
+  if (expenseEditorVisible.value || reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value
+    || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
     toast.add({ severity: 'warn', summary: '请先完成或取消当前编辑', life: 2600 })
     return false
   }
-  accountSubView.value = 'entries'
-  if (activeDate.value !== item.date || dateToIso(selectedDate.value) !== item.date) {
-    selectedDate.value = new Date(`${item.date}T00:00:00`)
-    const ready = await waitUntil(() => activeDate.value === item.date && !loading.value, 10_000)
-    if (!ready) {
-      toast.add({ severity: 'error', summary: `没能打开 ${item.date} 的流水`, detail: '请手动切换日期后再试', life: 3500 })
-      return false
-    }
-  }
-  const amountCents = moneyToCents(item.amount)
-  const pendingSame = rows.value.find(row =>
-    typeof row.id !== 'number'
-    && row.entryType === '欠款入账'
-    && Number(row.debtLedgerId || 0) === item.ledgerId
-    && moneyToCents(row.amount) === amountCents)
-  if (pendingSame) {
-    focusAndFlashRow(pendingSame)
-    return true
-  }
+  const account = item.account ?? match
+  const ledgerDescription = `「${item.ledgerAddress}」${item.date} ¥${item.amount.toLocaleString()}（${item.method || '方式未填'}）`
+  const accepted = await askConfirm({
+    header: account ? '核对收款关联' : '补记每日流水',
+    message: account
+      ? `核对账本收款 ${ledgerDescription} 和每日流水「${account.ledgerAddress}」${account.date} ¥${account.amount.toLocaleString()}（${account.method || '方式未填'}）。确认是同一笔后，以每日流水为准重算余额。`
+      : `为账本收款 ${ledgerDescription} 补记一条欠款入账？请先核对当天流水。`,
+    acceptLabel: account ? '确认关联' : '确认补记',
+    defaultFocus: 'reject',
+  })
+  if (!accepted) return false
   try {
-    await loadDebtLedgers(true)
-  } catch {
-    // 拉不到账本列表只影响科目里的余额摘要，地址和金额照样能补
+    await flushAutoSave(true)
+    const saved = account
+      ? await linkExistingDebtReceipt(account.syncKey, item.transactionId, item.version, account.version)
+      : await recordAccountForDebtReceipt(item.transactionId, item.version)
+    toast.add({ severity: 'success', summary: account ? '已核对并关联收款' : '已补记并关联账本收款', life: 3000 })
+    if (saved.sourceKey) followLinkedReceipt({ date: saved.date, syncKey: saved.sourceKey })
+    return true
+  } catch (error) {
+    toast.add({ severity: 'error', summary: account ? '关联收款失败' : '补记流水失败', detail: errMsg(error), life: 3500 })
+    if (error instanceof ApiError && error.status === 409) scheduleMissingEntriesRefresh()
+    return false
   }
-  const ledger = debtLedgers.value.find(entry => entry.id === item.ledgerId)
-  let row = rows.value.find(isBlankRow)
-  if (!row) {
-    row = newRow()
-    rows.value.push(row)
-  }
-  row.entryType = '欠款入账'
-  row.direction = 'INCOME'
-  row.subject = ledger ? buildDebtEntrySubject(ledger) : item.ledgerAddress
-  row.debtLedgerId = item.ledgerId
-  row.amount = item.amount
-  if (item.method && paymentMethods.value.includes(item.method)) row.paymentMethod = item.method
-  ensureBlankRow()
-  scheduleAutoSave()
-  focusAndFlashRow(row)
-  toast.add({ severity: 'success', summary: '已补一条欠款入账', detail: `${item.ledgerAddress} ¥${item.amount.toLocaleString()}，核对收款方式后自动保存`, life: 3000 })
-  return true
 }
 
 /** 销售单收款流水：删了就是「这笔钱没收到」，单据退回未付款，先说清楚再删 */
@@ -1230,6 +1240,17 @@ async function removeRow(row: EntryRow) {
       acceptLabel: '确认撤销',
       acceptClass: 'p-button-danger',
       rejectLabel: '取消',
+    })
+    return
+  }
+  if (row.entryType === '欠款入账' && row.linkedDebtTransactionId) {
+    confirm.require({
+      header: '撤销收款',
+      message: '将同时撤销这笔每日流水和对应的账本收款，并重算欠款余额。',
+      acceptLabel: '撤销收款',
+      rejectLabel: '取消',
+      acceptClass: 'p-button-danger',
+      accept: () => { removeEntryRowOnly(row) },
     })
     return
   }
@@ -1325,6 +1346,8 @@ onMounted(async () => {
   initialBalances.value = balanceStatus.balances
   initialBalanceLocked.value = balanceStatus.initialized
   await loadDay()
+  accountMounted = true
+  followLinkedReceipt(linkedReceiptTarget.value)
   void loadDeposits()
   window.addEventListener('beforeunload', handleBeforeUnload)
   document.addEventListener('pointerdown', handleSalesSettlementOutsidePointerDown, true)
@@ -1333,16 +1356,19 @@ onMounted(async () => {
 async function refreshAccountData() {
   const selective = syncNeedsFullRefresh
     || syncNeedsDayRefresh
+    || syncNeedsOpeningBalanceRefresh
     || syncNeedsDepositRefresh
     || syncNeedsSettingsRefresh
     || syncNeedsDebtRefresh
   const refreshAll = !selective || syncNeedsFullRefresh
   const refreshDay = refreshAll || syncNeedsDayRefresh || syncNeedsSettingsRefresh
+  const refreshOpeningBalance = syncNeedsOpeningBalanceRefresh
   const refreshDeposits = refreshAll || syncNeedsDepositRefresh
   const refreshSettings = refreshAll || syncNeedsSettingsRefresh
   const refreshDebt = refreshAll || syncNeedsDebtRefresh
   syncNeedsFullRefresh = false
   syncNeedsDayRefresh = false
+  syncNeedsOpeningBalanceRefresh = false
   syncNeedsDepositRefresh = false
   syncNeedsSettingsRefresh = false
   syncNeedsDebtRefresh = false
@@ -1357,12 +1383,19 @@ async function refreshAccountData() {
       }))
     }
     if (refreshDay) tasks.push(loadDay(true))
+    else if (refreshOpeningBalance) {
+      const date = activeDate.value
+      tasks.push(getPaymentBalancesBeforeDate(date).then(balances => {
+        if (date === activeDate.value && date === dateToIso(selectedDate.value)) inheritedBalances.value = balances
+      }))
+    }
     if (refreshDeposits) tasks.push(loadDeposits(true))
     if (refreshDebt && debtLedgers.value.length > 0) tasks.push(loadDebtLedgers(true))
     await Promise.all(tasks)
   } catch (error) {
     syncNeedsFullRefresh ||= refreshAll
     syncNeedsDayRefresh ||= refreshDay
+    syncNeedsOpeningBalanceRefresh ||= refreshOpeningBalance
     syncNeedsDepositRefresh ||= refreshDeposits
     syncNeedsSettingsRefresh ||= refreshSettings
     syncNeedsDebtRefresh ||= refreshDebt
@@ -1398,6 +1431,9 @@ function handleAccountDataChange(event: DataChangeEvent) {
     const affectedDates = event.affectedDates ?? []
     if (affectedDates.length === 0 || affectedDates.includes(activeDate.value)) {
       syncNeedsDayRefresh = true
+      relevant = true
+    } else if (affectedDates.some(date => date < activeDate.value)) {
+      syncNeedsOpeningBalanceRefresh = true
       relevant = true
     }
   }

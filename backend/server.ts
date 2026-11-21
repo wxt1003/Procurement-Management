@@ -598,7 +598,9 @@ function openDataChangeStream(context: ApiContext, req: IncomingMessage, res: Se
   })}\n\n`)
   if (!requiresFullRefresh) {
     for (const event of missingEvents) {
-      res.write(`id: ${event.sequence}\nevent: change\ndata: ${JSON.stringify(event)}\n\n`)
+      res.write(`id: ${event.sequence}\nevent: change\ndata: ${JSON.stringify({
+        ...event, revision: event.sequence, databaseGeneration: getDatabaseGeneration(context.db),
+      })}\n\n`)
     }
   }
   context.changeStreams.set(res, clientId)
@@ -614,6 +616,7 @@ function publishDataChange(context: ApiContext, topics: string[], req: IncomingM
     affectedDates: metadata.affectedDates ?? [],
     accountSyncKeys: metadata.accountSyncKeys ?? [],
     depositIds: metadata.depositIds ?? [],
+    receiptLedgerIds: metadata.receiptLedgerIds ?? [],
     sourceClientId,
   })
   context.changeRevision = change.sequence
@@ -623,6 +626,7 @@ function publishDataChange(context: ApiContext, topics: string[], req: IncomingM
     affectedDates: change.affectedDates,
     accountSyncKeys: change.accountSyncKeys,
     depositIds: change.depositIds,
+    receiptLedgerIds: change.receiptLedgerIds,
     sourceClientId,
     changedAt: change.changedAt,
     databaseGeneration: getDatabaseGeneration(context.db),
@@ -808,6 +812,7 @@ function getMutationTopics(req: IncomingMessage) {
   if (pathname.startsWith('/api/debt/ledgers') || pathname.startsWith('/api/debt/transactions')) {
     topics.add('debt-ledgers')
     topics.add('debt-customers')
+    if (((req as MutationRequest).mutationMetadata?.affectedDates?.length ?? 0) > 0) topics.add('account')
     if (pathname.startsWith('/api/debt/transactions')) topics.add('deposits')
   }
   if (pathname.startsWith('/api/stock') || pathname.startsWith('/api/warehouses') || pathname.startsWith('/api/admin/warehouses')) topics.add('stock')

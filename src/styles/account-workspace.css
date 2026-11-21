@@ -951,6 +951,17 @@
   min-height: 28px;
 }
 
+.debt-subject-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.debt-subject-row--linked > button {
+  width: auto;
+  min-inline-size: 0;
+}
+
 .ledger-cell-view--debt,
 .ledger-cell-view--deposit {
   gap: 6px;

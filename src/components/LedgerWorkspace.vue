@@ -11,8 +11,9 @@ const {
   totalReceivable,
   monthDebt,
   monthDebtCount,
-  monthPayment,
-  monthPaymentCount,
+  monthLedgerReduction,
+  monthAccountReceipt,
+  monthAccountReceiptCount,
   topCustomers,
   debtLedgerCount,
   activeLedgerCount,
@@ -27,8 +28,9 @@ const {
         :total-receivable="totalReceivable"
         :month-debt="monthDebt"
         :month-debt-count="monthDebtCount"
-        :month-payment="monthPayment"
-        :month-payment-count="monthPaymentCount"
+        :month-ledger-reduction="monthLedgerReduction"
+        :month-account-receipt="monthAccountReceipt"
+        :month-account-receipt-count="monthAccountReceiptCount"
         :top-customers="topCustomers"
         :debt-ledger-count="debtLedgerCount"
         :active-ledger-count="activeLedgerCount"

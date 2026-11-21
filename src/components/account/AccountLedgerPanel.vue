@@ -226,7 +226,7 @@ onBeforeUnmount(() => {
           <FluentIcon name="eye" :size="14" />
           <span>只读</span>
         </div>
-        <div v-else class="save-status-chip" :class="{ 'save-status-chip--error': saveError, 'save-status-chip--saving': saving && !saveError, 'save-status-chip--pending': hasPendingChanges && !saving && !saveError }">
+        <div v-else role="status" class="save-status-chip" :class="{ 'save-status-chip--error': saveError, 'save-status-chip--saving': saving && !saveError, 'save-status-chip--pending': hasPendingChanges && !saving && !saveError }">
           <FluentIcon :name="saveError ? 'warning' : saving ? 'sync' : hasPendingChanges ? 'clock' : 'checkmark-circle'" :size="14" :class="{ spin: saving }" />
           <span>{{ saveStatusText }}</span>
         </div>
@@ -457,19 +457,32 @@ onBeforeUnmount(() => {
               @keydown.enter.prevent="commitBillSubject(data); focusEntryCell($event, 'payment')"
             />
           </div>
-          <button
-            v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && data.entryType === '欠款入账' && shouldShowEntryCellEditor(data, 'subject')"
-            type="button"
-            class="debt-link-control subject-control"
-            @click="openDebtOrderDialog(data)"
-            @keydown.enter.prevent="openDebtOrderDialog(data)"
+          <div
+            v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && data.entryType === '欠款入账'"
+            class="debt-subject-row"
+            :class="{ 'debt-subject-row--linked': data.linkedDebtTransactionId }"
           >
-            <FluentIcon name="link" :size="12" />
-            <span v-if="!data.subject">{{ '选择欠款地址' }}</span>
-            <span v-else class="subject-chip-wrap">
-              <em v-for="part in visibleDebtEntrySubjectParts(data.subject)" :key="part">{{ part }}</em>
-            </span>
-          </button>
+            <button
+              type="button"
+              :class="shouldShowEntryCellEditor(data, 'subject')
+                ? 'debt-link-control subject-control'
+                : ['ledger-cell-view ledger-cell-view--subject ledger-cell-view--debt', { 'ledger-cell-view--selected': isEntryCellSelected(data, 'subject') }]"
+              @click="shouldShowEntryCellEditor(data, 'subject') ? openDebtOrderDialog(data) : selectEntryCell(data, 'subject')"
+              @dblclick="!shouldShowEntryCellEditor(data, 'subject') && handleSubjectCellDblClick(data, $event)"
+            >
+              <FluentIcon name="link" :size="12" />
+              <span v-if="!data.subject && shouldShowEntryCellEditor(data, 'subject')">选择欠款地址</span>
+              <span v-else class="subject-chip-wrap">
+                <em v-for="part in visibleDebtEntrySubjectParts(data.subject)" :key="part">{{ part }}</em>
+              </span>
+            </button>
+            <RouterLink
+              v-if="data.linkedDebtTransactionId"
+              class="ledger-sync-badge"
+              :to="{ path: '/debt/ledger', query: { focus: data.debtLedgerId, tx: data.linkedDebtTransactionId } }"
+              @click.stop
+            >查看关联账本</RouterLink>
+          </div>
           <button
             v-else-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && data.entryType === '定金' && shouldShowEntryCellEditor(data, 'subject')"
             type="button"
@@ -501,7 +514,6 @@ onBeforeUnmount(() => {
             class="ledger-cell-view ledger-cell-view--subject"
             :class="{
               'ledger-cell-view--selected': isEntryCellSelected(data, 'subject'),
-              'ledger-cell-view--debt': data.entryType === '欠款入账',
               'ledger-cell-view--deposit': data.entryType === '定金',
             }"
             @click="selectEntryCell(data, 'subject')"
@@ -532,12 +544,6 @@ onBeforeUnmount(() => {
                 <FluentIcon name="warning" :size="12" />
               </span>
             </span>
-            <template v-else-if="data.entryType === '欠款入账'">
-              <FluentIcon name="link" :size="12" />
-              <span class="subject-chip-wrap">
-                <em v-for="part in visibleDebtEntrySubjectParts(data.subject)" :key="part">{{ part }}</em>
-              </span>
-            </template>
             <template v-else-if="data.entryType === '定金'">
               <FluentIcon name="money" :size="12" />
               <span class="subject-chip-wrap">

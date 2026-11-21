@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { getDebtTransactionRow, recordAccountForDebtReceipt, recomputeDebtLedger, rowToDebtTx } from './db/money/debt'
 import {
   archiveDebtLedger,
   createDebtTransaction,
@@ -8,7 +9,6 @@ import {
   deleteDebtTransaction,
   ensureDefaultOrganization,
   getAccountEntriesSnapshot,
-  getAccountPaymentReminders,
   getDatabaseGeneration,
   getDebtLedgerTransactions,
   getMissingAccountEntries,
@@ -51,19 +51,20 @@ try {
   const pendingIds = () => getPendingDebtReviews(db).map(item => item.transactionId)
   const missingIds = () => getMissingAccountEntries(db).pending.map(item => item.transactionId)
   const isMissing = (id: number | string) => txOf(id).missingAccountEntry
-  const saveEntry = (syncKey: string, date: string, amount: number, ledger = ledgerId) => {
-    const snapshot = getAccountEntriesSnapshot(db, date)
-    saveAccountEntriesForDate(db, date, [...snapshot.rows, {
-      syncKey, date, direction: 'INCOME', entryType: '欠款入账',
-      subject: '复核测试地址', paymentMethod: '现金', debtLedgerId: ledger, amount, remark: '',
-    }], snapshot.revision, `review-${syncKey}`, getDatabaseGeneration(db))
+  const historicalPayment = (data: { ledgerId: number; date: string; amount: number; method: string }) => {
+    const id = Number(db.prepare(`
+      INSERT INTO debt_transactions (ledger_id, type, amount_cents, date, method, created_at)
+      VALUES (?, 'PAYMENT', ?, ?, ?, '2026-08-15 10:00:00')
+    `).run(data.ledgerId, data.amount * 100, data.date, data.method).lastInsertRowid)
+    recomputeDebtLedger(db, data.ledgerId)
+    return rowToDebtTx(getDebtTransactionRow(db, id))
   }
 
   createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: 1000, date: '2026-08-02', orderNo: 'XSCKD-20260802-0001' })
 
   /* ── 1. 没有资金流水作证的收款进每日流水提醒，不再走复核；对不上退货单的退货冲减要复核 ── */
-  const bare = createDebtTransaction(db, { ledgerId, type: 'PAYMENT', amount: 100, date: '2026-08-03', method: '现金' })
-  assert.equal(bare.missingAccountEntry, true, '手录收款没有资金流水作证，每日流水页要提醒')
+  const bare = historicalPayment({ ledgerId, amount: 100, date: '2026-08-03', method: '现金' })
+  assert.equal(bare.missingAccountEntry, true, '历史单边收款在每日流水页提醒')
   assert.equal(bare.needsReview, false, '收款不再走账本页复核')
   assert.throws(
     () => createDebtTransaction(db, { ledgerId, type: 'PAYMENT', amount: 20, date: '2026-08-03', method: '抹零/优惠' }),
@@ -72,7 +73,7 @@ try {
   const discount = createDebtTransaction(db, { ledgerId, type: 'WRITE_OFF', amount: 20, date: '2026-08-03', writeOffReason: '抹零' })
   assert.equal(discount.missingAccountEntry, false, '减免本来就没有资金进账，不提醒')
   assert.equal(discount.needsReview, false)
-  const backdated = createDebtTransaction(db, { ledgerId, type: 'PAYMENT', amount: 30, date: '2026-01-05', method: '微信' })
+  const backdated = historicalPayment({ ledgerId, amount: 30, date: '2026-01-05', method: '微信' })
   assert.equal(backdated.missingAccountEntry, true, '上线后录入的，流水日期填到起算日之前也躲不过去')
   const returned = createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: -50, date: '2026-08-03', orderNo: 'XSTHD-20260803-0001' })
   assert.equal(returned.needsReview, true, '退货冲减对不上销售退货单（没这张单），要复核')
@@ -104,7 +105,7 @@ try {
   /* ── 1c. 进销存启用前的退货冲减：单号来自外部系统，对不上是必然的，不复核 ── */
   const legacyReturn = createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: -60, date: '2026-07-20', orderNo: 'TH-OLD-0001' })
   assert.equal(legacyReturn.needsReview, false, '进销存启用前的退货冲减不复核')
-  const legacyPayment = createDebtTransaction(db, { ledgerId, type: 'PAYMENT', amount: 60, date: '2026-07-20', method: '现金' })
+  const legacyPayment = historicalPayment({ ledgerId, amount: 60, date: '2026-07-20', method: '现金' })
   assert.equal(legacyPayment.missingAccountEntry, true, '启用日只管退货冲减，收款照旧提醒')
   setDebtReviewSalesStartDate(db, '2026-07-01')
   assert.equal(txOf(legacyReturn.id).needsReview, true, '启用日往前调，这笔就落进复核范围')
@@ -113,48 +114,38 @@ try {
   deleteDebtTransaction(db, ledgerId, Number(legacyReturn.id))
   deleteDebtTransaction(db, ledgerId, Number(legacyPayment.id))
 
-  /* ── 2. 有资金流水作证的不用复核：先记流水 / 先记账本都能自动接上 ── */
-  saveEntry('flow-first', '2026-08-04', 200)
+  /* ── 2. 新收款同步资金流水，历史单边收款按明确的交易 ID 补记 ── */
   const claimed = createDebtTransaction(db, { ledgerId, type: 'PAYMENT', amount: 200, date: '2026-08-04', method: '现金' })
-  assert.equal(claimed.sourceKey, 'flow-first')
+  assert.ok(claimed.sourceKey)
   assert.equal(claimed.missingAccountEntry, false)
 
-  const ledgerFirst = createDebtTransaction(db, { ledgerId, type: 'PAYMENT', amount: 300, date: '2026-08-05', method: '现金' })
-  assert.equal(ledgerFirst.missingAccountEntry, true, '流水还没记之前先挂着')
-  saveEntry('ledger-first', '2026-08-06', 300)
-  assert.equal(isMissing(ledgerFirst.id), false, '记上每日流水后自动接上，提示消失')
-  assert.equal(txOf(ledgerFirst.id).sourceKey, 'ledger-first')
+  const ledgerFirst = historicalPayment({ ledgerId, amount: 300, date: '2026-08-05', method: '现金' })
+  assert.equal(ledgerFirst.missingAccountEntry, true)
+  const supplemented = recordAccountForDebtReceipt(db, ledgerFirst.id)
+  assert.equal(supplemented.id, ledgerFirst.id)
+  assert.equal(isMissing(ledgerFirst.id), false)
+  assert.equal(recordAccountForDebtReceipt(db, ledgerFirst.id).sourceKey, supplemented.sourceKey)
 
-  /* ── 3. 作证的流水被删 → 那笔收款重新进提醒 ── */
-  const day = getAccountEntriesSnapshot(db, '2026-08-06')
-  saveAccountEntriesForDate(db, '2026-08-06', [], day.revision, 'review-drop-ledger-first', getDatabaseGeneration(db))
-  assert.equal(isMissing(ledgerFirst.id), true, '资金流水删了，账本那笔收款就没了证据')
-
-  /* ── 3b. 流水删了再按另一天重记：关联失效的那笔收款要能重新接上，两边提醒都消失 ── */
-  const reminderKeys = () => getAccountPaymentReminders(db).map(item => `${item.action}:${item.syncKey}`)
-  saveEntry('relink-after-delete', '2026-08-08', 300)
-  assert.equal(isMissing(ledgerFirst.id), false, '失效关联的收款被新流水重新认领')
-  assert.equal(txOf(ledgerFirst.id).sourceKey, 'relink-after-delete')
-  assert.ok(!reminderKeys().includes('CREATE_PAYMENT:relink-after-delete'), '账本页不再提醒去记收款')
-  assert.ok(!reminderKeys().some(key => key.startsWith('DELETE_PAYMENT:')), '也不再提醒删除那笔收款')
-  // 还有效的关联不能被同金额的新流水抢走
-  saveEntry('no-steal', '2026-08-05', 200)
-  assert.equal(txOf(claimed.id).sourceKey, 'flow-first', '有效关联不被抢')
-  assert.ok(reminderKeys().includes('CREATE_PAYMENT:no-steal'), '多出来的这笔照常提醒去记收款')
+  const day = getAccountEntriesSnapshot(db, '2026-08-05')
+  assert.equal(day.rows[0].linkedDebtTransactionId, ledgerFirst.id)
+  saveAccountEntriesForDate(db, '2026-08-05', [], day.revision, 'review-drop-ledger-first', getDatabaseGeneration(db))
+  assert.equal(txOf(ledgerFirst.id), undefined)
 
   /* ── 4. 复核放行（退货冲减）；收款不走复核 ── */
-  const reviewed = reviewDebtTransaction(db, Number(returned.id), '退货单据已核对', '老板')
+  const returnedVersion = getPendingDebtReviews(db).find(item => item.transactionId === Number(returned.id))?.reviewVersion
+  assert.equal(returnedVersion, txOf(returned.id).reviewVersion, '流水与待复核列表给出相同版本')
+  const reviewed = reviewDebtTransaction(db, Number(returned.id), '退货单据已核对', '老板', returnedVersion)
   assert.equal(reviewed.needsReview, false)
   assert.equal(reviewed.reviewedBy, '老板')
   assert.equal(reviewed.reviewNote, '退货单据已核对')
   assert.ok(!pendingIds().includes(Number(returned.id)))
   assert.throws(
-    () => reviewDebtTransaction(db, Number(returned.id), '', '老板'),
+    () => reviewDebtTransaction(db, Number(returned.id), '', '老板', returnedVersion),
     error => (error as { code?: string }).code === 'DEBT_REVIEW_NOT_PENDING',
     '已复核的不能再复核一次',
   )
   assert.throws(
-    () => reviewDebtTransaction(db, Number(bare.id), '', '老板'),
+    () => reviewDebtTransaction(db, Number(bare.id), '', '老板', undefined),
     error => (error as { code?: string }).code === 'DEBT_REVIEW_NOT_PENDING',
     '收款不走复核',
   )
@@ -240,7 +231,7 @@ try {
   /* ── 8. 有待复核 / 每日流水没记的流水，账本不能归档（2026-10-14）；规则之前就归档了的照样列出来 ── */
   const hideout = addLedger('冲平归档地址')
   createDebtTransaction(db, { ledgerId: hideout, type: 'DEBT', amount: 600, date: '2026-08-08', orderNo: 'XSCKD-20260808-0001' })
-  const fake = createDebtTransaction(db, { ledgerId: hideout, type: 'PAYMENT', amount: 600, date: '2026-08-08', method: '现金' })
+  const fake = historicalPayment({ ledgerId: hideout, amount: 600, date: '2026-08-08', method: '现金' })
   assert.throws(() => archiveDebtLedger(db, hideout), /1 笔收款在每日流水里没有记录/, '冲平了但收款没进每日流水，不能归档')
   // 这条规则上线前就归档了的老账本
   db.prepare("UPDATE debt_ledgers SET status = 'ARCHIVED' WHERE id = ?").run(hideout)
@@ -253,14 +244,14 @@ try {
   createDebtTransaction(db, { ledgerId: returnLedger, type: 'DEBT', amount: 200, date: '2026-08-08', orderNo: 'XSCKD-20260808-0002' })
   const fakeReturn = createDebtTransaction(db, { ledgerId: returnLedger, type: 'DEBT', amount: -200, date: '2026-08-08', orderNo: 'XSTHD-20260808-0009' })
   assert.throws(() => archiveDebtLedger(db, returnLedger), /1 笔待审核的流水/, '冲平了但还有待复核的退货冲减，不能归档')
-  reviewDebtTransaction(db, Number(fakeReturn.id), '', '老板')
+  reviewDebtTransaction(db, Number(fakeReturn.id), '', '老板', fakeReturn.reviewVersion)
   assert.equal(archiveDebtLedger(db, returnLedger).status, 'ARCHIVED', '复核完就能归档')
 
   // 补记 / 忽略完就能归档，不要额外权限
   const settledLedger = addLedger('忽略完归档地址')
   createDebtTransaction(db, { ledgerId: settledLedger, type: 'DEBT', amount: 300, date: '2026-08-09', orderNo: 'XSCKD-20260809-0001' })
   const cash = createDebtTransaction(db, { ledgerId: settledLedger, type: 'PAYMENT', amount: 300, date: '2026-08-09', method: '现金' })
-  ignoreMissingAccountEntry(db, Number(cash.id), '', '店员')
+  assert.equal(cash.missingAccountEntry, false)
   assert.equal(archiveDebtLedger(db, settledLedger).status, 'ARCHIVED', '没有待处理流水就能归档')
 
   console.log('地址账本复核测试通过')

@@ -1,4 +1,4 @@
-import { ref, computed, onMounted, watch, inject, provide } from 'vue'
+import { ref, computed, nextTick, onMounted, watch, inject, provide } from 'vue'
 import type { InjectionKey } from 'vue'
 import { useRoute } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
@@ -6,18 +6,20 @@ import type { ToastMessageOptions } from 'primevue/toast'
 import { useConfirm } from 'primevue/useconfirm'
 import {
   getLedgers, getLedgerTransactions, createDebtTransaction, updateDebtTransaction,
-  deleteDebtTransaction, archiveLedger, debtOrderNoExists, getAccountPaymentReminders, getDebtStats,
-  ignoreAccountPaymentReminder, restoreAccountPaymentReminder, getPendingDebtReviews, reviewDebtTransaction,
+  deleteDebtTransaction, archiveLedger, getAccountPaymentReminders, getDebtStats,
+  ignoreAccountPaymentReminder, linkExistingDebtReceipt, restoreAccountPaymentReminder, getPendingDebtReviews, reviewDebtTransaction,
 } from '../services/debtService'
 import { ApiError } from '../services/api'
 import { getDeposits } from '../services/depositService'
 import { errMsg } from '../utils/errors'
 import { centsToMoney, moneyToCents, sumMoney } from '../utils/money'
 import { copyTextToClipboard } from '../utils/clipboard'
+import { LatestRequestGuard } from '../utils/asyncCoordination'
+import { createCommandId } from './account/entryRules'
 import { useLedgerFilters } from './useLedgerFilters'
 import { useLedgerPrint } from './useLedgerPrint'
 import { useLedgerDepositPicker } from './useLedgerDepositPicker'
-import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto, DepositRecord, AccountPaymentReminder, DebtDashboardStats, DebtCustomerRank, PendingDebtReview } from '../types'
+import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto, DepositRecord, AccountPaymentReminder, AccountPaymentLedgerMatch, DebtDashboardStats, DebtCustomerRank, PendingDebtReview } from '../types'
 import { useDataSyncRefresh } from './useDataSyncRefresh'
 import { usePermissions } from './usePermissions'
 import type { IconMenuItem } from '../components/common/icons'
@@ -37,31 +39,23 @@ function createLedgerWorkspaceController() {
   const paymentReminders = ref<AccountPaymentReminder[]>([])
   const remindersLoading = ref(false)
   const loading = ref(false)
-  const { canReviewDebt } = usePermissions()
+  const { canReviewDebt, canEditAccount } = usePermissions()
   /** 待复核的账本流水（跨地址）。只有「复核地址账本」权限的人拉得到，其他人恒为空 */
   const pendingReviews = ref<PendingDebtReview[]>([])
 
   // ── Inline pane ─────────────────────────────────────────────────────────
   const inlineLedger = ref<Ledger | null>(null)
   const inlineTx     = ref<DebtTransaction[]>([])
+  const inlineTxRequest = new LatestRequestGuard()
 
-  /**
-   * 能真正动手处理的待办 —— 已归档账本的待办进不了这里。
-   *
-   * 角标、横幅、Popover 列表、地址行 pill、列表置顶排序**全部**走这一份，
-   * 口径由构造保证一致：不会再出现「横幅说 3 笔、列表里却只找得到 2 个带 pill 的地址，
-   * 点第 3 笔只弹一句『账本已归档』」这种对不上的情况。办不了的活儿不进计数。
-   */
-  const actionableReminders = computed(() =>
-    paymentReminders.value.filter(reminder => reminder.ledgerStatus === 'ACTIVE' && !reminder.ignoredAt))
+  const actionableReminders = computed(() => paymentReminders.value.filter(reminder => !reminder.ignoredAt))
 
   /**
    * 用户按过「忽略」的那些。不进角标、不进横幅、不参与排序 —— 但**必须留在手边**：
    * 忽略是一句「这笔账本里记过了」的口头担保，人会记错，也会点错。
    * 待办面板底部收着它们，随时能放回来。
    */
-  const ignoredReminders = computed(() =>
-    paymentReminders.value.filter(reminder => reminder.ledgerStatus === 'ACTIVE' && reminder.ignoredAt))
+  const ignoredReminders = computed(() => paymentReminders.value.filter(reminder => reminder.ignoredAt))
 
   /** 每个账本的待办笔数 —— 地址行 pill + 列表置顶排序的数据源 */
   const reminderCountByLedger = computed(() => {
@@ -150,9 +144,9 @@ function createLedgerWorkspaceController() {
 
       // Honor focus param after load
       const focus = Number(route.query.focus)
-      if (focus) {
+      if (focus && !inlineLedger.value) {
         const target = ledgers.value.find(l => l.id === focus)
-        if (target) openInline(target)
+        if (target) void openLedgerFromRoute(target)
       }
     } finally {
       loading.value = false
@@ -160,10 +154,16 @@ function createLedgerWorkspaceController() {
   }
 
   async function openInline(l: Ledger) {
+    const requestId = inlineTxRequest.begin()
+    if (inlineLedger.value?.id !== l.id) inlineTx.value = []
     inlineLedger.value = l
-    inlineTx.value = await getLedgerTransactions(l.id)
+    const transactions = await getLedgerTransactions(l.id)
+    if (!inlineTxRequest.isCurrent(requestId) || inlineLedger.value?.id !== l.id) return false
+    inlineTx.value = transactions
+    return true
   }
   function closeInline() {
+    inlineTxRequest.invalidate()
     inlineLedger.value = null
     inlineTx.value = []
   }
@@ -179,8 +179,9 @@ function createLedgerWorkspaceController() {
 
   const monthDebt = computed(() => debtStats.value?.monthDebt ?? 0)
   const monthDebtCount = computed(() => debtStats.value?.monthDebtCount ?? 0)
-  const monthPayment = computed(() => debtStats.value?.monthPayment ?? 0)
-  const monthPaymentCount = computed(() => debtStats.value?.monthPaymentCount ?? 0)
+  const monthLedgerReduction = computed(() => sumMoney([debtStats.value?.monthPayment ?? 0, debtStats.value?.monthWriteOff ?? 0]))
+  const monthAccountReceipt = computed(() => debtStats.value?.monthAccountReceipt ?? 0)
+  const monthAccountReceiptCount = computed(() => debtStats.value?.monthAccountReceiptCount ?? 0)
 
   // 欠款客户排行 Top 3 (后端聚合与本地响应式兜底)
   const topCustomers = computed<DebtCustomerRank[]>(() => {
@@ -277,6 +278,8 @@ function createLedgerWorkspaceController() {
   const txModalVisible = ref(false)
   const txModalMode    = ref<DebtTxType>('DEBT')
   const txModalResetKey = ref(0)
+  const txSaving = ref(false)
+  let txCommandId: string | null = null
   const editingTx = ref<DebtTransaction | null>(null)
   const txModalLedger = ref<Ledger | null>(null)
   const activePaymentReminder = ref<AccountPaymentReminder | null>(null)
@@ -289,7 +292,7 @@ function createLedgerWorkspaceController() {
     matchedDepositRows,
     openDepositPicker,
     closeDepositPicker,
-  } = useLedgerDepositPicker(computed(() => inlineLedger.value), depositRows)
+  } = useLedgerDepositPicker(txModalLedger, depositRows)
   const paymentPrefill = ref<{
     key: number
     amount: number
@@ -308,47 +311,42 @@ function createLedgerWorkspaceController() {
   }
 
   function closeTxModal() {
+    if (txSaving.value) return
     txModalVisible.value = false
-    // 延迟清理状态，避免阻塞关闭动画
-    setTimeout(() => {
-      editingTx.value = null
-      txModalLedger.value = null
-      paymentPrefill.value = null
-      activePaymentReminder.value = null
-    }, 150)
+    closeDepositPicker()
+  }
+
+  const txConflict = ref('')
+  function openTxModal(ledger: Ledger, mode: DebtTxType) {
+    txCommandId = null
+    txConflict.value = ''
+    txModalLedger.value = cloneLedgerForTxModal(ledger)
+    txModalMode.value = mode
+    txModalVisible.value = true
   }
 
   function openTxForm(mode: DebtTxType) {
+    if (txModalVisible.value || txSaving.value) return
     if (!inlineLedger.value || inlineLedger.value.status === 'ARCHIVED') {
       showToast({ severity: 'warn', summary: '已归档账本不可记账', life: 2000 })
       return
     }
     editingTx.value = null
     activePaymentReminder.value = null
-    // 普通记账不该继承上一次待办/定金留下的预填（closeTxModal 的清理是延迟 150ms 的）
     paymentPrefill.value = null
-    txModalLedger.value = cloneLedgerForTxModal(inlineLedger.value)
-    txModalMode.value = mode
-    txModalVisible.value = true
+    openTxModal(inlineLedger.value, mode)
   }
 
   async function openPaymentReminder(reminder: AccountPaymentReminder) {
-    if (reminder.ledgerStatus === 'ARCHIVED') {
-      showToast({
-        severity: 'warn',
-        summary: '账本已归档',
-        detail: reminder.action === 'DELETE_PAYMENT' ? '无法从待办删除账本流水' : '无法从待办补录收款',
-        life: 2500,
-      })
-      return
-    }
+    if (txModalVisible.value || txSaving.value || !canEditAccount.value) return
     const target = ledgers.value.find(ledger => ledger.id === reminder.ledgerId)
     if (!target) {
       showToast({ severity: 'warn', summary: '欠款地址不存在', detail: '请刷新账本后重试', life: 2500 })
       await load()
       return
     }
-    await openInline(target)
+    const opened = await openInline(target)
+    if (!opened || inlineLedger.value?.id !== target.id || txModalVisible.value || txSaving.value) return
     if (reminder.action === 'DELETE_PAYMENT') {
       const transaction = inlineTx.value.find(item => item.id === reminder.transactionId)
       if (!transaction) {
@@ -361,46 +359,31 @@ function createLedgerWorkspaceController() {
     }
     editingTx.value = null
     activePaymentReminder.value = reminder
-    txModalLedger.value = cloneLedgerForTxModal(target)
-    txModalMode.value = 'PAYMENT'
     paymentPrefill.value = {
       key: Date.now(),
       amount: reminder.amount,
       method: reminder.paymentMethod,
       date: reminder.date,
-      remark: `资金流水待办补录：${reminder.date}`,
+      remark: reminder.remark,
     }
-    txModalVisible.value = true
+    openTxModal(target, 'PAYMENT')
   }
-  // ── 待办「忽略」 ─────────────────────────────────────────────────────────
-  /**
-   * 「这笔账本里已经记过了」。
-   *
-   * 先不带 force 打过去，让**后端**判断有没有证据（同地址同金额、±7 天内、未被关联的收款）：
-   *   · 找到了 → 后端把两边接上，待办自然消失，这里只负责说清楚接的是哪一笔；
-   *   · 没找到 → 后端抛 NO_MATCH，这里弹窗把后果讲明白，用户确认后带 force 再来一次。
-   *
-   * 判断放在后端而不是直接看 reminder.likelyMatch：那份数据是上次加载时的快照，
-   * 这中间账本可能已经被别人改过。行上的 likelyMatch 只用来给用户看，不用来做决定。
-   */
   const ignoreDialogReminder = ref<AccountPaymentReminder | null>(null)
   const ignoreDialogVisible = ref(false)
   const reminderBusyKey = ref('')
 
   async function ignorePaymentReminder(reminder: AccountPaymentReminder, force = false) {
-    if (reminderBusyKey.value) return
+    if (reminderBusyKey.value || !canEditAccount.value) return
+    if (!force) {
+      ignoreDialogReminder.value = reminder
+      ignoreDialogVisible.value = true
+      return
+    }
     reminderBusyKey.value = reminder.syncKey
     try {
       const result = await ignoreAccountPaymentReminder(reminder.syncKey, force)
       ignoreDialogVisible.value = false
-      if (result.resolution === 'LINKED' && result.match) {
-        showToast({
-          severity: 'success',
-          summary: '已关联账本里的这笔收款',
-          detail: `${reminder.ledgerAddress} · ${result.match.date} · ¥${reminder.amount.toLocaleString()}`,
-          life: 3500,
-        })
-      } else if (result.resolution === 'ALREADY_LINKED') {
+      if (result.resolution === 'ALREADY_LINKED') {
         showToast({ severity: 'info', summary: '该待办已被处理', detail: '列表已刷新', life: 2500 })
       } else {
         showToast({
@@ -412,15 +395,36 @@ function createLedgerWorkspaceController() {
       }
       await load()
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'ACCOUNT_PAYMENT_REMINDER_NO_MATCH') {
-        ignoreDialogReminder.value = reminder
-        ignoreDialogVisible.value = true
-        return
-      }
       showToast({ severity: 'error', summary: '忽略失败', detail: errMsg(error), life: 3500 })
     } finally {
       reminderBusyKey.value = ''
     }
+  }
+
+  function linkPaymentReminder(reminder: AccountPaymentReminder, match: AccountPaymentLedgerMatch) {
+    if (reminderBusyKey.value || !canEditAccount.value || !reminder.version) return
+    const accountVersion = reminder.version
+    confirm.require({
+      header: '关联已有收款',
+      message: `确认每日流水「${reminder.ledgerAddress}」${reminder.date} ¥${reminder.amount.toLocaleString()}（${reminder.paymentMethod || '方式未填'}）与账本「${match.ledgerAddress}」${match.date} ¥${match.amount.toLocaleString()}（${match.paymentMethod || '方式未填'}）是同一笔？确认后以每日流水为准重算余额。`,
+      acceptLabel: '确认关联',
+      rejectLabel: '取消',
+      accept: async () => {
+        if (reminderBusyKey.value) return
+        reminderBusyKey.value = reminder.syncKey
+        try {
+          await linkExistingDebtReceipt(reminder.syncKey, match.transactionId, match.version, accountVersion)
+          showToast({ severity: 'success', summary: '已关联已有账本收款', life: 2600 })
+          await load()
+          if (inlineLedger.value?.id === reminder.ledgerId) await openInline(inlineLedger.value)
+        } catch (error) {
+          showToast({ severity: 'error', summary: '关联失败', detail: errMsg(error), life: 3500 })
+          if (error instanceof ApiError && error.status === 409) await loadPaymentReminders()
+        } finally {
+          reminderBusyKey.value = ''
+        }
+      },
+    })
   }
 
   function confirmIgnorePaymentReminder() {
@@ -441,7 +445,7 @@ function createLedgerWorkspaceController() {
 
   /** 忽略错了，把待办放回来 */
   async function restorePaymentReminder(reminder: AccountPaymentReminder) {
-    if (reminderBusyKey.value) return
+    if (reminderBusyKey.value || !canEditAccount.value) return
     reminderBusyKey.value = reminder.syncKey
     try {
       await restoreAccountPaymentReminder(reminder.syncKey)
@@ -461,9 +465,10 @@ function createLedgerWorkspaceController() {
   /** 从账本流水行上点「!」进来：用当前打开的地址把流水补成待复核条目的样子 */
   function reviewItemFromTx(tx: DebtTransaction): PendingDebtReview | null {
     const ledger = inlineLedger.value
-    if (!ledger) return null
+    if (!ledger || ledger.id !== tx.ledgerId || !tx.reviewVersion) return null
     return {
       transactionId: Number(tx.id),
+      reviewVersion: tx.reviewVersion,
       ledgerId: ledger.id,
       ledgerAddress: ledger.address,
       ledgerStatus: ledger.status,
@@ -494,16 +499,20 @@ function createLedgerWorkspaceController() {
     if (!item || reviewSaving.value) return
     reviewSaving.value = true
     try {
-      await reviewDebtTransaction(item.transactionId, note)
+      await reviewDebtTransaction(item.transactionId, note, item.reviewVersion)
       showToast({ severity: 'success', summary: '已复核', detail: `${item.ledgerAddress} ¥${item.amount.toLocaleString()}`, life: 2000 })
       reviewDialogItem.value = null
     } catch (error) {
+      if (error instanceof ApiError && (error.code === 'DEBT_REVIEW_CHANGED' || error.code === 'DEBT_REVIEW_NOT_PENDING')) {
+        reviewDialogItem.value = null
+      }
       showToast({ severity: 'error', summary: '复核失败', detail: errMsg(error), life: 3500 })
     } finally {
       reviewSaving.value = false
     }
     await loadPendingReviews()
-    if (inlineLedger.value?.id === item.ledgerId) inlineTx.value = await getLedgerTransactions(item.ledgerId)
+    const ledger = inlineLedger.value
+    if (ledger?.id === item.ledgerId) await openInline(ledger)
   }
 
   /** 待复核清单里点地址：打开那个账本看上下文（已归档的也能看，只是不能记账） */
@@ -517,22 +526,71 @@ function createLedgerWorkspaceController() {
   }
 
   function openEditTx(tx: DebtTransaction) {
+    if (txModalVisible.value || txSaving.value) return
     if (!inlineLedger.value || inlineLedger.value.status === 'ARCHIVED') {
       showToast({ severity: 'warn', summary: '已归档账本不可编辑', life: 2000 })
       return
     }
+    if (inlineLedger.value.id !== tx.ledgerId) return
+    if (!canEditLedgerTransaction(tx)) return
     if (tx.sourceType === 'ACCOUNT_ENTRY') {
       showToast({ severity: 'info', summary: '请在资金流水中修改这笔收款', life: 2600 })
       return
     }
     editingTx.value = tx
-    txModalLedger.value = cloneLedgerForTxModal(inlineLedger.value)
-    txModalMode.value = tx.type
-    txModalVisible.value = true
+    activePaymentReminder.value = null
+    paymentPrefill.value = null
+    openTxModal(inlineLedger.value, tx.type)
+  }
+
+  function canEditLedgerTransaction(tx: DebtTransaction) {
+    return inlineLedger.value?.status === 'ACTIVE' && tx.sourceType !== 'ACCOUNT_ENTRY'
+      && !tx.requiresReceiptReconciliation && (tx.sourceType !== 'LINKED_DEBT_RECEIPT' || canEditAccount.value)
+  }
+
+  function canDeleteLedgerTransaction(tx: DebtTransaction) {
+    if (tx.sourceType === 'ACCOUNT_ENTRY') return false
+    if (tx.sourceType === 'LINKED_DEBT_RECEIPT' || tx.requiresReceiptReconciliation) {
+      return canEditAccount.value && !(tx.sourceType === 'LINKED_DEBT_RECEIPT' && tx.requiresReceiptReconciliation)
+    }
+    return inlineLedger.value?.status === 'ACTIVE'
+  }
+
+  async function reloadConflictedTx() {
+    const editing = editingTx.value
+    if (!editing || txSaving.value) return
+    txSaving.value = true
+    try {
+      const rows = await getLedgerTransactions(editing.ledgerId)
+      const latest = rows.find(item => item.id === editing.id)
+      if (!latest) {
+        txConflict.value = '这笔流水已删除或移到其他账本。当前草稿仍可查看。'
+        return
+      }
+      confirm.require({
+        header: '按最新记录重新编辑',
+        message: `当前账本记录为 ${latest.date} ¥${latest.amount.toLocaleString()}（${latest.method || '无付款方式'}），备注「${latest.remark || '无'}」。确认后用这笔最新记录重新打开表单。`,
+        acceptLabel: '重新编辑',
+        rejectLabel: '保留草稿',
+        defaultFocus: 'reject',
+        accept: () => {
+          editingTx.value = latest
+          txCommandId = null
+          txConflict.value = ''
+          txModalResetKey.value += 1
+        },
+      })
+    } finally {
+      txSaving.value = false
+    }
+  }
+
+  function canPickDeposit() {
+    return txModalVisible.value && !txSaving.value && !activePaymentReminder.value
+      && editingTx.value?.sourceType !== 'ACCOUNT_PAYMENT_REMINDER'
   }
 
   async function loadDepositRows() {
-    if (!inlineLedger.value) return
     depositPickerLoading.value = true
     try {
       const rows = await getDeposits()
@@ -546,12 +604,13 @@ function createLedgerWorkspaceController() {
   }
 
   async function handleOpenDepositPicker() {
+    if (!canPickDeposit()) return
     openDepositPicker()
     await loadDepositRows()
   }
 
   function applyDeposit(row = selectedDeposit.value) {
-    if (!row) return
+    if (!row || !canPickDeposit()) return
     selectedDeposit.value = row
     const availableCents = moneyToCents(row.remainingAmount ?? row.depositAmount)
     const dueCents = moneyToCents(txModalLedger.value?.total ?? 0)
@@ -571,47 +630,41 @@ function createLedgerWorkspaceController() {
   }
 
   async function onSaveTx(data: CreateDebtTxDto, options: { closeAfterSave: boolean } = { closeAfterSave: true }) {
+    const ledger = txModalLedger.value
+    const editing = editingTx.value
+    if (txSaving.value || txConflict.value || !txModalVisible.value || !ledger || data.ledgerId !== ledger.id) return
+    const targetLedgerId = editing?.ledgerId ?? ledger.id
+    if (targetLedgerId !== ledger.id) return
+    const reminder = activePaymentReminder.value
+    if (reminder && (data.type !== 'PAYMENT' || data.depositId || data.depositOrderNo)) {
+      showToast({ severity: 'warn', summary: '资金流水补录只能登记该笔收款' })
+      return
+    }
+    txSaving.value = true
     try {
-      const targetLedgerId = txModalLedger.value?.id ?? data.ledgerId
-      const reminder = activePaymentReminder.value
+      // 同一个表单在网络失败后重试时继续使用原命令标识。
+      txCommandId ??= createCommandId()
       const payload: CreateDebtTxDto = {
         ...data,
         ledgerId: targetLedgerId,
-        ...(reminder && !editingTx.value && data.type === 'PAYMENT'
-          ? { sourceType: 'ACCOUNT_PAYMENT_REMINDER', sourceKey: reminder.syncKey }
+        commandId: txCommandId,
+        ...(editing ? { expectedVersion: editing.version } : {}),
+        ...(reminder && !editing
+          ? { sourceType: 'ACCOUNT_PAYMENT_REMINDER', sourceKey: reminder.syncKey, expectedAccountVersion: reminder.version }
           : {}),
       }
-      if (payload.type === 'DEBT' && payload.orderNo && !payload.orderNo.startsWith('[')) {
-        const exists = await debtOrderNoExists(payload.orderNo, editingTx.value?.id)
-        if (exists) {
-          confirm.require({
-            message: `销售单号 ${data.orderNo} 已经录入过，不能重复录入。`,
-            header: '销售单号重复',
-            acceptLabel: '知道了',
-            rejectLabel: '取消',
-            acceptClass: 'p-button-danger',
-          })
-          return
-        }
-      }
-      if (editingTx.value) {
-        await updateDebtTransaction(editingTx.value.id, payload)
-        showToast({ severity: 'success', summary: '流水已更新', life: 2000 })
-        editingTx.value = null
+      if (editing) {
+        const saved = await updateDebtTransaction(editing.id, payload)
+        showToast({ severity: 'success', summary: saved?.sourceType === 'LINKED_DEBT_RECEIPT' ? '已同步更新每日流水' : '流水已更新', life: 2000 })
       } else {
         const created = await createDebtTransaction(payload)
-        // 手录的收款被后端认领成了某条资金流水待办 —— 用户没点过待办入口，
-        // 待办却少了一条，不说一声他会以为通知自己丢了。
-        const autoClaimed = !payload.sourceType && created?.sourceType === 'ACCOUNT_PAYMENT_REMINDER'
-        const detail = autoClaimed
-          ? '金额与地址对上了资金流水的欠款入账，已一并销掉该笔收款待办'
-          : created?.writeOff?.needsReview
-            ? `减免 ¥${created.writeOff.amount.toLocaleString()} 超过审核金额，已标记待复核`
+        const detail = [
+          created?.sourceType === 'LINKED_DEBT_RECEIPT' ? '已同步每日流水' : '',
+          created?.writeOff?.needsReview ? `减免 ¥${created.writeOff.amount.toLocaleString()} 超过审核金额，已标记待复核`
             : created?.needsReview
               ? (created.type === 'WRITE_OFF' ? '超过减免审核金额，已标记待复核' : '对不上销售退货单，已标记待复核')
-              : created?.missingAccountEntry
-                ? '每日流水里还没有这笔钱，会在每日流水页提醒补记；记上对应的欠款入账后自动消除'
-                : undefined
+              : '',
+        ].filter(Boolean).join(' · ')
         showToast({
           severity: 'success',
           summary: data.type === 'DEBT' ? '已记欠款'
@@ -621,33 +674,42 @@ function createLedgerWorkspaceController() {
           life: detail ? 3200 : 2000,
         })
       }
-      const closeAfterSave = options.closeAfterSave || Boolean(reminder)
-      if (closeAfterSave) txModalVisible.value = false
-      if (reminder) activePaymentReminder.value = null
+      const closeAfterSave = options.closeAfterSave || Boolean(reminder || editing)
       await load()
       const refreshed = ledgers.value.find(l => l.id === targetLedgerId)
       if (refreshed) {
-        await openInline(refreshed)
-        if (!closeAfterSave && txModalLedger.value) {
-          txModalLedger.value = cloneLedgerForTxModal(refreshed)
-        }
+        if (inlineLedger.value?.id === targetLedgerId) await openInline(refreshed)
+        if (!closeAfterSave) txModalLedger.value = cloneLedgerForTxModal(refreshed)
       }
+      txCommandId = null
+      paymentPrefill.value = null
       if (closeAfterSave) {
-        txModalLedger.value = null
-        paymentPrefill.value = null
+        txModalVisible.value = false
       } else {
         txModalResetKey.value += 1
       }
     } catch (error) {
+      if (error instanceof ApiError && error.code === 'DEBT_TRANSACTION_CHANGED') {
+        txConflict.value = editing
+          ? '收款已更新。草稿已保留，请核对最新记录后再提交。'
+          : '原每日流水已更新。草稿已保留，请重新从收款待办打开核对。'
+        await loadPaymentReminders()
+      }
       showToast({ severity: 'error', summary: '保存失败', detail: errMsg(error), life: 3500 })
+    } finally {
+      txSaving.value = false
     }
   }
 
   async function onDeleteTx(tx: DebtTransaction, options: { orphanedAccountSource?: boolean } = {}) {
-    if (!inlineLedger.value || inlineLedger.value.status === 'ARCHIVED') {
+    const ledger = inlineLedger.value
+    const orphanedAccountSource = options.orphanedAccountSource === true
+    const linkedReceipt = tx.sourceType === 'LINKED_DEBT_RECEIPT'
+    if (!ledger || (!orphanedAccountSource && !canDeleteLedgerTransaction(tx)) || (orphanedAccountSource && !canEditAccount.value)) {
       showToast({ severity: 'warn', summary: '已归档账本不可删除流水', life: 2000 })
       return
     }
+    if (ledger.id !== tx.ledgerId) return
     if (tx.sourceType === 'ACCOUNT_ENTRY') {
       showToast({ severity: 'info', summary: '请在资金流水中删除这笔收款', life: 2600 })
       return
@@ -657,20 +719,20 @@ function createLedgerWorkspaceController() {
       showToast({ severity: 'warn', summary: '删除欠款需要「复核地址账本」权限', detail: '请找管理员处理', life: 3000 })
       return
     }
-    const ledgerId = inlineLedger.value.id
-    const ledgerAddress = inlineLedger.value.address
     confirm.require({
-      message: options.orphanedAccountSource
-        ? `流水记录已删除或变更，即将删除"${ledgerAddress}"的付款记录并重新计算欠款金额。`
-        : '确认删除这条流水记录？删除后将重新计算账本余额。',
-      header: options.orphanedAccountSource ? '删除失去来源的收款' : '删除确认',
+      message: orphanedAccountSource
+        ? `资金流水已删除或变更。确认后将撤销「${ledger.address}」的该笔收款并重算欠款。${ledger.status === 'ARCHIVED' ? '账本将恢复为活跃。' : ''}`
+        : linkedReceipt ? '将同时撤销这笔账本收款和对应的每日流水，并重算欠款余额。'
+          : tx.requiresReceiptReconciliation ? '将撤销这笔待核对的账本收款，保留现有每日流水并重算欠款余额。'
+          : '确认删除这条流水记录？删除后将重新计算账本余额。',
+      header: orphanedAccountSource ? '撤销失去来源的收款' : '删除确认',
       rejectLabel: '取消',
-      acceptLabel: '删除',
+      acceptLabel: orphanedAccountSource ? '撤销收款' : '删除',
       acceptClass: 'p-button-danger',
       accept: async () => {
         try {
-          await deleteDebtTransaction(ledgerId, tx.id)
-          showToast({ severity: 'success', summary: '流水已删除', life: 2000 })
+          const result = await deleteDebtTransaction(ledger.id, tx.id, tx.version, orphanedAccountSource)
+          showToast({ severity: 'success', summary: result?.ledgerReopened ? '收款已撤销，账本已恢复' : linkedReceipt ? '已撤销收款和每日流水' : '流水已删除', life: 2000 })
           await load()
           if (inlineLedger.value) {
             const refreshed = ledgers.value.find(l => l.id === inlineLedger.value!.id)
@@ -678,6 +740,10 @@ function createLedgerWorkspaceController() {
           }
         } catch (error) {
           showToast({ severity: 'error', summary: '删除失败', detail: errMsg(error), life: 3500 })
+          if (error instanceof ApiError && error.status === 409) {
+            await load()
+            if (inlineLedger.value?.id === ledger.id) await openInline(inlineLedger.value)
+          }
         }
       },
     })
@@ -720,15 +786,28 @@ function createLedgerWorkspaceController() {
     }
   }
 
-  watch(() => route.query.focus, async (v) => {
-    if (!v) return
-    const target = ledgers.value.find(l => l.id === Number(v))
-    if (target) openInline(target)
+  const focusedTxId = computed(() => Number(route.query.tx) || null)
+  async function openLedgerFromRoute(target: Ledger) {
+    const txId = focusedTxId.value
+    if (!await openInline(target) || !txId) return
+    await nextTick()
+    if (focusedTxId.value !== txId || inlineLedger.value?.id !== target.id) return
+    document.getElementById(`debt-tx-${txId}`)?.scrollIntoView({ block: 'nearest' })
+  }
+
+  watch(() => [route.query.focus, route.query.tx], ([focus]) => {
+    const target = ledgers.value.find(l => l.id === Number(focus))
+    if (target) void openLedgerFromRoute(target)
   })
 
-  useDataSyncRefresh(['debt-ledgers'], load, {
+  const ledgerSync = useDataSyncRefresh(['debt-ledgers'], async () => {
+    const currentId = inlineLedger.value?.id
+    await load()
+    if (currentId && inlineLedger.value?.id === currentId) await openInline(inlineLedger.value)
+  }, {
     canRefresh: () => !txModalVisible.value,
   })
+  watch(txModalVisible, visible => { if (!visible) ledgerSync.refreshIfNeeded() })
 
   onMounted(load)
 
@@ -771,8 +850,9 @@ function createLedgerWorkspaceController() {
     totalReceivable,
     monthDebt,
     monthDebtCount,
-    monthPayment,
-    monthPaymentCount,
+    monthLedgerReduction,
+    monthAccountReceipt,
+    monthAccountReceiptCount,
     topCustomers,
     debtLedgerCount,
     activeLedgerCount,
@@ -787,6 +867,7 @@ function createLedgerWorkspaceController() {
     onQuickLedgerCreated,
     // Tx modal
     txModalVisible,
+    txSaving,
     txModalMode,
     txModalResetKey,
     editingTx,
@@ -798,6 +879,8 @@ function createLedgerWorkspaceController() {
     openPaymentReminder,
     openReminderPanel,
     ignorePaymentReminder,
+    linkPaymentReminder,
+    focusedTxId,
     restorePaymentReminder,
     reminderBusyKey,
     ignoreDialogVisible,
@@ -806,6 +889,11 @@ function createLedgerWorkspaceController() {
     closeIgnoreDialog,
     registerFromIgnoreDialog,
     openEditTx,
+    canEditLedgerTransaction,
+    canDeleteLedgerTransaction,
+    canEditAccount,
+    txConflict,
+    reloadConflictedTx,
     onSaveTx,
     onDeleteTx,
     // Review

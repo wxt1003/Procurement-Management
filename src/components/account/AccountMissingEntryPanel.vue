@@ -9,7 +9,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Popover from 'primevue/popover'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
-import type { MissingAccountEntry } from '../../types'
+import type { DebtReceiptAccountMatch, MissingAccountEntry } from '../../types'
 
 const {
   readOnly,
@@ -31,7 +31,7 @@ let openTimer: ReturnType<typeof setTimeout> | null = null
 const count = computed(() => missingEntries.value.length)
 const badgeText = computed(() => (count.value > 99 ? '99+' : String(count.value)))
 const triggerLabel = computed(() =>
-  count.value ? `${count.value} 笔账本收款在每日流水里没有记录，点击查看` : '流水缺失提醒：暂无')
+  count.value ? `${count.value} 笔账本收款待核对，点击查看` : '收款核对：暂无')
 
 function formatMoney(value: number) {
   return value.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })
@@ -55,9 +55,9 @@ watch(missingPanelOpenRequest, () => {
 })
 
 /** 去补记会切日期、加行，先收起浮层 */
-function handleRecord(item: MissingAccountEntry) {
+function handleRecord(item: MissingAccountEntry, match?: DebtReceiptAccountMatch) {
   popover.value?.hide()
-  void recordMissingEntry(item)
+  void recordMissingEntry(item, match)
 }
 
 onBeforeUnmount(() => {
@@ -107,12 +107,21 @@ onBeforeUnmount(() => {
               <span class="ame-amt">¥{{ formatMoney(item.amount) }}</span>
             </div>
             <p v-if="item.remark" class="ame-remark" :title="item.remark">{{ item.remark }}</p>
+            <details v-if="item.accountMatches?.length">
+              <summary>关联已有每日流水（{{ item.accountMatches.length }}）</summary>
+              <div v-for="match in item.accountMatches" :key="match.syncKey" class="ame-row-bottom">
+                <span class="ame-meta">{{ match.date }} · ¥{{ formatMoney(match.amount) }} · {{ match.method || '方式未填' }}</span>
+                <button v-if="!readOnly" type="button" class="ame-act is-ghost" :disabled="Boolean(missingEntryBusyId)"
+                        @click="handleRecord(item, match)">关联这笔</button>
+              </div>
+            </details>
             <div class="ame-row-bottom">
               <span class="ame-meta">
                 {{ item.customer }} · {{ item.date }}<template v-if="item.method"> · {{ item.method }}</template><template v-if="item.ledgerStatus === 'ARCHIVED'"> · 已归档</template>
               </span>
               <template v-if="!readOnly">
                 <button
+                  v-if="!item.requiresReconciliation"
                   type="button"
                   class="ame-act is-ghost"
                   :disabled="Boolean(missingEntryBusyId)"
@@ -124,7 +133,9 @@ onBeforeUnmount(() => {
                   class="ame-act"
                   :disabled="Boolean(missingEntryBusyId)"
                   @click="handleRecord(item)"
-                >去补记</button>
+                >{{ item.account ? '去核对' : '去补记' }}</button>
+                <RouterLink v-if="item.account" class="ame-act is-ghost"
+                            :to="{ path: '/debt/ledger', query: { focus: item.ledgerId, tx: item.transactionId } }">查看账本</RouterLink>
               </template>
             </div>
           </article>

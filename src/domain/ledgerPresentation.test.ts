@@ -5,6 +5,7 @@ import type { DebtTransaction } from '../types'
 // Case 1: Normal DEBT transaction displays orderNo or '欠款记录'
 const debtTx1: DebtTransaction = {
   id: 1,
+  version: 1,
   ledgerId: 10,
   type: 'DEBT',
   amount: 500,
@@ -17,6 +18,7 @@ assert.equal(isDepositDeductionTx(debtTx1), false)
 
 const debtTx2: DebtTransaction = {
   id: 2,
+  version: 1,
   ledgerId: 10,
   type: 'DEBT',
   amount: 200,
@@ -28,6 +30,7 @@ assert.equal(debtTransactionMetaText(debtTx2), '欠款记录')
 // Case 2: Normal PAYMENT transaction displays payment method or '收款记录'
 const paymentTx1: DebtTransaction = {
   id: 3,
+  version: 1,
   ledgerId: 10,
   type: 'PAYMENT',
   amount: 300,
@@ -40,6 +43,7 @@ assert.equal(isDepositDeductionTx(paymentTx1), false)
 
 const paymentTx2: DebtTransaction = {
   id: 4,
+  version: 1,
   ledgerId: 10,
   type: 'PAYMENT',
   amount: 100,
@@ -51,6 +55,7 @@ assert.equal(debtTransactionMetaText(paymentTx2), '收款记录')
 // Case 3: Deposit deduction PAYMENT transaction (with depositId or depositOrderNo) displays '定金抵扣'
 const depositDeductionTx1: DebtTransaction = {
   id: 5,
+  version: 1,
   ledgerId: 10,
   type: 'PAYMENT',
   amount: 200,
@@ -66,6 +71,7 @@ assert.equal(debtTransactionMetaText(depositDeductionTx1), '定金抵扣')
 
 const depositDeductionTx2: DebtTransaction = {
   id: 6,
+  version: 1,
   ledgerId: 10,
   type: 'PAYMENT',
   amount: 100,

@@ -210,6 +210,7 @@ export function mapSavedRows(saved: AccountEntry[]): EntryRow[] {
     paymentMethod: row.paymentMethod,
     depositId: row.depositId ?? extractDepositId(row.remark),
     debtLedgerId: row.debtLedgerId ?? null,
+    linkedDebtTransactionId: row.linkedDebtTransactionId,
     orderAmount: null,
     settlementDepositId: null,
     depositDeduction: 0,

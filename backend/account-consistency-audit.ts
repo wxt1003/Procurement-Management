@@ -6,6 +6,8 @@ import {
   formatAccountConsistencyReportMarkdown,
 } from './account-consistency-report'
 import { openAppDatabase } from './db'
+import { getSetting, parseJsonObject } from './db/core'
+import { DEBT_RECEIPT_MIGRATION_REPORT_SETTING, previewDebtReceiptMigration } from './db/money/debtReceiptMigration'
 
 async function main() {
   const sourcePath = path.resolve(process.argv[2] || 'procurement.db')
@@ -24,7 +26,10 @@ async function main() {
 
   const copy = openAppDatabase(copyPath)
   try {
-    const report = buildAccountConsistencyReport(copy, { sourceDatabase: sourcePath })
+    const savedReceiptMigration = getSetting(copy, DEBT_RECEIPT_MIGRATION_REPORT_SETTING)
+    const debtReceiptMigration = savedReceiptMigration
+      ? parseJsonObject(savedReceiptMigration) : previewDebtReceiptMigration(copy)
+    const report = { ...buildAccountConsistencyReport(copy, { sourceDatabase: sourcePath }), debtReceiptMigration }
     fs.mkdirSync(path.dirname(reportJsonPath), { recursive: true })
     fs.writeFileSync(reportJsonPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8')
     fs.writeFileSync(reportMarkdownPath, formatAccountConsistencyReportMarkdown(report), 'utf8')
@@ -34,6 +39,7 @@ async function main() {
       reportMarkdownPath,
       summary: report.summary,
       consistency: report.consistency,
+      debtReceiptMigration,
     }, null, 2))
     if (report.summary.deterministicIssueCount > 0) process.exitCode = 2
   } finally {

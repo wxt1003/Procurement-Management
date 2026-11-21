@@ -10,6 +10,7 @@ export interface PersistedDataChangeEvent {
   affectedDates: string[]
   accountSyncKeys: string[]
   depositIds: number[]
+  receiptLedgerIds?: number[]
   sourceClientId: string
   changedAt: string
 }
@@ -180,13 +181,14 @@ export function appendDataChangeEvent(
   const changedAt = new Date().toISOString()
   const result = db.prepare(`
     INSERT INTO data_change_events(
-      topics_json, affected_dates_json, account_sync_keys_json, deposit_ids_json, source_client_id, changed_at
-    ) VALUES (?, ?, ?, ?, ?, ?)
+      topics_json, affected_dates_json, account_sync_keys_json, deposit_ids_json, receipt_ledger_ids_json, source_client_id, changed_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(
     JSON.stringify(Array.from(new Set(input.topics))),
     JSON.stringify(Array.from(new Set(input.affectedDates))),
     JSON.stringify(Array.from(new Set(input.accountSyncKeys))),
     JSON.stringify(Array.from(new Set(input.depositIds))),
+    JSON.stringify(Array.from(new Set(input.receiptLedgerIds ?? []))),
     input.sourceClientId,
     changedAt,
   )
@@ -221,6 +223,7 @@ export function rowToDataChangeEvent(row: Record<string, unknown>): PersistedDat
     affectedDates: parseJsonArray(row.affected_dates_json).map(String),
     accountSyncKeys: parseJsonArray(row.account_sync_keys_json).map(String),
     depositIds: parseJsonArray(row.deposit_ids_json).map(Number).filter(value => Number.isSafeInteger(value) && value > 0),
+    receiptLedgerIds: parseJsonArray(row.receipt_ledger_ids_json).map(Number).filter(value => Number.isSafeInteger(value) && value > 0),
     sourceClientId: String(row.source_client_id ?? ''),
     changedAt: String(row.changed_at ?? ''),
   }

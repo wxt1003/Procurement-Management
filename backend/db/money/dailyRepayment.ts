@@ -1,5 +1,5 @@
 import { type AppDatabase, centsToMoney } from '../core'
-import { ACCOUNT_ENTRY_DEBT_SOURCE, ACCOUNT_PAYMENT_REMINDER_SOURCE, WRITE_OFF_LIKE_METHOD_KEYWORDS } from './debt'
+import { ACCOUNT_ENTRY_DEBT_SOURCE, DEBT_RECEIPT_ACCOUNT_KEY_SQL, DEBT_RECEIPT_CASH_SQL, WRITE_OFF_LIKE_METHOD_KEYWORDS } from './debt'
 
 export interface DailyRepaymentDifference {
   key: string
@@ -40,19 +40,17 @@ interface AccountRow {
 }
 interface PaymentRow {
   id: number; date: string; ledger_id: number; amount_cents: number; method: string | null
-  source_type: string; source_key: string; address: string; customer: string; reviewed_at: string
+  account_key: string; receipt_review_key: string; address: string; customer: string; reviewed_at: string
 }
 
 const DEPOSIT_PAYMENT = `(t.deposit_id IS NOT NULL OR COALESCE(t.method, '') LIKE '%定金%'
+  OR COALESCE(t.deposit_order_no, '') <> ''
   OR (t.source_type = '${ACCOUNT_ENTRY_DEBT_SOURCE}' AND t.source_key LIKE '%:deposit'))`
 const WRITE_OFF_PAYMENT = `(${WRITE_OFF_LIKE_METHOD_KEYWORDS.map(word => `COALESCE(t.method, '') LIKE '%${word}%'`).join(' OR ')}
   OR (t.source_type = '${ACCOUNT_ENTRY_DEBT_SOURCE}' AND t.source_key LIKE '%:writeoff'))`
 
 // 现金回款仍按流水与账本核对；定金抵扣和减免直接取账本，不要求补资金流水。
-const CASH_PAYMENT = `t.type = 'PAYMENT' AND COALESCE(t.deleted_at, '') = '' AND t.amount_cents > 0
-  AND NOT ${DEPOSIT_PAYMENT} AND NOT ${WRITE_OFF_PAYMENT}`
-const LINK = `t.source_type IN ('${ACCOUNT_ENTRY_DEBT_SOURCE}', '${ACCOUNT_PAYMENT_REMINDER_SOURCE}')
-  AND t.source_key = a.sync_key AND COALESCE(a.sync_key, '') <> ''`
+const LINK = `(${DEBT_RECEIPT_ACCOUNT_KEY_SQL}) = a.sync_key AND COALESCE(a.sync_key, '') <> ''`
 const sum = (rows: Array<{ amount_cents: number }>) => rows.reduce((total, row) => total + row.amount_cents, 0)
 const join = (values: Array<string | null>) => [...new Set(values.map(value => String(value ?? '').trim()))].join('、')
 
@@ -66,27 +64,28 @@ export function getDailyRepayment(db: AppDatabase, date: string) {
     LEFT JOIN debt_ledgers l ON l.id = a.debt_ledger_id
     LEFT JOIN debt_customers c ON c.id = l.customer_id
     WHERE a.entry_type = '欠款入账' AND (a.date = ? OR EXISTS (
-      SELECT 1 FROM debt_transactions t WHERE ${CASH_PAYMENT} AND t.date = ? AND ${LINK}
+      SELECT 1 FROM debt_transactions t WHERE ${DEBT_RECEIPT_CASH_SQL} AND t.date = ? AND ${LINK}
     ))
     ORDER BY a.date, a.sort_order, a.id
   `).all(date, date) as AccountRow[]
   const payments = db.prepare(`
-    SELECT t.id, t.date, t.ledger_id, t.amount_cents, t.method, t.source_type, t.source_key,
+    SELECT t.id, t.date, t.ledger_id, t.amount_cents, t.method, t.receipt_review_key,
+           (${DEBT_RECEIPT_ACCOUNT_KEY_SQL}) AS account_key,
            t.reviewed_at, l.address, c.name AS customer
     FROM debt_transactions t
     LEFT JOIN debt_ledgers l ON l.id = t.ledger_id
     LEFT JOIN debt_customers c ON c.id = l.customer_id
-    WHERE ${CASH_PAYMENT} AND (t.date = ? OR EXISTS (
+    WHERE ${DEBT_RECEIPT_CASH_SQL} AND (t.date = ? OR EXISTS (
       SELECT 1 FROM account_entries a WHERE a.entry_type = '欠款入账' AND a.date = ? AND ${LINK}
     ))
     ORDER BY t.date, t.id
   `).all(date, date) as PaymentRow[]
   const bySource = new Map<string, PaymentRow[]>()
   for (const payment of payments) {
-    if (![ACCOUNT_ENTRY_DEBT_SOURCE, ACCOUNT_PAYMENT_REMINDER_SOURCE].includes(payment.source_type) || !payment.source_key) continue
-    const group = bySource.get(payment.source_key) ?? []
+    if (!payment.account_key) continue
+    const group = bySource.get(payment.account_key) ?? []
     group.push(payment)
-    bySource.set(payment.source_key, group)
+    bySource.set(payment.account_key, group)
   }
 
   const reconciliation: DailyRepaymentReconciliation = {
@@ -105,6 +104,7 @@ export function getDailyRepayment(db: AppDatabase, date: string) {
     linked.forEach(payment => usedPayments.add(payment.id))
     const reasons: string[] = []
     if (linked.length) {
+      if (linked.some(payment => payment.receipt_review_key)) reasons.push('历史关联待核对')
       if (sum(linked) !== account.amount_cents) reasons.push('金额不一致')
       if (linked.some(payment => payment.date !== account.date)) reasons.push('日期不一致')
       if (linked.some(payment => payment.ledger_id !== account.debt_ledger_id)) reasons.push(`地址不一致（账本：${join(linked.map(payment => payment.address))}）`)

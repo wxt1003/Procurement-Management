@@ -143,6 +143,7 @@ export interface AccountEntry {
   paymentMethod: string
   depositId?: number | null
   debtLedgerId?: number | null
+  linkedDebtTransactionId?: number
   orderAmount?: number | null
   settlementDepositId?: number | null
   depositDeduction?: number
@@ -218,6 +219,8 @@ export interface DebtDashboardStats {
   monthDebtCount: number
   monthPayment: number
   monthPaymentCount: number
+  monthAccountReceipt: number
+  monthAccountReceiptCount: number
   /** 本月减免，不算回款 */
   monthWriteOff: number
   monthWriteOffCount: number
@@ -228,6 +231,7 @@ export interface AccountPaymentReminder {
   action: 'CREATE_PAYMENT' | 'DELETE_PAYMENT'
   accountEntryId?: number
   transactionId?: number
+  version?: number
   syncKey: string
   date: string
   ledgerId: number
@@ -237,25 +241,28 @@ export interface AccountPaymentReminder {
   paymentMethod: string
   remark: string
   ledgerStatus: LedgerStatus
-  /** 非空 = 用户确认「账本里已经记过了」，不再计入角标与横幅 */
+  /** 非空表示用户确认忽略此提醒 */
   ignoredAt?: string
-  /** 账本里疑似就是这笔的那条收款（同金额、±7 天、未被关联）——给用户判断用 */
-  likelyMatch?: AccountPaymentLikelyMatch
+  /** 用户可核对的同地址、同金额历史收款 */
+  ledgerMatches?: AccountPaymentLedgerMatch[]
 }
 
-export interface AccountPaymentLikelyMatch {
+export interface AccountPaymentLedgerMatch {
   transactionId: number
+  version: number
+  amount: number
+  ledgerAddress: string
+  previousLink: boolean
   date: string
   paymentMethod: string
   remark: string
 }
 
-export type AccountPaymentReminderResolution = 'LINKED' | 'IGNORED' | 'ALREADY_LINKED'
+export type AccountPaymentReminderResolution = 'IGNORED' | 'ALREADY_LINKED'
 
 export interface AccountPaymentReminderIgnoreResult {
   resolution: AccountPaymentReminderResolution
   syncKey: string
-  match?: AccountPaymentLikelyMatch
 }
 
 export type DepositStatus = 'PENDING_DEDUCTION' | 'PARTIALLY_DEDUCTED' | 'DEDUCTED' | 'REFUNDED'
@@ -2133,6 +2140,7 @@ export interface Ledger {
 export interface DebtTransaction {
   id: number | string
   ledgerId: number
+  version: number
   type: DebtTxType
   amount: number
   date: string
@@ -2146,6 +2154,7 @@ export interface DebtTransaction {
   depositRemainingAmount?: number
   sourceType?: string
   sourceKey?: string
+  requiresReceiptReconciliation?: boolean
   remark?: string
   balance: number
   createdAt?: string
@@ -2153,6 +2162,7 @@ export interface DebtTransaction {
   writeOffReason?: string
   /** 退货冲减对不上销售退货单、或减免超过审核金额，等「复核地址账本」的人放行 */
   needsReview?: boolean
+  reviewVersion?: string
   /** 收款在每日流水里找不到对应的欠款入账、也没被忽略：每日流水页会提醒补记 */
   missingAccountEntry?: boolean
   reviewedAt?: string
@@ -2163,6 +2173,7 @@ export interface DebtTransaction {
 /** 待复核的账本流水（跨地址，含已归档地址） */
 export interface PendingDebtReview {
   transactionId: number
+  reviewVersion: string
   ledgerId: number
   ledgerAddress: string
   ledgerStatus: LedgerStatus
@@ -2180,6 +2191,7 @@ export interface PendingDebtReview {
 /** 账本记了收款、每日流水里找不到对应「欠款入账」的（跨地址，含已归档地址） */
 export interface MissingAccountEntry {
   transactionId: number
+  version: number
   ledgerId: number
   ledgerAddress: string
   ledgerStatus: LedgerStatus
@@ -2189,10 +2201,22 @@ export interface MissingAccountEntry {
   method: string
   remark: string
   createdAt: string
+  requiresReconciliation?: boolean
+  account?: DebtReceiptAccountMatch
+  accountMatches?: DebtReceiptAccountMatch[]
   /** 以下只有已忽略的才有 */
   ignoredAt?: string
   ignoredBy?: string
   ignoreNote?: string
+}
+
+export interface DebtReceiptAccountMatch {
+  syncKey: string
+  version: number
+  date: string
+  amount: number
+  method: string
+  ledgerAddress: string
 }
 
 export interface MissingAccountEntries {
@@ -2235,7 +2259,10 @@ export interface CustomerProfileDto {
 }
 export interface CustomerProfileResult { customer: Customer; ledger: Ledger | null }
 export type CreateLedgerDto   = Omit<Ledger,  'id' | 'total' | 'txCount' | 'status' | 'lastTx' | 'createdAt' | 'customer' | 'customerStatus' | 'type' | 'phone'> & { customerId: number }
-export type CreateDebtTxDto   = Omit<DebtTransaction, 'id' | 'balance' | 'createdAt'> & {
+export type CreateDebtTxDto   = Omit<DebtTransaction, 'id' | 'version' | 'balance' | 'createdAt' | 'reviewVersion'> & {
+  commandId?: string
+  expectedVersion?: number
+  expectedAccountVersion?: number
   /** 记收款时把没收齐的部分一并减免：后端同一事务里再存一条减免流水（日期、备注跟收款） */
   writeOff?: { amount: number; reason: string }
 }

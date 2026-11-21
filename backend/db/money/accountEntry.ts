@@ -18,6 +18,7 @@ import type { AppDatabase } from '../core'
 import { expenseSubtypeOf, EXPENSE_SUBTYPES, normalizeTrackingNumber, trackingNumberIssue, formatTrackingSubject } from '../../../src/domain/accountExpense'
 import { readPurchaseItems, readTrackingNumbers } from './accountExpenses'
 import { purchasePaymentItemKey } from '../../../src/domain/accountExpense'
+import { LINKED_DEBT_RECEIPT_SOURCE } from './debt'
 import type { OrderPaymentBaseline } from './purchaseOrderPayments'
 
 export interface NormalizedPurchaseItem {
@@ -42,6 +43,11 @@ export function rowToAccountEntry(row: Record<string, unknown>, db?: AppDatabase
     ? readPurchaseItems(db, Number(row.id))
     : []
   const legacyPurchaseId = Number(row.purchase_record_id) || null
+  const linkedDebtReceipt = db && row.entry_type === '欠款入账' && debtLedgerId
+    ? db.prepare(`
+        SELECT id FROM debt_transactions WHERE source_type = ? AND source_key = ? AND deleted_at = ''
+      `).get(LINKED_DEBT_RECEIPT_SOURCE, row.sync_key) as { id: number } | undefined
+    : undefined
   const purchaseRecordId = purchaseItems.length === 1
     ? purchaseItems[0].purchaseRecordId || null
     : purchaseItems.length > 1
@@ -63,6 +69,7 @@ export function rowToAccountEntry(row: Record<string, unknown>, db?: AppDatabase
     paymentMethod: String(row.payment_method ?? ''),
     depositId: Number.isFinite(depositId) && depositId > 0 ? depositId : null,
     debtLedgerId: Number.isFinite(debtLedgerId) && debtLedgerId > 0 ? debtLedgerId : null,
+    ...(linkedDebtReceipt ? { linkedDebtTransactionId: linkedDebtReceipt.id } : {}),
     orderAmount: orderAmountCents != null && Number.isSafeInteger(orderAmountCents) && orderAmountCents > 0
       ? centsToMoney(orderAmountCents)
       : null,

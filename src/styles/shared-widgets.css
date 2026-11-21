@@ -12,6 +12,28 @@
  * 并且都带页面根类名前缀（.purchase-page / .account-page），不再影响别的页面。
  */
 
+.ledger-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--fui-info-stroke, #B8D9F8);
+  border-radius: var(--fui-radius-full, 9999px);
+  background: var(--fui-info-bg, #EFF6FC);
+  color: var(--fui-info-fg, #0F6CBD);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+a.ledger-sync-badge {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* ── 搬自 purchase-workspace.css ── */
 
 .tnum, .money {

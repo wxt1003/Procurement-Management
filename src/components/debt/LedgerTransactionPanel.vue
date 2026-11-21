@@ -13,7 +13,10 @@ const {
   exportCurrentLedgerStatement,
   statementLoading,
   canReviewDebt,
+  canEditLedgerTransaction,
+  canDeleteLedgerTransaction,
   openReviewDialog,
+  focusedTxId,
 } = useLedgerWorkspace()
 
 /** 退货冲减对不上退货单、减免超过审核金额会待复核；收款对不上每日流水的在每日流水页提醒 */
@@ -67,8 +70,9 @@ function reviewedHint(tx: DebtTransaction) {
           <div
             v-for="tx in g.items"
             :key="tx.id"
+            :id="`debt-tx-${tx.id}`"
             class="ip-tx"
-            :class="tx.type === 'DEBT' ? 'tx-debt' : 'tx-paid'"
+            :class="[tx.type === 'DEBT' ? 'tx-debt' : 'tx-paid', { 'tx-focused': focusedTxId === tx.id }]"
           >
             <div class="tx-time">
               <span class="tx-date">{{ tx.date.slice(5) }}</span>
@@ -79,8 +83,12 @@ function reviewedHint(tx: DebtTransaction) {
                 <div class="tx-line">
                   <span class="tx-meta">{{ debtTransactionMetaText(tx) }}</span>
                   <span class="tx-type" :class="{ 'tx-type--writeoff': tx.type === 'WRITE_OFF' }">{{ debtTxTypeLabel(tx) }}</span>
-                  <span v-if="tx.sourceType === 'ACCOUNT_ENTRY'" class="tx-sync-source">资金流水同步</span>
-                  <span v-else-if="tx.sourceType === 'ACCOUNT_PAYMENT_REMINDER'" class="tx-sync-source">流水记录同步</span>
+                  <span v-if="tx.requiresReceiptReconciliation" class="ledger-sync-badge">收款待核对</span>
+                  <span v-if="tx.sourceType === 'ACCOUNT_ENTRY'" class="ledger-sync-badge">资金流水同步</span>
+                  <span v-else-if="tx.sourceType === 'ACCOUNT_PAYMENT_REMINDER'" class="ledger-sync-badge">流水记录同步</span>
+                  <RouterLink v-else-if="tx.sourceType === 'LINKED_DEBT_RECEIPT' && tx.sourceKey"
+                              class="ledger-sync-badge"
+                              :to="{ path: '/account', query: { date: tx.date, receipt: tx.sourceKey } }">查看关联流水</RouterLink>
                   <!-- 退货冲减对不上退货单：所有人都看得见，只有复核权限的人点得动 -->
                   <button
                     v-if="tx.needsReview && canReviewDebt"
@@ -109,11 +117,11 @@ function reviewedHint(tx: DebtTransaction) {
                   <span class="tx-amount num" :class="debtTransactionAmountClass(tx)">{{ debtTransactionAmountText(tx) }}</span>
                   <span class="tx-balance">{{ tx.balance < 0 ? '结余 ¥' + Math.abs(tx.balance).toLocaleString() : '余额 ¥' + tx.balance.toLocaleString() }}</span>
                 </div>
-                <div v-if="inlineLedger!.status === 'ACTIVE' && tx.sourceType !== 'ACCOUNT_ENTRY'" class="tx-actions">
-                  <button type="button" class="tx-action" title="编辑" aria-label="编辑流水" @click="openEditTx(tx)">
+                <div v-if="canEditLedgerTransaction(tx) || canDeleteLedgerTransaction(tx)" class="tx-actions">
+                  <button v-if="canEditLedgerTransaction(tx)" type="button" class="tx-action" title="编辑" aria-label="编辑流水" @click="openEditTx(tx)">
                     <FluentIcon name="edit" :size="14" aria-hidden="true" />
                   </button>
-                  <button type="button" class="tx-action danger" title="删除" aria-label="删除流水" @click="onDeleteTx(tx)">
+                  <button v-if="canDeleteLedgerTransaction(tx)" type="button" class="tx-action danger" title="删除" aria-label="删除流水" @click="onDeleteTx(tx)">
                     <FluentIcon name="delete" :size="14" aria-hidden="true" />
                   </button>
                 </div>
@@ -432,6 +440,11 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
   background: var(--fui-neutral-hover);
 }
 
+.tx-focused .tx-content {
+  outline: 2px solid var(--fui-brand-fg, #0f6cbd);
+  outline-offset: -2px;
+}
+
 .ip-tx:hover .tx-content::before {
   opacity: 1;
   transform: scaleY(1);
@@ -510,23 +523,6 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
   color: var(--fui-warning-fg);
   background: var(--fui-warning-bg);
   border-color: var(--fui-warning-stroke);
-}
-
-.tx-sync-source {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 18px;
-  padding: 0 6px;
-  border: 1px solid var(--fui-info-stroke, #B8D9F8);
-  border-radius: var(--fui-radius-full, 9999px);
-  background: var(--fui-info-bg, #EFF6FC);
-  color: var(--fui-info-fg, #0F6CBD);
-  font-size: var(--fui-fs-xs);
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  flex-shrink: 0;
 }
 
 .tx-sub {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 地址账本的四张指标卡：待收总欠款 / 本月新增欠款 / 本月已收货款 / 欠款客户排行。
+ * 地址账本的四张指标卡：待收总欠款 / 本月新增欠款 / 本月欠款到账 / 欠款客户排行。
  * 2026-10-16 改成和进货管理、每日流水同一套卡片（common/metric-cards.css）：
  * 欠款数字固定红、收款固定绿；占比条统一品牌色，含义写在标签右侧。
  */
@@ -12,8 +12,9 @@ const props = withDefaults(
     totalReceivable: number
     monthDebt?: number
     monthDebtCount?: number
-    monthPayment?: number
-    monthPaymentCount?: number
+    monthLedgerReduction?: number
+    monthAccountReceipt?: number
+    monthAccountReceiptCount?: number
     topCustomers?: DebtCustomerRank[]
     debtLedgerCount?: number
     activeLedgerCount?: number
@@ -22,8 +23,9 @@ const props = withDefaults(
   {
     monthDebt: 0,
     monthDebtCount: 0,
-    monthPayment: 0,
-    monthPaymentCount: 0,
+    monthLedgerReduction: 0,
+    monthAccountReceipt: 0,
+    monthAccountReceiptCount: 0,
     topCustomers: () => [],
     debtLedgerCount: 0,
     activeLedgerCount: 0,
@@ -49,13 +51,6 @@ const monthDebtShare = computed(() => {
   if (props.totalReceivable <= 0) return 0
   return Math.min(100, Math.round((props.monthDebt / props.totalReceivable) * 100))
 })
-
-// 回款率 = 本月收款 ÷ 本月新增欠款；本月没有新欠款时收的都是旧账，比例没意义
-const paymentRate = computed(() => {
-  if (props.monthDebt <= 0) return 0
-  return Math.min(100, Math.round((props.monthPayment / props.monthDebt) * 100))
-})
-const paymentRateNote = computed(() => (props.monthDebt > 0 ? `回款率 ${paymentRate.value}%` : '本月无新增欠款'))
 
 // 欠款客户排行 Top 3，条子按和第一名相比的长短
 const customerRanking = computed(() => {
@@ -95,14 +90,11 @@ const customerRanking = computed(() => {
     </div>
 
     <div class="pk-card">
-      <div class="pk-label"><span>本月已收货款</span><span class="pk-label-note">{{ paymentRateNote }}</span></div>
-      <div class="pk-value is-success" :class="{ 'is-long': isLong(yuan(monthPayment)) }">{{ yuan(monthPayment) }}</div>
+      <div class="pk-label"><span>本月欠款到账</span><span class="pk-label-note">每日流水</span></div>
+      <div class="pk-value is-success" :class="{ 'is-long': isLong(yuan(monthAccountReceipt)) }">{{ yuan(monthAccountReceipt) }}</div>
       <div class="pk-line">
-        <span>本月 <strong>{{ monthPaymentCount }}</strong> 笔收款</span>
-        <span>资金流水入账</span>
-      </div>
-      <div class="pk-bar" role="progressbar" :aria-valuenow="paymentRate" aria-valuemin="0" aria-valuemax="100" aria-label="回款率：本月收款占本月新增欠款比例">
-        <i :style="{ width: `${paymentRate}%` }" />
+        <span><strong>{{ monthAccountReceiptCount }}</strong> 笔到账</span>
+        <span title="账本收款、定金抵扣及减免">账本冲减 <strong>{{ yuan(monthLedgerReduction) }}</strong></span>
       </div>
     </div>
 

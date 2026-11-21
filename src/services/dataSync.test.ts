@@ -48,7 +48,7 @@ async function main() {
     EventSource: FakeEventSource,
   })
 
-  const { API_CLIENT_ID, ApiError, apiGet, getApiClientDiagnostics } = await import('./api')
+  const { API_CLIENT_ID, ApiError, apiGet, apiPost, getApiClientDiagnostics } = await import('./api')
   const { dataSyncState, stopDataSync, subscribeDataChanges } = await import('./dataSync')
   const received: Array<{ topics: string[], revision: number }> = []
   const unsubscribe = subscribeDataChanges(['account'], event => {
@@ -108,6 +108,19 @@ async function main() {
   assert.equal(storage.getItem('procurement:data-sync-sequence'), '0')
 
   const originalFetch = globalThis.fetch
+  const localEvents: Array<{ affectedDates?: string[]; receiptLedgerIds?: number[] }> = []
+  const unsubscribeLocal = subscribeDataChanges(['debt-ledgers'], event => localEvents.push(event))
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    ok: true, data: {
+      receiptChange: { ledgerIds: [5], affectedDates: ['2026-11-20', '2026-11-21'], accountSyncKeys: ['receipt-test'] },
+    },
+  }))) as typeof fetch
+  await apiPost('/api/debt/transactions', { type: 'PAYMENT' })
+  assert.deepEqual(localEvents.at(-1)?.affectedDates, ['2026-11-20', '2026-11-21'])
+  assert.deepEqual(localEvents.at(-1)?.receiptLedgerIds, [5])
+  assert.equal(storage.getItem('procurement:data-sync-sequence'), '0', '本机回执刷新不推进 SSE 序号')
+  unsubscribeLocal()
+
   globalThis.fetch = (() => Promise.reject(new TypeError('模拟断网'))) as typeof fetch
   await assert.rejects(
     () => apiGet('/api/unreachable'),

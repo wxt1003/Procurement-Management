@@ -1,4 +1,5 @@
 /** 资金：每日流水、定金、客户档案 / 地址账本 / 欠款流水、付款提醒、期初余额 */
+import type { IncomingMessage } from 'node:http'
 import {
   PERMISSION_KEYS,
   assertPermission, currentUserId, getPurchasePaymentCandidates, getLogisticsPayments, saveAccountPurchasePayments,
@@ -58,6 +59,38 @@ import { readPurchaseFilters } from '../requestFilters'
 import { readDepositFilters } from '../requestFilters'
 import { createRequestValidationError, setMutationMetadata, type ApiContext } from '../apiContext'
 import type { RouteDef } from '../router'
+import type { DebtTransactionInput } from '../models'
+import { requireCommandId, requirePositiveVersion, type AppDatabase } from '../db/core'
+import { accountCommandHash, readAccountCommandReceipt, writeAccountCommandReceipt } from '../db/money/account'
+import { LINKED_DEBT_RECEIPT_SOURCE, linkExistingDebtReceipt, recordAccountForDebtReceipt } from '../db/money/debt'
+
+function saveDebtCommand<T>(
+  db: AppDatabase,
+  userId: number,
+  data: (DebtTransactionInput & { commandId?: unknown; syncKey?: unknown }) | null,
+  target: {
+    action: 'DEBT_CREATE' | 'DEBT_UPDATE' | 'DEBT_DELETE' | 'DEBT_RECEIPT_LINK' | 'DEBT_RECEIPT_SUPPLEMENT'
+    txId?: number; ledgerId?: number; orphanedAccountSource?: boolean
+  },
+  save: (input: DebtTransactionInput & { syncKey?: unknown }) => T,
+) {
+  const { commandId: rawCommandId, ...input } = data ?? {}
+  // 旧客户端、销售单记账入口仍可不带命令标识。
+  if (rawCommandId === undefined && target.action === 'DEBT_CREATE' && String(input.type ?? '').trim() !== 'PAYMENT') {
+    return { saved: save(input), commandId: undefined, replayed: false }
+  }
+  const commandId = requireCommandId(rawCommandId)
+  const requestHash = accountCommandHash(target.action === 'DEBT_DELETE'
+    ? { target, userId, input }
+    : { commandType: target.action, userId, txId: target.txId ?? null, input })
+  return db.transaction(() => {
+    const receipt = readAccountCommandReceipt(db, commandId, requestHash)
+    if (receipt) return { saved: receipt.saved as T, commandId, replayed: true }
+    const saved = save(input)
+    writeAccountCommandReceipt(db, commandId, target.action, requestHash, { saved })
+    return { saved, commandId, replayed: false }
+  })()
+}
 
 function accountSaveHooks(context: ApiContext, commandId: unknown, date: unknown) {
   return context.testHooks?.beforeAccountSaveCommit
@@ -79,6 +112,21 @@ function accountSaveHooks(context: ApiContext, commandId: unknown, date: unknown
 const ACCOUNT_EDIT = { permission: PERMISSION_KEYS.ACCOUNT_EDIT }
 /** 复核账本里对不上资金流水的收款 / 退货冲减。删除、改小欠款也要它，在 db 层按改动内容判断 */
 const DEBT_REVIEW = { permission: PERMISSION_KEYS.DEBT_REVIEW }
+
+function receiptChange(ledgerIds: number[], date: string, syncKey?: string, previousDate?: string) {
+  return {
+    ledgerIds,
+    affectedDates: [...new Set([date, previousDate ?? date])],
+    accountSyncKeys: syncKey ? [syncKey] : [],
+  }
+}
+
+function setReceiptChange(req: IncomingMessage, change?: ReturnType<typeof receiptChange>) {
+  if (change?.ledgerIds.length) setMutationMetadata(req, {
+    receiptLedgerIds: change.ledgerIds, affectedDates: change.affectedDates, accountSyncKeys: change.accountSyncKeys,
+  })
+  return change
+}
 
 export const financeRoutes: RouteDef[] = [
   /* ── 期初余额 ── */
@@ -175,6 +223,7 @@ export const financeRoutes: RouteDef[] = [
       )
       setMutationMetadata(req, {
         suppressChangeEvent: saved.idempotentReplay === true,
+        receiptLedgerIds: saved.receiptChange?.ledgerIds,
         // 删了销售单收款流水时，同一张单别的日期的收款流水也会一起删
         affectedDates: [String(data?.date ?? ''), ...(saved.salesReverted?.dates ?? [])].filter(Boolean),
         accountSyncKeys: Array.isArray(data?.entries)
@@ -220,6 +269,7 @@ export const financeRoutes: RouteDef[] = [
       )
       setMutationMetadata(req, {
         suppressChangeEvent: saved.idempotentReplay === true,
+        receiptLedgerIds: saved.receiptChange?.ledgerIds,
         affectedDates: [String(data?.date ?? '')].filter(Boolean),
         accountSyncKeys: [syncKey].filter(Boolean),
         depositIds: saved.affectedDeposits.map((deposit: { id: number }) => deposit.id),
@@ -243,6 +293,7 @@ export const financeRoutes: RouteDef[] = [
       )
       setMutationMetadata(req, {
         suppressChangeEvent: saved.idempotentReplay === true,
+        receiptLedgerIds: saved.receiptChange?.ledgerIds,
         affectedDates: [saved.date, ...(saved.salesReverted?.dates ?? [])],
         accountSyncKeys: [syncKey].filter(Boolean),
         depositIds: saved.affectedDeposits.map((deposit: { id: number }) => deposit.id),
@@ -254,19 +305,45 @@ export const financeRoutes: RouteDef[] = [
   /* ── 付款提醒 ── */
   { method: 'GET', path: '/api/debt/payment-reminders', auth: 'user', handler: ({ db }) => getAccountPaymentReminders(db) },
   {
-    method: 'POST', path: '/api/debt/payment-reminders/ignore', auth: 'user',
+    method: 'POST', path: '/api/debt/payment-reminders/link', auth: ACCOUNT_EDIT,
+    handler: async ({ body, db, req, user }) => {
+      const data = await body()
+      const txId = Number(data?.transactionId || 0)
+      const { saved, commandId, replayed } = saveDebtCommand(db, user.id, data, { action: 'DEBT_RECEIPT_LINK', txId }, input =>
+        linkExistingDebtReceipt(db, input.syncKey, txId, requirePositiveVersion(input.expectedVersion, '账本流水版本'),
+          requirePositiveVersion(input.expectedAccountVersion, '每日流水版本')),
+      )
+      setMutationMetadata(req, { commandId, suppressChangeEvent: replayed })
+      const { receiptLedgerIds, receiptPreviousDate, ...transaction } = saved
+      return { ...transaction, receiptChange: setReceiptChange(req,
+        receiptChange(receiptLedgerIds, saved.date, saved.sourceKey, receiptPreviousDate)) }
+    },
+  },
+  {
+    method: 'POST', path: '/api/debt/payment-reminders/ignore', auth: ACCOUNT_EDIT,
     handler: async ({ body, db }) => {
       const data = await body() as { syncKey?: unknown, force?: unknown }
       return ignoreAccountPaymentReminder(db, data?.syncKey, data?.force)
     },
   },
   {
-    method: 'POST', path: '/api/debt/payment-reminders/restore', auth: 'user',
+    method: 'POST', path: '/api/debt/payment-reminders/restore', auth: ACCOUNT_EDIT,
     handler: async ({ body, db }) => restoreAccountPaymentReminder(db, (await body() as { syncKey?: unknown })?.syncKey),
   },
 
   /* ── 账本收款在每日流水里没有记录（每日流水页横幅 / 通知）：谁都能看，忽略要能编辑每日流水 ── */
   { method: 'GET', path: '/api/debt/missing-account-entries', auth: 'user', handler: ({ db }) => getMissingAccountEntries(db) },
+  {
+    method: 'POST', path: '/api/debt/transactions/:id/record-account', auth: ACCOUNT_EDIT,
+    handler: async ({ body, db, id, req, user }) => {
+      const txId = id()
+      const { saved, commandId, replayed } = saveDebtCommand(db, user.id, await body(), { action: 'DEBT_RECEIPT_SUPPLEMENT', txId }, input =>
+        recordAccountForDebtReceipt(db, txId, requirePositiveVersion(input.expectedVersion, '账本流水版本')),
+      )
+      setMutationMetadata(req, { commandId, suppressChangeEvent: replayed })
+      return { ...saved, receiptChange: setReceiptChange(req, receiptChange([saved.ledgerId], saved.date, saved.sourceKey)) }
+    },
+  },
   {
     method: 'POST', path: '/api/debt/transactions/:id/ignore-missing-account', auth: ACCOUNT_EDIT,
     handler: async ({ body, db, id, user }) => {
@@ -409,18 +486,37 @@ export const financeRoutes: RouteDef[] = [
   {
     method: 'POST', path: '/api/debt/transactions', auth: 'user',
     handler: async ({ body, db, req, user }) => {
-      const saved = createDebtTransaction(db, await body(), user.id)
-      setMutationMetadata(req, { depositIds: saved.depositId ? [saved.depositId] : [] })
-      return saved
+      const { saved, commandId, replayed } = saveDebtCommand(
+        db, user.id, await body(), { action: 'DEBT_CREATE' }, input => createDebtTransaction(db, {
+          ...input,
+          ...(input.sourceType ? { expectedAccountVersion: requirePositiveVersion(input.expectedAccountVersion, '每日流水版本') } : {}),
+        }, user.id),
+      )
+      setMutationMetadata(req, {
+        commandId, suppressChangeEvent: replayed, depositIds: saved.depositId ? [saved.depositId] : [],
+      })
+      const change = saved.sourceType === LINKED_DEBT_RECEIPT_SOURCE && saved.sourceKey
+        ? setReceiptChange(req, receiptChange([saved.ledgerId], saved.date, saved.sourceKey)) : undefined
+      return { ...saved, ...(change ? { receiptChange: change } : {}) }
     },
   },
   {
     method: 'PUT', path: '/api/debt/transactions/:id', auth: 'user',
     handler: async ({ body, db, id, req, user }) => {
       const txId = id()
-      const saved = updateDebtTransaction(db, txId, await body(), user.id)
-      setMutationMetadata(req, { depositIds: saved.depositId ? [saved.depositId] : [] })
-      return saved
+      const { saved, commandId, replayed } = saveDebtCommand(
+        db, user.id, await body(), { action: 'DEBT_UPDATE', txId }, input => updateDebtTransaction(db, txId, {
+          ...input, expectedVersion: requirePositiveVersion(input.expectedVersion, '账本流水版本'),
+        }, user.id),
+      )
+      setMutationMetadata(req, {
+        commandId, suppressChangeEvent: replayed, depositIds: saved.depositId ? [saved.depositId] : [],
+      })
+      const { receiptPreviousDate, receiptAccountSyncKey, receiptLedgerIds, ...transaction } = saved
+      const change = receiptAccountSyncKey
+        ? setReceiptChange(req, receiptChange(receiptLedgerIds ?? [saved.ledgerId], saved.date, receiptAccountSyncKey, receiptPreviousDate))
+        : undefined
+      return { ...transaction, ...(change ? { receiptChange: change } : {}) }
     },
   },
   {
@@ -430,16 +526,31 @@ export const financeRoutes: RouteDef[] = [
   {
     method: 'POST', path: '/api/debt/transactions/:id/review', auth: DEBT_REVIEW,
     handler: async ({ body, db, id, user }) => {
-      const data = await body() as { note?: unknown } | null
-      return reviewDebtTransaction(db, id(), data?.note, user.displayName || user.username)
+      const data = await body() as { note?: unknown, reviewVersion?: unknown } | null
+      return reviewDebtTransaction(db, id(), data?.note, user.displayName || user.username, data?.reviewVersion)
     },
   },
   {
     method: 'DELETE', path: '/api/debt/ledgers/:id/transactions/:txId', auth: 'user',
-    handler: ({ db, id, req, user }) => {
-      const deleted = deleteDebtTransaction(db, id(), id('txId'), user.id)
-      setMutationMetadata(req, { depositIds: deleted.depositId ? [deleted.depositId] : [] })
-      return null
+    handler: async ({ body, db, id, query, req, user }) => {
+      const orphanedAccountSource = query('orphanedAccountSource') === '1'
+      const ledgerId = id()
+      const txId = id('txId')
+      const { saved: deleted, commandId, replayed } = saveDebtCommand(
+        db, user.id, await body(), { action: 'DEBT_DELETE', ledgerId, txId, orphanedAccountSource }, input =>
+          deleteDebtTransaction(db, ledgerId, txId, user.id, {
+            orphanedAccountSource,
+            expectedVersion: requirePositiveVersion(input.expectedVersion, '账本流水版本'),
+          }),
+      )
+      setMutationMetadata(req, {
+        commandId, suppressChangeEvent: replayed,
+        depositIds: deleted.depositId ? [deleted.depositId] : [],
+      })
+      const change = deleted.accountSyncKey && deleted.accountDate
+        ? setReceiptChange(req, receiptChange([ledgerId], deleted.accountDate, deleted.accountSyncKey)) : undefined
+      return orphanedAccountSource || deleted.accountSyncKey || deleted.ledgerReopened
+        ? { ledgerReopened: deleted.ledgerReopened, ...(change ? { receiptChange: change } : {}) } : null
     },
   },
 ]

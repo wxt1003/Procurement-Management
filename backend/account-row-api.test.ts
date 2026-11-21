@@ -308,10 +308,13 @@ async function main() {
         SELECT COUNT(*) AS count FROM command_receipts WHERE command_id = 'm4-row-rollback'
       `).get() as { count: number }).count, 0)
       const debtSource = persisted.prepare(`
-        SELECT COUNT(*) AS count FROM debt_transactions
+        SELECT id, amount_cents, deleted_at FROM debt_transactions
         WHERE source_key = 'row-debt-payment'
-      `).get() as { count: number }
-      assert.equal(debtSource.count, 0)
+      `).get() as { id: number; amount_cents: number; deleted_at: string }
+      assert.equal(debtSource.id, Number(createdDebtRow.body.data?.row?.linkedDebtTransactionId))
+      assert.equal(debtSource.id, Number(updatedDebtRow.body.data?.row?.linkedDebtTransactionId))
+      assert.equal(debtSource.amount_cents, 3500)
+      assert.ok(debtSource.deleted_at)
       const receiptTypes = persisted.prepare(`
         SELECT DISTINCT command_type FROM command_receipts
         WHERE command_type IN ('PATCH_ACCOUNT_ENTRY', 'DELETE_ACCOUNT_ENTRY', 'REORDER_ACCOUNT_ENTRIES')

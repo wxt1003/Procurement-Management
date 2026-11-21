@@ -216,26 +216,17 @@ try {
     amount: 25.55,
     remark: '',
   }
-  saveDay(accountDebtDate, [accountDebtEntry], 0, 'create-account-debt-payment')
-  assert.equal((db.prepare('SELECT COUNT(*) AS count FROM debt_transactions').get() as { count: number }).count, 0)
-  assert.equal(getAccountPaymentReminders(db).length, 1)
-
-  saveDay(accountDebtDate, [{ ...accountDebtEntry, amount: 30 }], 1, 'update-account-debt-payment')
-  assert.equal(getAccountPaymentReminders(db)[0].amount, 30)
-  const reminderPayment = createDebtTransaction(db, {
-    ledgerId,
-    type: 'PAYMENT',
-    amount: 30,
-    date: accountDebtDate,
-    method: '现金',
-    sourceType: 'ACCOUNT_PAYMENT_REMINDER',
-    sourceKey: accountDebtEntry.syncKey,
-  })
+  const receiptSnapshot = saveDay(accountDebtDate, [accountDebtEntry], 0, 'create-account-debt-payment')
+  const txId = receiptSnapshot.rows[0].linkedDebtTransactionId
+  assert.ok(txId)
   assert.equal(getAccountPaymentReminders(db).length, 0)
-  deleteDebtTransaction(db, ledgerId, reminderPayment.id)
-  assert.equal(getAccountPaymentReminders(db).length, 1)
+  assert.equal(db.prepare('SELECT amount_cents FROM debt_transactions WHERE id = ?').pluck().get(txId), 2555)
 
+  const editedReceipt = saveDay(accountDebtDate, [{ ...accountDebtEntry, amount: 30 }], 1, 'update-account-debt-payment')
+  assert.equal(editedReceipt.rows[0].linkedDebtTransactionId, txId)
+  assert.equal(db.prepare('SELECT amount_cents FROM debt_transactions WHERE id = ?').pluck().get(txId), 3000)
   saveDay(accountDebtDate, [], 2, 'delete-account-debt-payment')
+  assert.ok(db.prepare('SELECT deleted_at FROM debt_transactions WHERE id = ?').pluck().get(txId))
   assert.equal(getAccountPaymentReminders(db).length, 0)
   assert.equal(getAccountEntriesSnapshot(db, accountDebtDate).revision, 3)
 

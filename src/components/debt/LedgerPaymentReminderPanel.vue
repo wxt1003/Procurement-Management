@@ -19,7 +19,7 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import Popover from 'primevue/popover'
 import { useToast } from 'primevue/usetoast'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
-import type { AccountPaymentReminder, PendingDebtReview } from '../../types'
+import type { AccountPaymentReminder, AccountPaymentLedgerMatch, PendingDebtReview } from '../../types'
 
 const {
   actionableReminders: reminders,
@@ -30,10 +30,12 @@ const {
   ignoreDialogVisible,
   openPaymentReminder,
   ignorePaymentReminder,
+  linkPaymentReminder,
   restorePaymentReminder,
   pendingReviews,
   openReviewDialog,
   openReviewLedger,
+  canEditAccount,
 } = useLedgerWorkspace()
 
 const toast = useToast()
@@ -91,13 +93,11 @@ function handleSelect(reminder: AccountPaymentReminder) {
   openPaymentReminder(reminder)
 }
 
-/**
- * 「忽略」——用户判定这笔账本里早就记过了。
- *
- * 浮层**不急着收**：多数情况下后端能就地找到对应的收款把两边接上，
- * 这条行原地消失、其余待办还在手边，用户可以接着处理下一条。
- * 只有需要弹确认框时（找不到证据）才让位，那一步由 composable 收起。
- */
+function handleLink(reminder: AccountPaymentReminder, match: AccountPaymentLedgerMatch) {
+  popover.value?.hide()
+  linkPaymentReminder(reminder, match)
+}
+
 function handleIgnore(reminder: AccountPaymentReminder) {
   void ignorePaymentReminder(reminder)
 }
@@ -223,53 +223,50 @@ onBeforeUnmount(() => {
 
             <section v-if="createList.length" class="lrt-group">
               <h4 class="lrt-group-head">
-                <span class="lrt-tag lrt-tag--brand">待补录收款</span>
+                <span class="lrt-tag lrt-tag--brand">待核对每日流水</span>
                 <span class="lrt-group-count">{{ createList.length }} 笔</span>
-                <span class="lrt-group-note">资金流水已收，账本还没记</span>
               </h4>
               <article v-for="reminder in createList" :key="`create:${reminder.syncKey}`" class="lrt-row">
                 <div class="lrt-row-top">
                   <span class="lrt-addr" :title="reminder.ledgerAddress">{{ reminder.ledgerAddress }}</span>
                   <span class="lrt-amt">¥{{ formatMoney(reminder.amount) }}</span>
                 </div>
-                <!--
-                  账本里疑似已有这笔的证据，直接摊在行上。
-                  「忽略」问的是「这笔是不是已经记过了」，不给依据就只能靠回忆赌一把；
-                  写出日期和收款方式，用户扫一眼就能判断，点下去才是有据可依。
-                -->
-                <p v-if="reminder.likelyMatch" class="lrt-match">
-                  <FluentIcon name="search" :size="14" />
-                  <span>
-                    账本里疑似已有：{{ reminder.likelyMatch.date }}
-                    <template v-if="reminder.likelyMatch.paymentMethod"> · {{ reminder.likelyMatch.paymentMethod }}</template>
-                    · 同金额未关联
-                  </span>
-                </p>
+                <details v-if="reminder.ledgerMatches?.length">
+                  <summary>关联已有收款（{{ reminder.ledgerMatches.length }}）</summary>
+                  <div v-for="match in reminder.ledgerMatches" :key="match.transactionId" class="lrt-match">
+                    <span>{{ match.ledgerAddress }} · {{ match.date }} · ¥{{ formatMoney(match.amount) }}<template v-if="match.paymentMethod"> · {{ match.paymentMethod }}</template> · #{{ match.transactionId }}
+                      <template v-if="match.remark"> · {{ match.remark }}</template></span>
+                    <button v-if="canEditAccount" type="button" class="lrt-act is-ghost" :disabled="Boolean(reminderBusyKey)"
+                            @click="handleLink(reminder, match)">{{ match.previousLink ? '核对这笔' : '关联这笔' }}</button>
+                  </div>
+                </details>
                 <div class="lrt-row-bottom">
                   <span class="lrt-meta">
-                    {{ reminder.customer }} · {{ reminder.date }}<template v-if="reminder.paymentMethod"> · {{ reminder.paymentMethod }}</template>
+                    {{ reminder.customer }} · {{ reminder.date }}<template v-if="reminder.paymentMethod"> · {{ reminder.paymentMethod }}</template><template v-if="reminder.ledgerStatus === 'ARCHIVED'"> · 已归档</template>
                   </span>
                   <button
+                    v-if="canEditAccount && !reminder.ledgerMatches?.some(match => match.previousLink)"
                     type="button"
                     class="lrt-act is-ghost"
                     :disabled="Boolean(reminderBusyKey)"
-                    title="这笔账本里已经记过了，不用再提醒"
+                    title="隐藏这条待办提醒"
                     @click="handleIgnore(reminder)"
                   >忽略</button>
-                  <button type="button" class="lrt-act" @click="handleSelect(reminder)">去记收款</button>
+                  <button v-if="canEditAccount && !reminder.ledgerMatches?.some(match => match.previousLink)"
+                          type="button" class="lrt-act" @click="handleSelect(reminder)">去记收款</button>
                 </div>
               </article>
             </section>
 
             <section v-if="deleteList.length" class="lrt-group">
               <h4 class="lrt-group-head">
-                <span class="lrt-tag lrt-tag--danger">待删除流水</span>
+                <span class="lrt-tag lrt-tag--danger">待撤销收款</span>
                 <span class="lrt-group-count">{{ deleteList.length }} 笔</span>
-                <span class="lrt-group-note">资金流水已删，账本收款要同步清掉</span>
+                <span class="lrt-group-note">资金流水已删除或变更</span>
               </h4>
               <article
                 v-for="reminder in deleteList"
-                :key="`delete:${reminder.syncKey}`"
+                :key="`delete:${reminder.transactionId}`"
                 class="lrt-row is-delete"
               >
                 <div class="lrt-row-top">
@@ -280,7 +277,7 @@ onBeforeUnmount(() => {
                   <span class="lrt-meta">
                     {{ reminder.customer }} · {{ reminder.date }}<template v-if="reminder.paymentMethod"> · {{ reminder.paymentMethod }}</template>
                   </span>
-                  <button type="button" class="lrt-act is-delete" @click="handleSelect(reminder)">去删除</button>
+                  <button v-if="canEditAccount" type="button" class="lrt-act is-delete" @click="handleSelect(reminder)">去撤销</button>
                 </div>
               </article>
             </section>
@@ -293,7 +290,6 @@ onBeforeUnmount(() => {
           <details v-if="ignoredReminders.length" class="lrt-ignored">
             <summary class="lrt-ignored-head">
               已忽略 {{ ignoredReminders.length }} 笔
-              <span class="lrt-ignored-note">你确认过账本里已经记了</span>
             </summary>
             <article
               v-for="reminder in ignoredReminders"
@@ -307,6 +303,7 @@ onBeforeUnmount(() => {
               <div class="lrt-row-bottom">
                 <span class="lrt-meta">{{ reminder.customer }} · {{ reminder.date }}</span>
                 <button
+                  v-if="canEditAccount"
                   type="button"
                   class="lrt-act is-ghost"
                   :disabled="Boolean(reminderBusyKey)"

@@ -3,6 +3,7 @@ import { API_CLIENT_ID, getApiBaseUrl } from './api'
 import { getAuthToken } from './authSession'
 import { getCurrentStoreId, storeScopedKey } from './storeSession'
 import { readStorage, writeStorage } from '../utils/safeStorage'
+import { subscribeLocalReceiptChanges } from './localReceiptChanges'
 
 export type DataSyncTopic =
   | 'all'
@@ -26,6 +27,7 @@ export interface DataChangeEvent {
   affectedDates?: string[]
   accountSyncKeys?: string[]
   depositIds?: number[]
+  receiptLedgerIds?: number[]
   sourceClientId?: string
   databaseGeneration?: string
   changedAt: string
@@ -143,6 +145,15 @@ function notifyListeners(payload: DataChangeEvent) {
     }
   }
 }
+
+subscribeLocalReceiptChanges(change => notifyListeners({
+  revision: dataSyncState.revision,
+  topics: ['account', 'debt-ledgers', 'debt-customers'],
+  affectedDates: change.affectedDates,
+  accountSyncKeys: change.accountSyncKeys,
+  receiptLedgerIds: change.ledgerIds,
+  changedAt: new Date().toISOString(),
+}))
 
 export function subscribeDataChanges(topics: DataSyncTopic[], listener: DataChangeListener) {
   startDataSync()
