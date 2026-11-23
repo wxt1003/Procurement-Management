@@ -463,3 +463,15 @@ export function inboundGridColumns(canViewCost: boolean, canApprove: boolean, ha
   const base = `34px minmax(130px, 1fr) 168px 112px 80px 112px ${addrCol}${diffCol}${costCols}`
   return canApprove ? `${base} 32px` : base
 }
+
+/** 对应 inboundGridColumns 的最小总宽（列最小宽 + 10px 列间距 + 左右 16px 内边距），窄屏横向滚动防裁切 */
+export function inboundGridMinWidth(canViewCost: boolean, canApprove: boolean, hasAddress = false): number {
+  const widths = [34, 130, 168, 112, 80, 112]
+  if (hasAddress) widths.push(136)
+  widths.push(118)
+  if (canViewCost) widths.push(128, 104)
+  if (canApprove) widths.push(32)
+  const tracks = widths.reduce((sum, w) => sum + w, 0)
+  const gaps = (widths.length - 1) * 10
+  return tracks + gaps + 32
+}

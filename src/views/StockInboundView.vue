@@ -573,7 +573,13 @@ function consumeQuery() {
 }
 watch(() => route.query, consumeQuery)
 
-function focusFirstNewBatch() {
+async function focusFirstNewBatch() {
+  if (tab.value !== 'pending') tab.value = 'pending'
+  const hit = visibleGroups.value.find(group =>
+    group.lines.some(line => batchStateOf(line.batches, draftOf(line).batch).kind === 'new'),
+  )
+  if (hit && collapsed.has(hit.key)) collapsed.delete(hit.key)
+  await nextTick()
   const input = document.querySelector<HTMLInputElement>('.fui-inbound-review [data-new-batch]')
   if (input) {
     input.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -611,14 +617,9 @@ watch(warehouseId, () => { void load(true) })
       <div class="sk-bar-row">
         <div class="sk-heading">
           <div class="sk-title"><h1>采购入库</h1></div>
-          <p class="sk-desc">
-            {{ tab === 'pending'
-              ? `核对实收、批次${canViewCost ? '和成本' : ''}，入库即计入库存`
-              : '已过账的入库单 · 采购退货与红冲在单据详情里发起' }}
-          </p>
         </div>
 
-        <div v-if="tab === 'pending'" class="sk-chips">
+        <div class="sk-chips">
           <div class="sk-chip">
             <span class="sk-chip-label">待审核</span>
             <span class="sk-chip-value">{{ groups.length }}</span>
@@ -631,20 +632,34 @@ watch(warehouseId, () => { void load(true) })
             <span class="sk-chip-value">{{ pendingQty.toLocaleString() }}</span>
             <span class="sk-chip-label">片<template v-if="canViewCost"> · 入库成本 ¥{{ formatMoney(pendingCost) }}</template><template v-else> · {{ codeCount }} 个编号</template></span>
           </div>
-          <button type="button" class="sk-chip is-link" title="点击快速定位到新批次输入框" @click="focusFirstNewBatch">
+          <button
+            v-if="newBatchLines > 0"
+            type="button" class="sk-chip is-link"
+            title="点击快速定位到新批次输入框"
+            @click="focusFirstNewBatch"
+          >
             <span class="sk-chip-label">新批次待确认</span>
-            <span class="sk-chip-value" :class="{ 'is-warn': newBatchLines > 0 }">{{ newBatchLines }}</span>
-            <span class="sk-chip-label">行{{ newBatchLines ? '' : ' · 已全部对齐' }}</span>
+            <span class="sk-chip-value is-warn">{{ newBatchLines }}</span>
+            <span class="sk-chip-label">行</span>
           </button>
-          <button type="button" class="sk-chip is-link" title="点击查看今日已过账入库单台账" @click="showLedger()">
+          <div v-else class="sk-chip">
+            <span class="sk-chip-label">新批次待确认</span>
+            <span class="sk-chip-value">0</span>
+            <span class="sk-chip-label">行</span>
+          </div>
+          <button v-if="tab === 'pending'" type="button" class="sk-chip is-link" title="点击查看入库单历史" @click="showLedger()">
             <span class="sk-chip-label">今日已过账</span>
             <span class="sk-chip-value">{{ todayOrders.length }}</span>
             <span class="sk-chip-label">单 · {{ todayQty.toLocaleString() }} 片</span>
           </button>
+          <div v-else class="sk-chip">
+            <span class="sk-chip-label">今日已过账</span>
+            <span class="sk-chip-value">{{ todayOrders.length }}</span>
+            <span class="sk-chip-label">单 · {{ todayQty.toLocaleString() }} 片</span>
+          </div>
         </div>
-        <div v-else class="sk-chips" />
 
-        <!-- 「费用分摊」两个页签都显示、队列空了也显示：还要从这里进去查分摊历史记录 -->
+        <!-- 待审核页签动作：队列空时仍保留费用分摊入口，便于查分摊历史记录 -->
         <div v-if="tab === 'pending'" class="sk-actions">
           <Button
             v-if="canApproveInbound && canViewCost" size="small" severity="secondary" outlined
@@ -656,10 +671,6 @@ watch(warehouseId, () => { void load(true) })
           <Button v-if="visibleGroups.length > 0" size="small" severity="secondary" outlined @click="toggleAll">
             <FluentIcon :name="allCollapsed ? 'chevron-down' : 'chevron-up'" :size="14" />
             <span>{{ allCollapsed ? '全部展开' : '全部折叠' }}</span>
-          </Button>
-          <Button size="small" severity="secondary" outlined @click="showLedger()">
-            <FluentIcon name="receipt" :size="14" />
-            <span>今日入库单（{{ todayOrders.length }}）</span>
           </Button>
         </div>
       </div>
@@ -720,6 +731,7 @@ watch(warehouseId, () => { void load(true) })
         <template v-if="pendingHasFilters">
           <FluentIcon name="search" :size="26" />
           <strong>没有匹配的记录</strong>
+          <button type="button" class="sk-clear" @click="clearPendingFilters">清除筛选</button>
         </template>
         <template v-else>
           <FluentIcon name="checkmark-circle" :size="32" class="empty-ok" />
@@ -734,9 +746,9 @@ watch(warehouseId, () => { void load(true) })
               <b>采购单待提货</b>
               <span>还有 <b class="tnum">{{ stats.awaitingPickupLines }}</b> 个编号等提货，登记提货后会自动排进这里</span>
             </div>
-            <Button size="small" class="fui-btn-primary" @click="$router.push('/purchase')">去看采购单</Button>
+            <Button size="small" @click="$router.push('/purchase')">去看采购单</Button>
           </div>
-          <!-- 旧系统录的货没迁过来，队列里没有它们 --> 
+          <!-- 旧系统录的货没迁过来，队列里没有它们 -->
         </template>
       </div>
 
@@ -764,12 +776,6 @@ watch(warehouseId, () => { void load(true) })
           />
         </div>
       </template>
-
-      <p v-if="canApproveInbound && groups.length > 0" class="footnote">
-        <span>实收、批次、单价都已预填，常态下扫一眼直接入库</span>
-        <span><kbd>Enter</kbd> 下一行</span>
-        <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 入库这一车</span>
-      </p>
     </div>
 
     <FreightAllocationDialog
@@ -790,24 +796,27 @@ watch(warehouseId, () => { void load(true) })
       :approved-to="ledgerApprovedTo"
       @open-order="openOrder"
       @go-pending="tab = 'pending'"
+      @clear-filters="clearLedgerFilters"
     />
   </div>
 </template>
 
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
+/* 抵消 stock-page.css 里 .is-link 底部 padding+border 带来的基线上移 */
+.sk-chip.is-link { margin-bottom: -2px; }
 /* 指标条上的补充说明（积压天数 / 今日到货） */
 .sk-chip-note { font-size: var(--fui-fs-xs); font-weight: 500; }
 .sk-chip-note.is-warn { color: var(--fui-warning-fg); }
 .sk-chip-note.is-ok { color: var(--fui-success-fg); }
-.sk-chip-value.is-warn { color: var(--fui-warning-fg); }
+.sk-actions :deep(.p-button) { gap: 6px; }
 
 /* 待审核：卡片流自己滚动（页头和过滤栏不动），已入库的表格在自己的卡片里滚 */
 .ir-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 4px; }
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .notice {
   display: flex; align-items: flex-start; gap: 8px;
-  padding: 10px 12px; border-radius: var(--fui-radius-lg, 8px);
+  padding: 10px 12px; border-radius: var(--fui-radius-lg);
   /* 只读提示不是错误：用信息色，不用红色警告（无审核权限的用户每次打开都会看到） */
   border: 1px solid var(--fui-info-stroke); background: var(--fui-info-bg); color: var(--fui-text-2);
   font-size: var(--fui-fs-sm); line-height: 1.6;
@@ -831,7 +840,7 @@ watch(warehouseId, () => { void load(true) })
   display: flex; flex-direction: column; align-items: center; gap: 6px;
   padding: 48px 24px 32px;
   background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg, 8px);
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
   color: var(--fui-text-3); font-size: var(--fui-fs-sm); text-align: center;
 }
 .empty strong { margin-top: 4px; font-size: var(--fui-fs-lg); font-weight: 600; color: var(--fui-text-1); }
@@ -844,18 +853,6 @@ watch(warehouseId, () => { void load(true) })
 }
 .pickup > div { display: flex; flex-direction: column; gap: 2px; font-size: var(--fui-fs-sm); }
 .pickup > div > b { font-size: var(--fui-fs-base); }
-.legacy { max-width: 560px; margin-top: 12px; font-size: var(--fui-fs-sm); line-height: 1.7; }
-
-.footnote {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  margin: 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3);
-}
-kbd {
-  display: inline-block; min-width: 18px; height: 18px; padding: 0 4px; line-height: 16px;
-  border: 1px solid var(--fui-stroke-1); border-bottom-width: 2px; border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1); color: var(--fui-text-2);
-  font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); text-align: center;
-}
 
 .spin { animation: review-spin 1s linear infinite; }
 @keyframes review-spin { to { transform: rotate(360deg); } }

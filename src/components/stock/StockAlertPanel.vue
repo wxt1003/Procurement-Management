@@ -127,9 +127,9 @@ const POLICY_TEXT: Record<StockNegativePolicy, string> = {
  * 只是出库时的闸门，不修正已经为负的结存——一笔让结存变好的入库任何时候都不会被拦。
  */
 const POLICY_OPTIONS: Array<{ value: StockNegativePolicy; desc: string }> = [
-  { value: 'FORBID', desc: '任何让结存变负的出库都会被拒绝。账实相符要求高、入库录入及时的情况下用这个' },
-  { value: 'WARN', desc: '允许出库，过账后提示哪几行转负。货先发、单后补的实际节奏用这个' },
-  { value: 'OFF', desc: '完全不校验。只在批量补录历史数据时临时用，补完应当改回去' },
+  { value: 'FORBID', desc: '拒绝导致结存转负的出库' },
+  { value: 'WARN', desc: '允许出库，过账后提示转负明细' },
+  { value: 'OFF', desc: '不校验负库存' },
 ]
 const policyDesc = computed(() => POLICY_OPTIONS.find(o => o.value === draftPolicy.value)?.desc ?? '')
 
@@ -217,10 +217,10 @@ defineExpose({ exportExcel })
     </div>
 
     <div v-else-if="errorText && !alerts" class="sk-empty">
-      <FluentIcon name="warning" :size="28" />
+      <FluentIcon name="warning" :size="28" class="sa-empty-icon" />
       <strong>预警数据取不到</strong>
       <span>{{ errorText }}</span>
-      <Button size="small" severity="secondary" outlined class="mt-2" @click="emit('retry')">重试</Button>
+      <Button size="small" severity="secondary" outlined class="sa-empty-act" @click="emit('retry')">重试</Button>
     </div>
 
     <div v-else-if="alerts && rules && draft" class="sa-grid">
@@ -229,10 +229,7 @@ defineExpose({ exportExcel })
         <!-- ── 负库存 ── -->
         <section class="sa-card" :class="{ 'is-danger': negative.length > 0 }" aria-label="负库存">
           <header class="sa-head">
-            <div>
-              <h3>负库存</h3>
-              <p>账上是负数，实物一定对不上 · 始终开启</p>
-            </div>
+            <h3>负库存</h3>
             <span class="pill" :class="negative.length ? 'pill--danger' : 'pill--done'">{{ negative.length }} 项</span>
           </header>
           <template v-if="negative.length">
@@ -255,12 +252,11 @@ defineExpose({ exportExcel })
                 </tbody>
               </table>
             </div>
-            <footer class="sa-foot">成因只会是两种：超卖放行，或入库漏审。点一行看完整流水判断是哪一种</footer>
           </template>
           <div v-else class="sa-empty">
             <FluentIcon name="checkmark-circle" :size="22" class="sa-ok" />
             <strong>没有负库存</strong>
-            <span>当前负库存策略：{{ POLICY_TEXT[alerts.negativePolicy] }}</span>
+            <span>当前策略：{{ POLICY_TEXT[alerts.negativePolicy] }}</span>
           </div>
         </section>
 
@@ -269,7 +265,7 @@ defineExpose({ exportExcel })
           <header class="sa-head">
             <div>
               <h3>呆滞库存</h3>
-              <p>结存大于 0、超过 {{ rules.staleDays }} 天没有销售出库</p>
+              <p>超过 {{ rules.staleDays }} 天无销售出库</p>
             </div>
             <span v-if="!rules.staleEnabled" class="pill pill--draft pill--plain">已关闭</span>
             <span v-else class="pill" :class="stale.length ? 'pill--pending' : 'pill--done'">
@@ -278,7 +274,6 @@ defineExpose({ exportExcel })
           </header>
           <div v-if="!rules.staleEnabled" class="sa-empty">
             <strong>呆滞预警已关闭</strong>
-            <span>在右侧「预警规则」里打开</span>
           </div>
           <template v-else-if="stale.length">
             <div class="sa-scroll">
@@ -286,12 +281,15 @@ defineExpose({ exportExcel })
                 <thead>
                   <tr>
                     <th>编号</th><th class="ctr">色号</th><th>规格</th><th class="num">结存</th>
-                    <th
-                      v-if="showStaleValue" class="num sa-sort" :class="{ on: staleSort === 'value' }"
-                      title="按占用资金排序" @click="staleSort = 'value'"
-                    >占用资金<template v-if="staleSort === 'value'"> ↓</template></th>
-                    <th class="num sa-sort" :class="{ on: staleSort === 'days' }" title="按停滞天数排序" @click="staleSort = 'days'">
-                      停滞天数<template v-if="staleSort === 'days'"> ↓</template>
+                    <th v-if="showStaleValue" class="num" :aria-sort="staleSort === 'value' ? 'descending' : 'none'">
+                      <button type="button" class="sk-sort" :class="{ 'is-sorted': staleSort === 'value' }" title="按占用资金排序" @click="staleSort = 'value'">
+                        占用资金<span class="sk-sort-icon" aria-hidden="true">↓</span>
+                      </button>
+                    </th>
+                    <th class="num" :aria-sort="staleSort === 'days' ? 'descending' : 'none'">
+                      <button type="button" class="sk-sort" :class="{ 'is-sorted': staleSort === 'days' }" title="按停滞天数排序" @click="staleSort = 'days'">
+                        停滞天数<span class="sk-sort-icon" aria-hidden="true">↓</span>
+                      </button>
                     </th>
                     <th>起算</th>
                   </tr>
@@ -313,10 +311,9 @@ defineExpose({ exportExcel })
             </div>
             <footer class="sa-foot">
               <span>
-                <template v-if="showStaleValue">
-                  占用资金 = 结存 × 批次加权平均入库成本<template v-if="alerts.stale.costMissingRows"> · {{ alerts.stale.costMissingRows }} 项找不到成本，没算进去</template>
+                <template v-if="showStaleValue && alerts.stale.costMissingRows">
+                  {{ alerts.stale.costMissingRows }} 项缺入库成本，未计入占用资金
                 </template>
-                <template v-else>占用资金需要「审核采购入库」权限才能看</template>
               </span>
               <button type="button" class="sk-link" @click="emit('showStale')">在台账中查看 →</button>
             </footer>
@@ -324,7 +321,6 @@ defineExpose({ exportExcel })
           <div v-else class="sa-empty">
             <FluentIcon name="checkmark-circle" :size="22" class="sa-ok" />
             <strong>没有呆滞库存</strong>
-            <span>有结存的批次在 {{ rules.staleDays }} 天内都卖出过，或入库还不到 {{ rules.staleDays }} 天</span>
           </div>
         </section>
 
@@ -333,7 +329,7 @@ defineExpose({ exportExcel })
           <header class="sa-head">
             <div>
               <h3>低库存</h3>
-              <p>近 {{ rules.lowStockSalesDays }} 天卖过、编号合计结存低于 {{ qty(rules.lowStockQty) }}（按各自单位）<template v-if="rules.lowStockExcludeDirect"> · 不含只走过调货的编号</template></p>
+              <p>近 {{ rules.lowStockSalesDays }} 天有销售，结存 &lt; {{ qty(rules.lowStockQty) }}<template v-if="rules.lowStockExcludeDirect"> · 不含仅调货编号</template></p>
             </div>
             <span class="pill" :class="lowStock.length ? 'pill--pending' : 'pill--done'">{{ lowStock.length }} 个编号</span>
           </header>
@@ -352,7 +348,6 @@ defineExpose({ exportExcel })
                 </tbody>
               </table>
             </div>
-            <footer class="sa-foot">结存 0 的是已经卖空的；很久没卖的编号不列，免得不会再进货的老款把真正要补的淹掉</footer>
           </template>
           <div v-else class="sa-empty">
             <FluentIcon name="checkmark-circle" :size="22" class="sa-ok" />
@@ -366,21 +361,23 @@ defineExpose({ exportExcel })
         <!-- ── DF 混池 ── -->
         <section v-if="df" class="sa-card" :class="{ 'is-warn': df.over }" :aria-label="`${dfLabel} 占比`">
           <header class="sa-head">
-            <div>
-              <h3>{{ dfLabel }} 占比</h3>
-              <p>过高说明入库时没选批次，批次管理名存实亡</p>
-            </div>
+            <h3>{{ dfLabel }} 占比</h3>
             <span v-if="!rules.dfEnabled" class="pill pill--draft pill--plain">已关闭</span>
             <span v-else class="pill" :class="df.over ? 'pill--pending' : 'pill--done'">{{ df.over ? '超过阈值' : '正常' }}</span>
           </header>
           <div class="sa-body">
             <div class="sa-ratio">
               <span class="sa-ratio-big" :class="{ 'is-warn': df.over }">{{ (df.ratio * 100).toFixed(1) }}%</span>
-              <span class="sa-ratio-sub">结存数量里 {{ dfLabel }}（未指定色号）的占比（按绝对值）<template v-if="rules.dfEnabled"> · 阈值 {{ rules.dfThresholdPct }}%</template></span>
+              <span class="sa-ratio-sub">{{ dfLabel }}（未指定色号）占总结存比例<template v-if="rules.dfEnabled"> · 阈值 {{ rules.dfThresholdPct }}%</template></span>
             </div>
             <div class="sa-meter">
               <i :class="{ 'is-warn': df.over }" :style="{ width: `${Math.min(100, df.ratio * 100)}%` }"></i>
-              <span v-if="rules.dfEnabled" class="sa-mark" :style="{ left: `${rules.dfThresholdPct}%` }"><span>{{ rules.dfThresholdPct }}%</span></span>
+              <span
+                v-if="rules.dfEnabled"
+                class="sa-mark"
+                :class="{ 'is-edge-left': rules.dfThresholdPct <= 8, 'is-edge-right': rules.dfThresholdPct >= 92 }"
+                :style="{ left: `${rules.dfThresholdPct}%` }"
+              ><span>{{ rules.dfThresholdPct }}%</span></span>
             </div>
             <table class="sk-table sa-plain">
               <thead><tr><th>口径</th><th class="num">{{ dfLabel }}</th><th class="num">实批次</th><th class="num">{{ dfLabel }} 占比</th></tr></thead>
@@ -394,23 +391,18 @@ defineExpose({ exportExcel })
               </tbody>
             </table>
           </div>
-          <footer class="sa-foot">{{ dfLabel }} 是给「确实没有色号」的货兜底的，不是为了省事。这是运营纪律问题，系统只能让它可见</footer>
         </section>
 
         <!-- ── 预警规则 ── -->
         <section class="sa-card" aria-label="预警规则">
           <header class="sa-head">
-            <div>
-              <h3>预警规则</h3>
-              <p>全局生效，不分仓库、不分客户</p>
-            </div>
+            <h3>预警规则</h3>
             <span v-if="!isAdmin" class="sa-lock">只有管理员能改</span>
           </header>
           <div class="sa-rules">
             <div class="sa-rule">
               <button type="button" class="sa-switch on" disabled title="始终开启" aria-label="负库存提醒始终开启"></button>
               <div class="sa-rule-title">负库存：出现即提醒 <span class="sa-lock">始终开启</span></div>
-              <div class="sa-rule-desc">不设阈值。负数说明账实已经对不上，不能关掉。</div>
               <div class="sa-policy">
                 <span class="sa-policy-label">出库时</span>
                 <div class="sa-seg" role="radiogroup" aria-label="负库存策略">
@@ -422,9 +414,7 @@ defineExpose({ exportExcel })
                   >{{ POLICY_TEXT[option.value] }}</button>
                 </div>
               </div>
-              <div class="sa-rule-desc">
-                {{ policyDesc }}。全局生效，销售出库、采购退货、红冲入库单都受它管；只拦出库，不修正已经为负的结存。
-              </div>
+              <div class="sa-rule-desc">{{ policyDesc }}（作用于销售出库、采购退货与红冲入库）</div>
             </div>
             <div class="sa-rule" :class="{ 'is-off': !draft.dfEnabled }">
               <button
@@ -437,7 +427,7 @@ defineExpose({ exportExcel })
                 <input class="sk-input sa-num" inputmode="numeric" :disabled="!isAdmin" :value="draft.dfThresholdPct" @change="setNumber('dfThresholdPct', ($event.target as HTMLInputElement).value)">
                 <span class="sa-unit-text">%</span>
               </div>
-              <div class="sa-rule-desc">按结存数量算。超过时卡片和页头标黄（不计入页签角标）。</div>
+              <div class="sa-rule-desc">按结存数量计算，超阈值时标黄提示（不计入页签角标）</div>
             </div>
             <div class="sa-rule" :class="{ 'is-off': !draft.staleEnabled }">
               <button
@@ -450,7 +440,7 @@ defineExpose({ exportExcel })
                 <input class="sk-input sa-num" inputmode="numeric" :disabled="!isAdmin" :value="draft.staleDays" @change="setNumber('staleDays', ($event.target as HTMLInputElement).value)">
                 <span class="sa-unit-text">天没有销售出库</span>
               </div>
-              <div class="sa-rule-desc">从最近一次销售出库算起；从没卖过的，从这批货第一次入库算起。采购退货、盘亏不算「卖得动」。</div>
+              <div class="sa-rule-desc">按最近一次销售出库起算；无销售记录则按首次入库起算</div>
             </div>
             <div class="sa-rule" :class="{ 'is-off': !draft.lowStockEnabled }">
               <button
@@ -464,14 +454,14 @@ defineExpose({ exportExcel })
                 <span class="sa-unit-text">天卖过、结存低于</span>
                 <input class="sk-input sa-num" inputmode="decimal" :disabled="!isAdmin" :value="draft.lowStockQty" @change="setNumber('lowStockQty', ($event.target as HTMLInputElement).value)">
               </div>
-              <div class="sa-rule-desc">按编号合计、各自的单位。默认关闭：几千个档案里只有几百个动过，全开会被无意义的提醒淹掉。</div>
+              <div class="sa-rule-desc">按编号合计结存与各自单位计算</div>
               <label class="sk-check sa-rule-opt" :class="{ 'is-disabled': !isAdmin || !draft.lowStockEnabled }">
                 <input
                   type="checkbox" :checked="draft.lowStockExcludeDirect" :disabled="!isAdmin || !draft.lowStockEnabled"
                   @change="draft.lowStockExcludeDirect = ($event.target as HTMLInputElement).checked"
                 >
                 <span>排除只走过调货的编号</span>
-                <span class="sa-rule-opt-hint">有调货记录、从没开过采购单的编号不备货，结存低是常态；备过货的照常预警</span>
+                <span class="sa-rule-opt-hint">无采购单记录的纯调货编号不参与预警</span>
               </label>
             </div>
             <div class="sa-rule" :class="{ 'is-off': !draft.trackEnabled }">
@@ -485,9 +475,7 @@ defineExpose({ exportExcel })
                 <input class="sk-input sa-num" inputmode="numeric" :disabled="!isAdmin" :value="draft.trackDays" @change="setNumber('trackDays', ($event.target as HTMLInputElement).value)">
                 <span class="sa-unit-text">天还没开销售单</span>
               </div>
-              <div class="sa-rule-desc">
-                审核入库时标了「追踪」的行（调货默认开），开销售单时按编号 + 数量自动对上；入库当天算第 0 天，满天数还没对上的在销售单列表页出横幅。
-              </div>
+              <div class="sa-rule-desc">标有「追踪」的入库行满天数未匹配销售单时，在销售单页提示</div>
             </div>
             <div class="sa-rule">
               <span class="sa-rule-icon" aria-hidden="true"><FluentIcon name="tag" :size="16" /></span>
@@ -499,19 +487,15 @@ defineExpose({ exportExcel })
                   @change="setDfLabel(($event.target as HTMLInputElement).value)"
                 >
               </div>
-              <div class="sa-rule-desc">
-                库里仍存 DF，只改界面、打印、导出上显示的名字；录入时填这个名字等于不填色号。
-                不能和已有的色号重名，想恢复原样就填 DF。
-              </div>
+              <div class="sa-rule-desc">仅修改界面、打印与导出显示名称，数据库仍存 DF</div>
             </div>
           </div>
           <footer v-if="isAdmin" class="sa-rules-foot">
             <span class="sa-hint">
               <span v-if="dirty" class="sa-dirty">有未保存的修改</span>
-              <template v-else>改完点保存才生效</template>
             </span>
             <Button size="small" severity="secondary" outlined :disabled="!dirty || saving" @click="undoRules">撤销</Button>
-            <Button size="small" class="fui-btn-primary" :disabled="!dirty || saving" @click="saveRules">
+            <Button size="small" :disabled="!dirty || saving" @click="saveRules">
               <FluentIcon v-if="saving" name="sync" :size="14" class="spin" />
               <span>保存规则</span>
             </Button>
@@ -525,6 +509,8 @@ defineExpose({ exportExcel })
 <style scoped src="./stock-page.css"></style>
 <style scoped>
 .sa-pane { flex: 1; min-height: 0; overflow: auto; margin: 0 -20px -20px; padding: 0 20px 20px; }
+.sa-empty-icon { color: var(--fui-text-disabled); }
+.sa-empty-act { margin-top: 8px; gap: 6px; }
 .sa-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .sa-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
@@ -537,15 +523,20 @@ defineExpose({ exportExcel })
 .sa-card.is-warn { border-color: var(--fui-warning-stroke); }
 .sa-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 8px 16px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+  padding: 8px 16px; background: var(--fui-card-head-bg); border-bottom: 1px solid var(--fui-stroke-2);
 }
 .sa-head h3 { margin: 0; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); line-height: 18px; }
 .sa-head p { margin: 2px 0 0; font-size: var(--fui-fs-xs); color: var(--fui-text-3); line-height: 14px; }
 .sa-scroll { max-height: 300px; overflow: auto; }
+.sa-scroll .sk-table thead th:first-child,
+.sa-scroll .sk-table tbody td:first-child { padding-left: 16px; }
+.sa-scroll .sk-table thead th:last-child,
+.sa-scroll .sk-table tbody td:last-child { padding-right: 16px; }
+.sa-scroll .sk-table tbody tr:last-child td { border-bottom: none; }
 .sa-body { padding: 16px; }
 .sa-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 8px 16px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2);
+  padding: 8px 16px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-table-footer-bg);
   font-size: var(--fui-fs-sm); color: var(--fui-text-3);
 }
 .sa-foot .sk-link { font-size: var(--fui-fs-sm); white-space: nowrap; }
@@ -560,8 +551,6 @@ defineExpose({ exportExcel })
 .sa-unit { font-size: var(--fui-fs-xs); font-weight: 400; }
 .sa-no { color: var(--fui-text-2); }
 .sa-warn { color: var(--fui-warning-fg); }
-.sa-sort { cursor: pointer; user-select: none; }
-.sa-sort:hover, .sa-sort.on { color: var(--fui-brand); }
 
 /* DF 卡片 */
 .sa-ratio { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
@@ -571,13 +560,16 @@ defineExpose({ exportExcel })
 }
 .sa-ratio-big.is-warn { color: var(--fui-warning-fg); }
 .sa-ratio-sub { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
-.sa-meter { position: relative; height: 8px; margin: 4px 0 20px; border-radius: 4px; background: var(--fui-neutral-bg-4); }
-.sa-meter > i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--fui-brand); }
+.sa-meter { position: relative; height: 8px; margin: 4px 0 20px; border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-4); }
+.sa-meter > i { position: absolute; inset: 0 auto 0 0; border-radius: var(--fui-radius-md); background: var(--fui-brand); }
 .sa-meter > i.is-warn { background: var(--fui-warning-fg); }
 .sa-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--fui-text-2); }
-.sa-mark span { position: absolute; top: 15px; left: 50%; transform: translateX(-50%); font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; }
+.sa-mark span { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; }
+.sa-mark.is-edge-left span { left: 0; transform: translateX(0); }
+.sa-mark.is-edge-right span { left: auto; right: 0; transform: translateX(0); }
 .sa-plain { border: 1px solid var(--fui-stroke-2); }
 .sa-plain tbody tr:hover { background: none; }
+.sa-plain tbody tr:last-child td { border-bottom: none; }
 
 /* 规则 */
 .sa-rule {
@@ -596,7 +588,7 @@ defineExpose({ exportExcel })
 .sa-rule-opt.is-disabled { cursor: default; color: var(--fui-text-3); }
 .sa-rule-opt-hint { flex-basis: 100%; padding-left: 20px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 /* 负库存策略：三选一的分段按钮 */
-.sa-policy { grid-column: 2; display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.sa-policy { grid-column: 2; display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .sa-policy-label { font-size: var(--fui-fs-sm); color: var(--fui-text-2); white-space: nowrap; }
 .sa-seg {
   display: inline-flex; gap: 2px; padding: 2px;
@@ -610,31 +602,32 @@ defineExpose({ exportExcel })
 .sa-seg button.on { background: var(--fui-neutral-bg-1); color: var(--fui-brand); font-weight: 600; box-shadow: var(--fui-shadow-subtle); }
 .sa-seg button:disabled { cursor: not-allowed; }
 .sa-seg button:disabled:not(.on) { opacity: .6; }
-.sa-seg button:focus-visible { outline: 2px solid var(--fui-stroke-focus-2, var(--fui-brand)); outline-offset: -2px; }
+.sa-seg button:focus-visible { outline: 2px solid var(--fui-stroke-focus-2); outline-offset: -2px; }
 .sa-text { width: 120px; height: 28px; font-weight: 400; }
 .sa-rule-icon { display: inline-flex; justify-content: center; margin-top: 4px; width: 34px; color: var(--fui-text-3); }
 .sa-num { width: 64px; height: 28px; text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 400; }
 .sa-unit-text { font-weight: 400; color: var(--fui-text-2); }
 .sa-switch {
   position: relative; width: 34px; height: 18px; margin-top: 4px; padding: 0;
-  border-radius: 9999px; border: 1px solid var(--fui-stroke-1); background: var(--fui-neutral-bg-1); cursor: pointer;
+  border-radius: var(--fui-radius-full); border: 1px solid var(--fui-stroke-1); background: var(--fui-neutral-bg-1); cursor: pointer;
 }
 .sa-switch::after {
   content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
   background: var(--fui-text-3); transition: transform .12s ease;
 }
 .sa-switch.on { background: var(--fui-brand); border-color: var(--fui-brand); }
-.sa-switch.on::after { transform: translateX(16px); background: var(--fui-on-brand, #fff); }
+.sa-switch.on::after { transform: translateX(16px); background: var(--fui-on-brand); }
 .sa-switch:disabled { opacity: .55; cursor: not-allowed; }
-.sa-switch:focus-visible { outline: 2px solid var(--fui-stroke-focus-2, var(--fui-brand)); outline-offset: 2px; }
+.sa-switch:focus-visible { outline: 2px solid var(--fui-stroke-focus-2); outline-offset: 2px; }
 .sa-lock {
   font-size: var(--fui-fs-xs); font-weight: 500; line-height: 17px; padding: 0 6px; border-radius: var(--fui-radius-sm);
   color: var(--fui-text-3); background: var(--fui-neutral-bg-3); white-space: nowrap;
 }
 .sa-rules-foot {
   display: flex; align-items: center; justify-content: flex-end; gap: 8px;
-  padding: 8px 16px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2);
+  padding: 8px 16px; border-top: 1px solid var(--fui-stroke-2); background: var(--fui-table-footer-bg);
 }
+.sa-rules-foot :deep(.p-button) { gap: 6px; }
 .sa-hint { flex: 1; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .sa-dirty { color: var(--fui-warning-fg); font-weight: 600; }
 

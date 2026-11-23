@@ -33,6 +33,7 @@ const {
   hasFilters,
   reload,
   applyFilters,
+  resetFilters,
   onPageChange,
   onPageSizeChange,
 } = usePagedList<GoodsMergeHistoryRow, { search: string }>({
@@ -66,8 +67,7 @@ defineExpose({ reload })
 
 <template>
   <div class="sk-pane">
-    <FilterBar aria-label="搜索">
-      <span class="gm-hint">编号合并工具每做一次合并，这里记一行</span>
+    <FilterBar aria-label="搜索" :clearable="hasFilters" @clear="resetFilters">
       <template #search>
         <SearchBox v-model="filters.search" placeholder="编号 / 被合并编号 / 供货商 / 操作人" :debounce="300" @search="applyFilters" />
       </template>
@@ -75,12 +75,9 @@ defineExpose({ reload })
 
     <section class="sk-card" aria-label="合并记录">
       <header class="sk-card-head">
-        <div>
-          <h2 class="sk-card-title">合并记录</h2>
-          <p class="sk-card-sub">点箭头展开批次明细 · 点编号查看出入库流水（被合并的编号档案已删，流水仍可查）</p>
-        </div>
+        <h2 class="sk-card-title">合并记录</h2>
         <span class="sk-count">
-          显示 <strong>{{ resultFrom }}–{{ resultTo }}</strong> / {{ total }} 次
+          第 <strong>{{ resultFrom }}–{{ resultTo }}</strong> 次 / 共 {{ total }} 次
         </span>
       </header>
 
@@ -91,22 +88,22 @@ defineExpose({ reload })
         </div>
 
         <div v-else-if="rows.length === 0" class="sk-empty">
-          <FluentIcon name="arrow-swap" :size="32" />
-          <strong>{{ hasFilters ? '没有符合条件的合并记录' : '还没有合并过编号' }}</strong>
-          <span>{{ hasFilters ? '换个关键字再试' : '在「库存台账」页签点「编号合并工具」合并重复的编号' }}</span>
+          <FluentIcon :name="hasFilters ? 'search' : 'arrow-swap'" :size="32" class="sk-empty-icon" />
+          <strong>{{ hasFilters ? '没有符合条件的合并记录' : '暂无合并记录' }}</strong>
+          <button v-if="hasFilters" type="button" class="sk-clear" @click="resetFilters">清除筛选</button>
         </div>
 
-        <table v-else class="sk-table">
+        <table v-else class="sk-table gm-table">
           <thead>
             <tr>
-              <th style="width: 170px">合并后编号</th>
+              <th style="width: 174px">合并后编号</th>
               <th>被合并编号</th>
               <th style="width: 110px">规格</th>
               <th style="width: 140px">供货商</th>
               <th style="width: 80px" class="num">转移批次</th>
               <th style="width: 110px" class="num">转移数量</th>
               <th style="width: 100px">操作人</th>
-              <th style="width: 150px">合并时间</th>
+              <th style="width: 154px">合并时间</th>
             </tr>
           </thead>
           <tbody>
@@ -135,15 +132,15 @@ defineExpose({ reload })
                     >{{ m.code }}</button>
                   </span>
                 </td>
-                <td :class="{ muted: !row.spec }">{{ row.spec || '—' }}</td>
-                <td class="sk-supplier" :class="{ muted: !row.supplierName }" :title="row.supplierName">{{ row.supplierName || '—' }}</td>
+                <td class="gm-clip" :class="{ muted: !row.spec }" :title="row.spec || undefined">{{ row.spec || '—' }}</td>
+                <td class="sk-supplier" :class="{ muted: !row.supplierName }" :title="row.supplierName || undefined">{{ row.supplierName || '—' }}</td>
                 <td class="num" :class="{ muted: !row.lines.length }">{{ row.lines.length }}</td>
-                <td class="num">
+                <td class="num nowrap">
                   <template v-if="row.lines.length"><span class="tnum">{{ row.totalQty.toLocaleString() }}</span> <span class="muted">{{ row.unit }}</span></template>
                   <span v-else class="muted" title="被合并的编号没有结存，只合并了档案">—</span>
                 </td>
-                <td :class="{ muted: !row.operatorName }">{{ row.operatorName || '—' }}</td>
-                <td class="muted tnum">{{ row.createdAt }}</td>
+                <td class="gm-clip" :class="{ muted: !row.operatorName }" :title="row.operatorName || undefined">{{ row.operatorName || '—' }}</td>
+                <td class="muted tnum nowrap">{{ row.createdAt }}</td>
               </tr>
               <tr v-if="expanded.has(row.id)" class="gm-detail-row">
                 <td colspan="8">
@@ -182,13 +179,13 @@ defineExpose({ reload })
         </table>
       </div>
 
-      <footer class="sk-foot">
-        <span>本页 {{ rows.length }} 次合并 · 共转移 {{ pageQty }} 个批次 · 全店所有仓库</span>
-        <Pagination
-          :total="total" :page="page" :page-size="pageSize"
-          @change="onPageChange" @update:page-size="onPageSizeChange"
-        />
-      </footer>
+      <Pagination
+        class="gm-pagination"
+        :total="total" :page="page" :page-size="pageSize"
+        @change="onPageChange" @update:page-size="onPageSizeChange"
+      >
+        <span class="gm-summary">本页 {{ rows.length }} 次合并 · 共转移 {{ pageQty }} 个批次 · 全店所有仓库</span>
+      </Pagination>
     </section>
   </div>
 </template>
@@ -196,11 +193,18 @@ defineExpose({ reload })
 <style scoped src="./stock-page.css"></style>
 <style scoped>
 .sk-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-.gm-hint { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
-.sk-supplier { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-empty-icon { color: var(--fui-text-disabled); }
+.gm-table { min-width: 1020px; table-layout: fixed; }
+.gm-table > thead th:first-child,
+.gm-table > tbody > tr:not(.gm-detail-row) > td:first-child { padding-left: 16px; }
+.gm-table > thead th:last-child,
+.gm-table > tbody > tr:not(.gm-detail-row) > td:last-child { padding-right: 16px; }
+.gm-table > tbody > tr:last-child > td { border-bottom: none; }
+.gm-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-supplier { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gm-old { margin-left: 6px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 .gm-merged { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
-.gm-detail-row > td { padding: 0 12px 10px calc(12px + var(--sk-caret-w, 18px) + 12px); background: var(--fui-neutral-bg-2); }
+.gm-detail-row > td { padding: 0 16px 10px calc(16px + var(--sk-caret-w, 18px) + 12px); background: var(--fui-neutral-bg-2); }
 .gm-lines { width: 660px; table-layout: fixed; border-collapse: collapse; font-size: var(--fui-fs-sm); }
 .gm-lines th {
   padding: 6px 16px 6px 0; text-align: left; font-weight: 500; color: var(--fui-text-3);
@@ -211,4 +215,6 @@ defineExpose({ reload })
 .gm-lines .num { text-align: right; }
 .gm-arrow { margin: 0 6px; color: var(--fui-text-3); }
 .gm-xs { margin-left: 6px; font-size: var(--fui-fs-xs); }
+.gm-summary { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.sk-card > .pg-bar.gm-pagination { padding: 6px 16px; }
 </style>

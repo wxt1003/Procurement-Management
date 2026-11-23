@@ -12,10 +12,10 @@
  * · 顶部统计同后端 getSalesStats：单量按类型分开数（悬停看明细）；销售、退款金额不计红冲单和被红冲的原单；
  *   毛利只给有「看成本」权限的人（后端就脱敏成 null），按过账时的成本快照算，单据费用不计。
  * · 单据日期用 DateRangeFilter（快捷范围 + 自定义起止），按单据日期筛。两个页签默认都是「今天」（2026-10-25 用户定，
- *   之前是近 7 天），从单据页返回时保留所选范围；点日期标签的 × 看全部日期；「清除筛选」回到默认的今天。页头「未记账」「欠款需人工处理」统计的是全部日期，
+ *   之前是近 7 天），从单据页返回时保留所选范围；点日期标签的 × 看全部日期；「清除筛选」回到默认的今天。横幅「未记账」与页头「欠款需人工处理」统计的是全部日期，
  *   点它们筛选时同时去掉日期范围，否则筛出来的张数对不上。
- * · 版式与库存管理同一套（2026-10-01 用户要求统一）：通栏页头（标题 + 副标题、指标、动作，下面是下划线页签）→ 分割线 →
- *   画布上的过滤栏 → 表格卡片（卡片头、表格、分页脚）。样式复用 components/stock/stock-page.css。
+ * · 版式与库存管理同一套（2026-10-01 用户要求统一）：通栏页头（标题、指标、动作，下面是下划线页签）→ 分割线 →
+ *   画布上的过滤栏 → 表格卡片（卡片头、表格、本页合计、分页脚）。样式复用 components/stock/stock-page.css。
  * · 其余筛选只有一个「＋ 添加筛选」入口（FilterMenu）：同一块弹层里先选字段（单据状态 / 欠款状态）再选值；选中的显示成标签。
  *   不提供排序切换，固定「草稿置顶 · 日期新→旧 · 同一天按单号大→小」——待办的草稿总在最上面；
  *   同一天里按单号排（2026-10-27 用户定，以前按建单先后，先建后过账的单会排乱），作废单排在当天最后。
@@ -72,10 +72,6 @@ interface TabFilters {
 const TAB_TITLE: Record<TabKey, string> = { out: '销售出库单', return: '销售退货单' }
 /** 红冲单跟着原单走：冲出库单的列在出库页签，冲退货单的列在退货页签 */
 const DOC_TYPES: Record<TabKey, string> = { out: 'OUT,REVERSAL_OUT', return: 'RETURN,REVERSAL_RETURN' }
-const TAB_DESC: Record<TabKey, string> = {
-  out: '开单 → 过账扣库存 · 红冲单也列在这里（不计入统计）',
-  return: '按地址退货 · 计入销售统计（负数）· 红冲单也列在这里（不计入统计）',
-}
 
 const STATUS_OPTIONS: Record<TabKey, Array<{ label: string; value: SalesListStatus }>> = {
   out: [
@@ -240,13 +236,6 @@ function jumpAttention() {
   else tab.value = target
 }
 
-/** 页头「未记账 N 张」（退货页签「未冲减」）：当前页签里已过账、没选付款方式、也没记过欠款的单——点一下筛出来 */
-const pendingCount = computed(() => tab.value === 'return' ? stats.value.debtPendingReturnCount : stats.value.debtPendingOutCount)
-const pendingLabel = computed(() => tab.value === 'return' ? '未冲减' : '未记账')
-const pendingTitle = computed(() => tab.value === 'return'
-  ? '已过账、没选「已退款」、也没冲减过欠款的退货单——点一下筛出来，逐张确认要不要冲'
-  : '已过账、没选「已付款」、也没记过欠款的出库单——点一下筛出来，逐张确认要不要记')
-
 /** 横幅「去处理」：切到对应页签，筛出全部日期里未记账 / 未冲减的单 */
 function jumpPending(target: TabKey) {
   tabFilters[target] = { ...blankFilters(), dateFrom: undefined, dateTo: undefined, debt: 'none' }
@@ -301,11 +290,22 @@ const orderTooltip = computed(() => {
   }
 })
 const showProfit = computed(() => canViewCost.value && stats.value.monthGrossProfitCents !== null)
-const profitTitle = computed(() => [
-  '（货款 − 退货货款）−（出库成本 − 退回货的成本）。成本按过账时的批次加权平均入库成本，单据费用不计；红冲单不计。',
-  stats.value.monthCostMissingLines ? `有 ${stats.value.monthCostMissingLines} 行找不到入库成本，没算进毛利。` : '',
-].filter(Boolean).join('\n'))
+const salesAmountTooltip = { value: '未被红冲的出库单合计，含单据费用', showDelay: 120 }
+const refundAmountTooltip = { value: '退货单合计，含单据费用', showDelay: 120 }
+const attentionTooltip = { value: '红冲后欠款流水还挂着、退货欠款记成了正数——点一下筛出来', showDelay: 120 }
+const profitTooltip = computed(() => ({
+  value: [
+    '（货款 − 退货货款）−（出库成本 − 退回货的成本）。成本按过账时的批次加权平均入库成本，单据费用不计；红冲单不计。',
+    stats.value.monthCostMissingLines ? `有 ${stats.value.monthCostMissingLines} 行找不到入库成本，没算进毛利。` : '',
+  ].filter(Boolean).join('\n'),
+  class: 'sales-fee-tooltip',
+  showDelay: 120,
+}))
 const yuan = (cents: number) => `${cents < 0 ? '−' : ''}¥${formatMoney(Math.abs(cents) / 100)}`
+const partyTitle = (order: SalesOrder) => {
+  const who = order.isWalkIn ? (order.recipient || '散客') : order.customerName
+  return [who, order.address].filter(Boolean).join(' · ') || undefined
+}
 
 /**
  * 表格底部「本页合计」（2026-10-25）：只算本页已过账、没被红冲的单，口径同页头统计——
@@ -358,40 +358,38 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
       <div class="sk-bar-row">
         <div class="sk-heading">
           <div class="sk-title"><h1>销售业务</h1></div>
-          <p class="sk-desc">{{ TAB_DESC[tab] }}</p>
         </div>
 
         <div class="sk-chips">
           <div v-tooltip.bottom="orderTooltip" class="sk-chip is-hoverable">
             <span class="sk-chip-label">本月单量</span><span class="sk-chip-value">{{ monthOrderTotal }}</span>
           </div>
-          <div class="sk-chip" title="未被红冲的出库单合计，含单据费用">
+          <div v-tooltip.bottom="salesAmountTooltip" class="sk-chip">
             <span class="sk-chip-label">本月销售金额</span><span class="sk-chip-value">{{ yuan(stats.monthSalesCents) }}</span>
           </div>
-          <div class="sk-chip" title="退货单合计，含单据费用">
+          <div v-tooltip.bottom="refundAmountTooltip" class="sk-chip">
             <span class="sk-chip-label">本月退款金额</span><span class="sk-chip-value">{{ yuan(stats.monthRefundCents) }}</span>
           </div>
-          <div v-if="showProfit" class="sk-chip" :title="profitTitle">
+          <div v-if="showProfit" v-tooltip.bottom="profitTooltip" class="sk-chip">
             <span class="sk-chip-label">本月毛利</span>
             <span class="sk-chip-value" :class="{ 'is-danger': (stats.monthGrossProfitCents ?? 0) < 0 }">{{ yuan(stats.monthGrossProfitCents ?? 0) }}</span>
             <FluentIcon v-if="stats.monthCostMissingLines" name="error-circle" :size="13" class="sk-chip-icon" />
           </div>
           <button
-            v-if="pendingCount > 0" type="button" class="sk-chip is-link"
-            :title="pendingTitle" @click="setDebtAllDates('none')"
+            v-if="stats.debtAttentionCount > 0"
+            v-tooltip.bottom="attentionTooltip"
+            type="button" class="sk-chip is-link"
+            @click="jumpAttention"
           >
-            <span class="sk-chip-label">{{ pendingLabel }}</span><span class="sk-chip-value is-warn">{{ pendingCount }} 张</span>
-          </button>
-          <button
-            v-if="stats.debtAttentionCount > 0" type="button" class="sk-chip is-link"
-            title="红冲后欠款流水还挂着、退货欠款记成了正数——点一下筛出来" @click="jumpAttention"
-          >
-            <span class="sk-chip-label">欠款需人工处理</span><span class="sk-chip-value is-danger">{{ stats.debtAttentionCount }}</span>
+            <span class="sk-chip-label">欠款需人工处理</span><span class="sk-chip-value is-danger">{{ stats.debtAttentionCount }}</span><span class="sk-chip-label">张</span>
           </button>
         </div>
 
         <div class="sk-actions">
-          <Button size="small" severity="secondary" outlined @click="trackVisible = true">调货开单追踪</Button>
+          <Button size="small" severity="secondary" outlined @click="trackVisible = true">
+            <FluentIcon name="clipboard-list" :size="14" />
+            <span>调货开单追踪</span>
+          </Button>
           <SplitButton
             size="small" :model="createMenuItems"
             :menu-button-props="{ 'aria-label': '新建其他单据', title: '新建销售退货单' }"
@@ -415,7 +413,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
             <template v-if="index">；</template>
             <button type="button" class="sd-pending-link" @click="jumpPending(item.tab)">{{ item.count }} {{ item.text }}</button>
           </template>
-          。请及时到【单据页面】->【收银台】处理！
+          。请及时到「单据页面」→「收银台」处理。
         </span>
       </div>
     </div>
@@ -433,7 +431,12 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
     </div>
 
     <!-- ── 2. 过滤栏 ── -->
-    <FilterBar aria-label="搜索与筛选" :clearable="hasFilters" @clear="clearFilters">
+    <FilterBar
+      aria-label="搜索与筛选"
+      :clearable="hasFilters"
+      clear-title="重置筛选条件，回到默认（今天）"
+      @clear="clearFilters"
+    >
       <DateRangeFilter
         :presets="['today', 'yesterday', 'day-before-yesterday', '7d', 'month', 'last-month', '30d']"
         :from="filters.dateFrom" :to="filters.dateTo" @change="setDateRange"
@@ -453,10 +456,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
     <!-- ── 3. 表格 ── -->
     <section class="sk-card" :aria-label="TAB_TITLE[tab]">
       <header class="sk-card-head">
-        <div>
-          <h2 class="sk-card-title">{{ TAB_TITLE[tab] }}</h2>
-          <p class="sk-card-sub">固定「草稿置顶 · 日期新→旧 · 单号大→小」 · 点一行打开单据</p>
-        </div>
+        <h2 class="sk-card-title">{{ TAB_TITLE[tab] }}</h2>
         <span class="sk-count">
           第 <strong>{{ resultFrom }}–{{ resultTo }}</strong> 张 / 共 {{ total }} 张
         </span>
@@ -470,25 +470,31 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 
         <div v-else-if="orders.length === 0" class="sk-empty">
           <template v-if="hasFilters">
+            <FluentIcon name="search" :size="32" class="sd-empty-icon" />
             <strong>没有符合条件的单据</strong>
             <button type="button" class="sk-clear" @click="clearFilters">清除筛选</button>
           </template>
           <!-- 只有默认的今天：今天没开过单，不代表一张都没有 -->
           <template v-else-if="filters.dateFrom || filters.dateTo">
+            <FluentIcon :name="tab === 'out' ? 'document-invoice' : 'arrow-undo'" :size="32" class="sd-empty-icon" />
             <strong>今天没有{{ tab === 'out' ? '销售单' : '退货单' }}</strong>
             <button type="button" class="sk-clear" @click="showAllDates">查看全部日期</button>
           </template>
           <template v-else-if="tab === 'out'">
+            <FluentIcon name="document-invoice" :size="32" class="sd-empty-icon" />
             <strong>暂无销售单</strong>
-            <span>开一张单把货发出去，过账后库存自动扣减</span>
-            <Button size="small" @click="router.push('/sales-orders/new')">
+            <Button v-if="canCreateOutbound" size="small" @click="router.push('/sales-orders/new')">
               <FluentIcon name="add" :size="14" />
               <span>新建销售单</span>
             </Button>
           </template>
           <template v-else>
-            <strong>还没有退货单</strong>
-            <span>退货按地址开：选好客户和地址，就会列出这个工地卖出过的货，填退多少即可</span>
+            <FluentIcon name="arrow-undo" :size="32" class="sd-empty-icon" />
+            <strong>暂无退货单</strong>
+            <Button v-if="canCreateOutbound" size="small" @click="router.push('/sales-orders/returns/new')">
+              <FluentIcon name="add" :size="14" />
+              <span>新建销售退货单</span>
+            </Button>
           </template>
         </div>
 
@@ -496,8 +502,8 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         <table v-else-if="tab === 'out'" class="sk-table sd-table is-out">
           <colgroup>
             <!-- 全部定宽：「客户 / 送货地址」不再吃掉所有剩余宽度，宽屏时多出来的按比例分给各列 -->
-            <col style="width: 56px"><col style="width: 224px"><col style="width: 108px"><col style="width: 320px"><col style="width: 120px"><col style="width: 56px"><col style="width: 90px">
-            <col style="width: 148px"><col style="width: 112px"><col style="width: 96px"><col style="width: 100px">
+            <col style="width: 56px"><col style="width: 180px"><col style="width: 104px"><col style="width: 280px"><col style="width: 116px"><col style="width: 56px"><col style="width: 84px">
+            <col style="width: 140px"><col style="width: 136px"><col style="width: 88px"><col style="width: 92px">
           </colgroup>
           <thead>
             <tr>
@@ -508,19 +514,21 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
           <tbody>
             <tr
               v-for="(order, index) in orders" :key="order.id"
+              tabindex="0"
               class="is-row" :class="{ 'is-muted': order.docType === 'REVERSAL' || order.status === 'VOID' }"
               :title="order.docType === 'REVERSAL' ? `冲销 ${order.sourceOrderNo} · ${order.reason}` : undefined"
               @click="openOrder(order)"
+              @keydown.enter="openOrder(order)"
             >
               <td class="num muted">{{ resultFrom + index }}</td>
-              <td class="tnum strong ellipsis">
+              <td class="tnum strong ellipsis" :title="order.orderNo || undefined">
                 <span v-if="order.orderNo">{{ order.orderNo }}</span>
                 <span v-else-if="order.status === 'DRAFT'" class="no-number" title="草稿不占单号，过账时才分配">草稿 · 未分配</span>
                 <span v-else class="no-number">—</span>
               </td>
               <td class="tnum muted">{{ order.date }}</td>
               <!-- 散客是一类客户不是人名：类型标签 + 开单时填的称呼，有地址再跟在后面 -->
-              <td class="ellipsis" :title="order.address || undefined">
+              <td class="ellipsis" :title="partyTitle(order)">
                 <template v-if="order.isWalkIn">
                   <SalesWalkInTag compact />
                   <span v-if="order.recipient" class="walkin-name">{{ order.recipient }}</span>
@@ -528,26 +536,26 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
                   <span v-if="order.address" class="addr">{{ order.address }}</span>
                 </template>
                 <template v-else>
-                  <span class="strong">{{ order.customerName || '—' }}</span><span class="addr">{{ order.address }}</span>
+                  <span class="strong">{{ order.customerName || '—' }}</span><span v-if="order.address" class="addr">{{ order.address }}</span>
                 </template>
               </td>
               <td class="tnum ellipsis" :title="order.recipientPhone || undefined">{{ order.recipientPhone || '—' }}</td>
               <td class="num">{{ order.itemCount }}</td>
               <template v-if="order.docType === 'REVERSAL'">
                 <td class="num is-back" title="红冲回补库存">+{{ order.totalQty }}</td>
-                <td class="num" title="红冲单不计入销售统计">(¥{{ formatMoney(saleCents(order) / 100) }})<SalesFeeIndicator :order="order" /></td>
+                <td class="num" title="红冲单不计入销售统计"><SalesFeeIndicator :order="order" />(¥{{ formatMoney(saleCents(order) / 100) }})</td>
               </template>
               <template v-else-if="order.reversedById > 0">
                 <td class="num muted" title="已整单红冲，库存已全部回补"><s>{{ order.totalQty }}</s></td>
-                <td class="num muted"><s>¥{{ formatMoney(saleCents(order) / 100) }}</s><SalesFeeIndicator :order="order" /></td>
+                <td class="num muted"><SalesFeeIndicator :order="order" /><s>¥{{ formatMoney(saleCents(order) / 100) }}</s></td>
               </template>
               <template v-else>
                 <td class="num">{{ order.totalQty }}</td>
-                <td class="num strong" :title="depositTitle(order)">¥{{ formatMoney(saleCents(order) / 100) }}<SalesFeeIndicator :order="order" /></td>
+                <td class="num strong" :title="depositTitle(order)"><SalesFeeIndicator :order="order" />¥{{ formatMoney(saleCents(order) / 100) }}</td>
               </template>
-              <td><SalesDebtBadge :order="order" /></td>
-              <td><SalesStatusDot :order="order" /></td>
-              <td class="muted ellipsis">{{ order.createdByName || '—' }}</td>
+              <td class="ellipsis"><SalesDebtBadge :order="order" /></td>
+              <td class="ellipsis"><SalesStatusDot :order="order" /></td>
+              <td class="muted ellipsis" :title="order.createdByName || undefined">{{ order.createdByName || '—' }}</td>
             </tr>
           </tbody>
         </table>
@@ -555,32 +563,34 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         <!-- 销售退货单（含冲退货单的红冲单） -->
         <table v-else class="sk-table sd-table is-return">
           <colgroup>
-            <col style="width: 56px"><col style="width: 190px"><col style="width: 108px"><col><col style="width: 120px"><col style="width: 90px"><col style="width: 190px">
-            <col style="width: 56px"><col style="width: 80px"><col style="width: 144px"><col style="width: 132px">
-            <col style="width: 84px"><col style="width: 100px">
+            <col style="width: 56px"><col style="width: 180px"><col style="width: 104px"><col><col style="width: 116px"><col style="width: 96px"><col style="width: 184px">
+            <col style="width: 56px"><col style="width: 76px"><col style="width: 140px"><col style="width: 140px">
+            <col style="width: 88px"><col style="width: 92px">
           </colgroup>
           <thead>
             <tr>
               <th class="num">序号</th><th>单号</th><th>日期</th><th>客户 / 送货地址</th><th>联系电话</th><th>原因</th><th>来源原单</th><th class="num">行数</th>
-              <th class="num">退货数</th><th class="num">退款金额</th><th>欠款</th><th>状态</th><th>制单人</th>
+              <th class="num">退货数</th><th class="num">退款金额</th><th>退款状态</th><th>单据状态</th><th>经手人</th>
             </tr>
           </thead>
           <tbody>
             <tr
               v-for="(order, index) in orders" :key="order.id"
+              tabindex="0"
               class="is-row" :class="{ 'is-muted': order.docType === 'REVERSAL' || order.status === 'VOID' }"
               :title="order.docType === 'REVERSAL' ? `冲销 ${order.sourceOrderNo} · ${order.reason}` : undefined"
               @click="openOrder(order)"
+              @keydown.enter="openOrder(order)"
             >
               <td class="num muted">{{ resultFrom + index }}</td>
-              <td class="tnum strong ellipsis">
+              <td class="tnum strong ellipsis" :title="order.orderNo || undefined">
                 <span v-if="order.orderNo">{{ order.orderNo }}</span>
                 <span v-else-if="order.status === 'DRAFT'" class="no-number" title="草稿不占单号，过账时才分配">草稿 · 未分配</span>
                 <span v-else class="no-number">—</span>
               </td>
               <td class="tnum muted">{{ order.date }}</td>
               <!-- 散客是一类客户不是人名：类型标签 + 开单时填的称呼，有地址再跟在后面 -->
-              <td class="ellipsis" :title="order.address || undefined">
+              <td class="ellipsis" :title="partyTitle(order)">
                 <template v-if="order.isWalkIn">
                   <SalesWalkInTag compact />
                   <span v-if="order.recipient" class="walkin-name">{{ order.recipient }}</span>
@@ -588,33 +598,33 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
                   <span v-if="order.address" class="addr">{{ order.address }}</span>
                 </template>
                 <template v-else>
-                  <span class="strong">{{ order.customerName || '—' }}</span><span class="addr">{{ order.address }}</span>
+                  <span class="strong">{{ order.customerName || '—' }}</span><span v-if="order.address" class="addr">{{ order.address }}</span>
                 </template>
               </td>
               <td class="tnum ellipsis" :title="order.recipientPhone || undefined">{{ order.recipientPhone || '—' }}</td>
-              <td class="ellipsis">{{ order.reason || '—' }}</td>
+              <td class="ellipsis" :title="order.reason || undefined">{{ order.reason || '—' }}</td>
               <!-- 来源原单跨多张时只列第一张，其余折成「等 N 张」，悬停看全部 -->
               <!-- 红冲单的来源原单就是被冲的那张退货单 -->
-              <td v-if="order.docType === 'REVERSAL'" class="tnum ellipsis">{{ order.sourceOrderNo || '—' }}</td>
-              <td v-else class="tnum ellipsis" :title="order.returnSourceNos.join('、')">
+              <td v-if="order.docType === 'REVERSAL'" class="tnum ellipsis" :title="order.sourceOrderNo || undefined">{{ order.sourceOrderNo || '—' }}</td>
+              <td v-else class="tnum ellipsis" :title="order.returnSourceNos.join('、') || undefined">
                 {{ order.returnSourceNos[0] || '—' }}<span v-if="order.returnSourceNos.length > 1" class="muted"> 等 {{ order.returnSourceNos.length }} 张</span>
               </td>
               <td class="num">{{ order.itemCount }}</td>
               <template v-if="order.docType === 'REVERSAL'">
                 <td class="num" title="红冲把退回的货从库存扣回">−{{ order.totalQty }}</td>
-                <td class="num" title="红冲单不计入销售统计">(¥{{ formatMoney(order.totalCents / 100) }})<SalesFeeIndicator :order="order" /></td>
+                <td class="num" title="红冲单不计入销售统计"><SalesFeeIndicator :order="order" />(¥{{ formatMoney(order.totalCents / 100) }})</td>
               </template>
               <template v-else-if="order.reversedById > 0">
                 <td class="num muted" title="已整单红冲，退回的货已从库存扣回"><s>{{ order.totalQty }}</s></td>
-                <td class="num muted"><s>−¥{{ formatMoney(order.totalCents / 100) }}</s><SalesFeeIndicator :order="order" /></td>
+                <td class="num muted"><SalesFeeIndicator :order="order" /><s>−¥{{ formatMoney(order.totalCents / 100) }}</s></td>
               </template>
               <template v-else>
                 <td class="num is-back">+{{ order.totalQty }}</td>
-                <td class="num strong">−¥{{ formatMoney(order.totalCents / 100) }}<SalesFeeIndicator :order="order" /></td>
+                <td class="num strong"><SalesFeeIndicator :order="order" />−¥{{ formatMoney(order.totalCents / 100) }}</td>
               </template>
-              <td><SalesDebtBadge :order="order" /></td>
-              <td><SalesStatusDot :order="order" /></td>
-              <td class="muted ellipsis">{{ order.createdByName || '—' }}</td>
+              <td class="ellipsis"><SalesDebtBadge :order="order" /></td>
+              <td class="ellipsis"><SalesStatusDot :order="order" /></td>
+              <td class="muted ellipsis" :title="order.createdByName || undefined">{{ order.createdByName || '—' }}</td>
             </tr>
           </tbody>
         </table>
@@ -633,13 +643,11 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         <span v-if="pageTotals.skipped" class="foot-note">另有 {{ pageTotals.skipped }} 张草稿、作废、红冲的不计入</span>
       </div>
 
-      <footer class="sk-foot">
-        <span>列表只看不改：过账、作废、退货、红冲都进单据页做</span>
-        <Pagination
-          :total="total" :page="page" :page-size="pageSize"
-          @change="onPageChange" @update:page-size="onPageSizeChange"
-        />
-      </footer>
+      <Pagination
+        class="sd-pagination"
+        :total="total" :page="page" :page-size="pageSize"
+        @change="onPageChange" @update:page-size="onPageSizeChange"
+      />
     </section>
 
     <SalesTrackDialog :visible="trackVisible" @close="trackVisible = false" @changed="refreshStats" />
@@ -649,32 +657,44 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
 /* 本页独有的几处：指标条上的悬停提示 / 警告图标，列表行的固定列宽、省略、已红冲降灰 */
-.sk-chip.is-hoverable { cursor: default; }
+.sk-chip.is-hoverable { cursor: help; }
 .sk-chip.is-hoverable .sk-chip-label { text-decoration: underline dotted var(--fui-stroke-2); text-underline-offset: 3px; }
+/* 抵消 stock-page.css 里 .is-link 底部 padding+border 带来的基线上移 */
+.sk-chip.is-link { margin-bottom: -2px; }
 .sk-chip-icon { align-self: center; color: var(--fui-warning-fg); }
 .sd-sum-amount { cursor: help; text-decoration: underline dotted var(--fui-stroke-2); text-underline-offset: 3px; }
-/* 「新建销售单」下拉按钮：图标和文字的间距同单据页的 SplitButton */
-.sk-actions :deep(.p-button) { gap: 6px; }
+/* 图标和文字间距同单据页按钮 */
+.sk-actions :deep(.p-button),
+.sk-empty :deep(.p-button) { gap: 6px; }
+.sd-empty-icon { color: var(--fui-text-disabled); }
 
-.sd-table { min-width: 1280px; table-layout: fixed; }
+.sd-table { table-layout: fixed; }
+/* 首末列与卡片头、合计条、分页栏对齐到 16px */
+.sd-table thead th:first-child,
+.sd-table tbody td:first-child { padding-left: 16px; }
+.sd-table thead th:last-child,
+.sd-table tbody td:last-child { padding-right: 16px; }
 /* 出库单列全部定宽，最小宽度 = 各列之和，窄屏时横向滚动而不是挤压某一列 */
-.sd-table.is-out { min-width: 1430px; }
-/* 退货单多「原因」「来源原单」两列，定宽列加起来就有 1300 多，不放宽的话「客户 / 送货地址」会被挤没 */
-.sd-table.is-return { min-width: 1468px; }
+.sd-table.is-out { min-width: 1332px; }
+/* 退货单多「原因」「来源原单」两列：定宽列共 1328px，给弹性列「客户 / 送货地址」留足 240px 最小宽 */
+.sd-table.is-return { min-width: 1568px; }
 .sd-table tbody td { height: 40px; overflow: hidden; white-space: nowrap; }
-.sd-table tbody tr.is-muted td { color: var(--fui-text-3); }
+.sd-table tbody tr:last-child td { border-bottom: none; }
+.sd-table tbody tr.is-muted td,
+.sd-table tbody tr.is-muted .walkin-name { color: var(--fui-text-3); }
 .sd-table tbody tr.is-muted .strong { color: var(--fui-text-2); font-weight: 500; }
 /* 本页合计条：在滚动区和分页栏之间，flex-shrink: 0 让它始终贴在卡片底部 */
 .sd-sum {
-  flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 8px 16px;
-  border-top: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1);
-  font-size: var(--fui-fs-sm); color: var(--fui-text-2); white-space: nowrap;
+  flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 16px;
+  border-top: 1px solid var(--fui-stroke-2); background: var(--fui-table-footer-bg);
+  font-size: var(--fui-fs-sm); color: var(--fui-text-2);
 }
-.sd-sum-title { font-weight: 600; color: var(--fui-text-1); }
-.sd-sum strong { font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
+.sd-sum-title { font-weight: 600; color: var(--fui-text-1); white-space: nowrap; }
+.sd-sum strong { font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); white-space: nowrap; }
 .sd-sum strong.is-back { color: var(--fui-success-fg); }
 .sd-sum-sep { width: 1px; height: 12px; background: var(--fui-stroke-2); }
 .foot-note { margin-left: 4px; color: var(--fui-text-3); }
+.sk-card > .sd-pagination { padding: 6px 16px; }
 /* 未付款 / 未记账横幅 */
 .sd-pending {
   flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px;
@@ -682,7 +702,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
   background: var(--fui-warning-bg); font-size: var(--fui-fs-sm); line-height: 1.6; color: var(--fui-text-2);
 }
 .sd-pending-icon { flex: none; margin-top: 2px; color: var(--fui-warning-fg); }
-.sd-pending-text { display: flex; flex-wrap: wrap; column-gap: 12px; min-width: 0; }
+.sd-pending-text { display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; }
 .sd-pending-text strong { color: var(--fui-text-1); font-weight: 600; }
 .sd-pending-link {
   padding: 0; border: 0; background: none; font: inherit; font-weight: 600;
@@ -693,5 +713,5 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 .is-back { color: var(--fui-success-fg); }
 .addr { margin-left: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .walkin-name { margin-left: 6px; color: var(--fui-text-1); }
-.no-number { color: var(--fui-text-3); font-weight: 400; font-style: italic; }
+.no-number { color: var(--fui-text-3); font-weight: 400; }
 </style>

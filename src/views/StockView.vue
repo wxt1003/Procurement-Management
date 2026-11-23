@@ -264,7 +264,7 @@ const {
 })
 
 const balanceErrorText = computed(() => errMsg(balanceLoadError.value, '加载库存数据失败'))
-const amountTooltip = '结存 × 批次加权平均入库成本；负库存以负金额计入。与库存健康的正库存估值口径不同'
+const amountTooltip = '全部匹配结果的结存 × 批次加权平均入库成本（非仅当前页）；负库存以负金额计入，与库存健康的正库存估值口径不同'
 const unitCostTooltip = '批次加权平均入库单位成本。编号汇总按各批次结存加权；缺成本、结存为零或含正负结存的汇总显示「—」'
 function valueText(cents: number | null | undefined) {
   return cents == null ? '—' : formatYuan(cents)
@@ -663,11 +663,6 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
       <div class="sk-bar-row">
         <div class="sk-heading">
           <div class="sk-title"><h1>库存管理</h1></div>
-          <p v-if="tab === 'balances'" class="sk-desc">点编号或结存数查看出入库流水</p>
-          <p v-else-if="tab === 'counts'" class="sk-desc">期初建账与日常盘盈盘亏 · 过账后直接影响库存</p>
-          <p v-else-if="tab === 'report'" class="sk-desc">期初 + 本期入 − 本期出 = 期末 · 全部从出入库流水现算</p>
-          <p v-else-if="tab === 'merges'" class="sk-desc">每次编号合并的记录 · 被合并编号、转移的批次和操作人</p>
-          <p v-else class="sk-desc">负库存、呆滞、{{ dfLabel }} 占比、低库存 · 规则在右侧</p>
         </div>
 
         <div v-if="tab === 'counts'" class="sk-chips">
@@ -812,7 +807,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
             <FluentIcon name="arrow-upload" :size="14" />
             <span>导出 Excel</span>
           </Button>
-          <Button v-if="tab === 'balances' || tab === 'counts'" size="small" class="fui-btn-primary" @click="newCount">
+          <Button v-if="tab === 'balances' || tab === 'counts'" size="small" @click="newCount">
             <FluentIcon name="add" :size="14" />
             <span>新建盘点单</span>
           </Button>
@@ -840,10 +835,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 
       <section class="sk-card" aria-label="库存结存列表">
         <header class="sk-card-head">
-          <div>
-            <h2 class="sk-card-title">结存明细</h2>
-            <p class="sk-card-sub">一格 = 编号 × 色号 × 仓库 · 点编号或结存数查看流水</p>
-          </div>
+          <h2 class="sk-card-title">结存明细</h2>
           <span v-if="!balanceLoadError" class="sk-count">
             第 <strong>{{ resultFrom }}–{{ resultTo }}</strong> 个编号 / 共 {{ total }} 个 · {{ cellTotal }} 格
           </span>
@@ -856,43 +848,41 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           </div>
 
           <div v-else-if="balanceLoadError" class="sk-empty" role="alert">
-            <FluentIcon name="warning" :size="28" />
+            <FluentIcon name="warning" :size="28" class="sk-empty-icon" />
             <strong>库存数据加载失败</strong>
             <span>{{ balanceErrorText }}</span>
-            <Button size="small" severity="secondary" outlined @click="reload()">重新加载</Button>
+            <Button size="small" severity="secondary" outlined class="sk-empty-act" @click="reload()">重新加载</Button>
           </div>
 
           <div v-else-if="groups.length === 0" class="sk-empty">
-            <FluentIcon name="box" :size="32" />
-            <strong>没有符合条件的库存</strong>
+            <FluentIcon :name="hasFilters ? 'search' : 'box'" :size="32" class="sk-empty-icon" />
+            <strong>{{ hasFilters ? '没有符合条件的库存' : '暂无库存' }}</strong>
             <!-- 已出完的色号 / 整个编号默认不显示：搜不到时先提醒这一点，最常见的原因就是它 -->
             <template v-if="stockScope === 'nonzero' && filters.search">
               <span>已出完（结存为 0）的色号默认不显示</span>
-              <Button size="small" severity="secondary" outlined class="mt-2" @click="setStockScope('all')">在「含已出完」里找</Button>
+              <Button size="small" severity="secondary" outlined class="sk-empty-act" @click="setStockScope('all')">在「含已出完」里找</Button>
             </template>
             <template v-else-if="hasFilters">
-              <span>调整筛选条件，或重置后重试</span>
-              <Button size="small" severity="secondary" outlined class="mt-2" @click="onResetFilters">重置筛选</Button>
+              <button type="button" class="sk-clear" @click="onResetFilters">清除筛选</button>
             </template>
             <template v-else>
-              <span>库存来自盘点建账与采购入库，先去开一张盘点单</span>
-              <Button size="small" class="fui-btn-primary mt-2" @click="newCount">
+              <Button size="small" class="sk-empty-act" @click="newCount">
                 <FluentIcon name="add" :size="14" />
                 <span>去盘点建账</span>
               </Button>
             </template>
           </div>
 
-          <table v-else class="sk-table">
+          <table v-else class="sk-table sk-balance-table">
             <thead>
               <tr>
                 <th class="sk-code-col">编号</th>
-                <th style="width: 130px" title="商品档案上绑定的供货商；编号会重名，靠它区分">供货商</th>
+                <th style="width: 140px" title="商品档案上绑定的供货商；编号会重名，靠它区分">供货商</th>
                 <th style="width: 110px">品牌</th>
-                <th style="width: 100px">规格</th>
-                <th style="width: 90px" class="ctr">色号</th>
+                <th style="width: 110px">规格</th>
+                <th style="width: 124px" class="ctr">色号</th>
                 <th style="width: 100px">仓库</th>
-                <th style="width: 100px" :title="canApproveInbound ? '这批货放在哪；分放几处时一处一行。点一下可修改，改成同色号已有的库位会询问是否合并' : '这批货放在哪；分放几处时一处一行'">库位</th>
+                <th style="width: 104px" :title="canApproveInbound ? '这批货放在哪；分放几处时一处一行。点一下可修改，改成同色号已有的库位会询问是否合并' : '这批货放在哪；分放几处时一处一行'">库位</th>
                 <th
                   style="width: 100px" class="num"
                   :aria-sort="qtySort === 'qty_desc' ? 'descending' : qtySort === 'qty_asc' ? 'ascending' : 'none'"
@@ -930,10 +920,10 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                     <span class="sk-caret-gap" aria-hidden="true"></span>
                     <button type="button" class="sk-link strong" @click="openLedger(group.first, false)">{{ group.first.code }}</button>
                   </td>
-                  <td class="sk-supplier" :class="{ muted: !group.first.supplierName }" :title="group.first.supplierName">{{ group.first.supplierName || '—' }}</td>
-                  <td :class="{ muted: !group.first.brand }">{{ group.first.brand || '—' }}</td>
-                  <td>{{ group.first.spec }}</td>
-                  <td class="ctr">
+                  <td class="sk-supplier" :class="{ muted: !group.first.supplierName }" :title="group.first.supplierName || undefined">{{ group.first.supplierName || '—' }}</td>
+                  <td class="sk-clip" :class="{ muted: !group.first.brand }" :title="group.first.brand || undefined">{{ group.first.brand || '—' }}</td>
+                  <td class="sk-clip" :title="group.first.spec || undefined">{{ group.first.spec }}</td>
+                  <td class="ctr nowrap">
                     <span class="batch" :class="{ 'batch--df': group.first.colorCode === 'DF' }">{{ colorLabel(group.first.colorCode) }}</span>
                     <span v-if="group.first.isNew" class="sk-new-tag" title="登记的新色号，还没有任何进出">新色号</span>
                     <span v-if="group.first.disabled" class="sk-off-tag" title="这批不会再到货，采购入库时不再列出">已禁用</span>
@@ -994,9 +984,9 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       </button>
                       <button type="button" class="sk-link strong" @click="openLedger(group.first, false)">{{ group.first.code }}</button>
                     </td>
-                    <td class="sk-supplier" :class="{ muted: !group.first.supplierName }" :title="group.first.supplierName">{{ group.first.supplierName || '—' }}</td>
-                    <td :class="{ muted: !group.first.brand }">{{ group.first.brand || '—' }}</td>
-                    <td>{{ group.first.spec }}</td>
+                    <td class="sk-supplier" :class="{ muted: !group.first.supplierName }" :title="group.first.supplierName || undefined">{{ group.first.supplierName || '—' }}</td>
+                    <td class="sk-clip" :class="{ muted: !group.first.brand }" :title="group.first.brand || undefined">{{ group.first.brand || '—' }}</td>
+                    <td class="sk-clip" :title="group.first.spec || undefined">{{ group.first.spec }}</td>
                     <td class="ctr nowrap">
                       <span
                         v-if="group.colorCount === 1"
@@ -1058,7 +1048,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       <td></td>
                       <td></td>
                       <td></td>
-                      <td class="ctr">
+                      <td class="ctr nowrap">
                         <span class="batch" :class="{ 'batch--df': cell.colorCode === 'DF' }">{{ colorLabel(cell.colorCode) }}</span>
                         <span v-if="cell.isNew" class="sk-new-tag" title="登记的新色号，还没有任何进出">新色号</span>
                         <span v-if="cell.disabled" class="sk-off-tag" title="这批不会再到货，采购入库时不再列出">已禁用</span>
@@ -1103,27 +1093,23 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           </table>
         </div>
 
-        <footer class="sk-foot">
-          <div class="sk-foot-info">
-            <div v-if="canViewCost" class="sk-value-summary" :title="amountTooltip" aria-live="polite" :aria-busy="loading || refreshing">
-              <span>当前筛选金额合计</span>
-              <strong class="tnum" :class="{ 'is-danger': !loading && !refreshing && valueSummary?.valueCents != null && valueSummary.valueCents < 0 }">{{ valueSummaryText }}</strong>
-              <template v-if="!loading && !refreshing && !balanceLoadError && valueSummary">
-                <span v-if="valueSummary.costMissingRows > 0" class="sk-value-incomplete">{{ valueSummary.valueCents == null ? '' : '部分金额 · ' }}{{ valueSummary.costMissingRows }} 个批次缺成本，未计入</span>
-                <span v-if="valueSummary.negativeRows > 0">含负库存抵减</span>
-              </template>
-              <span class="sk-value-scope">全部匹配结果，非当前页</span>
-            </div>
-            <span>结存来自出入库流水汇总 · 多个色号、库位的编号点箭头展开 · 已出完的色号仍可查流水</span>
+        <Pagination
+          class="sk-pagination"
+          :total="total"
+          :page="page"
+          :page-size="pageSize"
+          @change="onPageChange"
+          @update:page-size="onPageSizeChange"
+        >
+          <div v-if="canViewCost" class="sk-value-summary" :title="amountTooltip" aria-live="polite" :aria-busy="loading || refreshing">
+            <span>当前筛选金额合计</span>
+            <strong class="tnum" :class="{ 'is-danger': !loading && !refreshing && valueSummary?.valueCents != null && valueSummary.valueCents < 0 }">{{ valueSummaryText }}</strong>
+            <template v-if="!loading && !refreshing && !balanceLoadError && valueSummary">
+              <span v-if="valueSummary.costMissingRows > 0" class="sk-value-incomplete">{{ valueSummary.valueCents == null ? '' : '部分金额 · ' }}{{ valueSummary.costMissingRows }} 个批次缺成本，未计入</span>
+              <span v-if="valueSummary.negativeRows > 0">含负库存抵减</span>
+            </template>
           </div>
-          <Pagination
-            :total="total"
-            :page="page"
-            :page-size="pageSize"
-            @change="onPageChange"
-            @update:page-size="onPageSizeChange"
-          />
-        </footer>
+        </Pagination>
       </section>
     </div>
 
@@ -1177,21 +1163,35 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
+/* 抵消 stock-page.css 里 .is-link 底部 padding+border 带来的基线上移 */
+.sk-chip.is-link { margin-bottom: -2px; }
+.sk-actions :deep(.p-button) { gap: 6px; }
+.sk-empty-icon { color: var(--fui-text-disabled); }
+.sk-empty-act { margin-top: 8px; gap: 6px; }
+
 /* 一个页签的内容：工具栏 + 列表，高度撑满 */
 .sk-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.sk-balance-table thead th:first-child,
+.sk-balance-table tbody td:first-child { padding-left: 16px; }
+.sk-balance-table thead th:last-child,
+.sk-balance-table tbody td:last-child { padding-right: 16px; }
+.sk-balance-table tbody td { white-space: nowrap; }
+.sk-balance-table tbody tr:last-child td { border-bottom: none; }
+/* 展开子行缩进随首列 16px 对齐 */
+.sk-table.sk-balance-table tbody tr.is-child td:first-child { padding-left: calc(16px + var(--sk-caret-w, 18px) + 12px); }
 .sk-table .sk-code-col { width: 210px; min-width: 210px; white-space: nowrap; }
 .sk-table .sk-code-col .sk-link { white-space: nowrap; }
 .sk-table .sk-value-col { width: 156px; min-width: 156px; }
-.sk-foot-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.sk-value-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; color: var(--fui-text-2); }
+.sk-card > .pg-bar.sk-pagination { padding: 6px 16px; }
+.sk-value-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
 .sk-value-summary strong { font-size: var(--fui-fs-base); color: var(--fui-text-1); }
 .sk-value-summary strong.is-danger { color: var(--fui-danger-fg); }
 .sk-value-incomplete { color: var(--fui-warning-fg); }
-.sk-value-scope { color: var(--fui-text-3); }
 /* 呆滞的停滞天数 */
 .sk-idle { color: var(--fui-warning-fg); }
-/* 供货商名可能很长，截断后悬停看全称 */
-.sk-supplier { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 供货商 / 品牌 / 规格名可能很长，截断后悬停看全称 */
+.sk-supplier { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-clip { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 已出完（结存 0）：整行灰显，色号徽标淡化；结存数仍是品牌色链接——它就是回查流水的入口 */
 .sk-table tbody tr.is-soldout td { color: var(--fui-text-3); }
 .sk-table tbody tr.is-soldout .batch { opacity: .6; }
@@ -1199,13 +1199,13 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 .sk-soldout-more { margin-left: 4px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); cursor: default; }
 /* 已禁用：这批不会再到货。灰底小标签，跟在色号徽标后面 */
 .sk-off-tag {
-  display: inline-flex; align-items: center; height: 18px; margin-left: 4px; padding: 0 6px;
+  display: inline-flex; align-items: center; height: 20px; margin-left: 4px; padding: 0 6px;
   border-radius: var(--fui-radius-sm); background: var(--fui-neutral-bg-3); color: var(--fui-text-3);
   font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap; vertical-align: middle;
 }
 /* 登记的新色号（还没有任何进出）：品牌色浅底小标签，跟在色号徽标后面 */
 .sk-new-tag {
-  display: inline-flex; align-items: center; height: 18px; margin-left: 4px; padding: 0 6px;
+  display: inline-flex; align-items: center; height: 20px; margin-left: 4px; padding: 0 6px;
   border-radius: var(--fui-radius-sm); background: var(--fui-brand-subtle); color: var(--fui-brand);
   font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap; vertical-align: middle;
 }

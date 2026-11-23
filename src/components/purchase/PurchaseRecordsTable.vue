@@ -6,9 +6,11 @@
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Button from 'primevue/button'
+import Menu from 'primevue/menu'
 import Pagination from '../layout/Pagination.vue'
 import PurchaseDetailDrawer from './PurchaseDetailDrawer.vue'
 import PurchasePaymentStatus from './PurchasePaymentStatus.vue'
+import type { IconMenuItem, IconName } from '../common/icons'
 import {
   formatPurchaseInboundStatus,
   formatPurchasePayStatus,
@@ -17,7 +19,6 @@ import {
   isPurchaseRecordEditable as isRecordEditable,
   purchaseRecordLockReason as recordLockReason,
   supplierTypeLabel,
-  supplierTypeClass,
   formatSignedCurrency,
 } from '../../domain/purchasePresentation'
 import type { PurchaseRecord } from '../../types'
@@ -48,7 +49,8 @@ const props = defineProps<{
 
 const detailRecord = ref<PurchaseRecord | null>(null)
 const showColumnSettings = ref(false)
-const openActionMenuId = ref<number | null>(null)
+const rowMenu = ref<InstanceType<typeof Menu> | null>(null)
+const rowMenuTarget = ref<PurchaseRecord | null>(null)
 
 type OptionalColumn = 'spec' | 'colorCode' | 'unit' | 'price' | 'address' | 'remark'
 const OPTIONAL_COLUMNS_STORAGE_KEY = 'purchase.optionalColumns'
@@ -163,7 +165,8 @@ function isRowSelected(row: PurchaseRecord) {
 
 function openDetails(row: PurchaseRecord) {
   showColumnSettings.value = false
-  openActionMenuId.value = null
+  rowMenu.value?.hide()
+  rowMenuTarget.value = null
   detailRecord.value = row
 }
 
@@ -173,24 +176,46 @@ function closeDetails() {
 
 defineExpose({ openDetails })
 
-function toggleActionMenu(row: PurchaseRecord) {
+type PurchaseRowMenuItem = IconMenuItem & { title?: string }
+
+const rowMenuItems = computed<PurchaseRowMenuItem[]>(() => {
+  const row = rowMenuTarget.value
+  if (!row) return []
+  return [
+    isRecordEditable(row)
+      ? { label: '编辑', icon: 'edit', command: () => editRow(row) }
+      : { label: `${recordLockReason(row)}不可编辑`, icon: 'lock', disabled: true, title: `${recordLockReason(row)}状态下不可直接编辑` },
+    isRecordDeletable(row)
+      ? { label: '删除', icon: 'delete', command: () => removeRow(row) }
+      : {
+          label: '已入库不可删除',
+          icon: 'lock',
+          disabled: true,
+          title: '已入库的记录不能删除，库存已经按它记过账了。如需更正请到「采购入库 › 已入库」走采购退货或红冲',
+        },
+  ]
+})
+
+function toggleActionMenu(row: PurchaseRecord, event: MouseEvent) {
   showColumnSettings.value = false
-  openActionMenuId.value = openActionMenuId.value === row.id ? null : row.id
+  const switching = rowMenuTarget.value != null && rowMenuTarget.value.id !== row.id
+  rowMenuTarget.value = row
+  if (switching) rowMenu.value?.show(event)
+  else rowMenu.value?.toggle(event)
 }
 
 function editRow(row: PurchaseRecord) {
-  openActionMenuId.value = null
+  rowMenuTarget.value = null
   emit('edit', row)
 }
 
 function removeRow(row: PurchaseRecord) {
-  openActionMenuId.value = null
+  rowMenuTarget.value = null
   emit('remove', row)
 }
 
 function handleDocumentClick() {
   showColumnSettings.value = false
-  openActionMenuId.value = null
 }
 
 onMounted(() => document.addEventListener('click', handleDocumentClick))
@@ -287,17 +312,11 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
 <template>
   <section class="sk-card" aria-label="调货记录列表">
     <header class="sk-card-head">
-      <div>
-        <h2 class="sk-card-title">
-          调货记录
-          <span v-if="selected.length > 0" class="pr-selected">已选 {{ selected.length }} 项</span>
-        </h2>
-        <p class="sk-card-sub">同行调货为主，跟踪和管理入库、付款状态</p>
-      </div>
+      <h2 class="sk-card-title">
+        调货记录
+        <span v-if="selected.length > 0" class="pr-selected">已选 {{ selected.length }} 项</span>
+      </h2>
       <div class="pl-head-tools">
-        <span v-if="loading && records.length > 0" class="sk-count" role="status" aria-live="polite">
-          <FluentIcon name="sync" :size="13" class="spin" aria-hidden="true" /> 正在刷新
-        </span>
         <span class="sk-count">共 <strong>{{ total }}</strong> 笔</span>
         <Button v-if="selected.length > 0" size="small" severity="secondary" text title="复制已选记录 (F3)" @click="emit('copySelected')">
           <FluentIcon name="copy" :size="14" />
@@ -307,21 +326,21 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
           <Button
             size="small" severity="secondary" text title="设置列表字段"
             aria-haspopup="menu" :aria-expanded="showColumnSettings" aria-label="设置列表字段"
-            @click="showColumnSettings = !showColumnSettings; openActionMenuId = null"
+            @click="showColumnSettings = !showColumnSettings; rowMenu?.hide()"
           >
             <FluentIcon name="grid" :size="14" aria-hidden="true" />
             <span>字段</span>
           </Button>
           <div v-if="showColumnSettings" class="pr-menu" role="menu" aria-label="列表字段设置">
             <span class="pr-menu-title">显示字段</span>
-            <label v-for="column in (['spec', 'unit', 'price', 'address', 'remark'] as OptionalColumn[])" :key="column" class="pr-menu-item">
+            <label v-for="column in (['spec', 'colorCode', 'unit', 'price', 'address', 'remark'] as OptionalColumn[])" :key="column" class="pr-menu-item">
               <input v-model="optionalColumns[column]" type="checkbox" />
               <span>{{ optionalColumnLabels[column] }}</span>
             </label>
           </div>
         </div>
         <Button size="small" severity="secondary" text title="刷新最新数据" @click="emit('refresh')">
-          <FluentIcon name="sync" :size="14" />
+          <FluentIcon name="sync" :size="14" :class="{ spin: loading }" />
           <span>刷新</span>
         </Button>
       </div>
@@ -333,9 +352,8 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
         <span>正在加载记录…</span>
       </div>
       <div v-else-if="records.length === 0" class="sk-empty">
-        <FluentIcon name="box" :size="32" />
+        <FluentIcon name="box" :size="32" class="pl-empty-icon" />
         <strong>暂无匹配的调货记录</strong>
-        <span>换个筛选条件，或在上面录入一条新的进货</span>
       </div>
 
       <table v-else class="sk-table pr-table" aria-label="进货明细记录">
@@ -395,7 +413,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             <td v-tooltip.top="getSupplierTooltipConfig(r)">
               <div class="pr-copy">
                 <span class="pl-supplier">
-                  <span v-if="r.supplierType" class="supplier-kind" :class="supplierTypeClass(r.supplierType)">
+                  <span v-if="r.supplierType" class="supplier-kind">
                     {{ supplierTypeLabel(r.supplierType) }}
                   </span>
                   <span class="pl-supplier-name">{{ r.supplierName }}</span>
@@ -433,28 +451,28 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
 
             <td class="num pr-qty" :class="{ 'is-danger': r.qty < 0 }">
               <div class="pr-copy is-end">
-                <span>{{ formatSignedNumber(r.qty) }}</span>
                 <button type="button" class="pr-copy-btn" title="复制数量" :aria-label="`复制 ${r.code} 的进货数量`" @click.stop="copyPurchaseCell(r.qty, '进货数量')">
                   <FluentIcon name="copy" :size="12" />
                 </button>
+                <span>{{ formatSignedNumber(r.qty) }}</span>
               </div>
             </td>
 
             <td v-if="optionalColumns.price" class="num">
               <div class="pr-copy is-end">
-                <span>¥{{ Number(r.price).toFixed(2) }}</span>
                 <button type="button" class="pr-copy-btn" title="复制单价" :aria-label="`复制 ${r.code} 的进货单价`" @click.stop="copyPurchaseCell(r.price, '进货单价')">
                   <FluentIcon name="copy" :size="12" />
                 </button>
+                <span>¥{{ Number(r.price).toFixed(2) }}</span>
               </div>
             </td>
 
             <td class="num strong" :class="{ 'is-danger': r.qty < 0 }">
               <div class="pr-copy is-end">
-                <span>{{ formatSignedCurrency(r.subtotal) }}</span>
                 <button type="button" class="pr-copy-btn" title="复制小计" :aria-label="`复制 ${r.code} 的小计金额`" @click.stop="copyPurchaseCell(r.subtotal, '小计金额')">
                   <FluentIcon name="copy" :size="12" />
                 </button>
+                <span>{{ formatSignedCurrency(r.subtotal) }}</span>
               </div>
             </td>
 
@@ -514,43 +532,31 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                 <button
                   v-if="!readonly"
                   type="button" class="pr-icon-btn" title="更多操作"
-                  aria-haspopup="menu" :aria-expanded="openActionMenuId === r.id" :aria-label="`打开 ${r.code} 的更多操作`"
-                  @click.stop="toggleActionMenu(r)"
+                  aria-haspopup="menu" :aria-expanded="rowMenuTarget?.id === r.id" :aria-label="`打开 ${r.code} 的更多操作`"
+                  @click.stop="toggleActionMenu(r, $event)"
                 >
                   <FluentIcon name="more-horizontal" :size="14" />
                 </button>
-                <div v-if="openActionMenuId === r.id" class="pr-menu" role="menu" :aria-label="`${r.code} 的操作`" @click.stop>
-                  <button v-if="isRecordEditable(r)" type="button" role="menuitem" class="pr-menu-item" @click="editRow(r)">
-                    <FluentIcon name="edit" :size="14" aria-hidden="true" />
-                    编辑
-                  </button>
-                  <button
-                    v-else type="button" role="menuitem" class="pr-menu-item" disabled
-                    :title="`${recordLockReason(r)}状态下不可直接编辑`"
-                  >
-                    <FluentIcon name="lock" :size="14" aria-hidden="true" />
-                    {{ recordLockReason(r) }}不可编辑
-                  </button>
-                  <button v-if="isRecordDeletable(r)" type="button" role="menuitem" class="pr-menu-item is-danger" @click="removeRow(r)">
-                    <FluentIcon name="delete" :size="14" aria-hidden="true" />
-                    删除
-                  </button>
-                  <!-- 已入库的不能删：库存已经按它记过账了。留一个禁用项说明原因，
-                       而不是让「删除」凭空消失——那样用户只会以为菜单坏了 -->
-                  <button
-                    v-else type="button" role="menuitem" class="pr-menu-item" disabled
-                    title="已入库的记录不能删除，库存已经按它记过账了。如需更正请到「采购入库 › 已入库」走采购退货或红冲"
-                  >
-                    <FluentIcon name="lock" :size="14" aria-hidden="true" />
-                    已入库不可删除
-                  </button>
-                </div>
               </div>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
+
+    <Menu ref="rowMenu" :model="rowMenuItems" popup class="pr-row-menu-pop" @hide="rowMenuTarget = null">
+      <template #item="{ item, props }">
+        <a
+          v-bind="props.action"
+          class="p-menu-item-link pr-row-menu-link"
+          :class="{ 'is-danger': item.icon === 'delete' }"
+          :title="item.title"
+        >
+          <FluentIcon v-if="item.icon" :name="(item.icon as IconName)" :size="14" class="p-menu-item-icon" />
+          <span class="p-menu-item-label">{{ item.label }}</span>
+        </a>
+      </template>
+    </Menu>
 
     <PurchaseDetailDrawer
       :visible="detailRecord !== null"
@@ -564,6 +570,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
     />
 
     <Pagination
+      class="pl-pagination"
       :total="total"
       :page="page"
       :page-size="pageSize"
@@ -607,6 +614,8 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
 
 .pr-table tbody tr.is-return td { background-color: var(--fui-danger-bg); }
 .pr-table tbody tr.is-selected td { background-color: var(--fui-brand-subtle); }
+.pr-table tbody tr.is-return:hover td,
+.pr-table tbody tr.is-selected:hover td { box-shadow: inset 0 0 0 999px var(--fui-neutral-hover); }
 
 /* 单元格内容 + 悬停才出现的复制按钮 */
 .pr-copy { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; vertical-align: middle; }
@@ -663,6 +672,8 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
 }
 .pr-menu-item:hover:not(:disabled) { background: var(--fui-neutral-hover); }
 .pr-menu-item:focus-visible { outline: 1px solid var(--fui-stroke-focus-1); outline-offset: -1px; }
-.pr-menu-item.is-danger { color: var(--fui-danger-fg); }
-.pr-menu-item:disabled { color: var(--fui-text-disabled); cursor: not-allowed; }
+.pr-row-menu-pop { min-width: 140px; }
+.pr-row-menu-link.is-danger,
+.pr-row-menu-link.is-danger .p-menu-item-icon,
+.pr-row-menu-link.is-danger .p-menu-item-label { color: var(--fui-danger-fg); }
 </style>

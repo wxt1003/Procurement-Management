@@ -41,7 +41,7 @@ import { useCurrentWarehouse } from '../../composables/useCurrentWarehouse'
 const { colorLabel, toColorCode } = useColorLabel()
 
 /** 只汇总顶栏选定的「当前仓库」，没有仓库筛选 */
-const { currentWarehouseId: warehouseId, currentWarehouseName: warehouseLabel, ensureCurrentWarehouse } = useCurrentWarehouse()
+const { currentWarehouseId: warehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
 const emit = defineEmits<{ totals: [totals: StockSummaryFigures | null] }>()
 
 const router = useRouter()
@@ -256,11 +256,10 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
 
     <section class="sk-card" aria-label="进销存汇总表">
       <header class="sk-card-head">
-        <div>
-          <h2 class="sk-card-title">进销存汇总</h2>
-          <p class="sk-card-sub">{{ periodText }} · {{ warehouseLabel }} · 点一行查看这期间的出入库流水</p>
-        </div>
-        <span class="sk-count">共 <strong>{{ rows.length }}</strong> {{ byBatch ? '个色号' : '个编号' }}</span>
+        <h2 class="sk-card-title">进销存汇总</h2>
+        <span class="sk-count">
+          <template v-if="periodText">{{ periodText }} · </template>共 <strong>{{ rows.length }}</strong> {{ byBatch ? '个色号' : '个编号' }}
+        </span>
       </header>
 
       <div class="sk-scroll">
@@ -270,17 +269,16 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
         </div>
 
         <div v-else-if="errorText" class="sk-empty">
-          <FluentIcon name="warning" :size="28" />
+          <FluentIcon name="warning" :size="28" class="sk-empty-icon" />
           <strong>汇总失败</strong>
           <span>{{ errorText }}</span>
-          <Button size="small" severity="secondary" outlined class="mt-2" @click="load()">重试</Button>
+          <Button size="small" severity="secondary" outlined class="sk-empty-act" @click="load()">重试</Button>
         </div>
 
         <div v-else-if="rows.length === 0" class="sk-empty">
-          <FluentIcon name="chart" :size="32" />
+          <FluentIcon :name="hasFilters ? 'search' : 'chart'" :size="32" class="sk-empty-icon" />
           <strong>这个期间没有库存数据</strong>
-          <span v-if="hasFilters">调整期间或筛选条件后重试</span>
-          <span v-else>库存来自盘点建账与采购入库</span>
+          <button v-if="hasFilters" type="button" class="sk-clear" @click="resetFilters">清除筛选</button>
         </div>
 
         <table v-else class="sk-table sr-table">
@@ -320,8 +318,8 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
               <td v-if="byBatch" class="ctr">
                 <span class="batch" :class="{ 'batch--df': row.colorCode === 'DF' }">{{ colorLabel(row.colorCode) }}</span>
               </td>
-              <td :class="{ muted: !row.brand }">{{ row.brand || '—' }}</td>
-              <td>{{ row.spec }}</td>
+              <td class="sr-clip" :class="{ muted: !row.brand }" :title="row.brand || undefined">{{ row.brand || '—' }}</td>
+              <td class="sr-clip" :title="row.spec || undefined">{{ row.spec }}</td>
               <td class="muted">{{ row.unit }}</td>
               <td class="num sr-sep" :class="{ muted: row.openingQty === 0, 'is-out': row.openingQty < 0 }">{{ qty(row.openingQty) }}</td>
               <td v-if="showBuild" class="num" :class="tone(row.buildQty, 'in')">{{ qty(row.buildQty) }}</td>
@@ -373,12 +371,9 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
         </table>
       </div>
 
-      <footer class="sk-foot">
+      <footer v-if="showCost && totals && (totals.costMissingLines > 0 || totals.adjustCostMissing > 0)" class="sk-foot sr-foot">
         <span>
-          期初 + 本期入 − 本期出 = 期末，全部从出入库流水现算 · 数量合计跨规格相加，只是个体量感
-          <template v-if="showCost && totals && (totals.costMissingLines > 0 || totals.adjustCostMissing > 0)">
-            · <span class="sr-star">*</span> 有 {{ totals.costMissingLines + totals.adjustCostMissing }} 行找不到入库成本（多为期初建账的货），没算进金额
-          </template>
+          <span class="sr-star">*</span> 有 {{ totals.costMissingLines + totals.adjustCostMissing }} 行缺入库成本，未计入金额
         </span>
       </footer>
     </section>
@@ -388,11 +383,23 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
 <style scoped src="./stock-page.css"></style>
 <style scoped>
 .sk-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.sk-empty-icon { color: var(--fui-text-disabled); }
+.sk-empty-act { margin-top: 8px; gap: 6px; }
 /* 列多，数量列不设固定宽度，让表格按内容分配；首尾分组之间用竖线隔开 */
+.sr-table thead th:first-child,
+.sr-table tbody td:first-child,
+.sr-table tfoot td:first-child { padding-left: 16px; }
+.sr-table thead th:last-child,
+.sr-table tbody td:last-child,
+.sr-table tfoot td:last-child { padding-right: 16px; }
+.sr-table tbody td { white-space: nowrap; }
+.sr-table tbody tr:last-child td { border-bottom: none; }
 .sr-table td.num, .sr-table th.num { min-width: 64px; }
 .sr-table .sr-sep { border-left: 1px solid var(--fui-stroke-2); }
 .sr-table .is-in { color: var(--fui-success-fg); }
 .sr-table .is-out { color: var(--fui-danger-fg); }
+.sr-clip { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sr-star { margin-left: 2px; color: var(--fui-warning-fg); font-weight: 600; }
 .sr-table tfoot td { color: var(--fui-text-1); }
+.sr-foot { padding: 8px 16px; }
 </style>

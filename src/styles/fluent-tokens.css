@@ -72,8 +72,8 @@
   --fui-danger-fg:      var(--p-red-600, #dc2626);
   --fui-danger-bg:      var(--p-red-50, #fef2f2);
   --fui-danger-stroke:  var(--p-red-200, #fecaca);
-  /* 小字号状态文字使用更深一档绿色，增强白底上的辨识度。 */
-  --fui-success-fg:     var(--p-green-700, #15803d);
+  /* 经典 Fluent 正绿（120° 无冷青偏色），白底对比度 5.37:1、浅绿底 5.13:1，小字号清晰 */
+  --fui-success-fg:     #107C10;
   --fui-success-bg:     var(--p-green-50, #f0fdf4);
   --fui-success-stroke: var(--p-green-200, #bbf7d0);
   --fui-warning-fg:     var(--p-yellow-600, #ca8a04);

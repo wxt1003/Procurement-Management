@@ -57,11 +57,10 @@ const isLong = (text: string) => text.length > 11
     </div>
 
     <div class="pk-card">
-      <div class="pk-label"><span>未提货金额</span><span class="pk-label-note">按剩余量计</span></div>
+      <div class="pk-label"><span>未提货金额</span></div>
       <div class="pk-value" :class="{ 'is-long': isLong(yuan(stats?.pendingAmount)) }">{{ yuan(stats?.pendingAmount) }}</div>
       <div class="pk-line">
         <span>开单货款 <strong>{{ yuan(stats?.totalAmount) }}</strong></span>
-        <span>压在供货商处的货值</span>
       </div>
       <div class="pk-bar" role="progressbar" :aria-valuenow="100 - pickedPercent" aria-valuemin="0" aria-valuemax="100" aria-label="未提货比例">
         <i :style="{ width: `${100 - pickedPercent}%` }" />
@@ -73,7 +72,6 @@ const isLong = (text: string) => text.length > 11
       <div class="pk-value">{{ stats?.pendingOrders ?? 0 }}<small>张</small></div>
       <div class="pk-line">
         <span>共 <strong>{{ stats?.totalOrders ?? 0 }}</strong> 张采购单</span>
-        <span>当前筛选范围</span>
       </div>
       <div class="pk-bar" role="progressbar" :aria-valuenow="pendingOrderPercent" aria-valuemin="0" aria-valuemax="100" aria-label="待提完单据比例">
         <i :style="{ width: `${pendingOrderPercent}%` }" />
@@ -82,10 +80,13 @@ const isLong = (text: string) => text.length > 11
 
     <div class="pk-card">
       <div class="pk-label"><span>未结清金额</span><span class="pk-label-note">已付 {{ paidPercent }}%</span></div>
-      <div class="pk-value is-danger" :class="{ 'is-long': isLong(yuan(stats?.unpaidAmount)) }">{{ yuan(stats?.unpaidAmount) }}</div>
+      <div class="pk-value" :class="{ 'is-danger': (stats?.unpaidAmount ?? 0) > 0, 'is-long': isLong(yuan(stats?.unpaidAmount)) }">{{ yuan(stats?.unpaidAmount) }}</div>
       <div class="pk-line">
         <span>累计已付 <strong>{{ yuan(stats?.paidAmount) }}</strong></span>
-        <span :title="`货款 ${yuan(stats?.totalAmount)} + 费用 ${yuan(stats?.feeAmount)}`">应付 {{ yuan(stats?.payableAmount) }}</span>
+        <span
+          v-tooltip.bottom="{ value: `货款 ${yuan(stats?.totalAmount)} + 费用 ${yuan(stats?.feeAmount)}`, showDelay: 120 }"
+          class="pom-payable"
+        >应付 {{ yuan(stats?.payableAmount) }}</span>
       </div>
       <div class="pk-bar" role="progressbar" :aria-valuenow="paidPercent" aria-valuemin="0" aria-valuemax="100" aria-label="已付款比例">
         <i :style="{ width: `${paidPercent}%` }" />
@@ -95,3 +96,6 @@ const isLong = (text: string) => text.length > 11
 </template>
 
 <style scoped src="../common/metric-cards.css"></style>
+<style scoped>
+.pom-payable { cursor: help; text-decoration: underline dotted var(--fui-stroke-2); text-underline-offset: 2px; }
+</style>

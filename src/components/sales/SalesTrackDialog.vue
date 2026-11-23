@@ -42,10 +42,10 @@ const tabListRef = ref<HTMLElement | null>(null)
 const scrollRef = ref<HTMLElement | null>(null)
 const requests = new LatestRequestGuard()
 
-const TABS: Array<{ value: DirectTrackTab; label: string; tone?: 'warn' | 'success' }> = [
+const TABS: Array<{ value: DirectTrackTab; label: string; tone?: 'warn' }> = [
   { value: 'due', label: '超时未开单', tone: 'warn' },
   { value: 'open', label: '追踪中' },
-  { value: 'matched', label: '已开单', tone: 'success' },
+  { value: 'matched', label: '已开单' },
   { value: 'ignored', label: '已忽略' },
 ]
 
@@ -62,43 +62,17 @@ const tabMetaText = computed(() => {
   return '按入库时间从早到晚'
 })
 
-const footNote = computed(() => {
-  if (tab.value === 'matched') return '近 30 天已自动匹配划掉的记录，点击单号可跳转核对原销售单。'
-  if (tab.value === 'ignored') return '近 30 天手动忽略的记录，可恢复追踪或点「不再提示」彻底隐藏。'
-  return '数量有差异（破损、多拿）或开在别的编号上不会自动匹配；确认已开单或无需开单，点「忽略」。'
-})
-
-const emptyState = computed<{ icon: IconName; tone: 'success' | 'neutral'; title: string; desc: string }>(() => {
+const emptyState = computed<{ icon: IconName; tone: 'success' | 'neutral'; title: string }>(() => {
   if (tab.value === 'due') {
-    return {
-      icon: 'checkmark-circle',
-      tone: 'success',
-      title: '超时记录已全部处理完',
-      desc: `当前没有超过 ${trackDays.value} 天未开单的调货，列表页提醒横幅会自动消失。`,
-    }
+    return { icon: 'checkmark-circle', tone: 'success', title: '超时记录已全部处理完' }
   }
   if (tab.value === 'open') {
-    return {
-      icon: 'clock',
-      tone: 'neutral',
-      title: '暂无追踪中的调货',
-      desc: '审核入库时标记「追踪」且尚未满提醒天数的调货会显示在这里。',
-    }
+    return { icon: 'clock', tone: 'neutral', title: '暂无追踪中的调货' }
   }
   if (tab.value === 'matched') {
-    return {
-      icon: 'document-invoice',
-      tone: 'neutral',
-      title: '近 30 天暂无已开单记录',
-      desc: '销售出库单过账后，编号与数量匹配成功的调货会自动划入此处。',
-    }
+    return { icon: 'document-invoice', tone: 'neutral', title: '近 30 天暂无已开单记录' }
   }
-  return {
-    icon: 'eye-off',
-    tone: 'neutral',
-    title: '近 30 天暂无已忽略记录',
-    desc: '确认无需继续追踪而手动忽略的调货会保留在此，随时可以恢复。',
-  }
+  return { icon: 'eye-off', tone: 'neutral', title: '近 30 天暂无已忽略记录' }
 })
 
 async function load() {
@@ -219,13 +193,12 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
     modal
     :draggable="false"
     :dismissable-mask="true"
-    :style="{ width: '1080px', maxWidth: 'calc(100vw - 32px)', height: '640px', maxHeight: 'calc(100dvh - 32px)' }"
+    :style="{ width: '1080px', maxWidth: 'calc(100vw - 32px)', height: '640px', maxHeight: 'calc(100dvh - 32px)', overflow: 'hidden' }"
     :pt="{
       header: {
         style: {
-          padding: '16px 20px 12px',
-          borderBottom: '1px solid var(--fui-stroke-subtle)',
-          alignItems: 'flex-start',
+          padding: '12px 20px 4px',
+          alignItems: 'center',
         },
       },
       content: {
@@ -243,18 +216,9 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
   >
     <template #header>
       <div class="tk-head">
-        <span class="tk-head-badge" aria-hidden="true">
-          <FluentIcon name="clipboard-list" :size="18" />
-        </span>
-        <div class="tk-head-main">
-          <div class="tk-title-row">
-            <h2 class="tk-title">调货开单追踪</h2>
-            <span class="tk-rule-pill tnum">满 {{ trackDays }} 天提醒</span>
-          </div>
-          <p class="tk-desc">
-            审核入库时标记「追踪」的调货，销售出库单过账后按编号与数量自动匹配划掉
-          </p>
-        </div>
+        <FluentIcon name="clipboard-list" :size="16" class="tk-head-icon" aria-hidden="true" />
+        <h2 class="tk-title">调货开单追踪</h2>
+        <span class="tk-rule-pill tnum">满 {{ trackDays }} 天提醒</span>
       </div>
     </template>
 
@@ -274,22 +238,20 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
         >
           <span>{{ item.label }}</span>
           <span
+            v-if="(pool?.counts[item.value] ?? 0) > 0"
             class="tk-tab-count tnum"
-            :class="{
-              'is-warn': item.tone === 'warn' && (pool?.counts.due ?? 0) > 0,
-              'is-success': item.tone === 'success' && tab === item.value,
-            }"
-          >{{ pool?.counts[item.value] ?? 0 }}</span>
+            :class="{ 'is-warn': item.tone === 'warn' }"
+          >{{ pool!.counts[item.value] }}</span>
         </button>
       </div>
 
       <div class="tk-tabs-right">
         <span class="tk-tabs-meta">{{ tabMetaText }}</span>
         <button
+          v-tooltip.top="'刷新当前列表'"
           type="button"
           class="tk-refresh-btn"
           :disabled="loading"
-          title="刷新当前列表"
           aria-label="刷新当前列表"
           @click="load()"
         >
@@ -310,7 +272,6 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
           <FluentIcon :name="emptyState.icon" :size="20" />
         </span>
         <strong class="tk-empty-title">{{ emptyState.title }}</strong>
-        <p class="tk-empty-desc">{{ emptyState.desc }}</p>
       </div>
 
       <table v-else class="tk-table" :class="{ 'is-loading': loading }">
@@ -357,7 +318,7 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
               </span>
             </td>
 
-            <td class="num tnum">
+            <td class="num tnum tk-nowrap">
               <span class="tk-qty">{{ qtyText(row.qty) }}</span>
               <span class="tk-unit">{{ row.unit }}</span>
             </td>
@@ -377,13 +338,13 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
                   v-if="row.matchedOrderId > 0 && row.matchedOrderNo"
                   type="button"
                   class="tk-order-link tnum"
-                  title="点击查看对应销售单"
+                  :title="`${row.matchedOrderNo} · 点击查看对应销售单`"
                   @click="openMatchedOrder(row)"
                 >
                   <span>{{ row.matchedOrderNo }}</span>
-                  <FluentIcon name="arrow-up-right" :size="12" />
+                  <FluentIcon name="arrow-up-right" :size="12" class="tk-order-arrow" />
                 </button>
-                <span v-else class="tk-order-plain tnum">{{ row.matchedOrderNo || '已匹配' }}</span>
+                <span v-else class="tk-order-plain tnum" :title="row.matchedOrderNo || undefined">{{ row.matchedOrderNo || '已匹配' }}</span>
                 <span class="tk-sub-meta tk-sub-meta--ok tnum" :title="`匹配时间：${row.matchedAt}`">
                   <i class="tk-dot tk-dot--ok" />
                   {{ md(row.matchedAt) }} 自动匹配
@@ -451,7 +412,6 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
                 size="small"
                 severity="secondary"
                 outlined
-                class="tk-act-btn"
                 :disabled="busyId === row.id"
                 @click="act(row, 'ignore')"
               >
@@ -463,7 +423,7 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
       </table>
     </div>
 
-    <!-- 底部：已开单 / 已忽略带服务端分页，超时 / 追踪中显示说明与总数 -->
+    <!-- 底部：已开单 / 已忽略带服务端分页，超时 / 追踪中显示总数 -->
     <Pagination
       v-if="isPaginatedTab"
       class="tk-pagination"
@@ -472,20 +432,9 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
       :page-size="pageSize"
       @change="onPageChange"
       @update:page-size="onPageSizeChange"
-    >
-      <template #left>
-        <span class="tk-foot-note">
-          <FluentIcon name="info" :size="14" class="tk-foot-icon" />
-          <span>{{ footNote }}</span>
-        </span>
-      </template>
-    </Pagination>
+    />
 
     <footer v-else class="tk-foot-bar">
-      <span class="tk-foot-note">
-        <FluentIcon name="info" :size="14" class="tk-foot-icon" />
-        <span>{{ footNote }}</span>
-      </span>
       <span class="tk-foot-count tnum">共 <strong>{{ currentTotal }}</strong> 条</span>
     </footer>
   </Dialog>
@@ -495,35 +444,14 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
 /* ── 弹窗页头 ── */
 .tk-head {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  min-width: 0;
-}
-
-.tk-head-badge {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-brand-subtle);
-  border: 1px solid var(--fui-brand-border);
-  color: var(--fui-brand);
-}
-
-.tk-head-main {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.tk-title-row {
-  display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.tk-head-icon {
+  flex: none;
+  color: var(--fui-text-2);
 }
 
 .tk-title {
@@ -548,13 +476,6 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
   white-space: nowrap;
 }
 
-.tk-desc {
-  margin: 0;
-  font-size: var(--fui-fs-sm);
-  line-height: 18px;
-  color: var(--fui-text-3);
-}
-
 /* ── 页签导航栏 ── */
 .tk-tabs-bar {
   flex-shrink: 0;
@@ -571,6 +492,7 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
   display: flex;
   align-items: flex-end;
   gap: 4px;
+  min-width: 0;
 }
 
 .tk-tab {
@@ -578,7 +500,7 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 40px;
+  height: 36px;
   padding: 0 12px;
   border: none;
   border-radius: var(--fui-radius-md) var(--fui-radius-md) 0 0;
@@ -619,7 +541,7 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
 }
 
 .tk-tab-count {
-  min-width: 20px;
+  min-width: 18px;
   height: 18px;
   padding: 0 6px;
   display: inline-flex;
@@ -627,7 +549,7 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
   justify-content: center;
   border-radius: var(--fui-radius-full);
   background: var(--fui-neutral-bg-3);
-  color: var(--fui-text-3);
+  color: var(--fui-text-2);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
@@ -644,16 +566,12 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
   color: var(--fui-warning-fg);
 }
 
-.tk-tab.on .tk-tab-count.is-success {
-  background: var(--fui-success-bg);
-  color: var(--fui-success-fg);
-}
-
 .tk-tabs-right {
+  flex-shrink: 0;
+  align-self: center;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-bottom: 8px;
 }
 
 .tk-tabs-meta {
@@ -683,6 +601,11 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
   color: var(--fui-text-1);
 }
 
+.tk-refresh-btn:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: -2px;
+}
+
 .tk-refresh-btn:disabled {
   color: var(--fui-text-disabled);
   cursor: default;
@@ -698,6 +621,7 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
 
 .tk-table {
   width: 100%;
+  min-width: 940px;
   border-collapse: collapse;
   table-layout: fixed;
   font-size: var(--fui-fs-base);
@@ -715,7 +639,7 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
   z-index: 2;
   padding: 8px 12px;
   text-align: left;
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-table-header-bg);
   border-bottom: 1px solid var(--fui-stroke-2);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
@@ -763,6 +687,10 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
 .tnum {
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
+}
+
+.tk-nowrap {
+  white-space: nowrap;
 }
 
 .tk-date {
@@ -842,12 +770,12 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
 }
 
 .tk-secondary {
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-2);
 }
 
 .tk-muted {
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-base);
   color: var(--fui-text-3);
 }
 
@@ -867,7 +795,7 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
   padding: 0;
   border: none;
   background: transparent;
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-brand);
   cursor: pointer;
@@ -876,8 +804,13 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
 }
 
 .tk-order-link span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.tk-order-arrow {
+  flex-shrink: 0;
 }
 
 .tk-order-link:hover {
@@ -886,8 +819,14 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
   text-underline-offset: 2px;
 }
 
+.tk-order-link:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
+  border-radius: var(--fui-radius-sm);
+}
+
 .tk-order-plain {
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-base);
   font-weight: 500;
   color: var(--fui-text-1);
   overflow: hidden;
@@ -896,7 +835,7 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
 }
 
 .tk-operator {
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-base);
   font-weight: 500;
   color: var(--fui-text-2);
 }
@@ -955,10 +894,6 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
   border-color: var(--fui-stroke-2);
   color: var(--fui-text-2);
   font-weight: 500;
-}
-
-.tk-act-btn {
-  gap: 4px;
 }
 
 .tk-icon-actions {
@@ -1048,44 +983,21 @@ const qtyText = (value: number) => value.toLocaleString('zh-CN')
   color: var(--fui-text-1);
 }
 
-.tk-empty-desc {
-  margin: 0;
-  max-width: 420px;
-  font-size: var(--fui-fs-sm);
-  line-height: 18px;
-  color: var(--fui-text-3);
-}
-
 /* ── 底部栏与分页 ── */
-.tk-pagination {
-  padding: 8px 20px;
+.pg-bar.tk-pagination {
+  padding: 6px 20px;
 }
 
 .tk-foot-bar {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-end;
   min-height: 38px;
-  padding: 8px 20px;
+  padding: 6px 20px;
   background: var(--fui-table-footer-bg);
   border-top: 1px solid var(--fui-stroke-2);
   font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-}
-
-.tk-foot-note {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-  min-width: 0;
-}
-
-.tk-foot-icon {
-  flex-shrink: 0;
   color: var(--fui-text-3);
 }
 

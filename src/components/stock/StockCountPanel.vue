@@ -191,12 +191,9 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
 
     <section class="sk-card">
       <header class="sk-card-head">
-        <div>
-          <h2 class="sk-card-title">盘点单</h2>
-          <p class="sk-card-sub">点单号打开 · 只有草稿能编辑、过账、作废；已过账只读</p>
-        </div>
+        <h2 class="sk-card-title">盘点单</h2>
         <span class="sk-count">
-          显示 <strong>{{ resultFrom }}–{{ resultTo }}</strong> / {{ total }} 张
+          第 <strong>{{ resultFrom }}–{{ resultTo }}</strong> 张 / 共 {{ total }} 张
         </span>
       </header>
 
@@ -207,15 +204,15 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
         </div>
 
         <div v-else-if="orders.length === 0" class="sk-empty">
-          <FluentIcon name="clipboard-list" :size="32" />
+          <FluentIcon :name="hasFilters ? 'search' : 'clipboard-list'" :size="32" class="sk-empty-icon" />
           <strong>{{ hasFilters ? '没有符合条件的盘点单' : '暂无盘点单' }}</strong>
-          <span>{{ hasFilters ? '调整筛选条件，或重置后重试' : '期初库存要靠盘点建账录入，先开一张' }}</span>
+          <button v-if="hasFilters" type="button" class="sk-clear" @click="resetFilters">清除筛选</button>
         </div>
 
-        <table v-else class="sk-table">
+        <table v-else class="sk-table sc-table">
           <thead>
             <tr>
-              <th style="width: 160px">单号</th>
+              <th style="width: 164px">单号</th>
               <th style="width: 100px">日期</th>
               <th style="width: 96px">类型</th>
               <th style="width: 100px">仓库</th>
@@ -225,11 +222,17 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
               <th class="ctr" style="width: 84px">状态</th>
               <th style="width: 90px">制单人</th>
               <th>备注</th>
-              <th style="width: 170px">操作</th>
+              <th style="width: 174px">操作</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="order in orders" :key="order.id" class="is-row" @dblclick="openOrder(order)">
+            <tr
+              v-for="order in orders" :key="order.id"
+              tabindex="0"
+              class="is-row" :class="{ 'is-muted': order.status === 'VOID' }"
+              @dblclick="openOrder(order)"
+              @keydown.enter="openOrder(order)"
+            >
               <td>
                 <button type="button" class="sk-link tnum strong" @click="openOrder(order)">{{ order.orderNo }}</button>
               </td>
@@ -239,7 +242,7 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
                   {{ STOCK_COUNT_TYPE_LABEL[order.countType] }}
                 </span>
               </td>
-              <td class="muted">{{ order.warehouseName }}</td>
+              <td class="muted sc-clip" :title="order.warehouseName || undefined">{{ order.warehouseName }}</td>
               <td class="num">{{ order.itemCount }}</td>
               <td class="num" :class="order.gainQty > 0 ? 'is-in' : 'muted'">
                 {{ order.gainQty > 0 ? `+${order.gainQty}` : '—' }}
@@ -252,8 +255,8 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
                   {{ STOCK_COUNT_STATUS_LABEL[order.status] }}
                 </span>
               </td>
-              <td class="muted">{{ order.createdByName || '—' }}</td>
-              <td class="muted sk-remark" :title="order.remark">{{ order.remark || '—' }}</td>
+              <td class="muted sc-clip" :title="order.createdByName || undefined">{{ order.createdByName || '—' }}</td>
+              <td class="muted sk-remark" :title="order.remark || undefined">{{ order.remark || '—' }}</td>
               <td>
                 <div class="sk-row-actions">
                   <Button text size="small" @click.stop="openOrder(order)">
@@ -283,13 +286,11 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
         </table>
       </div>
 
-      <footer class="sk-foot">
-        <span>盘盈 / 盘亏为数量合计</span>
-        <Pagination
-          :total="total" :page="page" :page-size="pageSize"
-          @change="onPageChange" @update:page-size="onPageSizeChange"
-        />
-      </footer>
+      <Pagination
+        class="sc-pagination"
+        :total="total" :page="page" :page-size="pageSize"
+        @change="onPageChange" @update:page-size="onPageSizeChange"
+      />
     </section>
   </div>
 </template>
@@ -297,7 +298,21 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
 <style scoped src="./stock-page.css"></style>
 <style scoped>
 .sk-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-.sk-remark { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-empty-icon { color: var(--fui-text-disabled); }
+.sc-table { min-width: 1160px; table-layout: fixed; }
+.sc-table thead th:first-child,
+.sc-table tbody td:first-child { padding-left: 16px; }
+.sc-table thead th:last-child,
+.sc-table tbody td:last-child { padding-right: 16px; }
+.sc-table tbody td { white-space: nowrap; overflow: hidden; }
+.sc-table tbody tr:last-child td { border-bottom: none; }
+.sc-table tbody tr.is-muted td,
+.sc-table tbody tr.is-muted .strong,
+.sc-table tbody tr.is-muted .is-in { color: var(--fui-text-3); font-weight: 400; }
+.sc-table tbody tr.is-muted .sk-link { color: var(--fui-text-2); font-weight: 500; }
+.sc-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-remark { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-row-actions { display: flex; align-items: center; gap: 2px; }
 .sk-row-actions :deep(.p-button) { height: 26px; padding: 0 6px; font-size: var(--fui-fs-sm); }
+.sk-card > .pg-bar.sc-pagination { padding: 6px 16px; }
 </style>

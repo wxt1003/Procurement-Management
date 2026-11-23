@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 7px 状态点。说法见 domain/salesPresentation.ts，列表和单据页同一套 */
+/** 6px 状态点（与 SalesDebtBadge 对齐）。说法见 domain/salesPresentation.ts，列表和单据页同一套 */
 import { computed } from 'vue'
 import { salesStatusView } from '../../domain/salesPresentation'
 import type { SalesOrder } from '../../types'
@@ -23,8 +23,8 @@ const view = computed(() => salesStatusView(props.order))
 }
 .status-dot::before {
   content: '';
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
   background: currentColor;

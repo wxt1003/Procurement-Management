@@ -7,27 +7,25 @@
 /* 卡片头右侧：计数 + 小工具按钮 */
 .pl-head-tools { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
-/* 供货商：类型小标签 + 名称 */
+/* 首末列与卡片头、分页栏统一对齐到 16px，末行去底线避免与分页栏贴双线 */
+.sk-table thead th:first-child,
+.sk-table tbody td:first-child { padding-left: 16px; }
+.sk-table thead th:last-child,
+.sk-table tbody td:last-child { padding-right: 16px; }
+.sk-table tbody tr:last-child td { border-bottom: none; }
+.sk-card > .pg-bar.pl-pagination { padding: 6px 16px; }
+.pl-empty-icon { color: var(--fui-text-disabled); }
+
+/* 供货商：类型小标签 + 名称（类型属分类非状态，统一中性灰不与状态色撞色） */
 .pl-supplier { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; vertical-align: middle; }
 .pl-supplier-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fui-text-1); font-weight: 500; }
 .supplier-kind {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   height: 20px; padding: 0 6px; box-sizing: border-box;
   border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-full);
-  font-size: var(--fui-fs-xs); font-weight: 600; line-height: 1; white-space: nowrap;
+  background: var(--fui-neutral-bg-3); color: var(--fui-text-2);
+  font-size: var(--fui-fs-xs); font-weight: 500; line-height: 1; white-space: nowrap;
 }
-/* 类型颜色：supplierTypeClass() 按类型名散列到这 11 个类上 */
-.supplier-type-default { background: var(--fui-neutral-bg-4); color: var(--fui-text-3); }
-.supplier-type-0 { background: var(--fui-info-bg); color: var(--fui-info-fg); }
-.supplier-type-1 { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
-.supplier-type-2 { background: var(--fui-success-bg); color: var(--fui-success-fg); }
-.supplier-type-3 { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
-.supplier-type-4 { background: var(--fui-brand-subtle); color: var(--fui-brand-foreground); }
-.supplier-type-5 { background: var(--fui-success-bg); color: var(--fui-success-fg); }
-.supplier-type-6 { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
-.supplier-type-7 { background: var(--fui-brand-subtle); color: var(--fui-brand); }
-.supplier-type-8 { background: var(--fui-success-bg); color: var(--fui-success-fg); }
-.supplier-type-9 { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
 
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

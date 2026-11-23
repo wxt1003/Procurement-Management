@@ -497,7 +497,6 @@ function conversionText(profile: SpecProfile) {
     <header class="page-bar" role="region" aria-label="规格换算概览">
       <div class="page-heading">
         <h1>规格换算规则管理</h1>
-        <p class="heading-desc">维护每种规格的换算规则，包含【N片=1箱/重量】等信息</p>
       </div>
 
       <div class="stat-chips">
@@ -526,7 +525,7 @@ function conversionText(profile: SpecProfile) {
       </div>
       <!-- 新增规格：2026-10-16 从过滤栏右边挪到页头 -->
       <section class="fui-action-card" aria-label="操作">
-        <Button size="small" class="fui-btn-primary" @click="openCreate()">
+        <Button size="small" @click="openCreate()">
           <FluentIcon name="add" :size="14" />
           <span>新增规格</span>
         </Button>
@@ -557,12 +556,18 @@ function conversionText(profile: SpecProfile) {
       >
         <template #empty>
           <div class="sp-empty">
-            <template v-if="onlyPending">所有尺寸都配了换算资料</template>
-            <template v-else-if="search.trim()">没有匹配的尺寸</template>
-            <template v-else>
-              商品档案里还没有任何尺寸。规格表从空表开始由人工建——<strong>宁可没有换算，也不要有错的换算</strong>，
-              录错了会安静地算错钱。
-            </template>
+            <FluentIcon :name="search.trim() ? 'search' : onlyPending ? 'checkmark-circle' : 'ruler'" :size="28" class="sp-empty-icon" />
+            <strong>
+              <template v-if="onlyPending">所有尺寸均已配置换算</template>
+              <template v-else-if="search.trim()">没有匹配的尺寸</template>
+              <template v-else>暂无规格数据</template>
+            </strong>
+            <button
+              v-if="search.trim() || onlyPending"
+              type="button"
+              class="sp-empty-clear"
+              @click="search = ''; onlyPending = false"
+            >清除筛选</button>
           </div>
         </template>
 
@@ -580,7 +585,7 @@ function conversionText(profile: SpecProfile) {
                 <FluentIcon :name="expandedRows[data.sizeText] !== undefined ? 'chevron-down' : 'chevron-right'" :size="12" />
               </button>
               <span v-else class="sp-expander-hole" aria-hidden="true" />
-              <span class="sp-size-name">{{ data.sizeText }}</span>
+              <span class="sp-size-name" :title="data.sizeText">{{ data.sizeText }}</span>
               <span v-if="data.specUnit" class="sp-size-unit">{{ data.specUnit }}</span>
               <span
                 v-if="isAmbiguous(data)"
@@ -591,7 +596,7 @@ function conversionText(profile: SpecProfile) {
           </template>
         </Column>
 
-        <Column header="覆盖编号" style="width: 110px">
+        <Column header="覆盖编号" style="width: 110px" header-class="sp-col-right" body-class="sp-col-right">
           <template #body="{ data }">
             <span class="sp-goods-count tnum" :class="{ 'fui-muted': data.goodsCount === 0 }">{{ data.goodsCount }}</span>
           </template>
@@ -617,11 +622,15 @@ function conversionText(profile: SpecProfile) {
 
         <Column header="备注" style="min-width: 140px">
           <template #body="{ data }">
-            <span class="sp-remark-text" :class="{ 'fui-muted': !data.defaultProfile?.remark }">{{ data.defaultProfile?.remark || '—' }}</span>
+            <span
+              class="sp-remark-text"
+              :class="{ 'fui-muted': !data.defaultProfile?.remark }"
+              :title="data.defaultProfile?.remark || undefined"
+            >{{ data.defaultProfile?.remark || '—' }}</span>
           </template>
         </Column>
 
-        <Column header="操作" style="width: 120px; text-align: right" header-style="text-align: right">
+        <Column header="操作" style="width: 120px" header-class="sp-col-right" body-class="sp-col-right">
           <template #body="{ data }">
             <div class="sp-row-actions">
               <button
@@ -651,7 +660,7 @@ function conversionText(profile: SpecProfile) {
           <div class="sp-expansion">
             <div v-for="profile in data.profiles" :key="profile.id" class="sp-expansion-row">
               <span class="sp-expansion-conv">{{ conversionText(profile) }}</span>
-              <span v-if="profile.remark" class="sp-expansion-remark">{{ profile.remark }}</span>
+              <span v-if="profile.remark" class="sp-expansion-remark" :title="profile.remark">{{ profile.remark }}</span>
               <span class="sp-expansion-gap" />
               <span v-if="profile.isDefault" class="sp-default-badge">默认</span>
               <button
@@ -691,28 +700,14 @@ function conversionText(profile: SpecProfile) {
       </template>
     </Menu>
 
-    <p class="sp-foot">
-      尺寸按覆盖的编号数排序，从上往下补收益最大。没有换算不影响开单，只是算不出包装数；
-      删除规格时，显式绑定它的编号会退回「跟随默认」，同样不会挡住开单。
-    </p>
-
     <Dialog
       v-model:visible="dialogVisible"
       modal
       :draggable="false"
+      :header="isEditing ? '编辑规格' : '新增规格'"
       :style="{ width: '440px', maxWidth: 'calc(100vw - 32px)' }"
     >
-      <!-- 主副标题布局对齐新增商品弹窗；不带图标徽章 -->
-      <template #header>
-        <div class="sp-dialog-head">
-          <div class="sp-dialog-title">{{ isEditing ? '编辑规格' : '新增规格' }}</div>
-          <p class="sp-dialog-desc">{{ isEditing ? '编辑规格信息（N片=1箱，重量等）' : '新增规格及规则信息（N片=1箱，重量等）' }}</p>
-        </div>
-      </template>
       <div class="sp-form">
-        <!-- 分割线：标题与尺寸之间 -->
-        <div class="sp-divider" role="separator"></div>
-
         <!-- ── Section 1: 尺寸与尺寸单位 ── -->
         <div class="sp-section">
           <div class="sp-field-row">
@@ -786,7 +781,7 @@ function conversionText(profile: SpecProfile) {
         <!-- ── Section 3: 备注 ── -->
         <div class="sp-section">
           <div class="sp-field">
-            <label class="sp-label"></label>
+            <label class="sp-label">备注</label>
             <InputText v-model="form.remark" placeholder="选填" />
           </div>
         </div>
@@ -854,16 +849,8 @@ function conversionText(profile: SpecProfile) {
             <FluentIcon name="tag" :size="13" />
             <span>
               <strong>{{ renamePlan.goodsCount }}</strong> 个编号将会受到影响
-              <!--<strong>{{ renamePlan.toSizeText }}</strong>-->
             </span>
           </div>
-          <!--<div v-if="renamePlan.targetGoodsCount > 0" class="sp-rename-row is-merge">
-            <FluentIcon name="arrow-swap" :size="13" />
-            <span>
-              目标尺寸已有 <strong>{{ renamePlan.targetGoodsCount }}</strong> 个编号，
-              <strong>这是一次合并</strong>，不是单纯改名
-            </span>
-          </div>-->
           <div v-if="renamePlan.movedProfileCount > 0" class="sp-rename-row">
             <FluentIcon name="ruler" :size="13" />
             <span>
@@ -931,7 +918,7 @@ function conversionText(profile: SpecProfile) {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 0 20px 24px;
+  padding: 0 20px 20px;
   overflow: hidden;
   background-color: var(--fui-page-bg);
   color: var(--fui-text-1);
@@ -957,9 +944,7 @@ function conversionText(profile: SpecProfile) {
 
 .page-heading {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
+  align-items: center;
   min-width: 0;
 }
 
@@ -970,14 +955,6 @@ function conversionText(profile: SpecProfile) {
   color: var(--fui-text-1);
   line-height: 1.25;
   letter-spacing: -0.2px;
-  white-space: nowrap;
-}
-
-.heading-desc {
-  margin: 0;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-  line-height: 1.2;
   white-space: nowrap;
 }
 
@@ -1018,7 +995,7 @@ function conversionText(profile: SpecProfile) {
 }
 
 /* 多箱规是要人工确认的信号，留一点警示色；没有底色框，跟其他统计项同一密度 */
-.stat-chip.is-warn .stat-value { color: var(--fui-warning-fg, #b45309); }
+.stat-chip.is-warn .stat-value { color: var(--fui-warning-fg); }
 
 .stat-divider {
   width: 1px;
@@ -1034,6 +1011,10 @@ function conversionText(profile: SpecProfile) {
   flex-shrink: 0;
 }
 
+.fui-action-card :deep(.p-button) {
+  gap: 6px;
+}
+
 .tnum {
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
@@ -1041,7 +1022,6 @@ function conversionText(profile: SpecProfile) {
 }
 
 /* ── 表格 ── */
-/* 表格卡片同样对齐 GoodsView：同一套描边 / 圆角 / 阴影 token */
 .fui-table-card {
   flex: 1;
   min-height: 0;
@@ -1051,33 +1031,56 @@ function conversionText(profile: SpecProfile) {
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
 }
 .fui-spec-table { flex: 1; min-height: 0; }
 
 /* 行高放宽与字体实化：设定 13px、主文字色 --fui-text-1，消除 400 细体在灰阶平滑下的发虚感 */
-.fui-spec-table :deep(.p-datatable-tbody > tr > td) {
-  height: 48px;
-  padding: 10px 12px;
+.fui-spec-table :deep(.p-datatable-thead > tr > th) {
+  padding: 8px 12px;
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+  color: var(--fui-text-3);
+}
+.fui-spec-table :deep(.p-datatable-tbody > tr:not(.p-datatable-row-expansion) > td) {
+  height: 44px;
+  padding: 8px 12px;
   font-size: var(--fui-fs-base);
   color: var(--fui-text-1);
 }
-.fui-spec-table :deep(.p-datatable-thead > tr > th) {
-  height: 40px;
-  padding: 10px 12px;
-  font-size: var(--fui-fs-sm);
-  font-weight: 600;
-  color: var(--fui-text-2);
+.fui-spec-table :deep(.p-datatable-thead > tr > th:first-child),
+.fui-spec-table :deep(.p-datatable-tbody > tr:not(.p-datatable-row-expansion) > td:first-child) {
+  padding-left: 16px;
+}
+.fui-spec-table :deep(.p-datatable-thead > tr > th:last-child),
+.fui-spec-table :deep(.p-datatable-tbody > tr:not(.p-datatable-row-expansion) > td:last-child) {
+  padding-right: 16px;
+}
+.fui-spec-table :deep(.p-datatable-tbody > tr:last-child > td) {
+  border-bottom: none;
+}
+.fui-spec-table :deep(.p-datatable-tbody > tr.p-datatable-row-expansion > td) {
+  height: auto;
+  padding: 0;
+  background: var(--fui-neutral-bg-2);
+}
+.fui-spec-table :deep(.sp-col-right),
+.fui-spec-table :deep(.sp-col-right .p-datatable-column-header-content) {
+  justify-content: flex-end;
+  text-align: right;
 }
 
-.sp-size-cell { display: flex; align-items: center; gap: 8px; }
+.sp-size-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sp-size-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1);
   letter-spacing: -0.1px;
 }
-.sp-size-unit { font-size: var(--fui-fs-xs); color: var(--fui-text-3); font-weight: 500; }
+.sp-size-unit { flex-shrink: 0; font-size: var(--fui-fs-xs); color: var(--fui-text-3); font-weight: 500; }
 
 .sp-goods-count {
   font-size: var(--fui-fs-base);
@@ -1097,6 +1100,11 @@ function conversionText(profile: SpecProfile) {
 }
 
 .sp-remark-text {
+  display: block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-2);
 }
@@ -1116,7 +1124,7 @@ function conversionText(profile: SpecProfile) {
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--fui-radius-md);
   background: transparent;
   cursor: pointer;
   color: var(--fui-text-3);
@@ -1125,59 +1133,69 @@ function conversionText(profile: SpecProfile) {
 .sp-expander:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
 .sp-expander-hole { display: inline-block; }
 
-.sp-conv-cell { display: flex; align-items: center; gap: 8px; }
-
-/* 展开区：同尺寸的每条箱规一行，默认那条也列出来 */
+/* 展开区：同尺寸的每条箱规一行，通栏灰底无缝贴齐，右侧按钮对齐主行操作列 */
 .sp-expansion {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 4px 0 4px 24px;
+  padding: 6px 16px 6px 48px;
   background: var(--fui-neutral-bg-2);
 }
 .sp-expansion-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 12px 4px 0;
+  min-width: 0;
+  padding: 4px 0;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-1);
 }
-.sp-expansion-conv { min-width: 190px; font-weight: 500; }
-.sp-expansion-remark { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
+.sp-expansion-conv { flex-shrink: 0; min-width: 190px; font-weight: 500; }
+.sp-expansion-remark {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
 .sp-expansion-gap { flex: 1; }
 .sp-ambiguous {
+  flex-shrink: 0;
   font-size: var(--fui-fs-xs);
   font-weight: 500;
   padding: 2px 6px;
-  border-radius: 999px;
+  border-radius: var(--fui-radius-full);
   background: var(--fui-warning-bg);
   color: var(--fui-warning-fg);
 }
 .sp-default-badge {
+  flex-shrink: 0;
   font-size: var(--fui-fs-xs);
   font-weight: 600;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--fui-radius-full);
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
 }
 .sp-link {
+  flex-shrink: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--fui-radius-md);
 }
 .sp-link:hover { color: var(--fui-brand); background: var(--fui-brand-subtle); }
 .sp-row-actions { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
 .sp-icon-btn {
   width: 28px;
   height: 28px;
+  flex-shrink: 0;
   border: 0;
-  border-radius: var(--fui-radius-sm, 4px);
+  border-radius: var(--fui-radius-md);
   background: transparent;
   cursor: pointer;
   color: var(--fui-text-2);
@@ -1207,23 +1225,34 @@ function conversionText(profile: SpecProfile) {
   color: var(--fui-danger-fg);
 }
 
-/* 行操作二级菜单 */
-.spec-action-menu { min-width: 150px; }
-.spec-action-menu-link.is-danger,
-.spec-action-menu-link.is-danger .p-menu-item-icon,
-.spec-action-menu-link.is-danger .p-menu-item-label {
-  color: var(--fui-danger-fg) !important;
-}
-
 .sp-empty {
+  min-height: 200px;
   padding: 32px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   text-align: center;
   color: var(--fui-text-3);
-  font-size: var(--fui-fs-sm);
-  line-height: 1.8;
+  font-size: var(--fui-fs-base);
 }
+.sp-empty strong { color: var(--fui-text-1); font-size: var(--fui-fs-md); font-weight: 600; }
+.sp-empty-icon { color: var(--fui-text-disabled); }
+.sp-empty-clear {
+  display: inline-flex;
+  align-items: center;
+  border: none;
+  background: transparent;
+  padding: 4px 8px;
+  border-radius: var(--fui-radius-md);
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-brand);
+  cursor: pointer;
+}
+.sp-empty-clear:hover { background: var(--fui-brand-subtle); }
 .fui-muted { color: var(--fui-text-3); }
-.sp-foot { margin: 0; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 
 /* ── 弹窗 ── */
 .sp-form { display: flex; flex-direction: column; gap: 12px; }
@@ -1246,9 +1275,9 @@ function conversionText(profile: SpecProfile) {
   width: 100%;
   padding: 2px;
   gap: 2px;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-neutral-bg-2, #FAFAFA);
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2);
   height: 32px;
   box-sizing: border-box;
 }
@@ -1258,9 +1287,9 @@ function conversionText(profile: SpecProfile) {
   height: 26px;
   padding: 0 4px;
   border: 0;
-  border-radius: var(--fui-radius-sm, 2px);
+  border-radius: var(--fui-radius-sm);
   background: transparent;
-  color: var(--fui-text-2, #424242);
+  color: var(--fui-text-2);
   font: inherit;
   font-size: var(--fui-fs-sm);
   font-weight: 500;
@@ -1271,12 +1300,12 @@ function conversionText(profile: SpecProfile) {
   transition: all 80ms ease;
 }
 .sp-dim-seg button:hover {
-  color: var(--fui-text-1, #242424);
-  background: var(--fui-neutral-hover, rgba(0, 0, 0, 0.04));
+  color: var(--fui-text-1);
+  background: var(--fui-neutral-hover);
 }
 .sp-dim-seg button.active {
-  background: var(--fui-neutral-bg-1, #FFFFFF);
-  color: var(--fui-brand, #0F6CBD);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-brand);
   font-weight: 600;
   box-shadow: var(--fui-shadow-subtle);
 }
@@ -1286,7 +1315,7 @@ function conversionText(profile: SpecProfile) {
 /* 规则预览：把四个输入框拼成一句人话，录完一眼就能核对是不是「7支=1盒」 */
 .sp-rule-preview {
   padding: 6px 10px;
-  border-radius: var(--fui-radius-sm, 4px);
+  border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-3);
 }
 .sp-rule-preview strong { color: var(--fui-text-1); }
@@ -1313,7 +1342,7 @@ function conversionText(profile: SpecProfile) {
   gap: 8px;
   align-items: flex-start;
   padding: 10px;
-  border-radius: var(--fui-radius-sm, 4px);
+  border-radius: var(--fui-radius-md);
   border: 1px solid var(--fui-danger-stroke);
   background: var(--fui-danger-bg);
 }
@@ -1332,10 +1361,10 @@ function conversionText(profile: SpecProfile) {
 }
 .sp-rename-warn-text strong { color: var(--fui-text-1); }
 
-/* 改名影响面：执行前必须让人看清动了什么，尤其「这是一次合并」和「单据不动」两条 */
+/* 改名影响面：执行前必须让人看清动了什么 */
 .sp-rename-from {
   padding: 6px 10px;
-  border-radius: var(--fui-radius-sm, 4px);
+  border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-3);
   font-weight: 600;
   color: var(--fui-text-1);
@@ -1345,7 +1374,7 @@ function conversionText(profile: SpecProfile) {
   flex-direction: column;
   gap: 6px;
   padding: 8px 10px;
-  border-radius: var(--fui-radius-sm, 4px);
+  border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-3);
 }
 .sp-rename-row {
@@ -1357,7 +1386,15 @@ function conversionText(profile: SpecProfile) {
   color: var(--fui-text-2);
 }
 .sp-rename-row strong { color: var(--fui-text-1); }
-.sp-rename-row.is-merge { color: var(--fui-warning-fg, #8a6100); }
-.sp-rename-row.is-merge strong { color: inherit; }
 .sp-rename-row.is-note { color: var(--fui-text-3); }
+</style>
+
+<style>
+/* 行操作弹出菜单 Teleport 到 body，根节点与删除项需要非 scoped 样式 */
+.p-menu.spec-action-menu { min-width: 150px; }
+.p-menu.spec-action-menu .p-menu-item-link.spec-action-menu-link.is-danger,
+.p-menu.spec-action-menu .p-menu-item-link.spec-action-menu-link.is-danger .p-menu-item-icon,
+.p-menu.spec-action-menu .p-menu-item-link.spec-action-menu-link.is-danger .p-menu-item-label {
+  color: var(--fui-danger-fg);
+}
 </style>

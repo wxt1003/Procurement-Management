@@ -9,7 +9,7 @@ import { computed } from 'vue'
 import Button from 'primevue/button'
 import Pagination from '../layout/Pagination.vue'
 import PurchasePaymentStatus from './PurchasePaymentStatus.vue'
-import { supplierTypeClass, supplierTypeLabel } from '../../domain/purchasePresentation'
+import { supplierTypeLabel } from '../../domain/purchasePresentation'
 import type { PurchaseOrder } from '../../types'
 import type { PurchaseOrderFilterState } from '../../composables/purchase/usePurchaseOrders'
 
@@ -83,10 +83,7 @@ const pageTotals = computed(() => {
 <template>
   <section class="sk-card" aria-label="采购单列表">
     <header class="sk-card-head">
-      <div>
-        <h2 class="sk-card-title">{{ cardTitle }}</h2>
-        <p class="sk-card-sub">批量采购或需要分批次提货的采购订单</p>
-      </div>
+      <h2 class="sk-card-title">{{ cardTitle }}</h2>
       <div class="pl-head-tools">
         <span class="sk-count">共 <strong>{{ total }}</strong> 张</span>
         <Button size="small" severity="secondary" text title="刷新最新数据" @click="emit('refresh')">
@@ -102,9 +99,8 @@ const pageTotals = computed(() => {
         <span>正在加载采购单…</span>
       </div>
       <div v-else-if="orders.length === 0" class="sk-empty">
-        <FluentIcon name="receipt" :size="32" />
+        <FluentIcon name="receipt" :size="32" class="pl-empty-icon" />
         <strong>暂无匹配的采购单</strong>
-        <span>一次向供货商开单多个编号时，在这里建单跟踪未提货量</span>
       </div>
 
       <table v-else class="sk-table po-table" aria-label="备货型采购单">
@@ -132,14 +128,16 @@ const pageTotals = computed(() => {
             @click="emit('open', order)" @keydown.enter="emit('open', order)"
           >
             <td class="tnum muted">{{ order.date }}</td>
-            <td class="tnum strong">
-              <template v-if="order.orderNo">{{ order.orderNo }}</template>
-              <span v-else class="po-draft-tag">草稿 · 未分配单号</span>
-              <span v-if="order.status === 'VOID'" class="po-void-tag">已作废</span>
+            <td class="tnum strong" :title="order.orderNo || undefined">
+              <span class="po-order-no">
+                <span v-if="order.orderNo" class="ellipsis">{{ order.orderNo }}</span>
+                <span v-else class="po-draft-tag">草稿 · 未分配单号</span>
+                <span v-if="order.status === 'VOID'" class="po-void-tag">已作废</span>
+              </span>
             </td>
             <td :title="order.supplierName">
               <span class="pl-supplier">
-                <span v-if="order.supplierType" class="supplier-kind" :class="supplierTypeClass(order.supplierType)">
+                <span v-if="order.supplierType" class="supplier-kind">
                   {{ supplierTypeLabel(order.supplierType) }}
                 </span>
                 <span class="pl-supplier-name">{{ order.supplierName }}</span>
@@ -183,7 +181,10 @@ const pageTotals = computed(() => {
                 <PurchasePaymentStatus :payable="order.payableAmount" :paid="order.payAmount" :recorded="order.payAmount > 0">
                   <span class="pill" :class="order.payStatus === 1 ? 'pill--done' : 'pill--pending'">{{ order.payStatus === 1 ? '已结清' : '未结清' }}</span>
                 </PurchasePaymentStatus>
-                <span class="tnum muted">¥{{ formatCurrency(order.payAmount) }} / {{ formatCurrency(order.payableAmount) }}</span>
+                <span
+                  class="tnum muted ellipsis"
+                  :title="`已付 ¥${formatCurrency(order.payAmount)} / 应付 ¥${formatCurrency(order.payableAmount)}`"
+                >¥{{ formatCurrency(order.payAmount) }} / {{ formatCurrency(order.payableAmount) }}</span>
               </span>
             </td>
           </tr>
@@ -192,6 +193,7 @@ const pageTotals = computed(() => {
     </div>
 
     <Pagination
+      class="pl-pagination"
       :total="total" :page="page" :page-size="pageSize"
       @change="value => emit('page', value)" @update:page-size="value => emit('pageSize', value)"
     >
@@ -211,19 +213,19 @@ const pageTotals = computed(() => {
 <style scoped>
 /* 定宽列加起来约 960，提货进度吃剩下的（至少留 240）；再窄就横向滚动 */
 .po-table { min-width: 1200px; table-layout: fixed; }
-/* 最右一列多留点右边距：表格有纵向滚动条时，已付 / 应付金额不会被滚动条盖住 */
-.po-table th:last-child,
-.po-table td:last-child { padding-right: 24px; }
 /* 与调货记录实际需要的行高一致，保留上下各 8px 留白 */
 .po-table tbody td { height: 45px; white-space: nowrap; overflow: hidden; }
-.po-table tbody tr.is-muted td { color: var(--fui-text-3); }
+.po-table tbody tr.is-muted td,
+.po-table tbody tr.is-muted .strong,
+.po-table tbody tr.is-muted .pl-supplier-name { color: var(--fui-text-3); font-weight: 400; }
+.po-order-no { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; vertical-align: middle; }
 .po-draft-tag {
   display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
   border: 1px dashed var(--fui-stroke-1); border-radius: var(--fui-radius-sm);
   font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-3);
 }
 .po-void-tag {
-  margin-left: 6px; display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
+  flex-shrink: 0; display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
   border: 1px solid var(--fui-danger-stroke); border-radius: var(--fui-radius-sm);
   background: var(--fui-danger-bg); color: var(--fui-danger-fg);
   font-family: var(--fui-font-base); font-size: var(--fui-fs-xs); font-weight: 500;
@@ -255,5 +257,5 @@ const pageTotals = computed(() => {
 .po-picked { color: var(--fui-text-1); font-weight: 600; }
 /* 未提货数量是这个模块的核心数字，单独给强调色 */
 .po-remaining { color: var(--fui-warning-fg); font-weight: 600; }
-.po-pay { display: inline-flex; align-items: center; gap: 6px; }
+.po-pay { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
 </style>

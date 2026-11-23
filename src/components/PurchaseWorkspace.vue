@@ -221,10 +221,6 @@ const PURCHASE_TABS: PageTab<PurchaseTab>[] = [
   { value: 'direct', label: '调货记录' },
   { value: 'orders', label: '采购单' },
 ]
-const TAB_DESC: Record<PurchaseTab, string> = {
-  direct: '随到随录的调货，审核入库后计入库存',
-  orders: '一次向供货商开单多个编号，货存在供货商处分批提回',
-}
 
 function loadSavedTab(): PurchaseTab {
   try {
@@ -537,7 +533,6 @@ onBeforeUnmount(disablePurchaseShortcut)
     <header class="sk-bar" role="region" aria-label="进货管理">
       <div class="sk-heading">
         <div class="sk-title"><h1>进货管理</h1></div>
-        <p class="sk-desc">{{ TAB_DESC[activeTab] }}</p>
       </div>
       <div class="sk-spacer" />
       <div class="sk-actions">

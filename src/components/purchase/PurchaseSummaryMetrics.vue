@@ -88,7 +88,7 @@ const isLong = (text: string) => text.length > 11
 
     <div class="pk-card">
       <div class="pk-label"><span>未付款金额</span><span class="pk-label-note">占 {{ unpaidPercent }}%</span></div>
-      <div class="pk-value is-warn" :class="{ 'is-long': isLong(yuan(stats?.unpaidAmount)) }">{{ yuan(stats?.unpaidAmount) }}</div>
+      <div class="pk-value" :class="{ 'is-warn': (stats?.unpaidAmount ?? 0) > 0, 'is-long': isLong(yuan(stats?.unpaidAmount)) }">{{ yuan(stats?.unpaidAmount) }}</div>
       <div class="pk-line">
         <span><strong>{{ stats?.unpaidSupplierCount ?? 0 }}</strong> 家供货商待结清</span>
       </div>
@@ -102,7 +102,7 @@ const isLong = (text: string) => text.length > 11
         <span>{{ isDateFiltered ? '所选区间待退款' : '退货待退款' }}</span>
         <span class="pk-label-note">{{ isDateFiltered ? '当前区间' : '全部记录' }}</span>
       </div>
-      <div class="pk-value is-danger" :class="{ 'is-long': isLong(yuan(stats?.unrefundedAmount)) }">{{ yuan(stats?.unrefundedAmount) }}</div>
+      <div class="pk-value" :class="{ 'is-danger': (stats?.unrefundedAmount ?? 0) > 0, 'is-long': isLong(yuan(stats?.unrefundedAmount)) }">{{ yuan(stats?.unrefundedAmount) }}</div>
       <div class="pk-line">
         <span>待退款 <strong>{{ stats?.unrefundedCount ?? 0 }}</strong> 笔</span>
         <span>占退货 {{ unrefundedPercent }}%</span>

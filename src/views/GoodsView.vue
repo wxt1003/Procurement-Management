@@ -409,7 +409,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
     <header class="page-bar" role="region" aria-label="商品指标概览">
       <div class="page-heading">
         <h1>商品管理</h1>
-        <p class="heading-desc">统一维护商品档案、规格单位与供应商关联</p>
       </div>
 
       <div class="stat-chips">
@@ -432,14 +431,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
         <div class="fui-page-actions">
           <Button
             size="small"
-            class="fui-btn-primary"
-            @click="openAdd"
-          >
-            <FluentIcon name="add" :size="14" />
-            <span>新增商品</span>
-          </Button>
-          <Button
-            size="small"
             severity="secondary"
             outlined
             :disabled="importing"
@@ -458,12 +449,19 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
             <FluentIcon :name="exporting ? 'sync' : 'arrow-upload'" :size="14" :class="{ spin: exporting }" />
             <span>{{ selected.length ? `导出已选 (${selected.length})` : '导出 Excel' }}</span>
           </Button>
+          <Button
+            size="small"
+            @click="openAdd"
+          >
+            <FluentIcon name="add" :size="14" />
+            <span>新增商品</span>
+          </Button>
         </div>
       </section>
     </header>
 
     <!-- ── 2. 过滤栏 ── -->
-    <FilterBar class="goods-fbar" aria-label="商品筛选" :clearable="hasFilters" @clear="resetFilters">
+    <FilterBar aria-label="商品筛选" :clearable="hasFilters" @clear="resetFilters">
       <SupplierFilter :suppliers="suppliers" :model-value="filterSupplierId" recent-key="goods.recentSuppliers" @update:model-value="setSupplier" />
       <FilterTag v-if="filters.spec" label="规格" :value="filters.spec" @clear="setSpec('')" />
       <FilterMenu :fields="filterFields" @pick="(_key, value) => setSpec(value)" />
@@ -481,10 +479,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
     <!-- ── 3. Main Goods DataTable Card ── -->
     <section class="fui-goods-table-card" aria-label="商品档案列表">
       <header class="fui-table-header">
-        <div class="fui-header-left">
-          <h2 class="fui-header-title">商品档案</h2>
-          <p class="fui-header-subtitle">双击商品行可快速编辑 · 支持多选批量导出</p>
-        </div>
+        <h2 class="fui-header-title">商品档案</h2>
 
         <div class="fui-header-right">
           <!-- Selection info badge -->
@@ -494,7 +489,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           </div>
 
           <span class="fui-count-display">
-            显示 <strong>{{ resultFrom }} - {{ resultTo }}</strong> / {{ total }} 件
+            第 <strong>{{ resultFrom }}–{{ resultTo }}</strong> 件 / 共 {{ total }} 件
           </span>
         </div>
       </header>
@@ -514,14 +509,10 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
         >
           <template #empty>
             <div class="fui-empty-state">
-              <FluentIcon name="box-dismiss" :size="36" />
-              <strong>暂无匹配商品</strong>
-              <span>{{ hasFilters ? '请调整筛选条件或重置后重试' : '添加商品后可在这里统一管理' }}</span>
-              <Button v-if="hasFilters" size="small" severity="secondary" outlined class="mt-2" @click="resetFilters">
-                <FluentIcon name="dismiss" :size="14" />
-                <span>重置筛选</span>
-              </Button>
-              <Button v-else size="small" class="fui-btn-primary mt-2" @click="openAdd">
+              <FluentIcon :name="hasFilters ? 'search' : 'box-dismiss'" :size="36" />
+              <strong>{{ hasFilters ? '没有符合条件的商品' : '暂无商品' }}</strong>
+              <button v-if="hasFilters" type="button" class="fui-empty-clear" @click="resetFilters">清除筛选</button>
+              <Button v-else size="small" class="fui-empty-act" @click="openAdd">
                 <FluentIcon name="add" :size="14" />
                 <span>新增首个商品</span>
               </Button>
@@ -534,37 +525,36 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
             </div>
           </template>
 
-          <Column selection-mode="multiple" header-style="width:42px;text-align:center" body-style="width:42px;text-align:center" />
-          <Column field="code" header="商品编号 / 规格" style="min-width:330px">
+          <Column selection-mode="multiple" header-style="width:48px;text-align:center" body-style="width:48px;text-align:center" />
+          <Column field="code" header="商品编号 / 规格" style="min-width:290px">
             <template #body="{ data }">
               <div class="goods-identity">
-                <span class="goods-icon">
-                  <FluentIcon name="box" :size="15" />
-                </span>
-                <div class="goods-identity-text">
-                  <strong class="goods-code">{{ data.code }}</strong>
-                  <!--
-                    换算规则接在规格**后面**（同一行），不另起一行：换算是这个规格的参数，
-                    跟着规格看最省眼力；同一行也意味着配了换算的行不会比没配的高，整列行高一致。
-                    这一行整体 nowrap，装不下先截换算不截规格。
-                  -->
-                  <span class="goods-spec-line">
-                    <span class="goods-spec" :class="{ 'fui-muted': !data.spec }">
-                      {{ data.spec || '未填写规格' }}<template v-if="data.specUnit"> / {{ data.specUnit }}</template>
-                    </span>
-                    <span
-                      v-if="goodsConversion(data)"
-                      class="goods-conversion"
-                      :class="{ 'is-bound': !goodsConversion(data)!.isDefault }"
-                      :title="goodsConversion(data)!.isDefault
-                        ? `跟随该尺寸的默认规格：${goodsConversion(data)!.text}`
-                        : `这个编号单独指定了规格：${goodsConversion(data)!.text}`"
-                    >
-                      <span v-if="!goodsConversion(data)!.isDefault" class="goods-conversion-tag">指定</span>
-                      {{ goodsConversion(data)!.text }}
-                    </span>
+                <strong class="goods-code" :title="data.code">{{ data.code }}</strong>
+                <!--
+                  换算规则接在规格**后面**（同一行），不另起一行：换算是这个规格的参数，
+                  跟着规格看最省眼力；同一行也意味着配了换算的行不会比没配的高，整列行高一致。
+                  这一行整体 nowrap，装不下先截换算不截规格。
+                -->
+                <span class="goods-spec-line">
+                  <span
+                    class="goods-spec"
+                    :class="{ 'fui-muted': !data.spec }"
+                    :title="data.spec ? `${data.spec}${data.specUnit ? ` / ${data.specUnit}` : ''}` : undefined"
+                  >
+                    {{ data.spec || '未填写规格' }}<template v-if="data.specUnit"> / {{ data.specUnit }}</template>
                   </span>
-                </div>
+                  <span
+                    v-if="goodsConversion(data)"
+                    class="goods-conversion"
+                    :class="{ 'is-bound': !goodsConversion(data)!.isDefault }"
+                    :title="goodsConversion(data)!.isDefault
+                      ? `跟随该尺寸的默认规格：${goodsConversion(data)!.text}`
+                      : `这个编号单独指定了规格：${goodsConversion(data)!.text}`"
+                  >
+                    <span v-if="!goodsConversion(data)!.isDefault" class="goods-conversion-tag">指定</span>
+                    {{ goodsConversion(data)!.text }}
+                  </span>
+                </span>
               </div>
             </template>
           </Column>
@@ -575,12 +565,12 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           </Column>
           <Column field="brand" header="品牌" style="min-width:140px">
             <template #body="{ data }">
-              <span class="goods-brand" :class="{ 'fui-muted': !data.brand }">{{ data.brand || '未填写品牌' }}</span>
+              <span class="goods-brand" :class="{ 'fui-muted': !data.brand }" :title="data.brand || undefined">{{ data.brand || '未填写品牌' }}</span>
             </template>
           </Column>
           <Column field="supplierName" header="供应商" style="min-width:210px">
             <template #body="{ data }">
-              <div class="supplier-cell" :class="{ 'fui-muted': !data.supplierName }">
+              <div class="supplier-cell" :class="{ 'fui-muted': !data.supplierName }" :title="data.supplierName || undefined">
                 <FluentIcon name="building-shop" :size="14" />
                 <span>{{ data.supplierName || '未关联供应商' }}</span>
               </div>
@@ -596,7 +586,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           </Column>
           <Column field="remark" header="备注" style="min-width:200px">
             <template #body="{ data }">
-              <span class="remark-cell" :class="{ 'fui-muted': !data.remark }" :title="data.remark">{{ data.remark || '暂无备注' }}</span>
+              <span class="remark-cell" :class="{ 'fui-muted': !data.remark }" :title="data.remark || undefined">{{ data.remark || '暂无备注' }}</span>
             </template>
           </Column>
           <Column header="操作" header-style="width:72px;text-align:center" body-style="width:72px;text-align:center">
@@ -617,6 +607,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
       </div>
 
       <Pagination
+        class="goods-pagination"
         :total="total"
         :page="page"
         :pageSize="pageSize"
@@ -655,24 +646,12 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
    ═══════════════════════════════════════════════════════════════ */
 
 .fui-goods-workspace {
-
-
-
-
-
-
-
-
-  /* Clean feather-light elevation */
-
-
-
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 0 20px 16px;
+  padding: 0 20px 20px;
   overflow: hidden;
   background: var(--fui-page-bg);
   color: var(--fui-text-2);
@@ -698,9 +677,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 .page-heading {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
+  align-items: center;
   min-width: 0;
 }
 
@@ -711,14 +688,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   color: var(--fui-text-1);
   line-height: 1.25;
   letter-spacing: -0.2px;
-  white-space: nowrap;
-}
-
-.heading-desc {
-  margin: 0;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-  line-height: 1.2;
   white-space: nowrap;
 }
 
@@ -743,11 +712,12 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   white-space: nowrap;
 }
 
-/* 可悬浮查看明细的统计项 */
+/* 可悬浮查看明细的统计项：负 margin 抵消底部虚线和 padding 带来的基线上移 */
 .stat-chip.is-hoverable {
-  cursor: default;
+  cursor: help;
   border-bottom: 1px dashed var(--fui-stroke-1);
   padding-bottom: 2px;
+  margin-bottom: -2px;
 }
 
 .stat-chip.is-hoverable:hover .stat-value,
@@ -790,6 +760,10 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   gap: 8px;
 }
 
+.fui-page-actions :deep(.p-button) {
+  gap: 6px;
+}
+
 /* ── 3. Main Goods Table Card ── */
 .fui-goods-table-card {
   flex: 1;
@@ -800,7 +774,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
 }
 
 .fui-table-header {
@@ -808,30 +781,17 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--fui-stroke-2);
   background: var(--fui-card-head-bg);
-}
-
-.fui-header-left {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 .fui-header-title {
   margin: 0;
   color: var(--fui-text-1);
-  font-size: var(--fui-fs-md);
+  font-size: var(--fui-fs-base);
   font-weight: 600;
-  line-height: 1.3;
-}
-
-.fui-header-subtitle {
-  margin: 0;
-  color: var(--fui-text-3);
-  font-size: var(--fui-fs-sm);
-  line-height: 1.2;
+  line-height: 18px;
 }
 
 .fui-header-right {
@@ -871,6 +831,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .fui-count-display {
   color: var(--fui-text-3);
   font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
   font-size: var(--fui-fs-sm);
   font-weight: 500;
   white-space: nowrap;
@@ -878,6 +839,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 .fui-count-display strong {
   color: var(--fui-text-1);
+  font-weight: 600;
 }
 
 .fui-table-wrap {
@@ -892,9 +854,24 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   min-height: 0;
 }
 
+.fui-goods-table :deep(.p-datatable-thead > tr > th:first-child),
+.fui-goods-table :deep(.p-datatable-tbody > tr > td:first-child) {
+  padding-left: 16px;
+  padding-right: 8px;
+}
+
+.fui-goods-table :deep(.p-datatable-thead > tr > th:last-child),
+.fui-goods-table :deep(.p-datatable-tbody > tr > td:last-child) {
+  padding-right: 16px;
+}
+
 .fui-goods-table :deep(.p-datatable-tbody > tr) {
   cursor: pointer;
   transition: background-color 0.12s ease;
+}
+
+.fui-goods-table :deep(.p-datatable-tbody > tr:last-child > td) {
+  border-bottom: none;
 }
 
 .fui-goods-table :deep(.p-datatable-tbody > tr > td:first-child) {
@@ -915,34 +892,19 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   text-align: right;
 }
 
+.fui-goods-table-card > .pg-bar.goods-pagination {
+  padding: 6px 16px;
+}
+
 /* ── Identity & Cell Elements ── */
 .goods-identity {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  /* 编号列固定两行（编号 + 规格），和单位列的两行对齐，行高不随内容变 */
-  min-height: 38px;
-}
-
-.goods-icon {
-  width: 32px;
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border: 1px solid var(--fui-brand-border);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-brand-subtle);
-  color: var(--fui-brand);
-}
-
-.goods-identity-text {
-  min-width: 0;
-  display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 2px;
+  min-width: 0;
+  /* 编号列固定两行（编号 + 规格），和单价列的两行对齐，行高不随内容变 */
+  min-height: 36px;
 }
 
 .goods-code {
@@ -1018,16 +980,23 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   align-items: center;
   justify-content: center;
   min-width: 38px;
-  padding: 2px 8px;
+  height: 20px;
+  padding: 0 6px;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-4);
+  background: var(--fui-neutral-bg-3);
   color: var(--fui-text-2);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .goods-brand {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--fui-text-1);
   font-size: var(--fui-fs-base);
   font-weight: 500;
@@ -1043,11 +1012,9 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   font-weight: 400;
 }
 
-.supplier-cell .fluent-icon,
-.supplier-cell i {
+.supplier-cell :deep(.fui-icon) {
   flex-shrink: 0;
   color: var(--fui-text-3);
-  font-size: var(--fui-fs-md);
 }
 
 .supplier-cell span {
@@ -1116,7 +1083,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   font-size: var(--fui-fs-base);
 }
 
-.fui-empty-state .fluent-icon {
+.fui-empty-state :deep(.fui-icon) {
   color: var(--fui-text-disabled);
 }
 
@@ -1125,14 +1092,46 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   font-size: var(--fui-fs-md);
 }
 
+.fui-empty-act {
+  margin-top: 4px;
+  gap: 6px;
+}
+
+.fui-empty-clear {
+  display: inline-flex;
+  align-items: center;
+  border: none;
+  background: transparent;
+  padding: 4px 8px;
+  border-radius: var(--fui-radius-md);
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-brand);
+  cursor: pointer;
+}
+
+.fui-empty-clear:hover {
+  background: var(--fui-brand-subtle);
+}
+
 .goods-action-menu {
   min-width: 145px;
 }
 
-.goods-workspace :deep(button:focus-visible),
-.goods-workspace :deep([role="button"]:focus-visible) {
+.fui-goods-workspace :deep(button:focus-visible),
+.fui-goods-workspace :deep([role="button"]:focus-visible) {
   outline: 1px solid var(--fui-stroke-focus-1);
   outline-offset: 2px;
+}
+
+.spin {
+  animation: goods-spin 1s linear infinite;
+}
+
+@keyframes goods-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ── Responsive rules ── */
@@ -1159,47 +1158,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   .fui-page-actions {
     width: 100%;
     flex-wrap: wrap;
-  }
-}
-</style>
-
-<style>
-/* 弹窗 / 菜单被 Teleport 到 body，不在本页作用域里，这些规则不能 scoped */
-.fb-goods-form-dialog .fb-btn {
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-1);
-  font: 600 var(--fui-fs-sm) var(--fui-font-base);
-  cursor: pointer;
-}
-
-.fb-goods-form-dialog .fb-btn:hover {
-  border-color: var(--fui-text-3);
-  background: var(--fui-neutral-hover);
-}
-
-.fb-goods-form-dialog .fb-btn.primary {
-  border-color: var(--fui-brand);
-  background: var(--fui-brand);
-  color: var(--fui-on-brand);
-}
-
-.fb-goods-form-dialog .fb-btn.primary:hover {
-  border-color: var(--fui-brand-hover);
-  background: var(--fui-brand-hover);
-}
-
-
-@media (prefers-reduced-motion: reduce) {
-  .fui-goods-workspace *,
-  .fb-goods-form-dialog *,
-  .goods-action-menu * {
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
   }
 }
 </style>

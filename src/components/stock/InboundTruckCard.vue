@@ -48,6 +48,7 @@ import {
   effectiveLocation,
   formatCost,
   inboundGridColumns,
+  inboundGridMinWidth,
   inheritedLocation,
   isCostAdjusted,
   returnCostOf,
@@ -174,10 +175,16 @@ const sources = computed(() => {
   }
 })
 const mixedSources = computed(() => sources.value.orders.length + (sources.value.direct ? 1 : 0) > 1)
+const sourceTitle = computed(() => {
+  const parts = sources.value.orders.map(order => order.orderNo)
+  if (sources.value.direct) parts.push('调货记录')
+  return parts.length ? `来源：${parts.join('、')}` : ''
+})
 const hasAddress = computed(() => lines.value.some(line => line.orderId == null && Boolean(line.address?.trim())))
-const truckColsStyle = computed(() =>
-  hasAddress.value ? { '--ir-cols': inboundGridColumns(props.canViewCost, props.canApprove, true) } : undefined,
-)
+const truckColsStyle = computed(() => ({
+  ...(hasAddress.value ? { '--ir-cols': inboundGridColumns(props.canViewCost, props.canApprove, true) } : {}),
+  '--ir-min-w': `${inboundGridMinWidth(props.canViewCost, props.canApprove, hasAddress.value)}px`,
+}))
 
 function codeNote(line: PendingInboundLine) {
   const source = mixedSources.value ? (line.purchaseOrderNo || '调货记录') : ''
@@ -202,6 +209,34 @@ function batchInfo(line: PendingInboundLine) {
     /** 审核人改过批次时，显示录入时填的是什么 */
     changedFrom: alignBatch(line.batches, entered) !== alignBatch(line.batches, draft.batch) ? entered : '',
   }
+}
+
+function batchSubTitle(line: PendingInboundLine): string {
+  const info = batchInfo(line)
+  const parts: string[] = []
+  if (info.changedFrom) parts.push(`录入时填的是 ${colorLabel(info.changedFrom)}`)
+  if (line.isReturn) {
+    if (info.merge) parts.push(`从 ${colorLabel(info.merge.colorCode)} 扣 · 现有 ${info.merge.qty}`)
+    else if (info.disabled) parts.push(`从 ${colorLabel(info.disabled)} 扣（已禁用的批次）`)
+    else parts.push(info.activeCount ? `库存里没有这个批次 · 点开选已有的 ${info.activeCount} 个批次` : '库存里没有这个批次 · 这个编号没有库存')
+  } else if (info.merge) {
+    parts.push(`并入 ${colorLabel(info.merge.colorCode)} · 现有 ${info.merge.qty}`)
+  } else if (info.disabled) {
+    parts.push(`批次 ${colorLabel(info.disabled)} 已禁用`)
+  } else if (info.suggest) {
+    parts.push(`新批次 · 库存有 ${colorLabel(info.suggest)}？`)
+  } else {
+    parts.push(info.activeCount ? `新批次 · 已有 ${info.activeCount} 个批次` : '新批次 · 库存里还没有这个编号')
+  }
+  return parts.join('；')
+}
+
+function costSubTitle(line: PendingInboundLine): string {
+  const draft = props.draftOf(line)
+  if (isCostAllocated(line, draft)) return `按费用分摊（进价 + 上车费 + 每单位分摊）· 原 ${formatCost(defaultCostPrice(line) ?? 0)}`
+  if (isCostAdjusted(line, draft)) return `已调整 · 原 ${formatCost(defaultCostPrice(line) ?? 0)}`
+  if (line.feeRate) return `进价 ${formatCost(line.price ?? 0)} + 上车 ${formatCost(line.feeRate)}`
+  return `进价 ${formatCost(line.price ?? 0)}`
 }
 
 /* ── 库位 ── */
@@ -664,19 +699,23 @@ function onKeydown(event: KeyboardEvent) {
           <FluentIcon name="chevron-down" :size="14" />
         </button>
         <span v-else class="fold-gap" />
-        <button type="button" class="supplier" :disabled="lines.length === 0" @click="emit('toggle')">
+        <button
+          type="button" class="supplier" :disabled="lines.length === 0"
+          :title="group.supplierName || '未填供应商'"
+          @click="emit('toggle')"
+        >
           {{ group.supplierName || '未填供应商' }}
         </button>
         <span v-if="isReturn" class="tag tag--return" title="调货记录里数量为负的退货：审核后从选定批次扣库存，生成采购退货单">退货 · 审核后扣库存</span>
         <span v-if="lines.length === 0" class="meta">{{ isReturn ? '已全部审核退货' : '已全部审核入库' }}</span>
         <template v-else>
           <span class="meta">
-            {{ lines.length }} 行明细<i />
+            <span>{{ lines.length }} 行明细</span><i />
             <span class="tnum">{{ totalQty.toLocaleString() }}{{ unit }}</span>
             <template v-if="canViewCost"><i /><span class="tnum">{{ isReturn ? '退货货款' : '货款总计' }} ¥{{ formatMoney(buyAmount) }}</span></template>
             <template v-if="showCost"><i /><span class="tnum is-brand">入库成本 ¥{{ formatMoney(check.cost) }}</span></template>
             <i />
-            <span class="src">
+            <span class="src" :title="sourceTitle || undefined">
               来源
               <template v-for="(order, index) in sources.orders" :key="order.id">
                 <template v-if="index">、</template>
@@ -715,7 +754,7 @@ function onKeydown(event: KeyboardEvent) {
           <!-- 这一车将入库多少：放在按钮外面，按钮本身固定宽度，各卡片的按钮才一样宽 -->
           <span v-else class="approve-sum tnum">{{ check.selected.length }} 行 · {{ check.qty.toLocaleString() }}{{ unit }}</span>
           <Button
-            size="small" class="fui-btn-primary approve-btn"
+            size="small" class="approve-btn"
             :disabled="!!check.blocker || busy" title="Ctrl+Enter"
             @click="emit('approve')"
           >
@@ -726,84 +765,85 @@ function onKeydown(event: KeyboardEvent) {
       </div>
     </header>
 
-    <template v-if="!collapsed && lines.length > 0">
-      <div class="thead">
-        <span />
-        <span>商品编号 / 品牌 · 规格</span>
-        <template v-if="isReturn">
-          <span class="pad">从哪个批次扣</span>
-          <span class="pad">库位</span>
-          <span class="r">退货量</span>
-          <span class="r">实退数量</span>
-          <span v-if="hasAddress" class="pad-addr">地址</span>
-          <span class="r pad-r">退货差异</span>
-          <template v-if="canViewCost">
-            <span class="r">出库成本</span>
-            <span class="r">退货金额</span>
+    <div v-if="!collapsed && lines.length > 0" class="truck-scroll">
+      <div class="truck-grid">
+        <div class="thead">
+          <span />
+          <span>商品编号 / 品牌 · 规格</span>
+          <template v-if="isReturn">
+            <span class="pad">从哪个批次扣</span>
+            <span class="pad">库位</span>
+            <span class="r">退货量</span>
+            <span class="r">实退数量</span>
+            <span v-if="hasAddress" class="pad-addr">地址</span>
+            <span class="r pad-r">退货差异</span>
+            <template v-if="canViewCost">
+              <span class="r pad-r">出库成本</span>
+              <span class="r">退货金额</span>
+            </template>
           </template>
-        </template>
-        <template v-else>
-          <span class="pad">色号 → 入库批次</span>
-          <span class="pad" :title="locations.length ? '选填；不选沿用这批货现在的库位' : '还没有库位，到 设置 → 系统字段管理 添加'">
-            库位<template v-if="canApprove && !locations.length"> <button type="button" class="col-link" @click="router.push('/settings')">去添加</button></template>
-          </span>
-          <span class="r">采购量</span>
-          <span class="r">实收数量</span>
-          <span v-if="hasAddress" class="pad-addr">地址</span>
-          <span class="r pad-r">收货差异</span>
-          <template v-if="canViewCost">
-            <span class="r">入库成本单价</span>
-            <span class="r">入库金额</span>
+          <template v-else>
+            <span class="pad">色号 → 入库批次</span>
+            <span class="pad" :title="locations.length ? '选填；不选沿用这批货现在的库位' : '还没有库位，到 设置 → 系统字段管理 添加'">
+              库位<template v-if="canApprove && !locations.length"> <button type="button" class="col-link" @click="router.push('/settings')">去添加</button></template>
+            </span>
+            <span class="r">采购量</span>
+            <span class="r">实收数量</span>
+            <span v-if="hasAddress" class="pad-addr">地址</span>
+            <span class="r pad-r">收货差异</span>
+            <template v-if="canViewCost">
+              <span class="r pad-r">入库成本单价</span>
+              <span class="r">入库金额</span>
+            </template>
           </template>
-        </template>
-        <span v-if="canApprove" />
-      </div>
-      <div
-        v-for="line in lines" :key="line.recordId"
-        class="line-wrap"
-        :class="{
-          'is-off': !draftOf(line).on,
-          'has-reason': canApprove && !lineCheck(line).error && lineCheck(line).diff !== 0,
-          'has-split': canApprove && !line.isReturn && !!draftOf(line).splits,
-        }"
-      >
-        <div class="line">
-          <span class="cell-chk">
-            <input
-              v-if="canApprove" v-model="draftOf(line).on" type="checkbox" class="chk"
-              title="取消勾选 = 这一行先不入库，留在队列"
-            >
-          </span>
+          <span v-if="canApprove" />
+        </div>
+        <div
+          v-for="line in lines" :key="line.recordId"
+          class="line-wrap"
+          :class="{
+            'is-off': !draftOf(line).on,
+            'has-reason': canApprove && !lineCheck(line).error && lineCheck(line).diff !== 0,
+            'has-split': canApprove && !line.isReturn && !!draftOf(line).splits,
+          }"
+        >
+          <div class="line">
+            <span class="cell-chk">
+              <input
+                v-if="canApprove" v-model="draftOf(line).on" type="checkbox" class="chk"
+                title="取消勾选 = 这一行先不入库，留在队列"
+              >
+            </span>
 
-          <div class="stack">
-            <div class="code-row">
-              <b class="code">{{ line.code }}</b>
-              <!-- 追踪开单：开着是品牌色小标签；关着平时不显示，悬停这一行才露出来 -->
-              <button
-                v-if="canApprove && !line.isReturn" type="button" class="trk" :class="{ on: draftOf(line).track }"
-                :aria-pressed="draftOf(line).track"
-                :title="draftOf(line).track
-                  ? '追踪开单：开销售单时按编号 + 数量自动对上，入库满几天还没开单会在销售单页提醒。点一下不追踪'
-                  : '点一下追踪开单：开销售单时按编号 + 数量自动对上，入库满几天还没开单会在销售单页提醒'"
-                @click="draftOf(line).track = !draftOf(line).track"
-              >追踪</button>
+            <div class="stack">
+              <div class="code-row">
+                <b class="code" :title="line.code">{{ line.code }}</b>
+                <!-- 追踪开单：开着是品牌色小标签；关着平时不显示，悬停这一行才露出来 -->
+                <button
+                  v-if="canApprove && !line.isReturn" type="button" class="trk" :class="{ on: draftOf(line).track }"
+                  :aria-pressed="draftOf(line).track"
+                  :title="draftOf(line).track
+                    ? '追踪开单：开销售单时按编号 + 数量自动对上，入库满几天还没开单会在销售单页提醒。点一下不追踪'
+                    : '点一下追踪开单：开销售单时按编号 + 数量自动对上，入库满几天还没开单会在销售单页提醒'"
+                  @click="draftOf(line).track = !draftOf(line).track"
+                >追踪</button>
+              </div>
+              <span class="sub sub--flush" :title="codeNote(line) || undefined">{{ codeNote(line) }}</span>
             </div>
-            <span class="sub sub--flush" :title="codeNote(line)">{{ codeNote(line) }}</span>
-          </div>
 
-          <!-- 色号 = 入库批次 -->
-          <div class="stack">
-            <input
-              v-if="canApprove"
-              :value="colorLabel(draftOf(line).batch)"
-              class="fld fld--batch" data-field="batch" :placeholder="dfLabel" autocomplete="off"
-              :data-new-batch="batchInfo(line).merge ? undefined : ''"
-              @focus="openBatchPop($event, line)"
-              @input="onBatchInput($event.target as HTMLInputElement, line)"
-              @blur="closeBatchPop(line)"
-            >
-            <span v-else class="ro tnum">{{ colorLabel(draftOf(line).batch) }}</span>
-            <span class="sub" :title="batchInfo(line).changedFrom ? `录入时填的是 ${colorLabel(batchInfo(line).changedFrom)}` : ''">
+            <!-- 色号 = 入库批次 -->
+            <div class="stack">
+              <input
+                v-if="canApprove"
+                :value="colorLabel(draftOf(line).batch)"
+                class="fld fld--batch" data-field="batch" :placeholder="dfLabel" autocomplete="off"
+                :data-new-batch="batchInfo(line).merge ? undefined : ''"
+                @focus="openBatchPop($event, line)"
+                @input="onBatchInput($event.target as HTMLInputElement, line)"
+                @blur="closeBatchPop(line)"
+              >
+              <span v-else class="ro tnum">{{ colorLabel(draftOf(line).batch) }}</span>
+              <span class="sub" :title="batchSubTitle(line)">
               <template v-if="batchInfo(line).changedFrom"><s>{{ colorLabel(batchInfo(line).changedFrom) }}</s> →</template>
               <!-- 退货：从已有批次扣，库存里没有这个批次就拦下 -->
               <template v-if="line.isReturn">
@@ -880,7 +920,7 @@ function onKeydown(event: KeyboardEvent) {
             <span v-else class="ro" :class="{ muted: !locationInfo(line).effective }">
               {{ locationInfo(line).effective || '—' }}
             </span>
-            <span class="sub">{{ locationInfo(line).note }}</span>
+            <span class="sub" :title="locationInfo(line).note || undefined">{{ locationInfo(line).note }}</span>
           </div>
 
           <div class="stack">
@@ -957,9 +997,9 @@ function onKeydown(event: KeyboardEvent) {
                 @blur="onCostBlur(line)"
               >
               <span v-else class="ro num">{{ draftOf(line).costPrice }}</span>
-              <span class="sub sub--r tnum">
+              <span class="sub sub--r tnum" :title="costSubTitle(line)">
                 <template v-if="isCostAllocated(line, draftOf(line))">
-                  <span class="is-brand" title="按费用分摊算的：进价 + 上车费 + 每单位分摊。可以在费用分摊的历史记录里查">按费用分摊</span>
+                  <span class="is-brand">按费用分摊</span>
                   · 原 {{ formatCost(defaultCostPrice(line) ?? 0) }}
                 </template>
                 <template v-else-if="isCostAdjusted(line, draftOf(line))">
@@ -1047,7 +1087,8 @@ function onKeydown(event: KeyboardEvent) {
           </div>
         </div>
       </div>
-    </template>
+      </div>
+    </div>
 
     <Teleport to="body">
       <div
@@ -1136,7 +1177,7 @@ function onKeydown(event: KeyboardEvent) {
 .truck {
   background: var(--fui-neutral-bg-1);
   border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md, 6px);
+  border-radius: var(--fui-radius-lg);
   overflow: hidden;
   transition: border-color .12s ease;
 }
@@ -1151,14 +1192,14 @@ function onKeydown(event: KeyboardEvent) {
 /* ── 卡片头：使用 --fui-card-head-bg 统一纯白底色，左右刚性锚定（绝不折行乱跳） ── */
 .truck-head {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 8px 16px 8px 12px;
+  padding: 8px 16px;
   background: var(--fui-card-head-bg);
   border-bottom: 1px solid var(--fui-stroke-2);
 }
 .truck.is-collapsed .truck-head, .truck.is-done .truck-head { border-bottom: none; }
 .truck-head-left {
   display: flex; align-items: center; gap: 10px;
-  min-width: 0; flex: 1 1 auto;
+  min-width: 0; flex: 1 1 auto; overflow: hidden;
 }
 .truck-head-right {
   display: flex; align-items: center; gap: 10px;
@@ -1168,7 +1209,7 @@ function onKeydown(event: KeyboardEvent) {
 .fold {
   width: 24px; height: 24px; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
-  border: none; border-radius: var(--fui-radius-md, 4px); background: transparent;
+  border: none; border-radius: var(--fui-radius-md); background: transparent;
   color: var(--fui-text-3); cursor: pointer;
 }
 .fold:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
@@ -1176,24 +1217,31 @@ function onKeydown(event: KeyboardEvent) {
 .truck.is-collapsed .fold :deep(svg), .truck.is-collapsed .fold :deep(i) { transform: rotate(-90deg); }
 .fold-gap { width: 24px; flex-shrink: 0; }
 .supplier {
+  flex: 0 1 auto; min-width: 64px; max-width: 280px;
   border: none; background: transparent; padding: 0; cursor: pointer;
   font-family: inherit; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .supplier:disabled { cursor: default; }
-.meta { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); white-space: nowrap; }
+.meta {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-width: 0; flex: 0 1 auto; overflow: hidden;
+  font-size: var(--fui-fs-sm); color: var(--fui-text-3); white-space: nowrap;
+}
+.meta > span:not(.src),
+.meta > i { flex-shrink: 0; }
+.meta .src { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta i { width: 3px; height: 3px; border-radius: 50%; background: var(--fui-text-3); opacity: .6; }
-.badges { display: inline-flex; gap: 6px; }
+.badges { display: inline-flex; gap: 6px; flex-shrink: 0; }
 .tag {
-  display: inline-flex; align-items: center; height: 19px; padding: 0 6px;
-  border-radius: var(--fui-radius-sm, 3px); border: 1px solid transparent;
+  display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
+  border-radius: var(--fui-radius-sm); border: 1px solid transparent;
   font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
 }
 .tag--warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
 .tag--brand { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
 /* 退货卡片：红色，和进货卡片一眼分开 */
 .tag--return { flex: none; background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
-.spacer { flex: 1; }
 .why { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-danger-fg); white-space: nowrap; }
 /* 固定宽度：文字恒为「审核入库」，数量放在按钮左边的 .approve-sum，所以每张卡片的按钮一样宽 */
 .approve-btn { width: 96px; height: 28px; gap: 6px; justify-content: center; white-space: nowrap; flex-shrink: 0; }
@@ -1213,7 +1261,7 @@ function onKeydown(event: KeyboardEvent) {
 .receipt-ok {
   width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--fui-success-fg); color: var(--fui-on-brand, #fff);
+  background: var(--fui-success-fg); color: var(--fui-on-brand);
 }
 .receipt-link {
   border: none; background: transparent; padding: 0; cursor: pointer;
@@ -1221,10 +1269,14 @@ function onKeydown(event: KeyboardEvent) {
 }
 .receipt-link:hover { text-decoration: underline; }
 
+/* ── 明细滚动壳：窄屏或含调货地址列时横向滚动，不切掉金额与编辑按钮 ── */
+.truck-scroll { overflow-x: auto; }
+.truck-grid { min-width: var(--ir-min-w, 0); }
+
 /* ── 明细：极简微表头，避免多卡片视觉沉重 ── */
 .thead {
   display: grid; grid-template-columns: var(--ir-cols); align-items: center; column-gap: 10px;
-  height: 26px; padding: 0 12px;
+  height: 26px; padding: 0 16px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   font-size: var(--fui-fs-xs); font-weight: 500; color: var(--fui-text-3); white-space: nowrap;
 }
@@ -1240,7 +1292,7 @@ function onKeydown(event: KeyboardEvent) {
 .edit-btn {
   width: 28px; height: 28px; justify-self: center;
   display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid transparent; border-radius: var(--fui-radius-md, 4px); background: transparent;
+  border: 1px solid transparent; border-radius: var(--fui-radius-md); background: transparent;
   color: var(--fui-text-3); cursor: pointer;
 }
 .line:hover .edit-btn { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-1); }
@@ -1250,7 +1302,7 @@ function onKeydown(event: KeyboardEvent) {
    原来 align-items: center 会让「输入框 + 小字」的列和只有输入框的列上下错开 */
 .line {
   display: grid; grid-template-columns: var(--ir-cols); align-items: start; column-gap: 10px;
-  padding: 6px 12px;
+  padding: 6px 16px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   font-size: var(--fui-fs-base);
 }
@@ -1286,18 +1338,19 @@ function onKeydown(event: KeyboardEvent) {
 .qty-cell .ro { flex: 1; padding-right: 0; }
 .qty-cell .unit { flex: none; line-height: 28px; }
 /* 数量下面的换算结果（33箱1片）：右边贴齐数字 / 单位 */
-.sub.conv { justify-content: flex-end; padding: 0; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
+.sub.conv { text-align: right; padding: 0; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ro { display: block; height: 28px; line-height: 28px; padding: 0 8px; font-weight: 600; color: var(--fui-text-1); }
 .ro.num { text-align: right; }
 .sub {
-  display: flex; align-items: center; gap: 4px; min-height: 16px;
+  display: block; min-height: 16px; line-height: 16px;
   padding: 0 2px 0 8px;
-  font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; overflow: hidden;
+  font-size: var(--fui-fs-xs); color: var(--fui-text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.sub--r { justify-content: flex-end; padding: 0 8px 0 2px; }
-.sub--flush { padding: 0; display: block; text-overflow: ellipsis; }
-.sub .ok { color: var(--fui-success-fg); }
+.sub--r { text-align: right; padding: 0 8px 0 2px; }
+.sub--flush { padding: 0; }
+.sub .ok { color: var(--fui-success-fg); margin-right: 2px; }
 .sub .new { color: var(--fui-warning-fg); font-weight: 600; }
 .sub .off { color: var(--fui-danger-fg); font-weight: 600; }
 .linkbtn {
@@ -1309,7 +1362,7 @@ function onKeydown(event: KeyboardEvent) {
 /* 平时像文字，悬停/聚焦才露出输入框 */
 .fld {
   width: 100%; height: 28px; padding: 0 6px;
-  border: 1px solid transparent; border-radius: var(--fui-radius-md, 4px);
+  border: 1px solid transparent; border-radius: var(--fui-radius-md);
   background: transparent; color: var(--fui-text-1);
   font-family: inherit; font-size: var(--fui-fs-base); outline: none;
   transition: border-color .1s ease, background-color .1s ease;
@@ -1318,7 +1371,7 @@ function onKeydown(event: KeyboardEvent) {
 .fld:focus { border-color: var(--fui-stroke-focus-1); }
 .fld--num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 600; }
 .fld--batch { font-family: var(--fui-font-number); font-weight: 600; }
-.fld--batch::placeholder { color: var(--fui-text-3); font-weight: 400; font-style: italic; }
+.fld--batch::placeholder { color: var(--fui-text-3); font-weight: 400; }
 /* 库位选择器 + 后面的「分放」按钮 */
 .loc-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .loc-row__picker { flex: 1; min-width: 0; }
@@ -1355,7 +1408,7 @@ function onKeydown(event: KeyboardEvent) {
 /* ── 差异原因：整行黄色通栏（原型 reason-subrow），有差异才显示；选完原因后通栏还在，标签改成「差异原因：」 ── */
 .reason {
   display: none;
-  padding: 6px 12px 6px 48px;
+  padding: 6px 16px 6px 48px;
   background: var(--fui-warning-bg);
   border-bottom: 1px solid var(--fui-warning-stroke);
 }
@@ -1369,7 +1422,7 @@ function onKeydown(event: KeyboardEvent) {
   transition: all .1s ease;
 }
 .chip:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
-.chip.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand, #fff); font-weight: 600; }
+.chip.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand); font-weight: 600; }
 .reason-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 
 /* ── 分放通栏：位置、节奏同差异原因的黄条，颜色用中性色（这是正常操作，不是警告） ── */
@@ -1378,7 +1431,7 @@ function onKeydown(event: KeyboardEvent) {
 .line-wrap.has-split.has-reason .split { border-bottom: none; }
 .split {
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
-  padding: 6px 12px 6px 48px;
+  padding: 6px 16px 6px 48px;
   background: var(--fui-neutral-bg-2);
   border-top: 1px dashed var(--fui-stroke-2);
   border-bottom: 1px solid var(--fui-stroke-subtle);
@@ -1386,7 +1439,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 .split.is-err { background: var(--fui-danger-bg); border-top-color: var(--fui-danger-stroke); }
 .split-label { font-weight: 600; color: var(--fui-text-1); }
-.split .off, .sub .off { color: var(--fui-danger-fg); font-weight: 600; }
+.split .off { color: var(--fui-danger-fg); font-weight: 600; }
 .split .ok { color: var(--fui-success-fg); font-weight: 600; }
 .piece {
   display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 2px 0 4px;
@@ -1400,8 +1453,8 @@ function onKeydown(event: KeyboardEvent) {
 }
 .piece > input:hover { border-color: var(--fui-stroke-1); }
 .piece > input:focus { border-color: var(--fui-stroke-focus-1); background: var(--fui-neutral-bg-1); }
-/* 自动算的余数：灰色斜体，用户一改就变成实的 */
-.piece > input.is-auto { color: var(--fui-text-3); font-style: italic; font-weight: 500; }
+/* 自动算的余数：灰色常规字重，用户一改就变成加粗主色 */
+.piece > input.is-auto { color: var(--fui-text-3); font-weight: 400; }
 .piece-x {
   width: 20px; height: 20px; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;

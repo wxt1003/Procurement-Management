@@ -95,5 +95,3 @@ const hasFilters = computed(() => Boolean(
     </template>
   </FilterBar>
 </template>
-
-<style scoped src="../stock/stock-page.css"></style>

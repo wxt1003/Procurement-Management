@@ -127,17 +127,12 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
         </template>
         <span v-else>新增进货记录</span>
       </div>
-      <div class="pe-shortcuts">
-        <span><kbd class="fb-kbd">F1</kbd> {{ editingRecord ? '更新保存' : '保存提交' }}</span>
-        <span><kbd class="fb-kbd">F2</kbd> {{ editingRecord ? '取消编辑' : '清空重置' }}</span>
-        <span><kbd class="fb-kbd">Enter</kbd> 字段流转</span>
-      </div>
     </header>
 
     <div v-if="editingRecord" class="pe-banner" role="status" aria-live="polite">
       <FluentIcon name="info" :size="14" class="pe-banner-icon" />
       <span class="pe-banner-text">
-        当前正在修改单号为 <strong class="tnum">#{{ editingRecord.id }}</strong> 的进货记录（原记录：{{ editingRecord.date }} · {{ editingRecord.supplierName || '未知供货商' }} · {{ editingRecord.code }}）
+        原记录：{{ editingRecord.date }} · {{ editingRecord.supplierName || '未知供货商' }} · <strong class="tnum">{{ editingRecord.code }}</strong>
       </span>
       <button type="button" class="pe-banner-cancel" title="放弃本次修改并返回新增录入" @click="emit('reset')">
         放弃修改 (Esc)
@@ -161,7 +156,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
         </div>
 
         <div class="pe-field">
-          <label class="pe-label is-required" for="purchase-entry-code">商品编号 (回车识别)</label>
+          <label class="pe-label is-required" for="purchase-entry-code">商品编号</label>
           <div class="pe-code" :class="{ 'is-invalid': codeError }">
             <input
               id="purchase-entry-code"
@@ -170,7 +165,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
               type="text"
               class="tnum"
               :aria-invalid="codeError"
-              placeholder="输入编号 回车识别..."
+              placeholder="输入编号回车识别"
               @keydown.enter.prevent="emit('codeEnter')"
             />
             <button type="button" class="pe-code-btn" title="查找已有商品档案" aria-label="查找已有商品档案" @click="emit('lookupCode')">
@@ -267,50 +262,47 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
       <!-- 底部：识别结果 + 保存 / 清空 -->
       <div class="pe-foot">
         <div class="pe-recognition" role="status" aria-live="polite">
-          <span class="pe-recognition-tag">
-            <FluentIcon name="sparkle" :size="14" />
-            <span>匹配信息</span>
-          </span>
+          <template v-if="hasAutofill && form.supplierName">
+            <span class="pe-recognition-tag">
+              <FluentIcon name="sparkle" :size="14" />
+              <span>匹配信息</span>
+            </span>
 
-          <div v-if="hasAutofill && form.supplierName" class="pe-chips">
-            <span class="pe-chip" :class="{ 'is-invalid': supplierError }" title="识别供货商">
-              <FluentIcon name="building-shop" :size="14" />
-              <span class="pe-chip-label">供货商:</span>
-              <strong>{{ form.supplierName }}</strong>
-            </span>
-            <span v-if="form.spec" class="pe-chip" :class="{ 'is-invalid': specError }" title="识别规格型号">
-              <FluentIcon name="ruler" :size="14" />
-              <span class="pe-chip-label">规格:</span>
-              <strong>{{ formatSpec(form.spec, form.specUnit) }}</strong>
-            </span>
-            <span v-if="form.unit" class="pe-chip" :class="{ 'is-invalid': unitError }" title="识别单位">
-              <FluentIcon name="box" :size="14" />
-              <span class="pe-chip-label">单位:</span>
-              <strong>{{ form.unit }}</strong>
-            </span>
-            <span
-              v-if="conversion"
-              class="pe-chip"
-              :class="{ 'is-inexact': !conversion.exact }"
-              :title="conversion.exact
-                ? '按规格换算，仅供核对，不参与金额计算'
-                : `除不尽：可能是换算录错了，也可能是厂家允许不足一整${conversion.baseUnit}`"
-            >
-              <FluentIcon name="ruler" :size="14" />
-              <span class="pe-chip-label">换算:</span>
-              <strong>{{ conversion.boxText }}</strong>
-              <span v-if="conversion.weightText" class="pe-chip-label">{{ conversion.weightText }}</span>
-            </span>
-          </div>
+            <div class="pe-chips">
+              <span class="pe-chip" :class="{ 'is-invalid': supplierError }" title="识别供货商">
+                <FluentIcon name="building-shop" :size="14" />
+                <span class="pe-chip-label">供货商:</span>
+                <strong>{{ form.supplierName }}</strong>
+              </span>
+              <span v-if="form.spec" class="pe-chip" :class="{ 'is-invalid': specError }" title="识别规格型号">
+                <FluentIcon name="ruler" :size="14" />
+                <span class="pe-chip-label">规格:</span>
+                <strong>{{ formatSpec(form.spec, form.specUnit) }}</strong>
+              </span>
+              <span v-if="form.unit" class="pe-chip" :class="{ 'is-invalid': unitError }" title="识别单位">
+                <FluentIcon name="box" :size="14" />
+                <span class="pe-chip-label">单位:</span>
+                <strong>{{ form.unit }}</strong>
+              </span>
+              <span
+                v-if="conversion"
+                class="pe-chip"
+                :class="{ 'is-inexact': !conversion.exact }"
+                :title="conversion.exact
+                  ? '按规格换算，仅供核对，不参与金额计算'
+                  : `除不尽：可能是换算录错了，也可能是厂家允许不足一整${conversion.baseUnit}`"
+              >
+                <FluentIcon name="ruler" :size="14" />
+                <span class="pe-chip-label">换算:</span>
+                <strong>{{ conversion.boxText }}</strong>
+                <span v-if="conversion.weightText" class="pe-chip-label">{{ conversion.weightText }}</span>
+              </span>
+            </div>
+          </template>
 
           <span v-else-if="goodsLookupMiss" class="pe-miss">
             <FluentIcon name="warning" :size="14" />
-            <span>未匹配到商品编号「<strong class="tnum">{{ form.code.trim() }}</strong>」，可点击“新增”录入档案</span>
-          </span>
-
-          <span v-else class="pe-idle">
-            <FluentIcon name="info" :size="14" />
-            <span>输入商品编号后回车（Enter），系统将即时核验商品档案并自动带出供货商与参考单价</span>
+            <span>未匹配到商品编号「<strong class="tnum">{{ form.code.trim() }}</strong>」，可点击「新增」录入档案</span>
           </span>
         </div>
 
@@ -361,7 +353,6 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
   background: var(--fui-neutral-bg-1); color: var(--fui-info-fg);
   font-size: var(--fui-fs-xs); font-weight: 600;
 }
-.pe-shortcuts { display: flex; align-items: center; gap: 10px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap; }
 
 .pe-banner {
   display: flex; align-items: center; gap: 6px;
@@ -380,10 +371,10 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 
 .pe-body { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; }
 
-/* 日期 / 编号 / 色号 / 数量 / 单价 / 小计 / 地址 / 备注 */
+/* 日期 / 编号 / 色号 / 数量 / 单价 / 小计 / 地址 / 备注（最小总宽 982px，1320px 以上稳放单行） */
 .pe-grid {
   display: grid;
-  grid-template-columns: 136px minmax(240px, 1.3fr) 96px 88px 88px 100px minmax(170px, 1.2fr) minmax(130px, 1fr);
+  grid-template-columns: 132px minmax(210px, 1.35fr) 80px 76px 82px 96px minmax(140px, 1.15fr) minmax(110px, 1fr);
   gap: 8px;
   align-items: end;
 }
@@ -395,6 +386,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
   height: 32px;
   padding-top: 0;
   padding-bottom: 0;
+  border-radius: var(--fui-radius-md);
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-base);
 }
@@ -428,7 +420,7 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 .pe-code input::placeholder { color: var(--fui-text-3); font-family: var(--fui-font-base); font-weight: 400; }
 .pe-code-btn {
   display: flex; align-items: center; gap: 2px; padding: 0 8px;
-  border: 0; border-left: 1px solid var(--fui-stroke-subtle); outline: 0;
+  border: 0; border-left: 1px solid var(--fui-stroke-2); outline: 0;
   background: var(--fui-neutral-bg-2); color: var(--fui-text-2);
   font: inherit; font-size: var(--fui-fs-sm); font-weight: 500; white-space: nowrap; cursor: pointer;
 }
@@ -469,14 +461,12 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
   background-color: var(--fui-warning-bg); color: var(--fui-warning-fg);
   font-size: var(--fui-fs-sm); font-weight: 500;
 }
-.pe-idle { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .pe-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
 
-@media (max-width: 1280px) {
-  .pe-grid { grid-template-columns: 136px 1fr 96px 88px 88px 100px 1fr; }
+@media (max-width: 1320px) {
+  .pe-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-@media (max-width: 1024px) {
-  .pe-grid { grid-template-columns: 1fr 1fr; }
-  .pe-shortcuts { display: none; }
+@media (max-width: 820px) {
+  .pe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>

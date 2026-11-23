@@ -700,7 +700,7 @@ defineExpose({
   justify-content: space-between;
   gap: 6px;
   min-width: 104px;
-  height: 26px;
+  height: 28px;
   padding: 0 8px;
   border: 1px solid var(--fui-stroke-1);
   border-radius: var(--fui-radius-md);
