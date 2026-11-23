@@ -32,6 +32,8 @@ assert.equal(salesDebtView({ debtState: 'paid', docType: 'RETURN', paymentMethod
 assert.equal(salesDebtView({ debtState: 'paid', docType: 'OUT' }).tone, 'done')
 assert.equal(salesDebtView({ debtState: 'hanging', docType: 'OUT' }).tone, 'wrong')
 assert.equal(salesDebtView({ debtState: 'wrong', docType: 'RETURN' }).tone, 'wrong')
+assert.equal(salesDebtView({ debtState: 'wrong', docType: 'OUT' }).label, '异常 · 金额不符')
+assert.equal(salesDebtView({ debtState: 'wrong', docType: 'OUT' }).tone, 'wrong')
 assert.equal(salesDebtView({ debtState: 'na', docType: 'REVERSAL' }).label, '—')
 
 assert.equal(

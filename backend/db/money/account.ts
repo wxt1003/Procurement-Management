@@ -30,6 +30,7 @@ import {
   requireCommandId,
   requireDatabaseGeneration,
   requireIsoDate,
+  requirePositiveVersion,
   requireRevision,
 } from '../core'
 import {
@@ -197,13 +198,18 @@ export function getAccountPaymentReminders(db: AppDatabase): AccountPaymentRemin
 }
 
 /** 忽略提醒只改变提醒状态。关联已有记录必须明确指定另一条记录。 */
-export function ignoreAccountPaymentReminder(db: AppDatabase, syncKey: unknown, force: unknown) {
+export function ignoreAccountPaymentReminder(
+  db: AppDatabase,
+  syncKey: unknown,
+  force: unknown,
+  expectedAccountVersion?: unknown,
+) {
   const cleanKey = requireAccountSyncKey(syncKey)
   const forced = force === true
 
   return db.transaction(() => {
     const entry = db.prepare(`
-      SELECT a.entry_type, a.date, a.debt_ledger_id, a.amount_cents, a.payment_reminder_ignored_at,
+      SELECT a.entry_type, a.date, a.debt_ledger_id, a.amount_cents, a.payment_reminder_ignored_at, a.version,
              l.address AS ledger_address
       FROM account_entries a
       LEFT JOIN debt_ledgers l ON l.id = a.debt_ledger_id
@@ -211,6 +217,12 @@ export function ignoreAccountPaymentReminder(db: AppDatabase, syncKey: unknown, 
     `).get(cleanKey) as Record<string, unknown> | undefined
     if (!entry) {
       throw createConflictError('该资金流水已不存在，请刷新后重试', 'ENTRY_EDIT_CONFLICT')
+    }
+    if (expectedAccountVersion !== undefined) {
+      const expected = requirePositiveVersion(expectedAccountVersion, '每日流水版本')
+      if (Number(entry.version ?? 0) !== expected) {
+        throw createConflictError('对应的每日流水已发生变化，请刷新待办后重试', 'ENTRY_EDIT_CONFLICT')
+      }
     }
     const ledgerId = Number(entry.debt_ledger_id ?? 0)
     const amountCents = Number(entry.amount_cents ?? 0)

@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方向 B · Frappe Espresso 通栏一体账本 — 销售业务</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════════
+   方向 B · Frappe Espresso 通栏一体账本（Unified Sheet + Divided KPI Strip）
+   设计语言：纯中性灰底 + 纯白细线纸面 + 克制的品牌蓝 (#0F6CBD) 主操作
+   核心改动：取消双层页头、两条大黄横幅与重复卡片头，将 5 层碎片收敛为
+             「单行融合页头 → 细线等分指标与待核对条 → 内嵌筛选条的一体化列表纸」
+             三层结构，把 100% 横向视野释放给宽列销售台账。
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root {
+  --bg-canvas: #F6F6F7;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F3F4F5;
+  --bg-hover: #F7F7F8;
+  --bg-active: #ECEEEF;
+
+  --border: #E6E7EA;
+  --border-strong: #D1D3D8;
+  --border-row: #F0F1F3;
+
+  --ink-1: #171717;
+  --ink-2: #4A4D52;
+  --ink-3: #6E7278;
+  --ink-4: #9EA2A8;
+
+  --brand: #0F6CBD;
+  --brand-hover: #115EA3;
+  --brand-bg: #EDF5FD;
+  --brand-border: #C2DDF8;
+
+  --green-fg: #157347;
+  --green-bg: #E8F7EE;
+  --green-dot: #16A34A;
+
+  --blue-fg: #0958B0;
+  --blue-bg: #EBF4FF;
+
+  --amber-fg: #92400E;
+  --amber-bg: #FFF7E6;
+  --amber-border: #F5D999;
+  --amber-dot: #D97706;
+
+  --red-fg: #C02626;
+  --red-bg: #FEF0F0;
+  --red-border: #F9C6C6;
+  --red-dot: #DC2626;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 9999px;
+
+  --shadow-pop: 0 6px 20px rgba(0, 0, 0, .08), 0 0 1px rgba(0, 0, 0, .12);
+  --font-sans: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg-canvas);
+  color: var(--ink-1);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button, input { font-family: inherit; font-size: inherit; color: inherit; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* ── App Shell ── */
+.app-shell { display: flex; height: 100vh; width: 100vw; overflow: hidden; }
+.app-nav {
+  width: 204px; flex-shrink: 0;
+  background: #FBFBFB; border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; padding: 12px 10px;
+  transition: width .18s ease, padding .18s ease, opacity .15s ease;
+}
+.app-shell.is-shell-hidden .app-nav {
+  width: 0; padding-left: 0; padding-right: 0; border-right: none; opacity: 0; overflow: hidden;
+}
+.brand-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px 14px; }
+.brand-mark {
+  width: 22px; height: 22px; border-radius: 5px; background: var(--brand); color: #fff;
+  display: grid; place-items: center; font-size: 11px; font-weight: 600;
+}
+.brand-name { font-size: 13px; font-weight: 600; color: var(--ink-1); }
+.nav-group { margin-top: 12px; }
+.nav-group:first-of-type { margin-top: 2px; }
+.nav-group-label { padding: 0 8px 5px; font-size: 11px; font-weight: 500; color: var(--ink-4); }
+.nav-item {
+  height: 30px; padding: 0 8px; border-radius: var(--radius-md);
+  display: flex; align-items: center; gap: 8px;
+  color: var(--ink-2); font-size: 13px; cursor: pointer;
+}
+.nav-item:hover { background: var(--bg-hover); color: var(--ink-1); }
+.nav-item.is-active { background: var(--bg-active); color: var(--ink-1); font-weight: 500; }
+.nav-item svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.6; opacity: .75; flex-shrink: 0; }
+.nav-item.is-active svg { opacity: 1; }
+.nav-foot {
+  margin-top: auto; padding: 10px 6px 0; border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--ink-3);
+}
+.live-pill { display: inline-flex; align-items: center; gap: 5px; }
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green-dot); }
+
+.app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+/* ── Topbar ── */
+.topbar {
+  height: 40px; flex-shrink: 0; background: var(--bg-surface);
+  border-bottom: 1px solid var(--border); padding: 0 16px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.topbar-left { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-3); }
+.shell-toggle {
+  width: 26px; height: 26px; border: none; border-radius: var(--radius-sm);
+  background: transparent; color: var(--ink-3); display: grid; place-items: center; cursor: pointer;
+}
+.shell-toggle:hover { background: var(--bg-hover); color: var(--ink-1); }
+.crumb-cur { color: var(--ink-1); font-weight: 500; }
+.topbar-right { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); }
+.wh-chip {
+  height: 24px; padding: 0 8px; border-radius: var(--radius-sm); background: var(--bg-subtle);
+  display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2);
+}
+.wh-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--brand); }
+
+/* ── Unified Single-Row Page Header (标题 + 下划线页签 + 操作，彻底消灭双层厚页头与副标题) ── */
+.page-head {
+  height: 48px;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.head-left {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  gap: 20px;
+  min-width: 0;
+}
+.head-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-1);
+  letter-spacing: -.02em;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.head-sep { width: 1px; height: 16px; background: var(--border); align-self: center; }
+
+.underline-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+.u-tab {
+  position: relative;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color .12s ease;
+}
+.u-tab:hover { color: var(--ink-1); }
+.u-tab.is-active { color: var(--ink-1); font-weight: 600; }
+.u-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 6px; right: 6px; bottom: -1px;
+  height: 2px;
+  background: var(--ink-1);
+  border-radius: 2px 2px 0 0;
+}
+.u-badge {
+  min-width: 17px; height: 17px; padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--amber-bg); color: var(--amber-fg);
+  font-size: 11px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+.head-actions { display: flex; align-items: center; gap: 8px; }
+.btn {
+  height: 30px; padding: 0 11px; border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong); background: var(--bg-surface);
+  color: var(--ink-1); font-size: 12.5px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap;
+  transition: background .1s ease, border-color .1s ease;
+}
+.btn:hover { background: var(--bg-hover); border-color: #B9BCC4; }
+.btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.7; }
+.btn-count {
+  min-width: 16px; height: 16px; padding: 0 5px; border-radius: var(--radius-pill);
+  background: var(--amber-bg); color: var(--amber-fg); font-size: 11px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+.split-btn { position: relative; display: inline-flex; }
+.split-main {
+  height: 30px; padding: 0 11px;
+  border: 1px solid var(--brand); border-right: 1px solid rgba(255, 255, 255, .22);
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  background: var(--brand); color: #fff; font-size: 12.5px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+}
+.split-main:hover { background: var(--brand-hover); }
+.split-caret {
+  width: 26px; height: 30px; border: 1px solid var(--brand); border-left: none;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: var(--brand); color: #fff; display: grid; place-items: center; cursor: pointer;
+}
+.split-caret:hover { background: var(--brand-hover); }
+.split-menu {
+  position: absolute; top: calc(100% + 5px); right: 0; width: 172px; padding: 4px;
+  background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop); z-index: 60; display: none;
+}
+.split-menu.is-open { display: block; }
+.menu-item {
+  width: 100%; height: 32px; padding: 0 10px; border: none; border-radius: var(--radius-sm);
+  background: transparent; color: var(--ink-1); font-size: 12.5px;
+  display: flex; align-items: center; text-align: left; cursor: pointer;
+}
+.menu-item:hover { background: var(--bg-hover); }
+
+/* ── Main Canvas ── */
+.canvas {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+/* ── Unified Divided KPI + Attention Strip (1px hairline dividers, zero icons/shadows) ── */
+.kpi-strip {
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+}
+.kpi-metrics {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.kpi-cell {
+  padding: 11px 16px;
+  border-right: 1px solid var(--border-row);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.kpi-cell:last-child { border-right: none; }
+.kpi-label {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+}
+.kpi-label.has-tip { border-bottom: 1px dotted #C6C8CE; cursor: default; }
+.kpi-val {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink-1);
+  letter-spacing: -.02em;
+  line-height: 1.2;
+}
+.kpi-val.is-muted { color: var(--ink-2); font-weight: 500; }
+.kpi-val.is-danger { color: var(--red-fg); }
+
+/* Integrated Actionable Attention Zone (replaces clunky double yellow banners!) */
+.kpi-alerts {
+  flex: 0 0 auto;
+  border-left: 1px solid var(--border);
+  background: #FCFCFD;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 280px;
+}
+.kpi-alerts-hd {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.alert-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.alert-pill {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--amber-border);
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter .1s ease, border-color .1s ease;
+}
+.alert-pill:hover { filter: brightness(.97); border-color: #E3B85A; }
+.alert-pill.is-red {
+  border-color: var(--red-border);
+  background: var(--red-bg);
+  color: var(--red-fg);
+}
+.alert-pill.is-red:hover { border-color: #EC9B9B; }
+.alert-pill.is-active { box-shadow: 0 0 0 1.5px currentColor; }
+.alert-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+
+/* ── Unified List Sheet (Filter Bar embedded at top, zero duplicate title/subtitle) ── */
+.sheet {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.filter-row {
+  min-height: 44px;
+  flex-shrink: 0;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.filter-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.filter-right { display: flex; align-items: center; gap: 10px; }
+
+/* Frappe-style Flat Dropdown Triggers */
+.dd-wrap { position: relative; display: inline-flex; }
+.dd-btn {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .1s ease, border-color .1s ease;
+}
+.dd-btn:hover { background: var(--bg-hover); border-color: var(--border-strong); color: var(--ink-1); }
+.dd-btn.is-set {
+  background: var(--brand-bg);
+  border-color: var(--brand-border);
+  color: var(--ink-1);
+}
+.dd-k { color: var(--ink-3); font-size: 12px; }
+.dd-v { font-weight: 500; }
+.dd-x {
+  width: 16px; height: 16px; margin-left: 1px; margin-right: -3px;
+  border: none; border-radius: 3px; background: transparent;
+  color: var(--ink-3); display: grid; place-items: center; cursor: pointer; font-size: 13px;
+}
+.dd-x:hover { background: var(--red-bg); color: var(--red-fg); }
+
+.dd-panel {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  min-width: 184px;
+  padding: 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  z-index: 65;
+  display: none;
+}
+.dd-panel.is-open { display: block; }
+.dd-opt {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+.dd-opt:hover { background: var(--bg-hover); color: var(--ink-1); }
+.dd-opt.is-selected { color: var(--brand); font-weight: 600; background: #F5FAFF; }
+.dd-custom {
+  margin-top: 4px; padding: 8px 8px 6px; border-top: 1px solid var(--border-row);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.dd-date-row { display: flex; align-items: center; gap: 4px; }
+.dd-date-inp {
+  width: 112px; height: 26px; padding: 0 5px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  font-size: 11.5px; outline: none;
+}
+.dd-date-inp:focus { border-color: var(--brand); }
+
+.clear-link {
+  height: 28px; padding: 0 8px; border: none; border-radius: var(--radius-md);
+  background: transparent; color: var(--brand); font-size: 12px; cursor: pointer;
+}
+.clear-link:hover { background: var(--brand-bg); }
+
+.search-wrap { position: relative; width: 290px; }
+.search-wrap svg {
+  position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+  width: 14px; height: 14px; stroke: var(--ink-4); fill: none; stroke-width: 1.8; pointer-events: none;
+}
+.search-input {
+  width: 100%; height: 28px; padding: 0 26px 0 28px;
+  border: 1px solid transparent; border-radius: var(--radius-md);
+  background: var(--bg-subtle); color: var(--ink-1); font-size: 12.5px; outline: none;
+  transition: background .12s ease, border-color .12s ease;
+}
+.search-input::placeholder { color: var(--ink-3); }
+.search-input:focus { background: var(--bg-surface); border-color: var(--brand); }
+.search-clear {
+  position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+  width: 18px; height: 18px; border: none; border-radius: 50%;
+  background: transparent; color: var(--ink-3); cursor: pointer; display: none; place-items: center;
+}
+.search-clear.is-show { display: grid; }
+.search-clear:hover { background: var(--bg-active); color: var(--ink-1); }
+
+.count-label { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.count-label strong { color: var(--ink-1); font-weight: 600; }
+
+/* ── Table (Clean Hairlines, Generous Rhythm, Full-Width Visibility) ── */
+.table-scroll { flex: 1; min-height: 0; overflow: auto; }
+table.eb-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+table.eb-table.is-out { min-width: 1180px; }
+table.eb-table.is-return { min-width: 1320px; }
+
+table.eb-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 36px;
+  padding: 0 12px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+table.eb-table tbody td {
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-row);
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+table.eb-table tbody tr { cursor: pointer; transition: background .08s ease; }
+table.eb-table tbody tr:hover { background: #F9FAFB; }
+table.eb-table tbody tr.is-muted td { color: var(--ink-4); }
+table.eb-table tbody tr.is-muted .cell-strong { color: var(--ink-3); font-weight: 400; }
+table.eb-table tbody tr.is-draft td:first-child { box-shadow: inset 2px 0 0 #C4C8D0; }
+
+.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.cell-strong { font-weight: 500; color: var(--ink-1); }
+.cell-no { font-weight: 500; color: var(--ink-1); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.cell-draft-no { color: var(--ink-4); font-style: italic; }
+.cell-muted { color: var(--ink-3); }
+.cell-addr { margin-left: 8px; color: var(--ink-3); font-size: 12px; }
+.cell-back { color: var(--green-fg); font-weight: 500; }
+.cell-strike { text-decoration: line-through; color: var(--ink-4); }
+
+.walkin-tag {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 5px; margin-right: 6px;
+  border: 1px solid var(--border); border-radius: 4px; background: var(--bg-subtle);
+  color: var(--ink-3); font-size: 11px; font-weight: 500; vertical-align: 1px;
+}
+.fee-dot {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 15px; height: 15px; margin-left: 5px; border-radius: 50%;
+  background: var(--amber-bg); color: var(--amber-fg); font-size: 10px; font-weight: 600;
+  vertical-align: 1px; cursor: help;
+}
+.dep-dot {
+  display: inline-flex; align-items: center; height: 16px; padding: 0 4px; margin-left: 5px;
+  border-radius: 3px; background: var(--blue-bg); color: var(--blue-fg);
+  font-size: 10.5px; font-weight: 500; vertical-align: 1px; cursor: help;
+}
+
+/* Status Pill */
+.st-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px;
+  border-radius: var(--radius-pill); font-size: 11.5px; font-weight: 500; white-space: nowrap;
+}
+.st-pill::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.st-pill.is-posted { background: var(--green-bg); color: var(--green-fg); }
+.st-pill.is-draft { background: var(--bg-subtle); color: var(--ink-3); }
+.st-pill.is-draft::before { background: var(--ink-4); }
+.st-pill.is-danger { background: var(--red-bg); color: var(--red-fg); }
+.st-pill.is-void { background: var(--bg-subtle); color: var(--ink-4); text-decoration: line-through; }
+.st-pill.is-void::before { background: var(--ink-4); }
+
+/* Debt Inline Indicator */
+.debt-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.debt-tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.debt-tag.is-done { color: var(--green-fg); }
+.debt-tag.is-booked { color: var(--blue-fg); }
+.debt-tag.is-none { color: var(--ink-3); font-weight: 400; }
+.debt-tag.is-none::before { background: transparent; border: 1.5px solid var(--amber-dot); }
+.debt-tag.is-wrong { color: var(--red-fg); font-weight: 600; }
+
+/* ── Unified Footer (Summary + Pager in one clean bar) ── */
+.sheet-foot {
+  flex-shrink: 0;
+  height: 42px;
+  padding: 0 14px;
+  border-top: 1px solid var(--border);
+  background: #FAFAFB;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.sum-row { display: flex; align-items: center; gap: 14px; }
+.sum-pair { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.sum-pair strong { color: var(--ink-1); font-size: 13px; font-weight: 600; }
+.sum-pair strong.is-back { color: var(--green-fg); }
+.sum-sep { width: 1px; height: 12px; background: var(--border-strong); }
+.sum-skip { font-size: 11.5px; color: var(--ink-4); border-bottom: 1px dotted #C6C8CE; cursor: help; }
+
+.pager { display: flex; align-items: center; gap: 6px; }
+.pg-btn {
+  height: 24px; min-width: 24px; padding: 0 7px; border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--ink-2);
+  font-size: 12px; cursor: pointer;
+}
+.pg-btn:disabled { opacity: .45; cursor: not-allowed; }
+.pg-btn.is-cur { background: var(--ink-1); border-color: var(--ink-1); color: #fff; font-weight: 500; }
+
+.empty-box { height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--ink-3); }
+.empty-title { font-size: 14px; font-weight: 600; color: var(--ink-1); }
+
+/* Floating Tooltip */
+.tip-pop {
+  position: fixed; z-index: 200; pointer-events: none; max-width: 280px;
+  padding: 8px 10px; border-radius: var(--radius-md); background: #1B1B1E; color: #F4F4F5;
+  font-size: 12px; line-height: 1.5; box-shadow: 0 8px 24px rgba(0, 0, 0, .2); display: none;
+}
+.tip-pop.is-show { display: block; }
+.tip-row { display: flex; justify-content: space-between; gap: 16px; }
+.tip-muted { color: #A1A1AA; }
+
+/* Modal */
+.modal-mask { position: fixed; inset: 0; background: rgba(0, 0, 0, .28); z-index: 120; display: none; place-items: center; }
+.modal-mask.is-open { display: grid; }
+.modal-card {
+  width: 560px; max-width: calc(100vw - 32px); background: var(--bg-surface);
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .14); overflow: hidden;
+}
+.modal-hd { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.modal-hd h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.modal-close { width: 26px; height: 26px; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--ink-3); cursor: pointer; font-size: 16px; }
+.modal-close:hover { background: var(--bg-hover); color: var(--ink-1); }
+.modal-body { padding: 12px 18px 18px; display: flex; flex-direction: column; gap: 8px; }
+.track-row { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.track-main { display: flex; flex-direction: column; gap: 3px; }
+.track-top { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.track-sub { font-size: 12px; color: var(--ink-3); }
+.track-tag { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--amber-bg); color: var(--amber-fg); }
+
+.toast {
+  position: fixed; right: 20px; bottom: 20px; z-index: 250; padding: 8px 14px;
+  border-radius: var(--radius-md); background: #171717; color: #fff; font-size: 12.5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18); opacity: 0; transform: translateY(8px); pointer-events: none;
+  transition: opacity .15s ease, transform .15s ease;
+}
+.toast.is-show { opacity: 1; transform: translateY(0); }
+
+@media (max-width: 1120px) {
+  .app-nav { display: none; }
+  .kpi-strip { flex-direction: column; }
+  .kpi-alerts { border-left: none; border-top: 1px solid var(--border); }
+}
+@media (max-width: 720px) {
+  .kpi-metrics { grid-template-columns: repeat(2, 1fr); }
+  .kpi-cell { border-bottom: 1px solid var(--border-row); }
+}
+</style>
+</head>
+<body>
+<div class="app-shell" id="shell">
+  <aside class="app-nav" aria-label="主导航">
+    <div class="brand-row">
+      <div class="brand-mark">A</div>
+      <span class="brand-name">AIO DataCenter</span>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-label">工作台</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M4 19h16M7 16V9m5 7V5m5 11v-5"/></svg>数据分析</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>待办事项</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>客户报价</div>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-label">销售与采购</div>
+      <div class="nav-item is-active"><svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>销售业务</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 9h8M8 13h5"/></svg>进货管理</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>采购入库</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>库存管理</div>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-label">资金往来</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M3 10h18M3 14h18M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg>每日流水</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>地址账本</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>客户档案</div>
+    </div>
+    <div class="nav-foot">
+      <span class="live-pill"><span class="live-dot"></span>实时同步</span>
+      <span class="tnum">v2.8</span>
+    </div>
+  </aside>
+
+  <div class="app-main">
+    <div class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="shell-toggle" id="btn-toggle-shell" title="收起/展开主导航">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+        </button>
+        <span>销售与采购</span>
+        <span style="color:var(--ink-4)">/</span>
+        <span class="crumb-cur">销售业务</span>
+      </div>
+      <div class="topbar-right">
+        <span class="wh-chip"><span class="wh-dot"></span>渝北店 · 渝北标准仓</span>
+        <span class="tnum" style="color:var(--ink-3)">2026-11-22 星期日</span>
+      </div>
+    </div>
+
+    <!-- 单行融合页头（标题 + 页签 + 操作，零副标题） -->
+    <header class="page-head">
+      <div class="head-left">
+        <h1 class="head-title">销售业务</h1>
+        <span class="head-sep"></span>
+        <div class="underline-tabs" role="tablist" id="doc-tabs"></div>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="btn" id="btn-track">
+          <svg viewBox="0 0 24 24"><path d="M3 12h18M15 6l6 6-6 6"/></svg>
+          <span>调货开单追踪</span>
+          <span class="btn-count tnum" id="track-badge">2</span>
+        </button>
+        <div class="split-btn">
+          <button type="button" class="split-main" id="btn-new-out">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+            <span>新建销售单</span>
+          </button>
+          <button type="button" class="split-caret" id="btn-split-caret" aria-label="更多新建">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="split-menu" id="create-menu">
+            <button type="button" class="menu-item" id="btn-new-return">新建销售退货单</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="canvas">
+      <!-- 细线等分月度指标 + 待核对收口条（零图标圆圈、取代大黄警告横幅） -->
+      <section class="kpi-strip" id="kpi-strip" aria-label="本月指标与待处理"></section>
+
+      <!-- 一体化列表白纸（内嵌扁平筛选栏，无重复卡片标题与副标题） -->
+      <section class="sheet" aria-label="单据列表">
+        <div class="filter-row">
+          <div class="filter-left" id="filter-controls"></div>
+          <div class="filter-right">
+            <div class="search-wrap">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <input type="text" class="search-input" id="search-input" placeholder="单号 / 客户 / 地址 / 电话 / 商品编号">
+              <button type="button" class="search-clear" id="search-clear" aria-label="清空">×</button>
+            </div>
+            <span class="count-label tnum" id="result-count"></span>
+          </div>
+        </div>
+
+        <div class="table-scroll" id="table-wrap"></div>
+        <footer class="sheet-foot" id="sheet-foot"></footer>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="tip-pop" id="tip-pop"></div>
+
+<div class="modal-mask" id="track-modal">
+  <div class="modal-card" role="dialog" aria-label="调货开单追踪">
+    <div class="modal-hd">
+      <h3>调货开单追踪</h3>
+      <button type="button" class="modal-close" id="track-close">×</button>
+    </div>
+    <div class="modal-body" id="track-body"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const TODAY = '2026-11-22';
+
+const ORDERS = [
+  { id: 101, docType: 'OUT', status: 'DRAFT', orderNo: '', date: '2026-11-22', isWalkIn: false, customerName: '段女士', recipient: '段女士', address: '御景悦来4期栖鹭4栋2单元7-3', recipientPhone: '13883475759', itemCount: 3, totalQty: 120, totalCents: 540000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'na', reversedById: 0, createdByName: '蔡蔡', costCents: 384000, goodsCodes: ['18563', '48006'] },
+  { id: 102, docType: 'OUT', status: 'DRAFT', orderNo: '', date: '2026-11-22', isWalkIn: true, customerName: '', recipient: '王师傅', address: '汽博中心旁临街门面', recipientPhone: '13983124408', itemCount: 1, totalQty: 18, totalCents: 75600, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'na', reversedById: 0, createdByName: '林小梅', costCents: 52200, goodsCodes: ['NT612D01'] },
+  { id: 103, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261122-0006', date: '2026-11-22', isWalkIn: false, customerName: '何老师', recipient: '何老师', address: '龙湖花千树2期1栋2单元702', recipientPhone: '13364025044', itemCount: 4, totalQty: 210, totalCents: 1286000, depositCents: 0, feeCents: 36000, fees: [{ name: '运费', amountCents: 16000 }, { name: '搬运费', amountCents: 20000 }], roundOffCents: 0, debtState: 'none', reversedById: 0, createdByName: '蔡蔡', costCents: 892000, goodsCodes: ['18563', '84300', '21568'] },
+  { id: 104, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261122-0005', date: '2026-11-22', isWalkIn: true, customerName: '', recipient: '陈工长', address: '中央公园鲁能城8栋14-2', recipientPhone: '18623019952', itemCount: 2, totalQty: 65, totalCents: 318000, depositCents: 0, feeCents: -2000, fees: [], roundOffCents: 2000, debtState: 'paid', paymentMethods: ['微信', '现金'], reversedById: 0, createdByName: '林小梅', costCents: 221000, goodsCodes: ['48200', 'SG1533'] },
+  { id: 105, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261122-0004', date: '2026-11-22', isWalkIn: false, customerName: '周志远装饰', recipient: '周志远', address: '照母山约克郡北郡3栋9-1', recipientPhone: '13508376610', itemCount: 5, totalQty: 340, totalCents: 1392000, depositCents: 500000, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'done', ledgerSettled: false, reversedById: 0, createdByName: '蔡蔡', costCents: 1315000, goodsCodes: ['126M05', 'NT612Y03', '18563'] },
+  { id: 106, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261122-0003', date: '2026-11-22', isWalkIn: false, customerName: '段女士', recipient: '段女士', address: '御景悦来4期栖鹭4栋2单元7-3', recipientPhone: '13883475759', itemCount: 2, totalQty: 86, totalCents: 387000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'done', ledgerSettled: true, reversedById: 0, createdByName: '系统管理员', costCents: 269000, goodsCodes: ['48006', '18563'] },
+  { id: 107, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261122-0002', date: '2026-11-22', isWalkIn: true, customerName: '', recipient: '', address: '', recipientPhone: '', itemCount: 1, totalQty: 12, totalCents: 45600, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'paid', paymentMethods: ['支付宝'], reversedById: 0, createdByName: '林小梅', costCents: 31200, goodsCodes: ['SG1533'] },
+  { id: 108, docType: 'OUT', status: 'VOID', orderNo: 'XSZF-20261122-0001', date: '2026-11-22', isWalkIn: false, customerName: '李明华', recipient: '李明华', address: '两江春城春玺苑2栋5-4', recipientPhone: '15823410089', itemCount: 2, totalQty: 40, totalCents: 168000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'na', reversedById: 0, createdByName: '蔡蔡', costCents: 0, goodsCodes: ['48006'] },
+  { id: 109, docType: 'REVERSAL', sourceDocType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261121-0008-R', sourceOrderNo: 'XSCKD-20261121-0008', reason: '开错编号或色号', date: '2026-11-21', isWalkIn: false, customerName: '何老师', recipient: '何老师', address: '人和凤麟苑1-15-5', recipientPhone: '13364025044', itemCount: 2, totalQty: 100, totalCents: 450000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'na', reversedById: 0, createdByName: '系统管理员', costCents: 0, goodsCodes: ['18563'] },
+  { id: 110, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261121-0008', date: '2026-11-21', isWalkIn: false, customerName: '何老师', recipient: '何老师', address: '人和凤麟苑1-15-5', recipientPhone: '13364025044', itemCount: 2, totalQty: 100, totalCents: 450000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'hanging', reversedById: 109, createdByName: '系统管理员', costCents: 310000, goodsCodes: ['18563'] },
+  { id: 111, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261121-0005', date: '2026-11-21', isWalkIn: false, customerName: '重庆铭筑工程', recipient: '刘经理', address: '礼嘉龙湖昱湖壹号6栋22-3', recipientPhone: '13908312277', itemCount: 6, totalQty: 420, totalCents: 2460000, depositCents: 0, feeCents: 30000, fees: [{ name: '配送费', amountCents: 30000 }], roundOffCents: 0, debtState: 'none', reversedById: 0, createdByName: '蔡蔡', costCents: 1712000, goodsCodes: ['NT612D01', '126M05'] },
+  { id: 112, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261119-0011', date: '2026-11-19', isWalkIn: false, customerName: '张建国', recipient: '张建国', address: '照母山金科九曲河二期11栋', recipientPhone: '13752941154', itemCount: 3, totalQty: 160, totalCents: 928000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'done', ledgerSettled: false, reversedById: 0, createdByName: '林小梅', costCents: 641000, goodsCodes: ['21568', '48200'] },
+
+  { id: 201, docType: 'RETURN', status: 'DRAFT', orderNo: '', date: '2026-11-22', isWalkIn: false, customerName: '段女士', recipient: '段女士', address: '御景悦来4期栖鹭4栋2单元7-3', recipientPhone: '13883475759', reason: '完工退货', returnSourceNos: ['XSCKD-20261122-0003'], itemCount: 1, totalQty: 8, totalCents: 36000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'na', reversedById: 0, createdByName: '蔡蔡', costCents: 24800, goodsCodes: ['18563'] },
+  { id: 202, docType: 'RETURN', status: 'POSTED', orderNo: 'XSTHD-20261122-0002', date: '2026-11-22', isWalkIn: false, customerName: '周志远装饰', recipient: '周志远', address: '照母山约克郡北郡3栋9-1', recipientPhone: '13508376610', reason: '多发', returnSourceNos: ['XSCKD-20261122-0004', 'XSCKD-20261119-0011'], itemCount: 2, totalQty: 24, totalCents: 132000, depositCents: 0, feeCents: -5000, fees: [{ name: '拆箱折旧', amountCents: -5000 }], roundOffCents: 0, debtState: 'none', reversedById: 0, createdByName: '蔡蔡', costCents: 91200, goodsCodes: ['126M05'] },
+  { id: 203, docType: 'RETURN', status: 'POSTED', orderNo: 'XSTHD-20261122-0001', date: '2026-11-22', isWalkIn: true, customerName: '', recipient: '陈工长', address: '中央公园鲁能城8栋14-2', recipientPhone: '18623019952', reason: '破损', returnSourceNos: ['XSCKD-20261122-0005'], itemCount: 1, totalQty: 5, totalCents: 24500, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'paid', paymentMethods: ['微信'], reversedById: 0, createdByName: '林小梅', costCents: 17000, goodsCodes: ['48200'] },
+  { id: 204, docType: 'RETURN', status: 'POSTED', orderNo: 'XSTHD-20261120-0003', date: '2026-11-20', isWalkIn: false, customerName: '张建国', recipient: '张建国', address: '照母山金科九曲河二期11栋', recipientPhone: '13752941154', reason: '色差', returnSourceNos: ['XSCKD-20261119-0011'], itemCount: 1, totalQty: 15, totalCents: 87000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'wrong', reversedById: 0, createdByName: '系统管理员', costCents: 60100, goodsCodes: ['21568'] },
+  { id: 205, docType: 'RETURN', status: 'POSTED', orderNo: 'XSTHD-20261118-0001', date: '2026-11-18', isWalkIn: false, customerName: '重庆铭筑工程', recipient: '刘经理', address: '礼嘉龙湖昱湖壹号6栋22-3', recipientPhone: '13908312277', reason: '完工退货', returnSourceNos: [], untracked: true, itemCount: 2, totalQty: 30, totalCents: 165000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'done', reversedById: 0, createdByName: '蔡蔡', costCents: 112000, goodsCodes: ['NT612D01'] },
+  { id: 206, docType: 'REVERSAL', sourceDocType: 'RETURN', status: 'POSTED', orderNo: 'XSTHD-20261118-0002-R', sourceOrderNo: 'XSTHD-20261118-0002', reason: '数量错误', date: '2026-11-18', isWalkIn: false, customerName: '何老师', recipient: '何老师', address: '人和凤麟苑1-15-5', recipientPhone: '13364025044', returnSourceNos: [], itemCount: 1, totalQty: 10, totalCents: 45000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'na', reversedById: 0, createdByName: '系统管理员', costCents: 0, goodsCodes: ['18563'] },
+];
+
+let TRACK_OVERDUE = [
+  { id: 1, transferNo: 'DH-20261117-003', customer: '重庆铭筑工程', address: '礼嘉龙湖昱湖壹号6栋22-3', code: 'NT612D01', color: '11', qty: 60, days: 5 },
+  { id: 2, transferNo: 'DH-20261118-007', customer: '段女士', address: '御景悦来4期栖鹭4栋2单元7-3', code: '18563', color: 'A2', qty: 32, days: 4 },
+];
+
+const defaultFilter = () => ({ search: '', status: '', debt: '', untracked: false, dateKey: 'today', dateFrom: TODAY, dateTo: TODAY });
+const state = { tab: 'out', openMenu: '', filters: { out: defaultFilter(), return: defaultFilter() } };
+
+const money = c => (Math.abs(c) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const yuan = c => `${c < 0 ? '−' : ''}¥${money(c)}`;
+const saleCents = o => o.totalCents + (o.depositCents || 0);
+const inTab = (o, t) => t === 'out'
+  ? (o.docType === 'OUT' || (o.docType === 'REVERSAL' && o.sourceDocType === 'OUT'))
+  : (o.docType === 'RETURN' || (o.docType === 'REVERSAL' && o.sourceDocType === 'RETURN'));
+const statusKey = o => o.status !== 'POSTED' ? o.status : (o.docType === 'REVERSAL' ? 'REVERSAL' : (o.reversedById > 0 ? 'REVERSED' : 'POSTED'));
+const isAttention = o => o.debtState === 'hanging' || o.debtState === 'wrong';
+
+function computeStats() {
+  const outPosted = ORDERS.filter(o => o.docType === 'OUT' && o.status === 'POSTED');
+  const outValid = outPosted.filter(o => !o.reversedById);
+  const outReversed = outPosted.filter(o => o.reversedById > 0);
+  const retValid = ORDERS.filter(o => o.docType === 'RETURN' && o.status === 'POSTED' && !o.reversedById);
+  const revAll = ORDERS.filter(o => o.docType === 'REVERSAL' && o.status === 'POSTED');
+
+  const monthSalesCents = outValid.reduce((s, o) => s + saleCents(o), 0);
+  const monthRefundCents = retValid.reduce((s, o) => s + o.totalCents, 0);
+  const salesNetGoods = outValid.reduce((s, o) => s + saleCents(o) - o.feeCents - (o.depositCents || 0), 0);
+  const retNetGoods = retValid.reduce((s, o) => s + o.totalCents - o.feeCents, 0);
+  const outCost = outValid.reduce((s, o) => s + o.costCents, 0);
+  const retCost = retValid.reduce((s, o) => s + o.costCents, 0);
+
+  return {
+    monthOutCount: outPosted.length,
+    monthOutReversedCount: outReversed.length,
+    monthReturnCount: retValid.length,
+    monthReversalCount: revAll.length,
+    monthTotalCount: outPosted.length + retValid.length + revAll.length,
+    monthSalesCents,
+    monthRefundCents,
+    monthGrossProfitCents: (salesNetGoods - retNetGoods) - (outCost - retCost),
+    outDraft: ORDERS.filter(o => o.docType === 'OUT' && o.status === 'DRAFT').length,
+    retDraft: ORDERS.filter(o => o.docType === 'RETURN' && o.status === 'DRAFT').length,
+    pendingOut: ORDERS.filter(o => o.docType === 'OUT' && o.status === 'POSTED' && !o.reversedById && o.debtState === 'none').length,
+    pendingRet: ORDERS.filter(o => o.docType === 'RETURN' && o.status === 'POSTED' && !o.reversedById && o.debtState === 'none').length,
+    attOut: ORDERS.filter(o => inTab(o, 'out') && isAttention(o)).length,
+    attRet: ORDERS.filter(o => inTab(o, 'return') && isAttention(o)).length,
+  };
+}
+
+function getFilteredOrders(tab = state.tab) {
+  const f = state.filters[tab];
+  const q = f.search.trim().toLowerCase();
+  return ORDERS.filter(o => {
+    if (!inTab(o, tab)) return false;
+    if (f.dateFrom && o.date < f.dateFrom) return false;
+    if (f.dateTo && o.date > f.dateTo) return false;
+    if (f.status && statusKey(o) !== f.status) return false;
+    if (f.debt) {
+      if (f.debt === 'attention' && !isAttention(o)) return false;
+      if (f.debt !== 'attention' && o.debtState !== f.debt) return false;
+    }
+    if (f.untracked && !o.untracked) return false;
+    if (q) {
+      const hay = [o.orderNo, o.customerName, o.recipient, o.address, o.recipientPhone, ...(o.goodsCodes || [])].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => {
+    const da = a.status === 'DRAFT' ? 0 : 1, db = b.status === 'DRAFT' ? 0 : 1;
+    if (da !== db) return da - db;
+    if (a.date !== b.date) return b.date.localeCompare(a.date);
+    const va = a.status === 'VOID' ? 1 : 0, vb = b.status === 'VOID' ? 1 : 0;
+    if (va !== vb) return va - vb;
+    return (b.orderNo || '').localeCompare(a.orderNo || '') || b.id - a.id;
+  });
+}
+
+function setDatePreset(key) {
+  const f = state.filters[state.tab];
+  f.dateKey = key;
+  if (key === 'today') { f.dateFrom = '2026-11-22'; f.dateTo = '2026-11-22'; }
+  else if (key === 'yesterday') { f.dateFrom = '2026-11-21'; f.dateTo = '2026-11-21'; }
+  else if (key === '7d') { f.dateFrom = '2026-11-16'; f.dateTo = '2026-11-22'; }
+  else if (key === 'month') { f.dateFrom = '2026-11-01'; f.dateTo = '2026-11-22'; }
+  else if (key === 'all') { f.dateFrom = ''; f.dateTo = ''; }
+  state.openMenu = '';
+  render();
+}
+
+function renderTabs(st) {
+  const list = [
+    { key: 'out', label: '销售出库单', count: st.outDraft },
+    { key: 'return', label: '销售退货单', count: st.retDraft },
+  ];
+  document.getElementById('doc-tabs').innerHTML = list.map(t => `
+    <button type="button" role="tab" class="u-tab ${state.tab === t.key ? 'is-active' : ''}" data-tab="${t.key}">
+      <span>${t.label}</span>
+      ${t.count ? `<span class="u-badge tnum">${t.count}</span>` : ''}
+    </button>
+  `).join('');
+  document.querySelectorAll('#doc-tabs .u-tab').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; state.openMenu = ''; render(); });
+}
+
+function renderKpiStrip(st) {
+  const f = state.filters[state.tab];
+  const attTotal = st.attOut + st.attRet;
+  const alerts = [];
+  if (st.pendingOut > 0) alerts.push({ id: 'p-out', label: `出库未记账 ${st.pendingOut}`, tone: 'amber', active: state.tab === 'out' && f.debt === 'none' && f.dateKey === 'all' });
+  if (st.pendingRet > 0) alerts.push({ id: 'p-ret', label: `退货未冲减 ${st.pendingRet}`, tone: 'amber', active: state.tab === 'return' && f.debt === 'none' && f.dateKey === 'all' });
+  if (attTotal > 0) alerts.push({ id: 'p-att', label: `欠款异常 ${attTotal}`, tone: 'red', active: f.debt === 'attention' && f.dateKey === 'all' });
+  if (TRACK_OVERDUE.length > 0) alerts.push({ id: 'p-track', label: `调货超时 ${TRACK_OVERDUE.length}`, tone: 'amber', active: false });
+
+  document.getElementById('kpi-strip').innerHTML = `
+    <div class="kpi-metrics">
+      <div class="kpi-cell">
+        <span class="kpi-label has-tip" data-tip="order-breakdown">本月单量</span>
+        <span class="kpi-val tnum">${st.monthTotalCount}</span>
+      </div>
+      <div class="kpi-cell">
+        <span class="kpi-label">本月销售金额</span>
+        <span class="kpi-val tnum">${yuan(st.monthSalesCents)}</span>
+      </div>
+      <div class="kpi-cell">
+        <span class="kpi-label">本月退款金额</span>
+        <span class="kpi-val is-muted tnum">${yuan(st.monthRefundCents)}</span>
+      </div>
+      <div class="kpi-cell">
+        <span class="kpi-label has-tip" data-tip="profit-note">本月毛利</span>
+        <span class="kpi-val tnum ${st.monthGrossProfitCents < 0 ? 'is-danger' : ''}">${yuan(st.monthGrossProfitCents)}</span>
+      </div>
+    </div>
+    ${alerts.length ? `
+      <div class="kpi-alerts">
+        <div class="kpi-alerts-hd">待核对</div>
+        <div class="alert-pills">
+          ${alerts.map(a => `
+            <button type="button" class="alert-pill ${a.tone === 'red' ? 'is-red' : ''} ${a.active ? 'is-active' : ''}" data-alert="${a.id}">
+              <span class="alert-dot"></span><span class="tnum">${a.label}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>` : ''}
+  `;
+
+  document.querySelectorAll('[data-alert]').forEach(btn => {
+    btn.onclick = () => {
+      const id = btn.dataset.alert;
+      if (id === 'p-out') {
+        state.tab = 'out';
+        state.filters.out = { ...defaultFilter(), dateKey: 'all', dateFrom: '', dateTo: '', debt: 'none' };
+        render();
+      } else if (id === 'p-ret') {
+        state.tab = 'return';
+        state.filters.return = { ...defaultFilter(), dateKey: 'all', dateFrom: '', dateTo: '', debt: 'none' };
+        render();
+      } else if (id === 'p-att') {
+        const target = (state.tab === 'out' ? st.attOut : st.attRet) > 0 ? state.tab : (state.tab === 'out' ? 'return' : 'out');
+        state.tab = target;
+        state.filters[target] = { ...defaultFilter(), dateKey: 'all', dateFrom: '', dateTo: '', debt: 'attention' };
+        render();
+      } else if (id === 'p-track') {
+        openTrackModal();
+      }
+    };
+  });
+}
+
+function renderFilterControls() {
+  const f = state.filters[state.tab];
+  const isOut = state.tab === 'out';
+  const dateNames = { today: '今天', yesterday: '昨天', '7d': '近 7 天', month: '本月', all: '全部日期' };
+  const dateText = f.dateKey === 'all' ? '' : (dateNames[f.dateKey] || `${f.dateFrom || '不限'} ~ ${f.dateTo || '不限'}`);
+
+  const stOpts = [['DRAFT', '草稿'], ['POSTED', '已过账'], ['REVERSED', '已红冲'], ['REVERSAL', '红冲单'], ['VOID', '已作废']];
+  const dbOpts = isOut
+    ? [['paid', '已付清'], ['done', '已记账'], ['none', '未记账'], ['attention', '需人工处理']]
+    : [['paid', '已退款'], ['done', '已冲减'], ['none', '未冲减'], ['attention', '异常']];
+
+  const stLabel = stOpts.find(x => x[0] === f.status)?.[1] || '';
+  const dbLabel = dbOpts.find(x => x[0] === f.debt)?.[1] || '';
+  const hasFilters = Boolean(f.search || f.status || f.debt || f.untracked || f.dateKey !== 'today');
+
+  const host = document.getElementById('filter-controls');
+  host.innerHTML = `
+    <!-- 日期下拉 -->
+    <div class="dd-wrap">
+      <button type="button" class="dd-btn ${dateText ? 'is-set' : ''}" data-dd="date">
+        <span class="dd-k">日期</span>
+        <span class="dd-v tnum">${dateText || '全部'}</span>
+        ${dateText ? `<span class="dd-x" data-clear="date" title="查看全部日期">×</span>` : `<span style="color:var(--ink-4);font-size:10px">▾</span>`}
+      </button>
+      <div class="dd-panel ${state.openMenu === 'date' ? 'is-open' : ''}">
+        ${[['all', '全部日期'], ['today', '今天'], ['yesterday', '昨天'], ['7d', '近 7 天'], ['month', '本月']].map(([k, l]) => `
+          <button type="button" class="dd-opt ${f.dateKey === k ? 'is-selected' : ''}" data-pick-date="${k}">
+            <span>${l}</span>${f.dateKey === k ? '<span>✓</span>' : ''}
+          </button>
+        `).join('')}
+        <div class="dd-custom">
+          <div class="dd-date-row">
+            <input type="date" class="dd-date-inp tnum" id="dd-from" value="${f.dateFrom}">
+            <span style="color:var(--ink-4)">~</span>
+            <input type="date" class="dd-date-inp tnum" id="dd-to" value="${f.dateTo}">
+          </div>
+          <button type="button" class="btn" style="height:25px;justify-content:center" id="dd-apply-date">应用区间</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 单据状态下拉 -->
+    <div class="dd-wrap">
+      <button type="button" class="dd-btn ${stLabel ? 'is-set' : ''}" data-dd="status">
+        <span class="dd-k">状态</span>
+        <span class="dd-v">${stLabel || '全部'}</span>
+        ${stLabel ? `<span class="dd-x" data-clear="status">×</span>` : `<span style="color:var(--ink-4);font-size:10px">▾</span>`}
+      </button>
+      <div class="dd-panel ${state.openMenu === 'status' ? 'is-open' : ''}">
+        <button type="button" class="dd-opt ${!f.status ? 'is-selected' : ''}" data-pick-status="">全部状态</button>
+        ${stOpts.map(([v, l]) => `
+          <button type="button" class="dd-opt ${f.status === v ? 'is-selected' : ''}" data-pick-status="${v}">
+            <span>${l}</span>${f.status === v ? '<span>✓</span>' : ''}
+          </button>
+        `).join('')}
+      </div>
+    </div>
+
+    <!-- 付款 / 欠款状态下拉 -->
+    <div class="dd-wrap">
+      <button type="button" class="dd-btn ${dbLabel ? 'is-set' : ''}" data-dd="debt">
+        <span class="dd-k">${isOut ? '付款' : '欠款'}</span>
+        <span class="dd-v">${dbLabel || '全部'}</span>
+        ${dbLabel ? `<span class="dd-x" data-clear="debt">×</span>` : `<span style="color:var(--ink-4);font-size:10px">▾</span>`}
+      </button>
+      <div class="dd-panel ${state.openMenu === 'debt' ? 'is-open' : ''}">
+        <button type="button" class="dd-opt ${!f.debt ? 'is-selected' : ''}" data-pick-debt="">全部</button>
+        ${dbOpts.map(([v, l]) => `
+          <button type="button" class="dd-opt ${f.debt === v ? 'is-selected' : ''}" data-pick-debt="${v}">
+            <span>${l}</span>${f.debt === v ? '<span>✓</span>' : ''}
+          </button>
+        `).join('')}
+      </div>
+    </div>
+
+    ${!isOut ? `
+      <button type="button" class="dd-btn ${f.untracked ? 'is-set' : ''}" id="btn-untracked">
+        <span class="dd-v">含无出货记录</span>
+      </button>` : ''}
+
+    ${hasFilters ? `<button type="button" class="clear-link" id="btn-clear-all">重置筛选</button>` : ''}
+  `;
+
+  host.querySelectorAll('[data-dd]').forEach(btn => {
+    btn.onclick = e => {
+      if (e.target.closest('[data-clear]')) return;
+      e.stopPropagation();
+      state.openMenu = state.openMenu === btn.dataset.dd ? '' : btn.dataset.dd;
+      renderFilterControls();
+    };
+  });
+  host.querySelectorAll('[data-clear]').forEach(x => {
+    x.onclick = e => {
+      e.stopPropagation();
+      const k = x.dataset.clear;
+      if (k === 'date') setDatePreset('all');
+      else if (k === 'status') { f.status = ''; render(); }
+      else if (k === 'debt') { f.debt = ''; render(); }
+    };
+  });
+  host.querySelectorAll('[data-pick-date]').forEach(b => b.onclick = () => setDatePreset(b.dataset.pickDate));
+  document.getElementById('dd-apply-date')?.addEventListener('click', () => {
+    f.dateFrom = document.getElementById('dd-from').value;
+    f.dateTo = document.getElementById('dd-to').value;
+    f.dateKey = (!f.dateFrom && !f.dateTo) ? 'all' : 'custom';
+    state.openMenu = '';
+    render();
+  });
+  host.querySelectorAll('[data-pick-status]').forEach(b => b.onclick = () => { f.status = b.dataset.pickStatus; state.openMenu = ''; render(); });
+  host.querySelectorAll('[data-pick-debt]').forEach(b => b.onclick = () => { f.debt = b.dataset.pickDebt; state.openMenu = ''; render(); });
+  document.getElementById('btn-untracked')?.addEventListener('click', () => { f.untracked = !f.untracked; render(); });
+  document.getElementById('btn-clear-all')?.addEventListener('click', () => { state.filters[state.tab] = defaultFilter(); state.openMenu = ''; render(); });
+}
+
+function debtHtml(o) {
+  const isRet = o.docType === 'RETURN';
+  if (o.debtState === 'na') return '<span class="cell-muted">—</span>';
+  if (o.debtState === 'paid') return `<span class="debt-tag is-done" data-tip-text="已用${(o.paymentMethods || []).join(' + ')}${isRet ? '退款' : '付清'}">${isRet ? '已退款' : '已付清'}</span>`;
+  if (o.debtState === 'done') return (!isRet && o.ledgerSettled) ? `<span class="debt-tag is-done" data-tip-text="地址账本欠款已结清">已结清</span>` : `<span class="debt-tag is-booked">${isRet ? '已冲减' : '已记账'}</span>`;
+  if (o.debtState === 'none') return `<span class="debt-tag is-none" data-tip-text="${isRet ? '未退款也未冲减欠款' : '未登记付款也未记入地址账本'}">${isRet ? '未冲减' : '未记账'}</span>`;
+  if (o.debtState === 'hanging') return `<span class="debt-tag is-wrong" data-tip-text="原单已红冲，关联欠款流水未撤销">需人工处理</span>`;
+  if (o.debtState === 'wrong') return `<span class="debt-tag is-wrong" data-tip-text="退货欠款记成了正数，需修正">异常 · 记反</span>`;
+  return '<span class="cell-muted">—</span>';
+}
+
+function statusHtml(o) {
+  const k = statusKey(o);
+  if (k === 'DRAFT') return '<span class="st-pill is-draft">草稿</span>';
+  if (k === 'VOID') return '<span class="st-pill is-void">已作废</span>';
+  if (k === 'REVERSED') return '<span class="st-pill is-danger">已红冲</span>';
+  if (k === 'REVERSAL') return '<span class="st-pill is-danger">红冲单</span>';
+  return '<span class="st-pill is-posted">已过账</span>';
+}
+
+function feeTip(o) {
+  const rows = [...(o.fees || [])];
+  if (o.roundOffCents > 0) rows.push({ name: '抹零', amountCents: -o.roundOffCents });
+  return rows.map(r => `${r.name} ${r.amountCents > 0 ? '+' : '−'}¥${money(r.amountCents)}`).join(' · ');
+}
+
+function customerHtml(o) {
+  if (o.isWalkIn) {
+    const nm = o.recipient ? `<span class="cell-strong">${o.recipient}</span>` : `<span class="cell-draft-no">未留称呼</span>`;
+    return `<span class="walkin-tag">散客</span>${nm}${o.address ? `<span class="cell-addr">${o.address}</span>` : ''}`;
+  }
+  return `<span class="cell-strong">${o.customerName || '—'}</span>${o.address ? `<span class="cell-addr">${o.address}</span>` : ''}`;
+}
+
+function renderTable(rows) {
+  const isOut = state.tab === 'out';
+  const f = state.filters[state.tab];
+  document.getElementById('result-count').innerHTML = `共 <strong>${rows.length}</strong> 张`;
+  const wrap = document.getElementById('table-wrap');
+
+  if (!rows.length) {
+    const onlyToday = f.dateKey === 'today' && !f.status && !f.debt && !f.search && !f.untracked;
+    wrap.innerHTML = `
+      <div class="empty-box">
+        <div class="empty-title">${onlyToday ? `今天没有${isOut ? '销售出库单' : '销售退货单'}` : '没有符合条件的单据'}</div>
+        <button type="button" class="btn" id="btn-empty-act">${onlyToday ? '查看全部日期' : '重置筛选'}</button>
+      </div>`;
+    document.getElementById('btn-empty-act').onclick = () => {
+      if (onlyToday) setDatePreset('all');
+      else { state.filters[state.tab] = defaultFilter(); render(); }
+    };
+    return;
+  }
+
+  if (isOut) {
+    wrap.innerHTML = `
+      <table class="eb-table is-out">
+        <colgroup>
+          <col style="width:48px"><col style="width:206px"><col style="width:102px"><col>
+          <col style="width:118px"><col style="width:56px"><col style="width:82px"><col style="width:146px">
+          <col style="width:106px"><col style="width:90px"><col style="width:90px">
+        </colgroup>
+        <thead>
+          <tr>
+            <th class="num">#</th><th>单号</th><th>日期</th><th>客户与送货地址</th><th>联系电话</th>
+            <th class="num">行数</th><th class="num">出库量</th><th class="num">金额</th>
+            <th>付款状态</th><th>单据状态</th><th>经手人</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((o, i) => {
+            const muted = o.docType === 'REVERSAL' || o.status === 'VOID';
+            const fTip = feeTip(o);
+            const feeBadge = fTip ? `<span class="fee-dot" data-tip-text="${fTip}">费</span>` : '';
+            const depBadge = o.depositCents ? `<span class="dep-dot" data-tip-text="已抵扣定金 ¥${money(o.depositCents)}，实收 ¥${money(o.totalCents)}">定</span>` : '';
+            let qtyTd = `<td class="num">${o.totalQty}</td>`;
+            let amtTd = `<td class="num cell-strong">${yuan(saleCents(o))}${depBadge}${feeBadge}</td>`;
+            if (o.docType === 'REVERSAL') {
+              qtyTd = `<td class="num cell-back" data-tip-text="红冲回补库存">+${o.totalQty}</td>`;
+              amtTd = `<td class="num" data-tip-text="冲销 ${o.sourceOrderNo} · ${o.reason}">(${yuan(saleCents(o))})${feeBadge}</td>`;
+            } else if (o.reversedById > 0) {
+              qtyTd = `<td class="num cell-strike">${o.totalQty}</td>`;
+              amtTd = `<td class="num cell-strike">${yuan(saleCents(o))}${feeBadge}</td>`;
+            }
+            return `
+              <tr class="${muted ? 'is-muted' : ''} ${o.status === 'DRAFT' ? 'is-draft' : ''}" data-id="${o.id}">
+                <td class="num cell-muted">${i + 1}</td>
+                <td>${o.orderNo ? `<span class="cell-no">${o.orderNo}</span>` : `<span class="cell-draft-no">草稿 · 未分配</span>`}</td>
+                <td class="tnum cell-muted">${o.date}</td>
+                <td title="${o.address || ''}">${customerHtml(o)}</td>
+                <td class="tnum cell-muted">${o.recipientPhone || '—'}</td>
+                <td class="num cell-muted">${o.itemCount}</td>
+                ${qtyTd}${amtTd}
+                <td>${debtHtml(o)}</td>
+                <td>${statusHtml(o)}</td>
+                <td class="cell-muted">${o.createdByName || '—'}</td>
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>`;
+  } else {
+    wrap.innerHTML = `
+      <table class="eb-table is-return">
+        <colgroup>
+          <col style="width:48px"><col style="width:188px"><col style="width:100px"><col>
+          <col style="width:112px"><col style="width:80px"><col style="width:176px"><col style="width:52px">
+          <col style="width:74px"><col style="width:130px"><col style="width:104px"><col style="width:86px"><col style="width:84px">
+        </colgroup>
+        <thead>
+          <tr>
+            <th class="num">#</th><th>单号</th><th>日期</th><th>客户与送货地址</th><th>联系电话</th>
+            <th>原因</th><th>来源原单</th><th class="num">行数</th><th class="num">退货数</th>
+            <th class="num">退款金额</th><th>欠款</th><th>状态</th><th>制单人</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((o, i) => {
+            const muted = o.docType === 'REVERSAL' || o.status === 'VOID';
+            const fTip = feeTip(o);
+            const feeBadge = fTip ? `<span class="fee-dot" data-tip-text="${fTip}">费</span>` : '';
+            const srcHtml = o.docType === 'REVERSAL'
+              ? `<span class="tnum">${o.sourceOrderNo || '—'}</span>`
+              : (o.returnSourceNos?.length
+                ? `<span class="tnum" data-tip-text="${o.returnSourceNos.join('、')}">${o.returnSourceNos[0]}${o.returnSourceNos.length > 1 ? `<span class="cell-muted"> 等${o.returnSourceNos.length}张</span>` : ''}</span>`
+                : `<span class="cell-muted">—</span>`);
+            let qtyTd = `<td class="num cell-back">+${o.totalQty}</td>`;
+            let amtTd = `<td class="num cell-strong">−${yuan(o.totalCents)}${feeBadge}</td>`;
+            if (o.docType === 'REVERSAL') {
+              qtyTd = `<td class="num">−${o.totalQty}</td>`;
+              amtTd = `<td class="num">(${yuan(o.totalCents)})${feeBadge}</td>`;
+            }
+            return `
+              <tr class="${muted ? 'is-muted' : ''} ${o.status === 'DRAFT' ? 'is-draft' : ''}" data-id="${o.id}">
+                <td class="num cell-muted">${i + 1}</td>
+                <td>${o.orderNo ? `<span class="cell-no">${o.orderNo}</span>` : `<span class="cell-draft-no">草稿 · 未分配</span>`}</td>
+                <td class="tnum cell-muted">${o.date}</td>
+                <td>${customerHtml(o)}</td>
+                <td class="tnum cell-muted">${o.recipientPhone || '—'}</td>
+                <td>${o.reason || '—'}</td>
+                <td>${srcHtml}</td>
+                <td class="num cell-muted">${o.itemCount}</td>
+                ${qtyTd}${amtTd}
+                <td>${debtHtml(o)}</td>
+                <td>${statusHtml(o)}</td>
+                <td class="cell-muted">${o.createdByName || '—'}</td>
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>`;
+  }
+
+  wrap.querySelectorAll('tbody tr').forEach(tr => {
+    tr.onclick = () => {
+      const o = ORDERS.find(x => x.id === +tr.dataset.id);
+      showToast(`打开单据：${o.orderNo || '草稿'}（${o.isWalkIn ? (o.recipient || '散客') : o.customerName}）`);
+    };
+  });
+}
+
+function renderFooter(rows) {
+  const isOut = state.tab === 'out';
+  let count = 0, qty = 0, cents = 0, feeCents = 0;
+  for (const o of rows) {
+    if (o.status !== 'POSTED' || o.docType === 'REVERSAL' || o.reversedById > 0) continue;
+    count++; qty += o.totalQty; cents += saleCents(o); feeCents += o.feeCents + (o.depositCents || 0);
+  }
+  const skipped = rows.length - count;
+  document.getElementById('sheet-foot').innerHTML = `
+    <div class="sum-row">
+      <span class="sum-pair"><span>本页合计</span><strong class="tnum">${count} 张</strong></span>
+      <span class="sum-sep"></span>
+      <span class="sum-pair"><span>${isOut ? '出库量' : '退货数'}</span><strong class="tnum ${!isOut ? 'is-back' : ''}">${!isOut && qty ? '+' : ''}${qty.toLocaleString()}</strong></span>
+      <span class="sum-sep"></span>
+      <span class="sum-pair"><span>${isOut ? '金额' : '退款金额'}</span><strong class="tnum" data-tip-text="其中包含费用 ${yuan(isOut ? feeCents : -feeCents)}">${!isOut && cents ? '−' : ''}${yuan(cents)}</strong></span>
+      ${skipped ? `<span class="sum-skip" data-tip-text="草稿、作废、红冲单及被红冲原单不计入合计">未计入 ${skipped} 张</span>` : ''}
+    </div>
+    <div class="pager">
+      <span class="tnum">第 1–${rows.length} 张 / 共 ${rows.length} 张</span>
+      <button type="button" class="pg-btn" disabled>‹</button>
+      <button type="button" class="pg-btn is-cur tnum">1</button>
+      <button type="button" class="pg-btn" disabled>›</button>
+    </div>
+  `;
+}
+
+function renderTrack() {
+  const badge = document.getElementById('track-badge');
+  badge.textContent = TRACK_OVERDUE.length;
+  badge.style.display = TRACK_OVERDUE.length ? 'inline-flex' : 'none';
+  const body = document.getElementById('track-body');
+  if (!TRACK_OVERDUE.length) {
+    body.innerHTML = `<div class="empty-box" style="height:140px"><div class="empty-title">全部调货已核对完毕</div></div>`;
+    return;
+  }
+  body.innerHTML = TRACK_OVERDUE.map(t => `
+    <div class="track-row">
+      <div class="track-main">
+        <div class="track-top"><strong class="tnum">${t.transferNo}</strong><span>${t.customer}</span><span class="track-tag tnum">已超 ${t.days} 天</span></div>
+        <div class="track-sub">${t.address} · 编号 ${t.code}（色号 ${t.color}）× ${t.qty} 片</div>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button type="button" class="btn" data-ignore="${t.id}">忽略</button>
+        <button type="button" class="btn" style="background:var(--brand);border-color:var(--brand);color:#fff" data-create="${t.id}">补开销售单</button>
+      </div>
+    </div>
+  `).join('');
+  body.querySelectorAll('[data-ignore]').forEach(b => b.onclick = () => {
+    TRACK_OVERDUE = TRACK_OVERDUE.filter(x => x.id !== +b.dataset.ignore);
+    render(); renderTrack(); showToast('已忽略该笔调货追踪');
+  });
+  body.querySelectorAll('[data-create]').forEach(b => b.onclick = () => { closeTrackModal(); showToast('已带入客户与商品，跳转至新建销售单'); });
+}
+
+function render() {
+  const st = computeStats();
+  const rows = getFilteredOrders();
+  renderTabs(st);
+  renderKpiStrip(st);
+  renderFilterControls();
+  renderTable(rows);
+  renderFooter(rows);
+  renderTrack();
+
+  const inp = document.getElementById('search-input');
+  const f = state.filters[state.tab];
+  if (inp.value !== f.search) inp.value = f.search;
+  document.getElementById('search-clear').classList.toggle('is-show', Boolean(f.search));
+}
+
+document.getElementById('btn-toggle-shell').onclick = () => document.getElementById('shell').classList.toggle('is-shell-hidden');
+document.getElementById('search-input').oninput = e => { state.filters[state.tab].search = e.target.value; render(); };
+document.getElementById('search-clear').onclick = () => { state.filters[state.tab].search = ''; render(); };
+
+const createMenu = document.getElementById('create-menu');
+document.getElementById('btn-split-caret').onclick = e => { e.stopPropagation(); createMenu.classList.toggle('is-open'); };
+document.addEventListener('click', () => {
+  createMenu.classList.remove('is-open');
+  if (state.openMenu) { state.openMenu = ''; renderFilterControls(); }
+});
+document.getElementById('btn-new-out').onclick = () => showToast('进入「新建销售出库单」');
+document.getElementById('btn-new-return').onclick = () => { createMenu.classList.remove('is-open'); showToast('进入「新建销售退货单」'); };
+
+function openTrackModal() { renderTrack(); document.getElementById('track-modal').classList.add('is-open'); }
+function closeTrackModal() { document.getElementById('track-modal').classList.remove('is-open'); }
+document.getElementById('btn-track').onclick = openTrackModal;
+document.getElementById('track-close').onclick = closeTrackModal;
+document.getElementById('track-modal').onclick = e => { if (e.target.id === 'track-modal') closeTrackModal(); };
+
+const tipEl = document.getElementById('tip-pop');
+document.addEventListener('mouseover', e => {
+  const t = e.target.closest('[data-tip],[data-tip-text]');
+  if (!t) { tipEl.classList.remove('is-show'); return; }
+  const st = computeStats();
+  if (t.dataset.tip === 'order-breakdown') {
+    tipEl.innerHTML = `
+      <div style="font-weight:600;margin-bottom:4px">本月已过账明细</div>
+      <div class="tip-row"><span>销售出库单 <span class="tip-muted">（含已红冲 ${st.monthOutReversedCount}）</span></span><span class="tnum">${st.monthOutCount}</span></div>
+      <div class="tip-row"><span>销售退货单</span><span class="tnum">${st.monthReturnCount}</span></div>
+      <div class="tip-row"><span>红冲单</span><span class="tnum">${st.monthReversalCount}</span></div>`;
+  } else if (t.dataset.tip === 'profit-note') {
+    tipEl.innerHTML = `(货款 − 退货货款) − (出库成本 − 退回成本)<br><span class="tip-muted">按过账时批次加权平均成本计算，单据费用与红冲单不计</span>`;
+  } else {
+    tipEl.textContent = t.dataset.tipText;
+  }
+  const r = t.getBoundingClientRect();
+  tipEl.classList.add('is-show');
+  let left = Math.min(window.innerWidth - tipEl.offsetWidth - 12, Math.max(12, r.left));
+  let top = r.top - tipEl.offsetHeight - 8;
+  if (top < 12) top = r.bottom + 8;
+  tipEl.style.left = left + 'px';
+  tipEl.style.top = top + 'px';
+});
+document.addEventListener('mouseout', e => { if (e.target.closest('[data-tip],[data-tip-text]')) tipEl.classList.remove('is-show'); });
+
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('is-show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('is-show'), 2200);
+}
+
+render();
+</script>
+</body>
+</html>

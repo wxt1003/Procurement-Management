@@ -59,10 +59,21 @@ export interface DirectTrackRow {
   closedAt: string
 }
 
-/** due = 满天数还没开单 · open = 追踪中、还没到天数 · done = 近 30 天划掉或忽略的 */
-export type DirectTrackTab = 'due' | 'open' | 'done'
+/** due = 满天数还没开单 · open = 追踪中、还没到天数 · matched = 近 30 天已自动开单匹配 · ignored = 近 30 天已手动忽略 */
+export type DirectTrackTab = 'due' | 'open' | 'matched' | 'ignored'
+
+export interface DirectTrackPool {
+  rows: DirectTrackRow[]
+  counts: Record<DirectTrackTab, number>
+  trackDays: number
+  total: number
+  page: number
+  pageSize: number
+}
 
 const DONE_DAYS = 30
+const DEFAULT_PAGE_SIZE = 25
+const MAX_PAGE_SIZE = 200
 const QTY_EPSILON = 0.0001
 
 const todayOf = (now: string) => now.slice(0, 10)
@@ -143,12 +154,14 @@ export function getTrackOverdueCount(db: AppDatabase, warehouseId?: number): num
   return Number(row.n ?? 0)
 }
 
-export function getTrackPool(db: AppDatabase, filters: { tab?: unknown; warehouseId?: unknown } = {}): {
-  rows: DirectTrackRow[]
-  counts: Record<DirectTrackTab, number>
-  trackDays: number
-} {
-  const tab: DirectTrackTab = filters.tab === 'open' || filters.tab === 'done' ? filters.tab : 'due'
+export function getTrackPool(
+  db: AppDatabase,
+  filters: { tab?: unknown; warehouseId?: unknown; page?: unknown; pageSize?: unknown } = {},
+): DirectTrackPool {
+  const tab: DirectTrackTab =
+    filters.tab === 'open' || filters.tab === 'matched' || filters.tab === 'ignored'
+      ? filters.tab
+      : 'due'
   const wh = readPositiveNumber(filters.warehouseId)
   const whSql = wh ? ' AND p.warehouse_id = ?' : ''
   const whParams = wh ? [wh] : []
@@ -157,16 +170,44 @@ export function getTrackPool(db: AppDatabase, filters: { tab?: unknown; warehous
   const conditions: Record<DirectTrackTab, string> = {
     due: `p.status = 'OPEN' AND substr(p.pooled_at, 1, 10) <= '${cutoff}'`,
     open: `p.status = 'OPEN' AND substr(p.pooled_at, 1, 10) > '${cutoff}'`,
-    done: `p.status IN ('MATCHED', 'IGNORED') AND substr(CASE WHEN p.status = 'MATCHED' THEN p.matched_at ELSE p.closed_at END, 1, 10) >= '${doneSince}'`,
+    matched: `p.status = 'MATCHED' AND substr(p.matched_at, 1, 10) >= '${doneSince}'`,
+    ignored: `p.status = 'IGNORED' AND p.dismissed_at = '' AND substr(p.closed_at, 1, 10) >= '${doneSince}'`,
   }
-  const counts = {} as Record<DirectTrackTab, number>
-  for (const key of Object.keys(conditions) as DirectTrackTab[]) {
-    const row = db.prepare(`SELECT COUNT(*) AS n FROM direct_track_pool p WHERE ${conditions[key]}${whSql}`).get(...whParams) as { n: number }
-    counts[key] = Number(row.n ?? 0)
+  const countRow = db.prepare(`
+    SELECT
+      COALESCE(SUM(CASE WHEN ${conditions.due} THEN 1 ELSE 0 END), 0) AS due,
+      COALESCE(SUM(CASE WHEN ${conditions.open} THEN 1 ELSE 0 END), 0) AS open,
+      COALESCE(SUM(CASE WHEN ${conditions.matched} THEN 1 ELSE 0 END), 0) AS matched,
+      COALESCE(SUM(CASE WHEN ${conditions.ignored} THEN 1 ELSE 0 END), 0) AS ignored
+    FROM direct_track_pool p
+    WHERE 1=1${whSql}
+  `).get(...whParams) as Record<DirectTrackTab, number>
+  const counts: Record<DirectTrackTab, number> = {
+    due: Number(countRow.due ?? 0),
+    open: Number(countRow.open ?? 0),
+    matched: Number(countRow.matched ?? 0),
+    ignored: Number(countRow.ignored ?? 0),
   }
-  const order = tab === 'done'
-    ? "CASE WHEN p.status = 'MATCHED' THEN p.matched_at ELSE p.closed_at END DESC, p.id DESC"
-    : 'p.pooled_at, p.id'
+  const orderBy: Record<DirectTrackTab, string> = {
+    due: 'p.pooled_at ASC, p.id ASC',
+    open: 'p.pooled_at ASC, p.id ASC',
+    matched: 'p.matched_at DESC, p.id DESC',
+    ignored: 'p.closed_at DESC, p.id DESC',
+  }
+  const total = counts[tab]
+  const shouldPaginate = tab === 'matched' || tab === 'ignored'
+    || filters.page !== undefined || filters.pageSize !== undefined
+  let page = 1
+  let pageSize = total
+  let limitSql = ''
+  const queryParams: unknown[] = [...whParams]
+  if (shouldPaginate) {
+    pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(readPositiveNumber(filters.pageSize) ?? DEFAULT_PAGE_SIZE)))
+    const totalPages = Math.max(1, Math.ceil(total / pageSize))
+    page = Math.min(totalPages, Math.max(1, Math.floor(readPositiveNumber(filters.page) ?? 1)))
+    limitSql = ' LIMIT ? OFFSET ?'
+    queryParams.push(pageSize, (page - 1) * pageSize)
+  }
   const today = todayOf(nowLocal())
   const rows = (db.prepare(`
     SELECT p.*, COALESCE(o.order_no, '') AS matched_order_no, COALESCE(u.display_name, '') AS closed_by_name
@@ -174,8 +215,8 @@ export function getTrackPool(db: AppDatabase, filters: { tab?: unknown; warehous
     LEFT JOIN sales_orders o ON o.id = p.matched_order_id
     LEFT JOIN users u ON u.id = p.closed_by
     WHERE ${conditions[tab]}${whSql}
-    ORDER BY ${order}
-  `).all(...whParams) as Record<string, unknown>[]).map(row => {
+    ORDER BY ${orderBy[tab]}${limitSql}
+  `).all(...queryParams) as Record<string, unknown>[]).map(row => {
     const pooledAt = String(row.pooled_at ?? '')
     const status = String(row.status) as DirectTrackStatus
     return {
@@ -199,7 +240,7 @@ export function getTrackPool(db: AppDatabase, filters: { tab?: unknown; warehous
       closedAt: String(row.closed_at ?? ''),
     }
   })
-  return { rows, counts, trackDays: getStockAlertRules(db).trackDays }
+  return { rows, counts, trackDays: getStockAlertRules(db).trackDays, total, page, pageSize }
 }
 
 function requireTrack(db: AppDatabase, id: number) {
@@ -221,6 +262,16 @@ export function ignoreTrack(db: AppDatabase, id: number, operatorId = 0) {
 export function restoreTrack(db: AppDatabase, id: number) {
   const row = requireTrack(db, id)
   if (row.status !== 'IGNORED') throw createValidationError('只有忽略过的才能恢复追踪')
+  if (String(row.dismissed_at ?? '')) throw createValidationError('这条记录已彻底隐藏，无法恢复追踪')
   db.prepare("UPDATE direct_track_pool SET status = 'OPEN', closed_by = 0, closed_at = '' WHERE id = ?").run(id)
   writeLog(db, `恢复调货开单追踪：<strong>${escapeHtml(String(row.code ?? ''))}</strong> × ${Number(row.qty)}`, 'other')
+}
+
+/** 不再提示：彻底隐藏已忽略的记录，不再出现在任何页签中，也不可恢复 */
+export function dismissTrack(db: AppDatabase, id: number) {
+  const row = requireTrack(db, id)
+  if (row.status !== 'IGNORED') throw createValidationError('只有已忽略的记录才能设为不再提示')
+  if (String(row.dismissed_at ?? '')) throw createValidationError('这条记录已经隐藏了，刷新看看')
+  db.prepare('UPDATE direct_track_pool SET dismissed_at = ? WHERE id = ?').run(nowLocal(), id)
+  writeLog(db, `彻底隐藏调货开单追踪：<strong>${escapeHtml(String(row.code ?? ''))}</strong> × ${Number(row.qty)}（${escapeHtml(String(row.supplier_name ?? ''))}）`, 'other')
 }

@@ -109,7 +109,15 @@ const ICONS: Record<SalesConfirmTone, IconName> = {
 .sales-confirm .sc-title { margin: 0; font-size: var(--fui-fs-lg); font-weight: 600; line-height: 36px; color: var(--fui-text-1); }
 
 /* 标题行高 36px 已经留了下方空白，说明文字紧跟着就好 */
-.sales-confirm .sc-text { margin: 2px 0 0; font-size: var(--fui-fs-base); line-height: 1.7; color: var(--fui-text-2); }
+.sales-confirm .sc-text {
+  margin: 2px 0 0;
+  font-size: var(--fui-fs-base);
+  line-height: 1.7;
+  color: var(--fui-text-2);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .sales-confirm .sc-pay {
   margin: 10px 0 0;
   padding: 10px 12px;

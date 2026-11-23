@@ -36,8 +36,7 @@ export async function getCustomers(options: { includeInactive?: boolean } = {}):
 }
 
 export async function getLedgers(): Promise<Ledger[]> {
-  try { return await apiGet<Ledger[]>('/api/debt/ledgers') }
-  catch (e) { console.error('[debt:getLedgers] failed:', e); return [] }
+  return apiGet<Ledger[]>('/api/debt/ledgers')
 }
 
 export async function getLedgersByCustomer(customerId: number): Promise<Ledger[]> {
@@ -46,8 +45,7 @@ export async function getLedgersByCustomer(customerId: number): Promise<Ledger[]
 }
 
 export async function getLedgerTransactions(ledgerId: number): Promise<DebtTransaction[]> {
-  try { return await apiGet<DebtTransaction[]>(`/api/debt/ledgers/${ledgerId}/transactions`) }
-  catch (e) { console.error('[debt:getLedgerTransactions] failed:', e); return [] }
+  return apiGet<DebtTransaction[]>(`/api/debt/ledgers/${ledgerId}/transactions`)
 }
 
 /** 打印对账单用：欠款流水单号 → 出货明细（新系统出货单 + 老系统单据）；取不到的单号不在结果里。失败照常抛出，由调用方降级 */
@@ -60,8 +58,16 @@ export async function getAccountPaymentReminders(): Promise<AccountPaymentRemind
 }
 
 /** 确认忽略仅隐藏提醒。 */
-export async function ignoreAccountPaymentReminder(syncKey: string, force = false): Promise<AccountPaymentReminderIgnoreResult> {
-  return apiPost<AccountPaymentReminderIgnoreResult>('/api/debt/payment-reminders/ignore', { syncKey, force })
+export async function ignoreAccountPaymentReminder(
+  syncKey: string,
+  force = false,
+  expectedAccountVersion?: number,
+): Promise<AccountPaymentReminderIgnoreResult> {
+  return apiPost<AccountPaymentReminderIgnoreResult>('/api/debt/payment-reminders/ignore', {
+    syncKey,
+    force,
+    ...(expectedAccountVersion !== undefined ? { expectedAccountVersion } : {}),
+  })
 }
 
 export async function restoreAccountPaymentReminder(syncKey: string): Promise<{ syncKey: string }> {
@@ -138,6 +144,35 @@ export async function getDebtSalesOrders(query = ''): Promise<DebtSalesOrder[]> 
   catch (e) { console.error('[debt:salesOrders] failed:', e); return [] }
 }
 
+export interface DebtSalesOrderLookup {
+  found: boolean
+  eligible: boolean
+  reason?: string
+  order?: {
+    id: number
+    orderNo: string
+    docType: 'OUT' | 'RETURN' | 'REVERSAL'
+    date: string
+    ledgerId: number
+    address: string
+    customerName: string
+    status: string
+    reversedById: number
+    totalAmount: number
+    expectedDebtAmount: number
+    alreadyPaid: boolean
+    alreadyRecorded: boolean
+  }
+}
+
+export function lookupDebtSalesOrder(
+  orderNo: string,
+  ledgerId?: number,
+  excludeTxId?: number | string,
+): Promise<DebtSalesOrderLookup> {
+  return apiGet<DebtSalesOrderLookup>(`/api/debt/sales-order-lookup${toQueryString({ orderNo, ledgerId, excludeTxId })}`)
+}
+
 export async function updateDebtTransaction(txId: number | string, dto: CreateDebtTxDto): Promise<DebtTransaction> {
   return apiPut<DebtTransaction>(`/api/debt/transactions/${txId}`, dto)
 }
@@ -146,7 +181,7 @@ export async function deleteDebtTransaction(
   ledgerId: number, txId: number | string, expectedVersion: number, orphanedAccountSource = false,
 ) {
   const query = orphanedAccountSource ? '?orphanedAccountSource=1' : ''
-  return sendReceiptCommand<{ ledgerReopened: boolean } | null>(
+  return sendReceiptCommand<{ ledgerReopened?: boolean; deletedWriteOffCount?: number } | null>(
     'DELETE', `/api/debt/ledgers/${ledgerId}/transactions/${txId}${query}`, { expectedVersion },
   )
 }

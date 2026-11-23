@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppTopBar from './components/layout/AppTopBar.vue'
 import Toast from 'primevue/toast'
-import ConfirmDialog from 'primevue/confirmdialog'
+import AppConfirmDialog from './components/common/AppConfirmDialog.vue'
 import SalesConfirmDialog from './components/sales/SalesConfirmDialog.vue'
 import { FbCommandPalette } from './components/frappe'
 import LegacyWindowPill from './components/legacy/LegacyWindowPill.vue'
@@ -193,13 +193,8 @@ onBeforeUnmount(() => {
       </div>
     </template>
   </Toast>
-  <!-- 全站确认框都是警示类，统一用 Fluent 的 warning 图标（以前是 primeicons 字体图标）。
-       不传 size：宽高由 PrimeVue 的 .p-confirmdialog-icon 决定 -->
-  <ConfirmDialog v-if="!isPrintOnlyMode">
-    <template #icon>
-      <FluentIcon name="warning" size="" class="p-confirmdialog-icon" />
-    </template>
-  </ConfirmDialog>
+  <!-- 全站通用确认框（MessageBox），固定宽度 + 自动换行规范见组件 -->
+  <AppConfirmDialog v-if="!isPrintOnlyMode" />
   <!-- 销售业务的确认框（group = sales），样式与内容结构见组件 -->
   <SalesConfirmDialog v-if="!isPrintOnlyMode" />
   <FbCommandPalette v-if="!isPrintOnlyMode" v-model:visible="isPaletteOpen" />

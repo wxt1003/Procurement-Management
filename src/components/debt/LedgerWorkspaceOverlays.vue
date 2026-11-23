@@ -25,7 +25,10 @@ const {
   txModalVisible,
   txSaving,
   txConflict,
+  pendingTxCommand,
   reloadConflictedTx,
+  retryPendingTxCommand,
+  discardPendingTxCommand,
   txModalMode,
   txModalLedger,
   editingTx,
@@ -76,12 +79,14 @@ const {
     @created="onQuickLedgerCreated"
   />
   <DebtTxFormModal :visible="txModalVisible" :mode="txModalMode" :ledger="txModalLedger"
-                   :saving="txSaving" :conflict="txConflict"
+                   :saving="txSaving" :conflict="txConflict" :pending-command="pendingTxCommand"
                    :editing-tx="editingTx" :reset-key="txModalResetKey"
                    :payment-prefill="paymentPrefill"
                    :active-reminder-key="activePaymentReminder?.syncKey ?? null"
                    @save="onSaveTx" @close="closeTxModal"
                    @reload-conflict="reloadConflictedTx"
+                   @retry-pending="retryPendingTxCommand"
+                   @discard-pending="discardPendingTxCommand"
                    @open-deposit-picker="handleOpenDepositPicker" />
   <DepositPickerDialog
     show-balance

@@ -1846,7 +1846,7 @@ export interface SalesStats {
  * 销售出库单过账时按「商品 + 数量合计」对上就划掉；满天数没划掉的出横幅，看过可以忽略
  */
 export type DirectTrackStatus = 'OPEN' | 'MATCHED' | 'IGNORED' | 'VOID'
-export type DirectTrackTab = 'due' | 'open' | 'done'
+export type DirectTrackTab = 'due' | 'open' | 'matched' | 'ignored'
 export interface DirectTrackRow {
   id: number
   code: string
@@ -1873,6 +1873,9 @@ export interface DirectTrackPool {
   rows: DirectTrackRow[]
   counts: Record<DirectTrackTab, number>
   trackDays: number
+  total: number
+  page: number
+  pageSize: number
 }
 
 /** 开单时按编号搜到的 (编号 × 色号)。零结存也返回，但界面要标出来 */
@@ -2160,6 +2163,8 @@ export interface DebtTransaction {
   createdAt?: string
   /** 减免原因（只有减免有，固定选项） */
   writeOffReason?: string
+  /** 记收款时一并创建的减免所关联的收款流水 ID */
+  linkedPaymentId?: number
   /** 退货冲减对不上销售退货单、或减免超过审核金额，等「复核地址账本」的人放行 */
   needsReview?: boolean
   reviewVersion?: string

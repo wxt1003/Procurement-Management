@@ -118,6 +118,7 @@ export const CREATE_DEBT_TRANSACTIONS_TABLE_SQL = `
       reviewed_by TEXT   NOT NULL DEFAULT '',
       review_note TEXT   NOT NULL DEFAULT '',
       write_off_reason TEXT NOT NULL DEFAULT '',
+      linked_payment_id INTEGER,
       FOREIGN KEY (ledger_id) REFERENCES debt_ledgers(id) ON DELETE CASCADE,
       FOREIGN KEY (deposit_id) REFERENCES deposit_records(id),
       CHECK (type IN ('DEBT', 'PAYMENT', 'WRITE_OFF')),
@@ -739,6 +740,8 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       -- 忽略 / 作废的人和时间
       closed_by        INTEGER NOT NULL DEFAULT 0,
       closed_at        TEXT    NOT NULL DEFAULT '',
+      -- 不再提示（彻底隐藏）的时间；非空后不再显示在「已忽略」页签，也不可恢复
+      dismissed_at     TEXT    NOT NULL DEFAULT '',
       CHECK (qty > 0),
       CHECK (status IN ('OPEN', 'MATCHED', 'IGNORED', 'VOID'))
     );
@@ -1399,6 +1402,10 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'goods_merges', column: 'supplier_name', definition: "TEXT NOT NULL DEFAULT ''" },
   // 分批提货防重挂旧运费试算（2026-11-20）：已被更新分摊顶掉且未挂单的行退出待挂单池
   { table: 'freight_allocation_lines', column: 'superseded', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  // 调货开单追踪「不再提示」：彻底隐藏已忽略记录，不再展示且不可恢复
+  { table: 'direct_track_pool', column: 'dismissed_at', definition: "TEXT NOT NULL DEFAULT ''" },
+  // 记收款时一并减免的关联收款 ID：撤销收款时同步撤销附带减免，更正时保护余额口径
+  { table: 'debt_transactions', column: 'linked_payment_id', definition: 'INTEGER' },
 ]
 
 export const COLUMN_MIGRATIONS: ColumnMigration[] = [...AUTH_COLUMN_MIGRATIONS, ...BUSINESS_COLUMN_MIGRATIONS]
@@ -1488,6 +1495,7 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
       WHERE deposit_id IS NOT NULL AND COALESCE(deleted_at, '') = '';
     CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_transactions_source ON debt_transactions(source_type, source_key) WHERE source_type <> '' AND source_key <> '';
     CREATE INDEX IF NOT EXISTS idx_debt_receipt_review_key ON debt_transactions(receipt_review_key) WHERE receipt_review_key <> '' AND deleted_at = '';
+    CREATE INDEX IF NOT EXISTS idx_debt_transactions_linked_payment ON debt_transactions(linked_payment_id) WHERE linked_payment_id IS NOT NULL AND COALESCE(deleted_at, '') = '';
     CREATE INDEX IF NOT EXISTS idx_quotes_quote_no ON quotes(quote_no);
     CREATE INDEX IF NOT EXISTS idx_quotes_status_date ON quotes(status, quote_date DESC, id DESC);
     DROP INDEX IF EXISTS idx_quotes_customer_id;
@@ -1551,6 +1559,8 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
     -- 台账默认「只看有结存的」——3161 个商品档案里仅 344 个有过进货记录，
     -- 全量展示打开就是三千行零
     CREATE INDEX IF NOT EXISTS idx_stock_balances_nonzero ON stock_balances(goods_id) WHERE qty <> 0;
+    CREATE INDEX IF NOT EXISTS idx_direct_track_matched ON direct_track_pool(status, warehouse_id, matched_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_direct_track_closed ON direct_track_pool(status, warehouse_id, closed_at DESC, id DESC);
 
 `
 

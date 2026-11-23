@@ -18,6 +18,7 @@ import {
   createPurchase,
   createSalesOrder,
   createSalesReturn,
+  dismissTrack,
   getDefaultWarehouseId,
   getSalesStats,
   getTrackPool,
@@ -91,10 +92,13 @@ try {
   const split = sell([{ goodsId: tileA.id, qty: 30, colorCode: 'DF' }, { goodsId: tileA.id, qty: 30, colorCode: 'X9' }])
   open = getTrackPool(database, { tab: 'open' })
   assert.deepEqual(open.rows.map(row => row.code), ['K6012'], '48006 合计 60 对上，划掉')
-  const done = getTrackPool(database, { tab: 'done' })
-  assert.equal(done.rows.length, 1)
-  assert.equal(done.rows[0].status, 'MATCHED')
-  assert.equal(done.rows[0].matchedOrderNo, split.orderNo, '记下是被哪张单划掉的')
+  const matched = getTrackPool(database, { tab: 'matched' })
+  assert.equal(matched.rows.length, 1)
+  assert.equal(matched.total, 1)
+  assert.equal(matched.counts.matched, 1)
+  assert.equal(matched.counts.ignored, 0)
+  assert.equal(matched.rows[0].status, 'MATCHED')
+  assert.equal(matched.rows[0].matchedOrderNo, split.orderNo, '记下是被哪张单划掉的')
 
   /* ── 4. 退货单不划 ── */
   const ret = createSalesReturn(database, { date: today, ledgerId: ledger.id, lines: [{ goodsId: tileA.id, colorCode: 'DF', qty: 22 }] })
@@ -125,7 +129,8 @@ try {
   assert.equal(getSalesStats(database).trackOverdueCount, 0, '忽略了就不再提醒')
   expectError(() => ignoreTrack(database, dueId, 1), '不在追踪中')
   sell([{ goodsId: tileB.id, qty: 22 }])
-  assert.equal(getTrackPool(database, { tab: 'done' }).rows.find(row => row.id === dueId)?.status, 'IGNORED', '忽略的不再参与匹配')
+  assert.equal(getTrackPool(database, { tab: 'ignored' }).rows.find(row => row.id === dueId)?.status, 'IGNORED', '忽略的不再参与匹配')
+  assert.equal(getTrackPool(database, { tab: 'matched' }).rows.find(row => row.id === dueId), undefined, '已忽略不混进已开单页签')
   restoreTrack(database, dueId)
   assert.equal(getSalesStats(database).trackOverdueCount, 1, '恢复后照常提醒')
   expectError(() => restoreTrack(database, dueId), '只有忽略过的')
@@ -146,6 +151,49 @@ try {
   const status = database.prepare('SELECT status FROM direct_track_pool WHERE inbound_item_id = ?').get(order3.items![0].id) as { status: string }
   assert.equal(status.status, 'VOID', '货没进来，作废')
   assert.equal(getTrackPool(database, { tab: 'open' }).rows.length, 1)
+
+  /* ── 9. 已开单 / 已忽略分页 ── */
+  const matchedPage1 = getTrackPool(database, { tab: 'matched', page: 1, pageSize: 1 })
+  assert.equal(matchedPage1.total, 2, '此时已有 2 条已开单记录')
+  assert.equal(matchedPage1.rows.length, 1)
+  assert.equal(matchedPage1.page, 1)
+  assert.equal(matchedPage1.pageSize, 1)
+  const matchedPage2 = getTrackPool(database, { tab: 'matched', page: 2, pageSize: 1 })
+  assert.equal(matchedPage2.rows.length, 1)
+  assert.notEqual(matchedPage2.rows[0].id, matchedPage1.rows[0].id, '第二页应返回不同记录')
+  const matchedClamped = getTrackPool(database, { tab: 'matched', page: 99, pageSize: 1 })
+  assert.equal(matchedClamped.page, 2, '页码超出总页数时自动回落到最后一页')
+  assert.equal(matchedClamped.rows[0].id, matchedPage2.rows[0].id)
+
+  const extraA = record(tileA, 11, { date: '2026-10-29' })
+  const extraB = record(tileB, 13, { date: '2026-10-29' })
+  approveInbound(database, {
+    warehouseId,
+    lines: [
+      { recordId: extraA.id, receivedQty: 11, track: true },
+      { recordId: extraB.id, receivedQty: 13, track: true },
+    ],
+  }, 1)
+  const toIgnore = getTrackPool(database, { tab: 'open' }).rows.filter(r => r.qty === 11 || r.qty === 13)
+  for (const r of toIgnore) ignoreTrack(database, r.id, 1)
+  const ignoredPage1 = getTrackPool(database, { tab: 'ignored', page: 1, pageSize: 1 })
+  assert.equal(ignoredPage1.total, 2)
+  assert.equal(ignoredPage1.rows.length, 1)
+  const ignoredPage2 = getTrackPool(database, { tab: 'ignored', page: 2, pageSize: 1 })
+  assert.equal(ignoredPage2.rows.length, 1)
+  assert.notEqual(ignoredPage2.rows[0].id, ignoredPage1.rows[0].id)
+
+  /* ── 10. 已忽略：不再提示（彻底隐藏） ── */
+  const openRowId = getTrackPool(database, { tab: 'open' }).rows[0].id
+  expectError(() => dismissTrack(database, openRowId), '只有已忽略的记录')
+  const dismissId = ignoredPage1.rows[0].id
+  dismissTrack(database, dismissId)
+  const afterDismiss = getTrackPool(database, { tab: 'ignored', page: 1, pageSize: 25 })
+  assert.equal(afterDismiss.total, 1, '彻底隐藏后不再出现在已忽略列表中')
+  assert.equal(afterDismiss.counts.ignored, 1)
+  assert.equal(afterDismiss.rows.find(row => row.id === dismissId), undefined)
+  expectError(() => dismissTrack(database, dismissId), '已经隐藏')
+  expectError(() => restoreTrack(database, dismissId), '已彻底隐藏')
 
   console.log('✅ 调货开单追踪测试通过')
 } finally {

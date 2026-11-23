@@ -19,6 +19,7 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import Popover from 'primevue/popover'
 import { useToast } from 'primevue/usetoast'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
+import { sumMoney } from '../../utils/money'
 import type { AccountPaymentReminder, AccountPaymentLedgerMatch, PendingDebtReview } from '../../types'
 
 const {
@@ -50,7 +51,7 @@ const deleteList = computed(() => reminders.value.filter(r => r.action === 'DELE
 /** 待复核（只有复核权限的人拿得到）和流水待办一起计数：都是要有人去处理的账 */
 const totalCount = computed(() => reminders.value.length + pendingReviews.value.length)
 const hasDelete = computed(() => deleteList.value.length > 0 || pendingReviews.value.length > 0)
-const totalAmount = computed(() => reminders.value.reduce((sum, r) => sum + (r.amount || 0), 0))
+const totalAmount = computed(() => sumMoney(reminders.value.map(r => r.amount || 0)))
 /** 角标超过 99 就收成 99+，免得把圆形撑成长条 */
 const badgeText = computed(() => (totalCount.value > 99 ? '99+' : String(totalCount.value)))
 /** 按钮只剩图标+角标，文字说明全靠 tooltip / aria-label 兜住 */
@@ -231,13 +232,20 @@ onBeforeUnmount(() => {
                   <span class="lrt-addr" :title="reminder.ledgerAddress">{{ reminder.ledgerAddress }}</span>
                   <span class="lrt-amt">¥{{ formatMoney(reminder.amount) }}</span>
                 </div>
-                <details v-if="reminder.ledgerMatches?.length">
-                  <summary>关联已有收款（{{ reminder.ledgerMatches.length }}）</summary>
-                  <div v-for="match in reminder.ledgerMatches" :key="match.transactionId" class="lrt-match">
-                    <span>{{ match.ledgerAddress }} · {{ match.date }} · ¥{{ formatMoney(match.amount) }}<template v-if="match.paymentMethod"> · {{ match.paymentMethod }}</template> · #{{ match.transactionId }}
-                      <template v-if="match.remark"> · {{ match.remark }}</template></span>
-                    <button v-if="canEditAccount" type="button" class="lrt-act is-ghost" :disabled="Boolean(reminderBusyKey)"
-                            @click="handleLink(reminder, match)">{{ match.previousLink ? '核对这笔' : '关联这笔' }}</button>
+                <details v-if="reminder.ledgerMatches?.length" class="lrt-matches">
+                  <summary class="lrt-matches-head">
+                    <FluentIcon name="chevron-right" :size="12" class="lrt-matches-arrow" />
+                    <span>关联已有收款（{{ reminder.ledgerMatches.length }}）</span>
+                  </summary>
+                  <div class="lrt-matches-list">
+                    <div v-for="match in reminder.ledgerMatches" :key="match.transactionId" class="lrt-match">
+                      <span
+                        :title="`${match.ledgerAddress} · ${match.date} · ¥${formatMoney(match.amount)}${match.paymentMethod ? ` · ${match.paymentMethod}` : ''} · #${match.transactionId}${match.remark ? ` · ${match.remark}` : ''}`"
+                      >{{ match.ledgerAddress }} · {{ match.date }} · ¥{{ formatMoney(match.amount) }}<template v-if="match.paymentMethod"> · {{ match.paymentMethod }}</template> · #{{ match.transactionId }}
+                        <template v-if="match.remark"> · {{ match.remark }}</template></span>
+                      <button v-if="canEditAccount" type="button" class="lrt-act is-ghost" :disabled="Boolean(reminderBusyKey)"
+                              @click="handleLink(reminder, match)">{{ match.previousLink ? '核对这笔' : '关联这笔' }}</button>
+                    </div>
                   </div>
                 </details>
                 <div class="lrt-row-bottom">
@@ -625,6 +633,65 @@ onBeforeUnmount(() => {
 .lrt-act:disabled { opacity: 0.55; cursor: default; }
 
 /* 账本里疑似已有的那笔 —— 证据行，压在地址和动作之间 */
+.lrt-matches {
+  margin: 2px 0;
+}
+
+.lrt-matches-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border-radius: var(--fui-radius-md);
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  color: var(--fui-brand);
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
+}
+
+.lrt-matches-head::-webkit-details-marker {
+  display: none;
+}
+
+.lrt-matches-head:hover {
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand-hover);
+}
+
+.lrt-matches-head:active {
+  background: var(--fui-brand-subtle-hover);
+  transform: scale(0.98);
+}
+
+.lrt-matches-head:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
+}
+
+.lrt-matches-arrow {
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.lrt-matches[open] .lrt-matches-arrow {
+  transform: rotate(90deg);
+}
+
+.lrt-matches-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--fui-stroke-subtle);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2);
+}
+
 .lrt-match {
   display: flex;
   align-items: center;
@@ -636,6 +703,7 @@ onBeforeUnmount(() => {
 }
 
 .lrt-match span {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -703,6 +771,10 @@ onBeforeUnmount(() => {
   .lrt-trigger.is-popping .lrt-badge,
   .lrt-spin {
     animation: none;
+  }
+  .lrt-matches-head,
+  .lrt-matches-arrow {
+    transition: none;
   }
 }
 </style>

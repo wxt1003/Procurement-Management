@@ -189,7 +189,7 @@ try {
     FROM debt_transactions WHERE ledger_id = ? AND deleted_at = ''
   `, ledger2).n)
   const count2 = () => Number(one("SELECT COUNT(*) AS n FROM debt_transactions WHERE ledger_id = ? AND deleted_at = ''", ledger2).n)
-  createDebtTransaction(db, { ledgerId: ledger2, type: 'DEBT', amount: 1877.4, date: '2026-09-01', orderNo: 'XSCKD-20260901-0001' })
+  createDebtTransaction(db, { ledgerId: ledger2, type: 'DEBT', amount: 1877.4, date: '2026-09-01', orderNo: '[运费]' })
   const pay = { ledgerId: ledger2, type: 'PAYMENT' as const, amount: 1870, date: '2026-09-02', method: '微信', remark: '张女士' }
   const both = createDebtTransaction(db, { ...pay, writeOff: { amount: 7.4, reason: '抹零' } })
   assert.equal(both.type, 'PAYMENT')
@@ -203,7 +203,7 @@ try {
   assert.equal(owed2(), 0, '收款加减免，账本清零')
   assert.equal(txOf2(both.writeOff!.id).balance, 0, '减免排在收款后面，余额按顺序算')
 
-  createDebtTransaction(db, { ledgerId: ledger2, type: 'DEBT', amount: 500, date: '2026-09-03', orderNo: 'XSCKD-20260903-0001' })
+  createDebtTransaction(db, { ledgerId: ledger2, type: 'DEBT', amount: 500, date: '2026-09-03', orderNo: '[搬运费]' })
   const before2 = count2()
   // 减免超过收款后还欠的：整笔不存，收款也不存
   assert.throws(() => createDebtTransaction(db, { ...pay, amount: 400, date: '2026-09-04', writeOff: { amount: 100.01, reason: '抹零' } }), /减免不能超过账本还欠的 ¥100\.00/)

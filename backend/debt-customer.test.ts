@@ -99,8 +99,8 @@ try {
 
   /* ── 6. 列表上的「最近欠款」= 最近一笔欠款流水的日期（收款不算） ── */
   const ledgerId = first.ledger!.id
-  createDebtTransaction(database, { ledgerId, type: 'DEBT', amount: 100, date: '2026-09-01', orderNo: 'XSCKD-T-1' })
-  createDebtTransaction(database, { ledgerId, type: 'DEBT', amount: 50, date: '2026-09-20', orderNo: 'XSCKD-T-2' })
+  createDebtTransaction(database, { ledgerId, type: 'DEBT', amount: 100, date: '2026-09-01', orderNo: '[运费]' })
+  createDebtTransaction(database, { ledgerId, type: 'DEBT', amount: 50, date: '2026-09-20', orderNo: '[搬运费]' })
   createDebtTransaction(database, { ledgerId, type: 'PAYMENT', amount: 30, date: '2026-09-28' })
   const listed = getDebtCustomers(database).find(c => c.id === first.customer.id)
   assert.equal(listed?.debtSince, '2026-09-01', '首次欠款不变（账龄的起点）')

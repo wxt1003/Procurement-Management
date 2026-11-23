@@ -7,6 +7,9 @@ import { customerTypeIcon, ledgerStatusLabel } from '../../domain/ledgerPresenta
 const {
   inlineLedger,
   inlineTx,
+  inlineTxLoading,
+  inlineTxError,
+  inlineTxLoadedLedgerId,
   inlineAccDebt,
   inlineAccPaid,
   inlineAccWriteOff,
@@ -17,14 +20,22 @@ const {
 } = useLedgerWorkspace()
 
 /**
- * 账本余额归零、没有待审核的退货冲减、收款也都记进了每日流水（或已忽略），才能归档；
+ * 账本余额归零、流水已加载成功、没有待审核的退货冲减、收款也都记进了每日流水（或已忽略），才能归档；
  * 后端同样会拦。归档不要额外权限
  */
+const txReady = computed(() =>
+  !inlineTxLoading.value
+  && !inlineTxError.value
+  && inlineLedger.value != null
+  && inlineTxLoadedLedgerId.value === inlineLedger.value.id,
+)
 const pendingReviewCount = computed(() => inlineTx.value.filter(tx => tx.needsReview).length)
 const missingAccountCount = computed(() => inlineTx.value.filter(tx => tx.missingAccountEntry).length)
 const settled = computed(() => isSettledAmount(inlineLedger.value?.total ?? 0))
-const canArchive = computed(() => settled.value && pendingReviewCount.value === 0 && missingAccountCount.value === 0)
+const canArchive = computed(() => txReady.value && settled.value && pendingReviewCount.value === 0 && missingAccountCount.value === 0)
 const archiveTitle = computed(() => {
+  if (inlineTxLoading.value) return '正在加载账本流水，请稍候'
+  if (inlineTxError.value || !txReady.value) return '账本流水未加载成功，刷新后才可归档'
   if (!settled.value) return '账本余额归零后才可归档'
   if (pendingReviewCount.value) return `还有 ${pendingReviewCount.value} 笔待审核的流水，审核完才能归档`
   if (missingAccountCount.value) return `还有 ${missingAccountCount.value} 笔收款在每日流水里没有记录，请先在每日流水补记或忽略`

@@ -68,22 +68,23 @@ try {
   assertBlocked(db, '流水方式', '每日流水 1 条')
 
   // 2. 定金记录（deposit_records）
-  addPaymentMethod(db, '定金方式')
+  assert.throws(() => addPaymentMethod(db!, '定金微信'), /不是付款方式/)
+  addPaymentMethod(db, '预收方式')
   const deposit = createDepositRecord(db, {
     date: '2026-09-02',
     orderNo: 'DJ-001',
     depositAmount: 500,
-    paymentMethod: '定金方式',
+    paymentMethod: '预收方式',
     address: '测试地址',
   }) as { id: number, version: number }
-  assertBlocked(db, '定金方式', '定金记录 1 条')
+  assertBlocked(db, '预收方式', '定金记录 1 条')
 
   // 2b. 软删除的记录一样算数：它还躺在库里，对账和审计仍会读到这个名字
   deleteDepositRecord(db, deposit.id, deposit.version)
-  const depositUsage = getPaymentMethodUsage(db, '定金方式')
+  const depositUsage = getPaymentMethodUsage(db, '预收方式')
   assert.equal(depositUsage.inUse, true, '软删除的定金仍然锁住付款方式')
   assert.ok(depositUsage.summary.includes('含已删除 1 条'), `摘要要标出已删除，实际是：${depositUsage.summary}`)
-  assertBlocked(db, '定金方式', '含已删除 1 条')
+  assertBlocked(db, '预收方式', '含已删除 1 条')
 
   // 3. 欠款流水（debt_transactions）
   addPaymentMethod(db, '欠款方式')
@@ -99,7 +100,7 @@ try {
     type: 'DEBT',
     amount: 2000,
     date: '2026-09-03',
-    orderNo: 'QK-001',
+    orderNo: '[运费]',
   })
   const payment = createDebtTransaction(db, {
     ledgerId: ledger.id,

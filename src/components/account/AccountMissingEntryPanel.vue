@@ -6,7 +6,7 @@
  * 每行写清地址、金额、日期、收款方式，动作贴在对应行上：去补记 / 忽略；
  * 已忽略的收在最底下，可以恢复。
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import Popover from 'primevue/popover'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
 import type { DebtReceiptAccountMatch, MissingAccountEntry } from '../../types'
@@ -54,15 +54,28 @@ watch(missingPanelOpenRequest, () => {
   }, 0)
 })
 
+function closePopover() {
+  if (openTimer) {
+    clearTimeout(openTimer)
+    openTimer = null
+  }
+  popover.value?.hide()
+}
+
 /** 去补记会切日期、加行，先收起浮层 */
 function handleRecord(item: MissingAccountEntry, match?: DebtReceiptAccountMatch) {
-  popover.value?.hide()
+  closePopover()
   void recordMissingEntry(item, match)
 }
 
-onBeforeUnmount(() => {
-  if (openTimer) clearTimeout(openTimer)
-})
+/** 跳转地址账本前先收起浮层：AccountView 受 KeepAlive 缓存，Teleport 出去的 Popover 不会随切页卸载 */
+function handleOpenLedger(navigate: (e?: MouseEvent) => Promise<unknown>, event: MouseEvent) {
+  closePopover()
+  void navigate(event)
+}
+
+onDeactivated(closePopover)
+onBeforeUnmount(closePopover)
 </script>
 
 <template>
@@ -134,8 +147,14 @@ onBeforeUnmount(() => {
                   :disabled="Boolean(missingEntryBusyId)"
                   @click="handleRecord(item)"
                 >{{ item.account ? '去核对' : '去补记' }}</button>
-                <RouterLink v-if="item.account" class="ame-act is-ghost"
-                            :to="{ path: '/debt/ledger', query: { focus: item.ledgerId, tx: item.transactionId } }">查看账本</RouterLink>
+                <RouterLink
+                  v-if="item.account"
+                  v-slot="{ href, navigate }"
+                  custom
+                  :to="{ path: '/debt/ledger', query: { focus: item.ledgerId, tx: item.transactionId } }"
+                >
+                  <a :href="href" class="ame-act is-ghost" @click="handleOpenLedger(navigate, $event)">查看账本</a>
+                </RouterLink>
               </template>
             </div>
           </article>
@@ -337,6 +356,9 @@ onBeforeUnmount(() => {
 }
 
 .ame-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
   height: 24px;
   padding: 0 10px;
@@ -348,6 +370,7 @@ onBeforeUnmount(() => {
   font-size: var(--fui-fs-sm);
   font-weight: 600;
   line-height: 1;
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
 }

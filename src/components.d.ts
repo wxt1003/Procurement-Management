@@ -34,6 +34,7 @@ declare module 'vue' {
     AnalyticsPurchase: typeof import('./components/analytics/AnalyticsPurchase.vue')['default']
     AnalyticsSales: typeof import('./components/analytics/AnalyticsSales.vue')['default']
     AnalyticsStock: typeof import('./components/analytics/AnalyticsStock.vue')['default']
+    AppConfirmDialog: typeof import('./components/common/AppConfirmDialog.vue')['default']
     AppSidebar: typeof import('./components/layout/AppSidebar.vue')['default']
     AppTopBar: typeof import('./components/layout/AppTopBar.vue')['default']
     AttendanceSalaryPanel: typeof import('./components/attendance/AttendanceSalaryPanel.vue')['default']

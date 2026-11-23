@@ -1,0 +1,1765 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方向 A · ERPNext v15 经典双栏工作台 — 销售业务</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════════
+   方向 A · ERPNext v15 经典双栏工作台（Faceted Sidebar + Single List Sheet）
+   设计语言：Frappe Espresso 中性灰阶、1px 极细描边、零副标题、零冗余警告横幅
+   核心改动：将异常队列、状态与付款切片、日期快捷与月度经营收敛至左侧 224px 侧栏，
+             右侧成为一块纯粹、呼吸感充足的单张白纸数据台账。
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root {
+  --bg-canvas: #F7F7F8;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F3F3F4;
+  --bg-hover: #F5F5F6;
+  --bg-active: #EDEDEF;
+
+  --border: #E8E8EA;
+  --border-strong: #D4D4D8;
+  --border-row: #F1F1F3;
+
+  --ink-1: #171717;
+  --ink-2: #4A4A4F;
+  --ink-3: #6E6E76;
+  --ink-4: #9E9EA6;
+
+  --primary: #171717;
+  --primary-hover: #2E2E32;
+  --accent: #0F6CBD;
+  --accent-bg: #EDF5FD;
+  --accent-border: #C5DFF8;
+
+  --green-fg: #166534;
+  --green-bg: #EAF7EE;
+  --green-dot: #16A34A;
+
+  --blue-fg: #0958B0;
+  --blue-bg: #EBF4FF;
+  --blue-dot: #2563EB;
+
+  --amber-fg: #92400E;
+  --amber-bg: #FEF6E4;
+  --amber-border: #F5DC9F;
+  --amber-dot: #D97706;
+
+  --red-fg: #B91C1C;
+  --red-bg: #FEF0F0;
+  --red-border: #FBCACA;
+  --red-dot: #DC2626;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 9999px;
+
+  --shadow-pop: 0 6px 20px rgba(0, 0, 0, .08), 0 0 1px rgba(0, 0, 0, .12);
+  --font-sans: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg-canvas);
+  color: var(--ink-1);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* ── App Shell (AIO DataCenter 精简宿主框，可一键收起) ── */
+.app-shell {
+  display: flex;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+}
+.app-nav {
+  width: 204px;
+  flex-shrink: 0;
+  background: #FBFBFB;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 12px 10px;
+  transition: width .18s ease, padding .18s ease, opacity .15s ease;
+}
+.app-shell.is-shell-hidden .app-nav {
+  width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-right: none;
+  opacity: 0;
+  overflow: hidden;
+}
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 14px;
+}
+.brand-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--ink-1);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+.brand-name { font-size: 13px; font-weight: 600; color: var(--ink-1); letter-spacing: -.01em; }
+.nav-group { margin-top: 12px; }
+.nav-group:first-of-type { margin-top: 2px; }
+.nav-group-label {
+  padding: 0 8px 5px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-4);
+}
+.nav-item {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+  transition: background .1s ease, color .1s ease;
+}
+.nav-item:hover { background: var(--bg-hover); color: var(--ink-1); }
+.nav-item.is-active { background: var(--bg-active); color: var(--ink-1); font-weight: 500; }
+.nav-item svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.6; opacity: .75; flex-shrink: 0; }
+.nav-item.is-active svg { opacity: 1; }
+.nav-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.live-pill { display: inline-flex; align-items: center; gap: 5px; }
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green-dot); }
+
+/* ── Main Column ── */
+.app-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+/* ── Topbar (38px 极简窗栏) ── */
+.topbar {
+  height: 40px;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.topbar-left { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-3); }
+.shell-toggle {
+  width: 26px; height: 26px;
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  background: transparent; color: var(--ink-3);
+  display: grid; place-items: center; cursor: pointer;
+}
+.shell-toggle:hover { background: var(--bg-hover); color: var(--ink-1); }
+.crumb-sep { color: var(--ink-4); }
+.crumb-cur { color: var(--ink-1); font-weight: 500; }
+.topbar-right { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); }
+.wh-chip {
+  height: 24px; padding: 0 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; color: var(--ink-2);
+}
+.wh-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3); }
+
+/* ── Page Header (ERPNext v15 Desk Page Head · 零副标题) ── */
+.page-head {
+  height: 52px;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.head-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.head-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-1);
+  letter-spacing: -.02em;
+  white-space: nowrap;
+}
+
+/* Segmented Doc Type Switcher */
+.seg-tabs {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-md);
+  gap: 2px;
+}
+.seg-tab {
+  height: 26px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background .12s ease, color .12s ease, box-shadow .12s ease;
+}
+.seg-tab:hover { color: var(--ink-1); }
+.seg-tab.is-active {
+  background: var(--bg-surface);
+  color: var(--ink-1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 0 1px rgba(0, 0, 0, .06);
+}
+.seg-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Buttons (Frappe Espresso Crisp Buttons) */
+.btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-1);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .1s ease, border-color .1s ease;
+}
+.btn:hover { background: var(--bg-hover); border-color: #BDBDC4; }
+.btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.7; }
+.btn-count {
+  min-width: 16px; height: 16px; padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--amber-bg); color: var(--amber-fg);
+  font-size: 11px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+/* Split Primary Button (Near-black ERPNext v15 signature) */
+.split-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+}
+.split-main {
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--primary);
+  border-right: 1px solid rgba(255, 255, 255, .18);
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  background: var(--primary);
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.split-main:hover { background: var(--primary-hover); }
+.split-caret {
+  width: 26px;
+  height: 30px;
+  border: 1px solid var(--primary);
+  border-left: none;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: var(--primary);
+  color: #FFFFFF;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.split-caret:hover { background: var(--primary-hover); }
+.split-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  width: 172px;
+  padding: 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  z-index: 60;
+  display: none;
+}
+.split-menu.is-open { display: block; }
+.menu-item {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-1);
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-item:hover { background: var(--bg-hover); }
+
+/* ── Workspace Body: Classic ERPNext Two-Column (Facet Sidebar + List Sheet) ── */
+.desk-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 16px;
+  padding: 16px 20px;
+  overflow: hidden;
+}
+
+/* Left Facet Sidebar (224px) */
+.facet-rail {
+  width: 224px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.facet-rail::-webkit-scrollbar { width: 4px; }
+.facet-rail::-webkit-scrollbar-thumb { background: #DDDDE0; border-radius: 4px; }
+
+.facet-sec { display: flex; flex-direction: column; gap: 2px; }
+.facet-title {
+  padding: 0 8px 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.facet-reset {
+  border: none; background: none; padding: 0;
+  font-size: 11.5px; color: var(--accent); cursor: pointer;
+}
+.facet-reset:hover { text-decoration: underline; }
+
+.facet-btn {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background .1s ease, color .1s ease;
+}
+.facet-btn:hover { background: var(--bg-active); color: var(--ink-1); }
+.facet-btn.is-active {
+  background: var(--bg-surface);
+  color: var(--ink-1);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .05), inset 0 0 0 1px var(--border);
+}
+.facet-btn-l { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.facet-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.facet-dot.is-neutral { background: #A1A1AA; }
+.facet-dot.is-green { background: var(--green-dot); }
+.facet-dot.is-blue { background: var(--blue-dot); }
+.facet-dot.is-amber { background: var(--amber-dot); }
+.facet-dot.is-red { background: var(--red-dot); }
+.facet-dot.is-hollow { background: transparent; border: 1.5px solid var(--ink-3); }
+
+.facet-num {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.facet-num.is-amber {
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+.facet-num.is-red {
+  background: var(--red-bg);
+  color: var(--red-fg);
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+
+/* Date pills inside sidebar */
+.date-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 2px 2px 0;
+}
+.date-pill {
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background .1s ease, border-color .1s ease, color .1s ease;
+}
+.date-pill:hover { background: var(--bg-active); color: var(--ink-1); }
+.date-pill.is-active {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+  color: var(--ink-1);
+  font-weight: 500;
+}
+.date-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 0 2px;
+}
+.date-inp {
+  width: 0; flex: 1; height: 26px; padding: 0 5px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg-surface); color: var(--ink-2);
+  font-size: 11px; outline: none;
+}
+.date-inp:focus { border-color: var(--ink-2); }
+
+/* Sidebar Monthly Ledger Summary */
+.month-ledger {
+  margin-top: auto;
+  padding: 12px 10px 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.month-ledger-hd {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.month-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  position: relative;
+}
+.month-k { color: var(--ink-3); }
+.month-k.has-tip {
+  border-bottom: 1px dotted #C4C4CC;
+  cursor: default;
+}
+.month-v {
+  font-weight: 600;
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+.month-v.is-muted { font-weight: 500; color: var(--ink-2); }
+.month-v.is-danger { color: var(--red-fg); }
+
+/* Right Main List Sheet */
+.list-sheet {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+/* Sheet Toolbar (44px, single unified bar inside card) */
+.sheet-bar {
+  min-height: 44px;
+  flex-shrink: 0;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.bar-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+.search-wrap {
+  position: relative;
+  width: 280px;
+  max-width: 100%;
+}
+.search-wrap svg {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  stroke: var(--ink-4);
+  fill: none;
+  stroke-width: 1.8;
+  pointer-events: none;
+}
+.search-input {
+  width: 100%;
+  height: 28px;
+  padding: 0 26px 0 28px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  color: var(--ink-1);
+  font-size: 12.5px;
+  outline: none;
+  transition: background .12s ease, border-color .12s ease;
+}
+.search-input::placeholder { color: var(--ink-3); }
+.search-input:focus {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+}
+.search-clear {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  display: none;
+  place-items: center;
+  font-size: 13px;
+}
+.search-clear.is-show { display: grid; }
+.search-clear:hover { background: var(--bg-active); color: var(--ink-1); }
+
+/* Active Filter Chip */
+.chip {
+  height: 26px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink-1);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.chip-k { color: var(--ink-3); }
+.chip-v { font-weight: 500; }
+.chip-x {
+  width: 16px; height: 16px;
+  border: none; border-radius: 3px;
+  background: transparent; color: var(--ink-3);
+  cursor: pointer; display: grid; place-items: center; font-size: 13px;
+}
+.chip-x:hover { background: var(--red-bg); color: var(--red-fg); }
+
+.bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.bar-count strong { color: var(--ink-1); font-weight: 600; }
+
+/* ── Table ── */
+.table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+table.frappe-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+table.frappe-table.is-out { min-width: 1120px; }
+table.frappe-table.is-return { min-width: 1240px; }
+
+table.frappe-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 36px;
+  padding: 0 12px;
+  background: #FAFAFB;
+  border-bottom: 1px solid var(--border);
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+table.frappe-table tbody td {
+  height: 42px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-row);
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+table.frappe-table tbody tr {
+  cursor: pointer;
+  transition: background .08s ease;
+}
+table.frappe-table tbody tr:hover { background: #FAFAFB; }
+table.frappe-table tbody tr.is-muted td { color: var(--ink-4); }
+table.frappe-table tbody tr.is-muted .cell-strong { color: var(--ink-3); font-weight: 400; }
+table.frappe-table tbody tr.is-draft td:first-child { box-shadow: inset 2px 0 0 #D4D4D8; }
+
+.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.cell-strong { font-weight: 500; color: var(--ink-1); }
+.cell-order-no { font-weight: 500; color: var(--ink-1); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.cell-draft-no { color: var(--ink-4); font-style: italic; font-weight: 400; }
+.cell-muted { color: var(--ink-3); }
+.cell-addr { margin-left: 7px; color: var(--ink-3); font-size: 12px; }
+.cell-back { color: var(--green-fg); font-weight: 500; }
+.cell-strike { text-decoration: line-through; color: var(--ink-4); }
+
+/* Walk-in micro tag */
+.walkin-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  margin-right: 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+  vertical-align: 1px;
+}
+
+/* Fee micro indicator */
+.fee-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: 1px;
+  cursor: help;
+}
+.deposit-dot {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 4px;
+  margin-left: 5px;
+  border-radius: 3px;
+  background: var(--blue-bg);
+  color: var(--blue-fg);
+  font-size: 10.5px;
+  font-weight: 500;
+  vertical-align: 1px;
+  cursor: help;
+}
+
+/* Frappe Espresso Status Pills */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pill::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.pill.is-posted { background: var(--green-bg); color: var(--green-fg); }
+.pill.is-draft { background: var(--bg-subtle); color: var(--ink-3); }
+.pill.is-draft::before { background: var(--ink-4); }
+.pill.is-danger { background: var(--red-bg); color: var(--red-fg); }
+.pill.is-void { background: var(--bg-subtle); color: var(--ink-4); text-decoration: line-through; }
+.pill.is-void::before { background: var(--ink-4); }
+
+/* Debt status (clean inline dot, calmer than status pill so two columns don't fight) */
+.debt-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.debt-tag::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.debt-tag.is-done { color: var(--green-fg); }
+.debt-tag.is-booked { color: var(--blue-fg); }
+.debt-tag.is-none { color: var(--ink-3); font-weight: 400; }
+.debt-tag.is-none::before { background: transparent; border: 1.5px solid var(--amber-dot); }
+.debt-tag.is-wrong { color: var(--red-fg); font-weight: 600; }
+
+/* ── Sticky Summary & Pagination Footer (零教程式说明) ── */
+.sheet-foot {
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 14px;
+  border-top: 1px solid var(--border);
+  background: #FAFAFB;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.sum-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.sum-item { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.sum-item strong { color: var(--ink-1); font-weight: 600; font-size: 13px; }
+.sum-item strong.is-back { color: var(--green-fg); }
+.sum-sep { width: 1px; height: 12px; background: var(--border-strong); }
+.sum-skip {
+  font-size: 11.5px;
+  color: var(--ink-4);
+  border-bottom: 1px dotted #C4C4CC;
+  cursor: help;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pager-btn {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.pager-btn:hover:not(:disabled) { border-color: var(--border-strong); color: var(--ink-1); }
+.pager-btn:disabled { opacity: .45; cursor: not-allowed; }
+.pager-btn.is-cur { background: var(--ink-1); border-color: var(--ink-1); color: #fff; font-weight: 500; }
+
+/* Empty state */
+.empty-box {
+  height: 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--ink-3);
+}
+.empty-title { font-size: 14px; font-weight: 600; color: var(--ink-1); }
+
+/* Floating Tooltip */
+.tip-pop {
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+  max-width: 280px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: #1B1B1E;
+  color: #F4F4F5;
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .2);
+  display: none;
+}
+.tip-pop.is-show { display: block; }
+.tip-row { display: flex; justify-content: space-between; gap: 16px; }
+.tip-muted { color: #A1A1AA; }
+
+/* Modal (调货开单追踪) */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, .28);
+  z-index: 120;
+  display: none;
+  place-items: center;
+}
+.modal-mask.is-open { display: grid; }
+.modal-card {
+  width: 560px;
+  max-width: calc(100vw - 32px);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .14);
+  overflow: hidden;
+}
+.modal-hd {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.modal-hd h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink-1); }
+.modal-close {
+  width: 26px; height: 26px; border: none; border-radius: var(--radius-sm);
+  background: transparent; color: var(--ink-3); cursor: pointer; font-size: 16px;
+}
+.modal-close:hover { background: var(--bg-hover); color: var(--ink-1); }
+.modal-body { padding: 12px 18px 18px; display: flex; flex-direction: column; gap: 8px; }
+.track-row {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.track-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.track-top { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.track-sub { font-size: 12px; color: var(--ink-3); }
+.track-tag {
+  font-size: 11px; font-weight: 600; padding: 1px 6px;
+  border-radius: var(--radius-pill); background: var(--amber-bg); color: var(--amber-fg);
+}
+.track-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+/* Toast */
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 250;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  background: #171717;
+  color: #fff;
+  font-size: 12.5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity .15s ease, transform .15s ease;
+}
+.toast.is-show { opacity: 1; transform: translateY(0); }
+
+@media (max-width: 1100px) {
+  .app-nav { display: none; }
+}
+@media (max-width: 820px) {
+  .desk-body { flex-direction: column; overflow-y: auto; }
+  .facet-rail { width: 100%; flex-direction: row; flex-wrap: wrap; overflow: visible; }
+}
+</style>
+</head>
+<body>
+<div class="app-shell" id="shell">
+  <!-- 宿主侧栏 -->
+  <aside class="app-nav" aria-label="主导航">
+    <div class="brand-row">
+      <div class="brand-mark">A</div>
+      <span class="brand-name">AIO DataCenter</span>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-label">工作台</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M4 19h16M7 16V9m5 7V5m5 11v-5"/></svg>数据分析</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>待办事项</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>客户报价</div>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-label">销售与采购</div>
+      <div class="nav-item is-active"><svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>销售业务</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 9h8M8 13h5"/></svg>进货管理</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>采购入库</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>库存管理</div>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-label">资金往来</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M3 10h18M3 14h18M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg>每日流水</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>地址账本</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>客户档案</div>
+    </div>
+    <div class="nav-foot">
+      <span class="live-pill"><span class="live-dot"></span>实时同步</span>
+      <span class="tnum">v2.8</span>
+    </div>
+  </aside>
+
+  <!-- 右侧主工作区 -->
+  <div class="app-main">
+    <!-- 顶部窗栏 -->
+    <div class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="shell-toggle" id="btn-toggle-shell" title="收起/展开主导航">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+        </button>
+        <span>销售与采购</span>
+        <span class="crumb-sep">/</span>
+        <span class="crumb-cur">销售业务</span>
+      </div>
+      <div class="topbar-right">
+        <span class="wh-chip"><span class="wh-dot"></span>渝北店 · 渝北标准仓</span>
+        <span class="tnum" style="color:var(--ink-3)">2026-11-22 星期日</span>
+      </div>
+    </div>
+
+    <!-- ERPNext v15 风格页头（零副标题） -->
+    <header class="page-head">
+      <div class="head-left">
+        <h1 class="head-title">销售业务</h1>
+        <div class="seg-tabs" role="tablist" aria-label="单据类型" id="doc-tabs"></div>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="btn" id="btn-track">
+          <svg viewBox="0 0 24 24"><path d="M3 12h18M15 6l6 6-6 6"/></svg>
+          <span>调货开单追踪</span>
+          <span class="btn-count tnum" id="track-badge">2</span>
+        </button>
+        <div class="split-btn" id="create-split">
+          <button type="button" class="split-main" id="btn-new-out">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+            <span>新建销售单</span>
+          </button>
+          <button type="button" class="split-caret" id="btn-split-caret" aria-label="更多新建">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="split-menu" id="create-menu">
+            <button type="button" class="menu-item" id="btn-new-return">新建销售退货单</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ERPNext 经典双栏：左筛选视图侧栏 + 右单张白纸台账 -->
+    <div class="desk-body">
+      <aside class="facet-rail" id="facet-rail" aria-label="视图与筛选"></aside>
+
+      <section class="list-sheet" aria-label="单据列表">
+        <div class="sheet-bar">
+          <div class="bar-left">
+            <div class="search-wrap">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <input type="text" class="search-input" id="search-input" placeholder="单号、客户、地址、电话或商品编号">
+              <button type="button" class="search-clear" id="search-clear" aria-label="清空">×</button>
+            </div>
+            <div id="active-chips" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"></div>
+          </div>
+          <div class="bar-right">
+            <span class="bar-count tnum" id="result-count"></span>
+          </div>
+        </div>
+
+        <div class="table-scroll" id="table-wrap"></div>
+
+        <footer class="sheet-foot" id="sheet-foot"></footer>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- Tooltip -->
+<div class="tip-pop" id="tip-pop"></div>
+
+<!-- 调货开单追踪弹窗 -->
+<div class="modal-mask" id="track-modal">
+  <div class="modal-card" role="dialog" aria-label="调货开单追踪">
+    <div class="modal-hd">
+      <h3>调货开单追踪</h3>
+      <button type="button" class="modal-close" id="track-close">×</button>
+    </div>
+    <div class="modal-body" id="track-body"></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+const TODAY = '2026-11-22';
+
+/* ═══ 真实业务数据集（瓷砖/建材门店 · 渝北标准仓） ═══ */
+const ORDERS = [
+  // 销售出库单（含红冲单）
+  { id: 101, docType: 'OUT', status: 'DRAFT', orderNo: '', date: '2026-11-22', isWalkIn: false, customerName: '段女士', recipient: '段女士', address: '御景悦来4期栖鹭4栋2单元7-3', recipientPhone: '13883475759', itemCount: 3, totalQty: 120, totalCents: 540000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'na', reversedById: 0, createdByName: '蔡蔡', costCents: 384000, goodsCodes: ['18563', '48006'] },
+  { id: 102, docType: 'OUT', status: 'DRAFT', orderNo: '', date: '2026-11-22', isWalkIn: true, customerName: '', recipient: '王师傅', address: '汽博中心旁临街门面', recipientPhone: '13983124408', itemCount: 1, totalQty: 18, totalCents: 75600, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'na', reversedById: 0, createdByName: '林小梅', costCents: 52200, goodsCodes: ['NT612D01'] },
+  { id: 103, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261122-0006', date: '2026-11-22', isWalkIn: false, customerName: '何老师', recipient: '何老师', address: '龙湖花千树2期1栋2单元702', recipientPhone: '13364025044', itemCount: 4, totalQty: 210, totalCents: 1286000, depositCents: 0, feeCents: 36000, fees: [{ name: '运费', amountCents: 16000 }, { name: '搬运费', amountCents: 20000 }], roundOffCents: 0, debtState: 'none', reversedById: 0, createdByName: '蔡蔡', costCents: 892000, goodsCodes: ['18563', '84300', '21568'] },
+  { id: 104, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261122-0005', date: '2026-11-22', isWalkIn: true, customerName: '', recipient: '陈工长', address: '中央公园鲁能城8栋14-2', recipientPhone: '18623019952', itemCount: 2, totalQty: 65, totalCents: 318000, depositCents: 0, feeCents: -2000, fees: [], roundOffCents: 2000, debtState: 'paid', paymentMethods: ['微信', '现金'], reversedById: 0, createdByName: '林小梅', costCents: 221000, goodsCodes: ['48200', 'SG1533'] },
+  { id: 105, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261122-0004', date: '2026-11-22', isWalkIn: false, customerName: '周志远装饰', recipient: '周志远', address: '照母山约克郡北郡3栋9-1', recipientPhone: '13508376610', itemCount: 5, totalQty: 340, totalCents: 1392000, depositCents: 500000, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'done', ledgerSettled: false, reversedById: 0, createdByName: '蔡蔡', costCents: 1315000, goodsCodes: ['126M05', 'NT612Y03', '18563'] },
+  { id: 106, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261122-0003', date: '2026-11-22', isWalkIn: false, customerName: '段女士', recipient: '段女士', address: '御景悦来4期栖鹭4栋2单元7-3', recipientPhone: '13883475759', itemCount: 2, totalQty: 86, totalCents: 387000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'done', ledgerSettled: true, reversedById: 0, createdByName: '系统管理员', costCents: 269000, goodsCodes: ['48006', '18563'] },
+  { id: 107, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261122-0002', date: '2026-11-22', isWalkIn: true, customerName: '', recipient: '', address: '', recipientPhone: '', itemCount: 1, totalQty: 12, totalCents: 45600, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'paid', paymentMethods: ['支付宝'], reversedById: 0, createdByName: '林小梅', costCents: 31200, goodsCodes: ['SG1533'] },
+  { id: 108, docType: 'OUT', status: 'VOID', orderNo: 'XSZF-20261122-0001', date: '2026-11-22', isWalkIn: false, customerName: '李明华', recipient: '李明华', address: '两江春城春玺苑2栋5-4', recipientPhone: '15823410089', itemCount: 2, totalQty: 40, totalCents: 168000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'na', reversedById: 0, createdByName: '蔡蔡', costCents: 0, goodsCodes: ['48006'] },
+  { id: 109, docType: 'REVERSAL', sourceDocType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261121-0008-R', sourceOrderNo: 'XSCKD-20261121-0008', reason: '开错编号或色号', date: '2026-11-21', isWalkIn: false, customerName: '何老师', recipient: '何老师', address: '人和凤麟苑1-15-5', recipientPhone: '13364025044', itemCount: 2, totalQty: 100, totalCents: 450000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'na', reversedById: 0, createdByName: '系统管理员', costCents: 0, goodsCodes: ['18563'] },
+  { id: 110, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261121-0008', date: '2026-11-21', isWalkIn: false, customerName: '何老师', recipient: '何老师', address: '人和凤麟苑1-15-5', recipientPhone: '13364025044', itemCount: 2, totalQty: 100, totalCents: 450000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'hanging', reversedById: 109, createdByName: '系统管理员', costCents: 310000, goodsCodes: ['18563'] },
+  { id: 111, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261121-0005', date: '2026-11-21', isWalkIn: false, customerName: '重庆铭筑工程', recipient: '刘经理', address: '礼嘉龙湖昱湖壹号6栋22-3', recipientPhone: '13908312277', itemCount: 6, totalQty: 420, totalCents: 2460000, depositCents: 0, feeCents: 30000, fees: [{ name: '配送费', amountCents: 30000 }], roundOffCents: 0, debtState: 'none', reversedById: 0, createdByName: '蔡蔡', costCents: 1712000, goodsCodes: ['NT612D01', '126M05'] },
+  { id: 112, docType: 'OUT', status: 'POSTED', orderNo: 'XSCKD-20261119-0011', date: '2026-11-19', isWalkIn: false, customerName: '张建国', recipient: '张建国', address: '照母山金科九曲河二期11栋', recipientPhone: '13752941154', itemCount: 3, totalQty: 160, totalCents: 928000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'done', ledgerSettled: false, reversedById: 0, createdByName: '林小梅', costCents: 641000, goodsCodes: ['21568', '48200'] },
+
+  // 销售退货单（含冲退货单的红冲单）
+  { id: 201, docType: 'RETURN', status: 'DRAFT', orderNo: '', date: '2026-11-22', isWalkIn: false, customerName: '段女士', recipient: '段女士', address: '御景悦来4期栖鹭4栋2单元7-3', recipientPhone: '13883475759', reason: '完工退货', returnSourceNos: ['XSCKD-20261122-0003'], itemCount: 1, totalQty: 8, totalCents: 36000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'na', reversedById: 0, createdByName: '蔡蔡', costCents: 24800, goodsCodes: ['18563'] },
+  { id: 202, docType: 'RETURN', status: 'POSTED', orderNo: 'XSTHD-20261122-0002', date: '2026-11-22', isWalkIn: false, customerName: '周志远装饰', recipient: '周志远', address: '照母山约克郡北郡3栋9-1', recipientPhone: '13508376610', reason: '多发', returnSourceNos: ['XSCKD-20261122-0004', 'XSCKD-20261119-0011'], itemCount: 2, totalQty: 24, totalCents: 132000, depositCents: 0, feeCents: -5000, fees: [{ name: '拆箱折旧', amountCents: -5000 }], roundOffCents: 0, debtState: 'none', reversedById: 0, createdByName: '蔡蔡', costCents: 91200, goodsCodes: ['126M05'] },
+  { id: 203, docType: 'RETURN', status: 'POSTED', orderNo: 'XSTHD-20261122-0001', date: '2026-11-22', isWalkIn: true, customerName: '', recipient: '陈工长', address: '中央公园鲁能城8栋14-2', recipientPhone: '18623019952', reason: '破损', returnSourceNos: ['XSCKD-20261122-0005'], itemCount: 1, totalQty: 5, totalCents: 24500, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'paid', paymentMethods: ['微信'], reversedById: 0, createdByName: '林小梅', costCents: 17000, goodsCodes: ['48200'] },
+  { id: 204, docType: 'RETURN', status: 'POSTED', orderNo: 'XSTHD-20261120-0003', date: '2026-11-20', isWalkIn: false, customerName: '张建国', recipient: '张建国', address: '照母山金科九曲河二期11栋', recipientPhone: '13752941154', reason: '色差', returnSourceNos: ['XSCKD-20261119-0011'], itemCount: 1, totalQty: 15, totalCents: 87000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'wrong', reversedById: 0, createdByName: '系统管理员', costCents: 60100, goodsCodes: ['21568'] },
+  { id: 205, docType: 'RETURN', status: 'POSTED', orderNo: 'XSTHD-20261118-0001', date: '2026-11-18', isWalkIn: false, customerName: '重庆铭筑工程', recipient: '刘经理', address: '礼嘉龙湖昱湖壹号6栋22-3', recipientPhone: '13908312277', reason: '完工退货', returnSourceNos: [], untracked: true, itemCount: 2, totalQty: 30, totalCents: 165000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'done', reversedById: 0, createdByName: '蔡蔡', costCents: 112000, goodsCodes: ['NT612D01'] },
+  { id: 206, docType: 'REVERSAL', sourceDocType: 'RETURN', status: 'POSTED', orderNo: 'XSTHD-20261118-0002-R', sourceOrderNo: 'XSTHD-20261118-0002', reason: '数量错误', date: '2026-11-18', isWalkIn: false, customerName: '何老师', recipient: '何老师', address: '人和凤麟苑1-15-5', recipientPhone: '13364025044', returnSourceNos: [], itemCount: 1, totalQty: 10, totalCents: 45000, depositCents: 0, feeCents: 0, fees: [], roundOffCents: 0, debtState: 'na', reversedById: 0, createdByName: '系统管理员', costCents: 0, goodsCodes: ['18563'] },
+];
+
+let TRACK_OVERDUE = [
+  { id: 1, transferNo: 'DH-20261117-003', customer: '重庆铭筑工程', address: '礼嘉龙湖昱湖壹号6栋22-3', code: 'NT612D01', color: '11', qty: 60, days: 5 },
+  { id: 2, transferNo: 'DH-20261118-007', customer: '段女士', address: '御景悦来4期栖鹭4栋2单元7-3', code: '18563', color: 'A2', qty: 32, days: 4 },
+];
+
+/* ═══ 状态管理（每页签独立记忆筛选，默认日期为「今天」） ═══ */
+const defaultFilter = () => ({ search: '', status: '', debt: '', untracked: false, dateKey: 'today', dateFrom: TODAY, dateTo: TODAY });
+const state = {
+  tab: 'out',
+  filters: { out: defaultFilter(), return: defaultFilter() },
+};
+
+const money = c => (Math.abs(c) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const yuan = c => `${c < 0 ? '−' : ''}¥${money(c)}`;
+const saleCents = o => o.totalCents + (o.depositCents || 0);
+const inTab = (o, t) => t === 'out'
+  ? (o.docType === 'OUT' || (o.docType === 'REVERSAL' && o.sourceDocType === 'OUT'))
+  : (o.docType === 'RETURN' || (o.docType === 'REVERSAL' && o.sourceDocType === 'RETURN'));
+const statusKey = o => o.status !== 'POSTED' ? o.status : (o.docType === 'REVERSAL' ? 'REVERSAL' : (o.reversedById > 0 ? 'REVERSED' : 'POSTED'));
+const isAttention = o => o.debtState === 'hanging' || o.debtState === 'wrong';
+
+function computeStats() {
+  const outPosted = ORDERS.filter(o => o.docType === 'OUT' && o.status === 'POSTED');
+  const outValid = outPosted.filter(o => !o.reversedById);
+  const outReversed = outPosted.filter(o => o.reversedById > 0);
+  const retValid = ORDERS.filter(o => o.docType === 'RETURN' && o.status === 'POSTED' && !o.reversedById);
+  const revAll = ORDERS.filter(o => o.docType === 'REVERSAL' && o.status === 'POSTED');
+
+  const monthSalesCents = outValid.reduce((s, o) => s + saleCents(o), 0);
+  const monthRefundCents = retValid.reduce((s, o) => s + o.totalCents, 0);
+  const salesNetGoods = outValid.reduce((s, o) => s + saleCents(o) - o.feeCents - (o.depositCents || 0), 0);
+  const retNetGoods = retValid.reduce((s, o) => s + o.totalCents - o.feeCents, 0);
+  const outCost = outValid.reduce((s, o) => s + o.costCents, 0);
+  const retCost = retValid.reduce((s, o) => s + o.costCents, 0);
+
+  return {
+    monthOutCount: outPosted.length,
+    monthOutReversedCount: outReversed.length,
+    monthReturnCount: retValid.length,
+    monthReversalCount: revAll.length,
+    monthTotalCount: outPosted.length + retValid.length + revAll.length,
+    monthSalesCents,
+    monthRefundCents,
+    monthGrossProfitCents: (salesNetGoods - retNetGoods) - (outCost - retCost),
+    outDraft: ORDERS.filter(o => o.docType === 'OUT' && o.status === 'DRAFT').length,
+    retDraft: ORDERS.filter(o => o.docType === 'RETURN' && o.status === 'DRAFT').length,
+    pendingOut: ORDERS.filter(o => o.docType === 'OUT' && o.status === 'POSTED' && !o.reversedById && o.debtState === 'none').length,
+    pendingRet: ORDERS.filter(o => o.docType === 'RETURN' && o.status === 'POSTED' && !o.reversedById && o.debtState === 'none').length,
+    attOut: ORDERS.filter(o => inTab(o, 'out') && isAttention(o)).length,
+    attRet: ORDERS.filter(o => inTab(o, 'return') && isAttention(o)).length,
+  };
+}
+
+function getFilteredOrders(tab = state.tab) {
+  const f = state.filters[tab];
+  const q = f.search.trim().toLowerCase();
+  const list = ORDERS.filter(o => {
+    if (!inTab(o, tab)) return false;
+    if (f.dateFrom && o.date < f.dateFrom) return false;
+    if (f.dateTo && o.date > f.dateTo) return false;
+    if (f.status && statusKey(o) !== f.status) return false;
+    if (f.debt) {
+      if (f.debt === 'attention' && !isAttention(o)) return false;
+      if (f.debt !== 'attention' && o.debtState !== f.debt) return false;
+    }
+    if (f.untracked && !o.untracked) return false;
+    if (q) {
+      const hay = [o.orderNo, o.customerName, o.recipient, o.address, o.recipientPhone, ...(o.goodsCodes || [])].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  // 固定排序：草稿置顶 → 日期新→旧 → 同天作废垫底 → 单号大→小
+  return list.sort((a, b) => {
+    const da = a.status === 'DRAFT' ? 0 : 1;
+    const db = b.status === 'DRAFT' ? 0 : 1;
+    if (da !== db) return da - db;
+    if (a.date !== b.date) return b.date.localeCompare(a.date);
+    const va = a.status === 'VOID' ? 1 : 0;
+    const vb = b.status === 'VOID' ? 1 : 0;
+    if (va !== vb) return va - vb;
+    return (b.orderNo || '').localeCompare(a.orderNo || '') || b.id - a.id;
+  });
+}
+
+function setDatePreset(key) {
+  const f = state.filters[state.tab];
+  f.dateKey = key;
+  if (key === 'today') { f.dateFrom = '2026-11-22'; f.dateTo = '2026-11-22'; }
+  else if (key === 'yesterday') { f.dateFrom = '2026-11-21'; f.dateTo = '2026-11-21'; }
+  else if (key === '7d') { f.dateFrom = '2026-11-16'; f.dateTo = '2026-11-22'; }
+  else if (key === 'month') { f.dateFrom = '2026-11-01'; f.dateTo = '2026-11-22'; }
+  else if (key === 'all') { f.dateFrom = ''; f.dateTo = ''; }
+  render();
+}
+
+function jumpQueue(tab, patch) {
+  state.tab = tab;
+  state.filters[tab] = { ...defaultFilter(), dateKey: 'all', dateFrom: '', dateTo: '', ...patch };
+  render();
+}
+
+function renderTabs(st) {
+  const tabs = [
+    { key: 'out', label: '销售出库单', count: st.outDraft },
+    { key: 'return', label: '销售退货单', count: st.retDraft },
+  ];
+  document.getElementById('doc-tabs').innerHTML = tabs.map(t => `
+    <button type="button" role="tab" class="seg-tab ${state.tab === t.key ? 'is-active' : ''}" data-tab="${t.key}">
+      <span>${t.label}</span>
+      ${t.count ? `<span class="seg-badge tnum">${t.count}</span>` : ''}
+    </button>
+  `).join('');
+  document.querySelectorAll('#doc-tabs .seg-tab').forEach(btn => {
+    btn.onclick = () => { state.tab = btn.dataset.tab; render(); };
+  });
+}
+
+function renderSidebar(st) {
+  const f = state.filters[state.tab];
+  const isOut = state.tab === 'out';
+  const pendingHere = isOut ? st.pendingOut : st.pendingRet;
+  const attTotal = st.attOut + st.attRet;
+  const draftHere = isOut ? st.outDraft : st.retDraft;
+
+  const isQueuePending = f.debt === 'none' && f.dateKey === 'all' && !f.status;
+  const isQueueAtt = f.debt === 'attention' && f.dateKey === 'all' && !f.status;
+  const isQueueDraft = f.status === 'DRAFT' && f.dateKey === 'all' && !f.debt;
+
+  const statusOpts = [
+    { v: 'DRAFT', label: '草稿', dot: 'is-neutral' },
+    { v: 'POSTED', label: '已过账', dot: 'is-green' },
+    { v: 'REVERSED', label: '已红冲', dot: 'is-red' },
+    { v: 'REVERSAL', label: '红冲单', dot: 'is-red' },
+    { v: 'VOID', label: '已作废', dot: 'is-neutral' },
+  ];
+  const debtOpts = isOut ? [
+    { v: 'paid', label: '已付清', dot: 'is-green' },
+    { v: 'done', label: '已记账', dot: 'is-blue' },
+    { v: 'none', label: '未记账', dot: 'is-hollow' },
+    { v: 'attention', label: '需人工处理', dot: 'is-red' },
+  ] : [
+    { v: 'paid', label: '已退款', dot: 'is-green' },
+    { v: 'done', label: '已冲减', dot: 'is-blue' },
+    { v: 'none', label: '未冲减', dot: 'is-hollow' },
+    { v: 'attention', label: '异常', dot: 'is-red' },
+  ];
+
+  const hasCustomFilter = f.status || f.debt || f.untracked || f.search || f.dateKey !== 'today';
+
+  document.getElementById('facet-rail').innerHTML = `
+    <div class="facet-sec">
+      <div class="facet-title">
+        <span>待处理队列</span>
+        ${hasCustomFilter ? `<button type="button" class="facet-reset" id="btn-reset-all">重置</button>` : ''}
+      </div>
+      <button type="button" class="facet-btn ${isQueuePending ? 'is-active' : ''}" id="q-pending">
+        <span class="facet-btn-l"><span class="facet-dot is-amber"></span>${isOut ? '未付款未记账' : '未退款未冲减'}</span>
+        <span class="facet-num ${pendingHere ? 'is-amber' : ''}">${pendingHere}</span>
+      </button>
+      <button type="button" class="facet-btn ${isQueueAtt ? 'is-active' : ''}" id="q-att">
+        <span class="facet-btn-l"><span class="facet-dot is-red"></span>欠款需人工处理</span>
+        <span class="facet-num ${attTotal ? 'is-red' : ''}">${attTotal}</span>
+      </button>
+      <button type="button" class="facet-btn ${isQueueDraft ? 'is-active' : ''}" id="q-draft">
+        <span class="facet-btn-l"><span class="facet-dot is-neutral"></span>待过账草稿</span>
+        <span class="facet-num">${draftHere}</span>
+      </button>
+      ${TRACK_OVERDUE.length ? `
+        <button type="button" class="facet-btn" id="q-track">
+          <span class="facet-btn-l"><span class="facet-dot is-amber"></span>调货超 3 天未开单</span>
+          <span class="facet-num is-amber">${TRACK_OVERDUE.length}</span>
+        </button>` : ''}
+    </div>
+
+    <div class="facet-sec">
+      <div class="facet-title"><span>单据日期</span></div>
+      <div class="date-grid">
+        ${[['today', '今天'], ['yesterday', '昨天'], ['7d', '近 7 天'], ['month', '本月'], ['all', '全部日期']].map(([k, lbl]) => `
+          <button type="button" class="date-pill ${f.dateKey === k ? 'is-active' : ''}" data-date="${k}">${lbl}</button>
+        `).join('')}
+      </div>
+      <div class="date-custom-row">
+        <input type="date" class="date-inp tnum" id="d-from" value="${f.dateFrom}">
+        <span style="color:var(--ink-4)">–</span>
+        <input type="date" class="date-inp tnum" id="d-to" value="${f.dateTo}">
+      </div>
+    </div>
+
+    <div class="facet-sec">
+      <div class="facet-title"><span>单据状态</span></div>
+      ${statusOpts.map(o => `
+        <button type="button" class="facet-btn ${f.status === o.v ? 'is-active' : ''}" data-status="${o.v}">
+          <span class="facet-btn-l"><span class="facet-dot ${o.dot}"></span>${o.label}</span>
+        </button>
+      `).join('')}
+    </div>
+
+    <div class="facet-sec">
+      <div class="facet-title"><span>${isOut ? '付款与欠款' : '退款与冲减'}</span></div>
+      ${debtOpts.map(o => `
+        <button type="button" class="facet-btn ${f.debt === o.v ? 'is-active' : ''}" data-debt="${o.v}">
+          <span class="facet-btn-l"><span class="facet-dot ${o.dot}"></span>${o.label}</span>
+        </button>
+      `).join('')}
+      ${!isOut ? `
+        <button type="button" class="facet-btn ${f.untracked ? 'is-active' : ''}" id="f-untracked">
+          <span class="facet-btn-l"><span class="facet-dot is-amber"></span>含无出货记录</span>
+        </button>` : ''}
+    </div>
+
+    <div class="month-ledger">
+      <div class="month-ledger-hd"><span>本月统计</span><span class="tnum" style="font-weight:400;color:var(--ink-4)">11月</span></div>
+      <div class="month-row">
+        <span class="month-k has-tip" data-tip="order-breakdown">单量</span>
+        <span class="month-v">${st.monthTotalCount} 单</span>
+      </div>
+      <div class="month-row">
+        <span class="month-k">销售额</span>
+        <span class="month-v">${yuan(st.monthSalesCents)}</span>
+      </div>
+      <div class="month-row">
+        <span class="month-k">退款额</span>
+        <span class="month-v is-muted">${yuan(st.monthRefundCents)}</span>
+      </div>
+      <div class="month-row">
+        <span class="month-k has-tip" data-tip="profit-note">毛利</span>
+        <span class="month-v ${st.monthGrossProfitCents < 0 ? 'is-danger' : ''}">${yuan(st.monthGrossProfitCents)}</span>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('btn-reset-all')?.addEventListener('click', () => {
+    state.filters[state.tab] = defaultFilter();
+    render();
+  });
+  document.getElementById('q-pending').onclick = () => {
+    if (isQueuePending) { state.filters[state.tab] = defaultFilter(); render(); }
+    else jumpQueue(state.tab, { debt: 'none' });
+  };
+  document.getElementById('q-att').onclick = () => {
+    if (isQueueAtt) { state.filters[state.tab] = defaultFilter(); render(); }
+    else {
+      const target = (state.tab === 'out' ? st.attOut : st.attRet) > 0 ? state.tab : (state.tab === 'out' ? 'return' : 'out');
+      jumpQueue(target, { debt: 'attention' });
+    }
+  };
+  document.getElementById('q-draft').onclick = () => {
+    if (isQueueDraft) { state.filters[state.tab] = defaultFilter(); render(); }
+    else jumpQueue(state.tab, { status: 'DRAFT' });
+  };
+  document.getElementById('q-track')?.addEventListener('click', openTrackModal);
+
+  document.querySelectorAll('[data-date]').forEach(b => b.onclick = () => setDatePreset(b.dataset.date));
+  const onDateInput = () => {
+    f.dateFrom = document.getElementById('d-from').value;
+    f.dateTo = document.getElementById('d-to').value;
+    f.dateKey = (!f.dateFrom && !f.dateTo) ? 'all' : 'custom';
+    render();
+  };
+  document.getElementById('d-from').onchange = onDateInput;
+  document.getElementById('d-to').onchange = onDateInput;
+
+  document.querySelectorAll('[data-status]').forEach(b => {
+    b.onclick = () => { f.status = f.status === b.dataset.status ? '' : b.dataset.status; render(); };
+  });
+  document.querySelectorAll('[data-debt]').forEach(b => {
+    b.onclick = () => { f.debt = f.debt === b.dataset.debt ? '' : b.dataset.debt; render(); };
+  });
+  document.getElementById('f-untracked')?.addEventListener('click', () => { f.untracked = !f.untracked; render(); });
+}
+
+function renderChips() {
+  const f = state.filters[state.tab];
+  const chips = [];
+  const dateNames = { today: '今天', yesterday: '昨天', '7d': '近 7 天', month: '本月', all: '全部日期' };
+  if (f.dateKey !== 'all') {
+    const val = dateNames[f.dateKey] || `${f.dateFrom || '不限'} ~ ${f.dateTo || '不限'}`;
+    chips.push({ k: '日期', v: val, clear: () => setDatePreset('all') });
+  }
+  const stMap = { DRAFT: '草稿', POSTED: '已过账', REVERSED: '已红冲', REVERSAL: '红冲单', VOID: '已作废' };
+  if (f.status) chips.push({ k: '状态', v: stMap[f.status], clear: () => { f.status = ''; render(); } });
+  const isOut = state.tab === 'out';
+  const dbMap = isOut
+    ? { paid: '已付清', done: '已记账', none: '未记账', attention: '需人工处理' }
+    : { paid: '已退款', done: '已冲减', none: '未冲减', attention: '异常' };
+  if (f.debt) chips.push({ k: isOut ? '付款' : '欠款', v: dbMap[f.debt], clear: () => { f.debt = ''; render(); } });
+  if (f.untracked) chips.push({ k: '出货记录', v: '无出货记录', clear: () => { f.untracked = false; render(); } });
+
+  const host = document.getElementById('active-chips');
+  host.innerHTML = chips.map((c, i) => `
+    <span class="chip">
+      <span class="chip-k">${c.k}</span>
+      <span class="chip-v">${c.v}</span>
+      <button type="button" class="chip-x" data-chip="${i}" aria-label="清除">×</button>
+    </span>
+  `).join('');
+  host.querySelectorAll('[data-chip]').forEach(btn => {
+    btn.onclick = () => chips[+btn.dataset.chip].clear();
+  });
+}
+
+function debtHtml(o) {
+  const isRet = o.docType === 'RETURN';
+  if (o.debtState === 'na') return '<span class="cell-muted">—</span>';
+  if (o.debtState === 'paid') {
+    const tip = `已用${(o.paymentMethods || []).join(' + ')}${isRet ? '退款' : '付清'}`;
+    return `<span class="debt-tag is-done" data-tip-text="${tip}">${isRet ? '已退款' : '已付清'}</span>`;
+  }
+  if (o.debtState === 'done') {
+    if (!isRet && o.ledgerSettled) return `<span class="debt-tag is-done" data-tip-text="地址账本欠款已结清">已结清</span>`;
+    return `<span class="debt-tag is-booked">${isRet ? '已冲减' : '已记账'}</span>`;
+  }
+  if (o.debtState === 'none') {
+    return `<span class="debt-tag is-none" data-tip-text="${isRet ? '未退款也未冲减欠款' : '未登记付款也未记入地址账本'}">${isRet ? '未冲减' : '未记账'}</span>`;
+  }
+  if (o.debtState === 'hanging') return `<span class="debt-tag is-wrong" data-tip-text="原单已红冲，关联欠款流水未撤销">需人工处理</span>`;
+  if (o.debtState === 'wrong') return `<span class="debt-tag is-wrong" data-tip-text="退货欠款记成了正数，需到地址账本修正">异常 · 记反</span>`;
+  return '<span class="cell-muted">—</span>';
+}
+
+function statusHtml(o) {
+  const k = statusKey(o);
+  if (k === 'DRAFT') return '<span class="pill is-draft">草稿</span>';
+  if (k === 'VOID') return '<span class="pill is-void">已作废</span>';
+  if (k === 'REVERSED') return '<span class="pill is-danger">已红冲</span>';
+  if (k === 'REVERSAL') return '<span class="pill is-danger">红冲单</span>';
+  return '<span class="pill is-posted">已过账</span>';
+}
+
+function feeTipText(o) {
+  const rows = [...(o.fees || [])];
+  if (o.roundOffCents > 0) rows.push({ name: '抹零', amountCents: -o.roundOffCents });
+  if (!rows.length) return '';
+  return rows.map(r => `${r.name} ${r.amountCents > 0 ? '+' : '−'}¥${money(r.amountCents)}`).join(' · ');
+}
+
+function customerHtml(o) {
+  if (o.isWalkIn) {
+    const name = o.recipient ? `<span class="cell-strong">${o.recipient}</span>` : `<span class="cell-draft-no">未留称呼</span>`;
+    const addr = o.address ? `<span class="cell-addr">${o.address}</span>` : '';
+    return `<span class="walkin-badge">散客</span>${name}${addr}`;
+  }
+  return `<span class="cell-strong">${o.customerName || '—'}</span>${o.address ? `<span class="cell-addr">${o.address}</span>` : ''}`;
+}
+
+function renderTable(rows) {
+  const isOut = state.tab === 'out';
+  const f = state.filters[state.tab];
+  document.getElementById('result-count').innerHTML = `共 <strong>${rows.length}</strong> 张`;
+
+  const wrap = document.getElementById('table-wrap');
+  if (!rows.length) {
+    const onlyToday = f.dateKey === 'today' && !f.status && !f.debt && !f.search && !f.untracked;
+    wrap.innerHTML = `
+      <div class="empty-box">
+        <div class="empty-title">${onlyToday ? `今天没有${isOut ? '销售出库单' : '销售退货单'}` : '没有符合条件的单据'}</div>
+        <button type="button" class="btn" id="btn-empty-act">${onlyToday ? '查看全部日期' : '重置筛选'}</button>
+      </div>
+    `;
+    document.getElementById('btn-empty-act').onclick = () => {
+      if (onlyToday) setDatePreset('all');
+      else { state.filters[state.tab] = defaultFilter(); render(); }
+    };
+    return;
+  }
+
+  if (isOut) {
+    wrap.innerHTML = `
+      <table class="frappe-table is-out">
+        <colgroup>
+          <col style="width:48px"><col style="width:196px"><col style="width:98px"><col style="width:270px">
+          <col style="width:112px"><col style="width:52px"><col style="width:76px"><col style="width:136px">
+          <col style="width:100px"><col style="width:86px"><col style="width:84px">
+        </colgroup>
+        <thead>
+          <tr>
+            <th class="num">#</th><th>单号</th><th>日期</th><th>客户与送货地址</th><th>联系电话</th>
+            <th class="num">行数</th><th class="num">出库量</th><th class="num">金额</th>
+            <th>付款状态</th><th>单据状态</th><th>经手人</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((o, idx) => {
+            const muted = o.docType === 'REVERSAL' || o.status === 'VOID';
+            const fTip = feeTipText(o);
+            const feeBadge = fTip ? `<span class="fee-dot" data-tip-text="${fTip}">费</span>` : '';
+            const depBadge = o.depositCents ? `<span class="deposit-dot" data-tip-text="已抵扣定金 ¥${money(o.depositCents)}，实收 ¥${money(o.totalCents)}">定</span>` : '';
+            let qtyCell = `<td class="num">${o.totalQty}</td>`;
+            let amtCell = `<td class="num cell-strong">${yuan(saleCents(o))}${depBadge}${feeBadge}</td>`;
+            if (o.docType === 'REVERSAL') {
+              qtyCell = `<td class="num cell-back" data-tip-text="红冲回补库存">+${o.totalQty}</td>`;
+              amtCell = `<td class="num" data-tip-text="冲销 ${o.sourceOrderNo} · ${o.reason}">(${yuan(saleCents(o))})${feeBadge}</td>`;
+            } else if (o.reversedById > 0) {
+              qtyCell = `<td class="num cell-strike">${o.totalQty}</td>`;
+              amtCell = `<td class="num cell-strike">${yuan(saleCents(o))}${feeBadge}</td>`;
+            }
+            return `
+              <tr class="${muted ? 'is-muted' : ''} ${o.status === 'DRAFT' ? 'is-draft' : ''}" data-id="${o.id}">
+                <td class="num cell-muted">${idx + 1}</td>
+                <td>${o.orderNo ? `<span class="cell-order-no">${o.orderNo}</span>` : `<span class="cell-draft-no">草稿 · 未分配</span>`}</td>
+                <td class="tnum cell-muted">${o.date}</td>
+                <td title="${o.address || ''}">${customerHtml(o)}</td>
+                <td class="tnum cell-muted">${o.recipientPhone || '—'}</td>
+                <td class="num cell-muted">${o.itemCount}</td>
+                ${qtyCell}
+                ${amtCell}
+                <td>${debtHtml(o)}</td>
+                <td>${statusHtml(o)}</td>
+                <td class="cell-muted">${o.createdByName || '—'}</td>
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    `;
+  } else {
+    wrap.innerHTML = `
+      <table class="frappe-table is-return">
+        <colgroup>
+          <col style="width:48px"><col style="width:180px"><col style="width:98px"><col style="width:230px">
+          <col style="width:108px"><col style="width:76px"><col style="width:168px"><col style="width:50px">
+          <col style="width:70px"><col style="width:124px"><col style="width:96px"><col style="width:82px"><col style="width:80px">
+        </colgroup>
+        <thead>
+          <tr>
+            <th class="num">#</th><th>单号</th><th>日期</th><th>客户与送货地址</th><th>联系电话</th>
+            <th>原因</th><th>来源原单</th><th class="num">行数</th><th class="num">退货数</th>
+            <th class="num">退款金额</th><th>欠款</th><th>状态</th><th>制单人</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((o, idx) => {
+            const muted = o.docType === 'REVERSAL' || o.status === 'VOID';
+            const fTip = feeTipText(o);
+            const feeBadge = fTip ? `<span class="fee-dot" data-tip-text="${fTip}">费</span>` : '';
+            const srcHtml = o.docType === 'REVERSAL'
+              ? `<span class="tnum">${o.sourceOrderNo || '—'}</span>`
+              : (o.returnSourceNos?.length
+                ? `<span class="tnum" data-tip-text="${o.returnSourceNos.join('、')}">${o.returnSourceNos[0]}${o.returnSourceNos.length > 1 ? `<span class="cell-muted"> 等${o.returnSourceNos.length}张</span>` : ''}</span>`
+                : `<span class="cell-muted">—</span>`);
+            let qtyCell = `<td class="num cell-back">+${o.totalQty}</td>`;
+            let amtCell = `<td class="num cell-strong">−${yuan(o.totalCents)}${feeBadge}</td>`;
+            if (o.docType === 'REVERSAL') {
+              qtyCell = `<td class="num">−${o.totalQty}</td>`;
+              amtCell = `<td class="num">(${yuan(o.totalCents)})${feeBadge}</td>`;
+            }
+            return `
+              <tr class="${muted ? 'is-muted' : ''} ${o.status === 'DRAFT' ? 'is-draft' : ''}" data-id="${o.id}">
+                <td class="num cell-muted">${idx + 1}</td>
+                <td>${o.orderNo ? `<span class="cell-order-no">${o.orderNo}</span>` : `<span class="cell-draft-no">草稿 · 未分配</span>`}</td>
+                <td class="tnum cell-muted">${o.date}</td>
+                <td>${customerHtml(o)}</td>
+                <td class="tnum cell-muted">${o.recipientPhone || '—'}</td>
+                <td>${o.reason || '—'}</td>
+                <td>${srcHtml}</td>
+                <td class="num cell-muted">${o.itemCount}</td>
+                ${qtyCell}
+                ${amtCell}
+                <td>${debtHtml(o)}</td>
+                <td>${statusHtml(o)}</td>
+                <td class="cell-muted">${o.createdByName || '—'}</td>
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+
+  wrap.querySelectorAll('tbody tr').forEach(tr => {
+    tr.onclick = () => {
+      const o = ORDERS.find(x => x.id === +tr.dataset.id);
+      showToast(`打开单据：${o.orderNo || '草稿'}（${o.isWalkIn ? (o.recipient || '散客') : o.customerName}）`);
+    };
+  });
+}
+
+function renderFooter(rows) {
+  const isOut = state.tab === 'out';
+  let count = 0, qty = 0, cents = 0, feeCents = 0;
+  for (const o of rows) {
+    if (o.status !== 'POSTED' || o.docType === 'REVERSAL' || o.reversedById > 0) continue;
+    count++; qty += o.totalQty; cents += saleCents(o); feeCents += o.feeCents + (o.depositCents || 0);
+  }
+  const skipped = rows.length - count;
+  const foot = document.getElementById('sheet-foot');
+  foot.innerHTML = `
+    <div class="sum-group">
+      <span class="sum-item"><span>本页有效</span><strong class="tnum">${count} 张</strong></span>
+      <span class="sum-sep"></span>
+      <span class="sum-item"><span>${isOut ? '出库量' : '退货数'}</span><strong class="tnum ${!isOut ? 'is-back' : ''}">${!isOut && qty ? '+' : ''}${qty.toLocaleString()}</strong></span>
+      <span class="sum-sep"></span>
+      <span class="sum-item"><span>${isOut ? '合计金额' : '退款合计'}</span><strong class="tnum" data-tip-text="其中包含单据费用 ${yuan(isOut ? feeCents : -feeCents)}">${!isOut && cents ? '−' : ''}${yuan(cents)}</strong></span>
+      ${skipped ? `<span class="sum-skip" data-tip-text="草稿、作废、红冲单及被红冲原单不计入合计">未计入 ${skipped} 张</span>` : ''}
+    </div>
+    <div class="pager">
+      <span class="tnum">1–${rows.length} / ${rows.length}</span>
+      <button type="button" class="pager-btn" disabled>‹</button>
+      <button type="button" class="pager-btn is-cur tnum">1</button>
+      <button type="button" class="pager-btn" disabled>›</button>
+    </div>
+  `;
+}
+
+function renderTrack() {
+  const badge = document.getElementById('track-badge');
+  badge.textContent = TRACK_OVERDUE.length;
+  badge.style.display = TRACK_OVERDUE.length ? 'inline-flex' : 'none';
+
+  const body = document.getElementById('track-body');
+  if (!TRACK_OVERDUE.length) {
+    body.innerHTML = `<div class="empty-box" style="height:140px"><div class="empty-title">全部调货已核对完毕</div></div>`;
+    return;
+  }
+  body.innerHTML = TRACK_OVERDUE.map(t => `
+    <div class="track-row">
+      <div class="track-main">
+        <div class="track-top">
+          <strong class="tnum">${t.transferNo}</strong>
+          <span>${t.customer}</span>
+          <span class="track-tag tnum">已超 ${t.days} 天</span>
+        </div>
+        <div class="track-sub">${t.address} · 编号 ${t.code}（色号 ${t.color}）× ${t.qty} 片</div>
+      </div>
+      <div class="track-actions">
+        <button type="button" class="btn" data-ignore="${t.id}">忽略</button>
+        <button type="button" class="btn" style="background:var(--primary);border-color:var(--primary);color:#fff" data-create="${t.id}">补开销售单</button>
+      </div>
+    </div>
+  `).join('');
+  body.querySelectorAll('[data-ignore]').forEach(b => {
+    b.onclick = () => {
+      TRACK_OVERDUE = TRACK_OVERDUE.filter(x => x.id !== +b.dataset.ignore);
+      render();
+      renderTrack();
+      showToast('已忽略该笔调货追踪');
+    };
+  });
+  body.querySelectorAll('[data-create]').forEach(b => {
+    b.onclick = () => {
+      closeTrackModal();
+      showToast('已带入客户与商品，跳转至新建销售单');
+    };
+  });
+}
+
+function render() {
+  const st = computeStats();
+  const rows = getFilteredOrders();
+  renderTabs(st);
+  renderSidebar(st);
+  renderChips();
+  renderTable(rows);
+  renderFooter(rows);
+  renderTrack();
+
+  const inp = document.getElementById('search-input');
+  const f = state.filters[state.tab];
+  if (inp.value !== f.search) inp.value = f.search;
+  document.getElementById('search-clear').classList.toggle('is-show', Boolean(f.search));
+}
+
+/* ── Interactions ── */
+document.getElementById('btn-toggle-shell').onclick = () => {
+  document.getElementById('shell').classList.toggle('is-shell-hidden');
+};
+document.getElementById('search-input').oninput = e => {
+  state.filters[state.tab].search = e.target.value;
+  render();
+};
+document.getElementById('search-clear').onclick = () => {
+  state.filters[state.tab].search = '';
+  render();
+};
+
+const createMenu = document.getElementById('create-menu');
+document.getElementById('btn-split-caret').onclick = e => {
+  e.stopPropagation();
+  createMenu.classList.toggle('is-open');
+};
+document.addEventListener('click', () => createMenu.classList.remove('is-open'));
+document.getElementById('btn-new-out').onclick = () => showToast('进入「新建销售出库单」');
+document.getElementById('btn-new-return').onclick = () => {
+  createMenu.classList.remove('is-open');
+  showToast('进入「新建销售退货单」');
+};
+
+function openTrackModal() { renderTrack(); document.getElementById('track-modal').classList.add('is-open'); }
+function closeTrackModal() { document.getElementById('track-modal').classList.remove('is-open'); }
+document.getElementById('btn-track').onclick = openTrackModal;
+document.getElementById('track-close').onclick = closeTrackModal;
+document.getElementById('track-modal').onclick = e => { if (e.target.id === 'track-modal') closeTrackModal(); };
+
+/* Floating Tooltip Engine */
+const tipEl = document.getElementById('tip-pop');
+document.addEventListener('mouseover', e => {
+  const t = e.target.closest('[data-tip],[data-tip-text]');
+  if (!t) { tipEl.classList.remove('is-show'); return; }
+  const st = computeStats();
+  if (t.dataset.tip === 'order-breakdown') {
+    tipEl.innerHTML = `
+      <div style="font-weight:600;margin-bottom:4px">本月已过账明细</div>
+      <div class="tip-row"><span>销售出库单 <span class="tip-muted">（含已红冲 ${st.monthOutReversedCount}）</span></span><span class="tnum">${st.monthOutCount}</span></div>
+      <div class="tip-row"><span>销售退货单</span><span class="tnum">${st.monthReturnCount}</span></div>
+      <div class="tip-row"><span>红冲单</span><span class="tnum">${st.monthReversalCount}</span></div>
+    `;
+  } else if (t.dataset.tip === 'profit-note') {
+    tipEl.innerHTML = `(货款 − 退货货款) − (出库成本 − 退回成本)<br><span class="tip-muted">按过账时批次加权平均成本计算，单据费用与红冲单不计</span>`;
+  } else {
+    tipEl.textContent = t.dataset.tipText;
+  }
+  const r = t.getBoundingClientRect();
+  tipEl.classList.add('is-show');
+  const tw = tipEl.offsetWidth, th = tipEl.offsetHeight;
+  let left = Math.min(window.innerWidth - tw - 12, Math.max(12, r.left));
+  let top = r.top - th - 8;
+  if (top < 12) top = r.bottom + 8;
+  tipEl.style.left = left + 'px';
+  tipEl.style.top = top + 'px';
+});
+document.addEventListener('mouseout', e => {
+  if (e.target.closest('[data-tip],[data-tip-text]')) tipEl.classList.remove('is-show');
+});
+
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('is-show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('is-show'), 2200);
+}
+
+render();
+</script>
+</body>
+</html>

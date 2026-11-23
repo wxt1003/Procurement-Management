@@ -15,6 +15,7 @@
  */
 import { computed } from 'vue'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
+import { sumMoney } from '../../utils/money'
 
 const {
   actionableReminders: reminders,
@@ -25,7 +26,7 @@ const {
 
 const pendingCreates = computed(() => reminders.value.filter(r => r.action === 'CREATE_PAYMENT'))
 const pendingDeletes = computed(() => reminders.value.filter(r => r.action === 'DELETE_PAYMENT'))
-const pendingTotal = computed(() => reminders.value.reduce((sum, r) => sum + (r.amount || 0), 0))
+const pendingTotal = computed(() => sumMoney(reminders.value.map(r => r.amount || 0)))
 
 /** 只剩一条时才拿得到目标，也只有这时横幅才允许直接执行 */
 const single = computed(() => (reminders.value.length === 1 ? reminders.value[0] : null))

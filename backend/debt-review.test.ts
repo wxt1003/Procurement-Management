@@ -59,8 +59,16 @@ try {
     recomputeDebtLedger(db, data.ledgerId)
     return rowToDebtTx(getDebtTransactionRow(db, id))
   }
+  const historicalDebt = (data: { ledgerId: number; amount: number; date: string; orderNo: string }) => {
+    const id = Number(db.prepare(`
+      INSERT INTO debt_transactions (ledger_id, type, amount_cents, date, order_no, created_at)
+      VALUES (?, 'DEBT', ?, ?, ?, '2026-08-15 10:00:00')
+    `).run(data.ledgerId, data.amount * 100, data.date, data.orderNo).lastInsertRowid)
+    recomputeDebtLedger(db, data.ledgerId)
+    return rowToDebtTx(getDebtTransactionRow(db, id))
+  }
 
-  createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: 1000, date: '2026-08-02', orderNo: 'XSCKD-20260802-0001' })
+  createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: 1000, date: '2026-08-02', orderNo: '[运费]' })
 
   /* ── 1. 没有资金流水作证的收款进每日流水提醒，不再走复核；对不上退货单的退货冲减要复核 ── */
   const bare = historicalPayment({ ledgerId, amount: 100, date: '2026-08-03', method: '现金' })
@@ -75,7 +83,7 @@ try {
   assert.equal(discount.needsReview, false)
   const backdated = historicalPayment({ ledgerId, amount: 30, date: '2026-01-05', method: '微信' })
   assert.equal(backdated.missingAccountEntry, true, '上线后录入的，流水日期填到起算日之前也躲不过去')
-  const returned = createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: -50, date: '2026-08-03', orderNo: 'XSTHD-20260803-0001' })
+  const returned = historicalDebt({ ledgerId, amount: -50, date: '2026-08-03', orderNo: 'XSTHD-20260803-0001' })
   assert.equal(returned.needsReview, true, '退货冲减对不上销售退货单（没这张单），要复核')
   assert.equal(returned.missingAccountEntry, false)
   assert.deepEqual(pendingIds(), [Number(returned.id)])
@@ -94,7 +102,7 @@ try {
   const matchedReturn = createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: -80, date: '2026-08-03', orderNo: 'XSTHD-20260803-0002' })
   assert.equal(matchedReturn.needsReview, false, '金额和退货单一致，退货单本身就是作证')
   addReturnOrder('XSTHD-20260803-0003', 9000)
-  const mismatchedReturn = createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: -100, date: '2026-08-03', orderNo: 'XSTHD-20260803-0003' })
+  const mismatchedReturn = historicalDebt({ ledgerId, amount: -100, date: '2026-08-03', orderNo: 'XSTHD-20260803-0003' })
   assert.equal(mismatchedReturn.needsReview, true, '冲减金额比退货单多，要复核')
   db.prepare('UPDATE sales_orders SET reversed_by_id = 999 WHERE id = ?').run(returnOrderId)
   assert.equal(txOf(matchedReturn.id).needsReview, true, '退货单被红冲后，那笔冲减就没了作证')
@@ -103,7 +111,7 @@ try {
   deleteDebtTransaction(db, ledgerId, Number(mismatchedReturn.id))
 
   /* ── 1c. 进销存启用前的退货冲减：单号来自外部系统，对不上是必然的，不复核 ── */
-  const legacyReturn = createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: -60, date: '2026-07-20', orderNo: 'TH-OLD-0001' })
+  const legacyReturn = historicalDebt({ ledgerId, amount: -60, date: '2026-07-20', orderNo: 'TH-OLD-0001' })
   assert.equal(legacyReturn.needsReview, false, '进销存启用前的退货冲减不复核')
   const legacyPayment = historicalPayment({ ledgerId, amount: 60, date: '2026-07-20', method: '现金' })
   assert.equal(legacyPayment.missingAccountEntry, true, '启用日只管退货冲减，收款照旧提醒')
@@ -204,8 +212,8 @@ try {
   setUserPermissions(db, reviewer.id, [PERMISSION_KEYS.DEBT_REVIEW])
   const isForbidden = (error: unknown) => (error as { code?: string }).code === 'FORBIDDEN'
 
-  const debt = createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: 800, date: '2026-08-07', orderNo: 'XSCKD-20260807-0001' }, staff.id)
-  const debtInput = { ledgerId, type: 'DEBT' as const, date: '2026-08-07', orderNo: 'XSCKD-20260807-0001' }
+  const debt = createDebtTransaction(db, { ledgerId, type: 'DEBT', amount: 800, date: '2026-08-07', orderNo: '[运费]' }, staff.id)
+  const debtInput = { ledgerId, type: 'DEBT' as const, date: '2026-08-07', orderNo: '[运费]' }
   assert.throws(() => deleteDebtTransaction(db, ledgerId, debt.id, staff.id), isForbidden, '店员不能删欠款')
   assert.throws(() => updateDebtTransaction(db, debt.id, { ...debtInput, amount: 100 }, staff.id), isForbidden, '店员不能改小欠款')
   assert.throws(
@@ -230,7 +238,7 @@ try {
 
   /* ── 8. 有待复核 / 每日流水没记的流水，账本不能归档（2026-10-14）；规则之前就归档了的照样列出来 ── */
   const hideout = addLedger('冲平归档地址')
-  createDebtTransaction(db, { ledgerId: hideout, type: 'DEBT', amount: 600, date: '2026-08-08', orderNo: 'XSCKD-20260808-0001' })
+  createDebtTransaction(db, { ledgerId: hideout, type: 'DEBT', amount: 600, date: '2026-08-08', orderNo: '[运费]' })
   const fake = historicalPayment({ ledgerId: hideout, amount: 600, date: '2026-08-08', method: '现金' })
   assert.throws(() => archiveDebtLedger(db, hideout), /1 笔收款在每日流水里没有记录/, '冲平了但收款没进每日流水，不能归档')
   // 这条规则上线前就归档了的老账本
@@ -241,15 +249,15 @@ try {
   assert.ok(!missingIds().includes(Number(fake.id)), '已归档地址的收款也能忽略')
 
   const returnLedger = addLedger('退货冲平地址')
-  createDebtTransaction(db, { ledgerId: returnLedger, type: 'DEBT', amount: 200, date: '2026-08-08', orderNo: 'XSCKD-20260808-0002' })
-  const fakeReturn = createDebtTransaction(db, { ledgerId: returnLedger, type: 'DEBT', amount: -200, date: '2026-08-08', orderNo: 'XSTHD-20260808-0009' })
+  createDebtTransaction(db, { ledgerId: returnLedger, type: 'DEBT', amount: 200, date: '2026-08-08', orderNo: '[运费]' })
+  const fakeReturn = historicalDebt({ ledgerId: returnLedger, amount: -200, date: '2026-08-08', orderNo: 'XSTHD-20260808-0009' })
   assert.throws(() => archiveDebtLedger(db, returnLedger), /1 笔待审核的流水/, '冲平了但还有待复核的退货冲减，不能归档')
   reviewDebtTransaction(db, Number(fakeReturn.id), '', '老板', fakeReturn.reviewVersion)
   assert.equal(archiveDebtLedger(db, returnLedger).status, 'ARCHIVED', '复核完就能归档')
 
   // 补记 / 忽略完就能归档，不要额外权限
   const settledLedger = addLedger('忽略完归档地址')
-  createDebtTransaction(db, { ledgerId: settledLedger, type: 'DEBT', amount: 300, date: '2026-08-09', orderNo: 'XSCKD-20260809-0001' })
+  createDebtTransaction(db, { ledgerId: settledLedger, type: 'DEBT', amount: 300, date: '2026-08-09', orderNo: '[运费]' })
   const cash = createDebtTransaction(db, { ledgerId: settledLedger, type: 'PAYMENT', amount: 300, date: '2026-08-09', method: '现金' })
   assert.equal(cash.missingAccountEntry, false)
   assert.equal(archiveDebtLedger(db, settledLedger).status, 'ARCHIVED', '没有待处理流水就能归档')

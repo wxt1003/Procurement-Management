@@ -8,6 +8,7 @@
     "test": "node scripts/run-tests.mjs",
     "typecheck": "vue-tsc --noEmit",
     "audit:account-consistency": "node scripts/audit-account-consistency.mjs",
+    "receipts:review": "node scripts/review-debt-receipts.mjs",
     "audit:stock-consistency": "node scripts/audit-stock-consistency.mjs",
     "audit:style": "node scripts/audit-style.mjs",
     "build": "vue-tsc && vite build && electron-builder",

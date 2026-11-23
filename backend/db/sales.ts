@@ -292,12 +292,15 @@ const DEBT_COLUMNS_SQL = `
     WHERE o.order_no <> '' AND t.order_no = o.order_no AND t.ledger_id = o.ledger_id
       AND COALESCE(t.deleted_at, '') = '') AS debt_cents`
 
-/** 取值见 SalesDebtState。红冲后欠款还挂着、退货欠款记成正数，这两种才需要人工处理 */
+/** 取值见 SalesDebtState。红冲后欠款还挂着、退货欠款记成正数、出库欠款金额不符，这些需要人工处理 */
 const DEBT_STATE_SQL = `
   CASE
     WHEN status <> 'POSTED' OR doc_type = 'REVERSAL' THEN 'na'
     WHEN reversed_by_id > 0 THEN CASE WHEN debt_count > 0 THEN 'hanging' ELSE 'na' END
-    WHEN debt_count > 0 THEN CASE WHEN doc_type = 'RETURN' AND debt_cents >= 0 THEN 'wrong' ELSE 'done' END
+    WHEN debt_count > 0 THEN CASE
+      WHEN (doc_type = 'RETURN' AND debt_cents >= 0) OR (doc_type = 'OUT' AND debt_cents <> total_cents) THEN 'wrong'
+      ELSE 'done'
+    END
     WHEN total_cents <= 0 THEN 'na'
     WHEN COALESCE(payment_method, '') <> '' THEN 'paid'
     ELSE 'none'
@@ -850,6 +853,18 @@ export function postSalesOrder(db: AppDatabase, id: number, operatorId?: number)
     const docType = String(row.doc_type ?? 'OUT') as SalesDocType
     const plan = postPlanFor(db, row)
     if (!plan) throw createValidationError(`未知的单据类型：${docType}`)
+    // 草稿保存后若账本被归档，过账前必须重新校验：否则库存扣掉后欠款再也记不进该账本
+    if (docType === 'OUT') {
+      const ledger = db.prepare('SELECT address, status FROM debt_ledgers WHERE id = ?')
+        .get(Number(row.ledger_id ?? 0)) as { address?: string; status?: string } | undefined
+      if (!ledger) throw createValidationError(`地址账本不存在（ID:${row.ledger_id}）`)
+      if (String(ledger.status ?? '') === 'ARCHIVED') {
+        throw createValidationError(
+          `地址账本「${String(ledger.address ?? '')}」已归档，不能过账出库单。`
+          + '归档的账本无法记欠款，出库后会对不上账；请删除草稿或先恢复账本。',
+        )
+      }
+    }
     // 散客不建档、记不了欠款，必须当场结清：没选付款方式的散客单一旦过账就成了没人跟进的「未付款」
     if (
       docType !== 'REVERSAL'

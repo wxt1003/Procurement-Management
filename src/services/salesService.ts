@@ -62,9 +62,17 @@ export async function getSalesStats(): Promise<SalesStats> {
 }
 
 /* ── 调货开单追踪：销售单列表页横幅点进去的清单 ── */
-export async function getTrackPool(tab: DirectTrackTab): Promise<DirectTrackPool> {
+export async function getTrackPool(
+  tab: DirectTrackTab,
+  options?: { page?: number; pageSize?: number },
+): Promise<DirectTrackPool> {
   const warehouseId = await currentWarehouseParam()
-  return apiGet<DirectTrackPool>(`/api/sales-orders/track-pool${toQueryString({ tab, warehouseId })}`)
+  return apiGet<DirectTrackPool>(`/api/sales-orders/track-pool${toQueryString({
+    tab,
+    warehouseId,
+    page: options?.page,
+    pageSize: options?.pageSize,
+  })}`)
 }
 
 export async function ignoreTrack(id: number): Promise<void> {
@@ -73,6 +81,10 @@ export async function ignoreTrack(id: number): Promise<void> {
 
 export async function restoreTrack(id: number): Promise<void> {
   await apiPost(`/api/sales-orders/track-pool/${id}/restore`, {})
+}
+
+export async function dismissTrack(id: number): Promise<void> {
+  await apiPost(`/api/sales-orders/track-pool/${id}/dismiss`, {})
 }
 
 /**

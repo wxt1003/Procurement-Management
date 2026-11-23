@@ -142,6 +142,9 @@ export function addPaymentMethod(db: AppDatabase, name: unknown) {
   if (WRITE_OFF_LIKE_METHOD_PATTERN.test(clean)) {
     throw createValidationError('抹零、优惠、折让不是付款方式，请在地址账本里用「减免」登记')
   }
+  if (clean.includes('定金')) {
+    throw createValidationError('定金抵扣不是付款方式，请在收款时选择定金记录')
+  }
   const existing = db.prepare('SELECT is_active FROM payment_methods WHERE name = ?').get(clean) as { is_active: number } | undefined
   if (existing && Number(existing.is_active) === 0) {
     throw createValidationError(`付款方式「${clean}」已停用，请在列表里重新启用`)
@@ -349,6 +352,9 @@ export function setPaymentMethodActive(db: AppDatabase, name: unknown, active: u
   if (nextActive) {
     if (WRITE_OFF_LIKE_METHOD_PATTERN.test(clean)) {
       throw createValidationError('抹零、优惠、折让不是付款方式，不能启用；地址账本里请用「减免」登记')
+    }
+    if (clean.includes('定金')) {
+      throw createValidationError('名称含「定金」的不是付款方式，不能启用；定金抵扣请在收款时选择定金记录')
     }
   } else {
     if (getPaymentMethods(db).length <= 1) throw createValidationError('至少要保留一个启用的付款方式')

@@ -326,6 +326,9 @@ async function load(silent = false) {
       const refreshed = customers.value.find((c) => c.id === selectedCustomer.value!.id)
       selectedCustomer.value = refreshed ?? null
     }
+  } catch (error) {
+    console.error('加载客户与账本列表失败:', error)
+    toast.add({ severity: 'error', summary: '加载客户档案失败', detail: errMsg(error), life: 3500 })
   } finally {
     if (showLoading) loading.value = false
   }

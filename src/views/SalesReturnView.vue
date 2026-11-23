@@ -1130,6 +1130,7 @@ onBeforeUnmount(() => {
             >
               <FluentIcon name="save" :size="13" />
               <span>保存草稿</span>
+              <span class="sd-kbd">Ctrl+S</span>
             </Button>
             <SplitButton
               size="small" :model="postMenuItems" :disabled="!canSave"
@@ -1223,7 +1224,9 @@ onBeforeUnmount(() => {
               </template>
               <div class="sd-field">
                 <label>收货仓库</label>
-                <div class="sd-val" :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '一个门店对应一个仓库，这里不能改'">{{ warehouseName }}<span v-if="warehouseMismatch">（非当前仓库）</span></div>
+                <div class="sd-val" :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '一个门店对应一个仓库，这里不能改'">
+                  <span>{{ warehouseName }}<span v-if="warehouseMismatch" class="is-warn-text">（非当前仓库）</span></span>
+                </div>
               </div>
               <div class="sd-field sd-span-3">
                 <label>退货原因</label>
@@ -1299,7 +1302,7 @@ onBeforeUnmount(() => {
                 </span>
                 <span><span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span></span>
                 <span class="num tnum">{{ option.availableQty }}</span>
-                <span>
+                <span class="entry-opt-cell" :title="option.location || undefined">
                   <span v-if="option.location" class="sd-loc">{{ option.location }}</span>
                   <span v-else class="sd-loc-none">未记库位</span>
                 </span>
@@ -1315,11 +1318,11 @@ onBeforeUnmount(() => {
             <div ref="tableRef" class="sd-table-scroll"><table class="sd-table">
               <colgroup>
                 <!-- 按内容定宽（单元格左右各留 12px），省下的宽度都给「规格 / 品牌」（不定宽的那列），规格显示不完的悬停看全：
-                     编号 150 ≈ 11 个字符；色号 88 = 徽标 + 下拉箭头；库位 120 = 下拉框 + 「再退一处」按钮；累计已售 72 / 已退 52 / 可退 56 = 表头字数或 4 位数；
-                     本次退货 128 = 输入框 56 + 单位约 30 + 换算图标 18；单价 96 = 输入框 72（9999.00）；退款 100 =「−¥1,234.00」 -->
+                     编号 150 ≈ 11 个字符；色号 88 = 徽标 + 下拉箭头；库位 120 = 下拉框 + 「再退一处」按钮；累计已售 76 / 已退 60 / 可退 64 = 表头字数与 4 位数；
+                     本次退货 128 = 输入框 56 + 单位约 30 + 换算图标 18；单价 96 = 输入框 72（9999.00）；小计 112 =「−¥99,999.00」 -->
                 <col style="width: 40px"><col style="width: 28px"><col style="width: 150px"><col><col style="width: 88px"><col style="width: 120px">
-                <col style="width: 72px"><col style="width: 52px"><col style="width: 56px"><col style="width: 128px"><col style="width: 96px">
-                <col style="width: 100px"><col style="width: 44px">
+                <col style="width: 76px"><col style="width: 60px"><col style="width: 64px"><col style="width: 128px"><col style="width: 96px">
+                <col style="width: 112px"><col style="width: 44px">
               </colgroup>
               <thead>
                 <tr>
@@ -1387,6 +1390,7 @@ onBeforeUnmount(() => {
                     <input
                       :ref="el => { qtyInputs[keyOf(line)] = el as HTMLInputElement | null }"
                       class="sd-cell-input qty-input"
+                      :class="{ 'is-err': Boolean(qtyMap[keyOf(line)]?.trim()) && !(Number(qtyMap[keyOf(line)]) >= 0) }"
                       :value="qtyMap[keyOf(line)] ?? ''" placeholder="0"
                       @input="setQty(line, ($event.target as HTMLInputElement).value)"
                       @keydown.enter.prevent="focusPrice(line)"
@@ -1475,11 +1479,11 @@ onBeforeUnmount(() => {
               <div class="sd-t-row" :title="returnWeight.title || undefined"><span>总重量</span><span class="val">{{ returnWeight.text }}</span></div>
             </div>
             <div>
-              <div class="sd-t-row"><span>货款退款</span><span class="val">−¥{{ formatMoney(totals.goodsCents / 100) }}</span></div>
+              <div class="sd-t-row"><span>货款退款</span><span class="val">{{ totals.goodsCents > 0 ? '−' : '' }}¥{{ formatMoney(totals.goodsCents / 100) }}</span></div>
               <SalesFeeEditor v-model="fees" doc-type="RETURN" />
               <div class="sd-t-row is-grand">
                 <span>退款合计</span>
-                <span class="val" :class="{ 'is-err-text': totals.cents < 0 }">−¥{{ formatMoney(Math.abs(totals.cents) / 100) }}</span>
+                <span class="val" :class="{ 'is-err-text': totals.cents < 0 }">{{ totals.cents > 0 ? '−' : totals.cents < 0 ? '+' : '' }}¥{{ formatMoney(Math.abs(totals.cents) / 100) }}</span>
               </div>
               <!-- 费用没填完时「保存」是灰的，原因就写在大写金额这一行，不另起提示条 -->
               <div v-if="feeProblems.length" class="sd-in-words is-warn-text">{{ feeProblems[0] }}</div>
@@ -1502,7 +1506,7 @@ onBeforeUnmount(() => {
 
 <style scoped src="../components/sales/sales-doc.css"></style>
 <style scoped>
-.sd-account-amount { font-size: 24px; font-weight: 600; line-height: 1.4; }
+.sd-account-amount { font-size: var(--fui-fs-xl); font-weight: 600; line-height: 1.4; }
 .sd-account-amount.has-debt { color: var(--fui-warning-fg); }
 /* 电话旁的相关单据入口及来源张数 */
 .sd-legacy { display: flex; }
@@ -1518,6 +1522,7 @@ onBeforeUnmount(() => {
 }
 .draft-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--fui-text-disabled); }
 .sd-actions :deep(.p-button) { gap: 6px; }
+.sd-actions .sd-kbd { margin-left: 2px; }
 
 .reasons { display: flex; flex-wrap: wrap; gap: 6px; }
 .reason {
@@ -1536,10 +1541,13 @@ onBeforeUnmount(() => {
 
 .items-section { border-top: 1px solid var(--fui-stroke-subtle); }
 .items-section .sd-sec-head { border-bottom: none; }
+/* 固定列之和为 1006px，提高最小宽度保证「规格 / 品牌」列在常见笔记本屏宽下至少保留约 174px */
+.items-section .sd-table { min-width: 1180px; }
 .rp-pop {
   position: fixed;
   z-index: 20;
   width: 710px;
+  max-width: calc(100vw - 16px);
   overflow-y: auto;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
@@ -1553,6 +1561,7 @@ onBeforeUnmount(() => {
   position: fixed;
   z-index: 20;
   width: 690px;
+  max-width: calc(100vw - 16px);
   overflow-y: auto;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
@@ -1588,8 +1597,10 @@ onBeforeUnmount(() => {
   text-align: left;
   cursor: pointer;
 }
+.entry-opt:last-child { border-bottom: none; }
 .entry-opt:hover, .entry-opt:focus-visible, .entry-opt.is-hl { background: var(--fui-neutral-hover); outline: none; }
 .entry-opt-main { min-width: 0; display: flex; align-items: center; gap: 10px; }
+.entry-opt-main > :not(.entry-opt-cell) { flex-shrink: 0; white-space: nowrap; }
 .entry-pop-head .num, .entry-opt .num { text-align: right; white-space: nowrap; }
 .entry-opt-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry-pop-foot {
@@ -1648,8 +1659,9 @@ onBeforeUnmount(() => {
 }
 .rp-opt:last-child { border-bottom: none; }
 .rp-opt:hover, .rp-opt:focus-visible, .rp-opt.is-hl { background: var(--fui-neutral-hover); outline: none; }
-.rp-opt.is-done { color: var(--fui-text-disabled); cursor: not-allowed; }
+.rp-opt.is-done { color: var(--fui-text-3); }
 .rp-main { min-width: 0; display: flex; align-items: center; gap: 10px; }
+.rp-main > :not(.rp-spec) { flex-shrink: 0; white-space: nowrap; }
 .rp-spec { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-remove {
   width: 24px;
@@ -1676,7 +1688,6 @@ onBeforeUnmount(() => {
 }
 .rp-loc-add:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
 
-tr.is-done td { color: var(--fui-text-disabled); }
 /* 压过 .sd-in-words 的灰字：保存按钮为什么是灰的，要看得出来 */
 .sd-in-words.is-warn-text { color: var(--fui-warning-fg); }
 .unit { margin-left: 4px; }

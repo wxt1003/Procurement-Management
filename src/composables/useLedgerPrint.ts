@@ -16,9 +16,16 @@ function formatPrintGeneratedAt() {
   })
 }
 
+export interface LedgerPrintTxState {
+  loading: { value: boolean }
+  error: { value: string }
+  loadedLedgerId: { value: number | null }
+}
+
 export function useLedgerPrint(
   ledgers: { value: Ledger[] },
-  inlineLedger: { value: Ledger | null }
+  inlineLedger: { value: Ledger | null },
+  inlineTxState?: LedgerPrintTxState,
 ) {
   const printGeneratedAt = ref(formatPrintGeneratedAt())
   const printMode = ref<PrintMode>('ledger')
@@ -36,6 +43,13 @@ export function useLedgerPrint(
   const debtSummaryTotal = computed(() => sumMoney(debtSummaryRows.value.map(l => l.total)))
   const debtSummaryTxCount = computed(() => debtSummaryRows.value.reduce((s, l) => s + l.txCount, 0))
 
+  function isCurrentLedgerTxReady(ledgerId: number) {
+    if (!inlineTxState) return true
+    return !inlineTxState.loading.value
+      && !inlineTxState.error.value
+      && inlineTxState.loadedLedgerId.value === ledgerId
+  }
+
   async function exportCurrentLedgerPdf(showToast: (msg: any) => void) {
     if (!inlineLedger.value) {
       showToast({ severity: 'warn', summary: '请先选择账本', life: 2000 })
@@ -43,6 +57,14 @@ export function useLedgerPrint(
     }
     if (statementLoading.value) return
     const ledger = inlineLedger.value
+    if (inlineTxState?.loading.value) {
+      showToast({ severity: 'warn', summary: '账目流水正在加载', detail: '请等待流水加载完成后再打印对账单', life: 2500 })
+      return
+    }
+    if (!isCurrentLedgerTxReady(ledger.id)) {
+      showToast({ severity: 'warn', summary: '账目流水未加载成功', detail: '请刷新账本流水后再打印对账单', life: 3000 })
+      return
+    }
     statementLoading.value = true
     try {
       statementDocs.value = await getLedgerStatementDocs(ledger.id)
@@ -53,8 +75,8 @@ export function useLedgerPrint(
     } finally {
       statementLoading.value = false
     }
-    // 等明细的工夫里切到了别的账本：不打
-    if (inlineLedger.value?.id !== ledger.id) return
+    // 等明细的工夫里切到了别的账本或流水重新加载/失败：不打
+    if (inlineLedger.value?.id !== ledger.id || !isCurrentLedgerTxReady(ledger.id)) return
     const previousTitle = document.title
     printGeneratedAt.value = formatPrintGeneratedAt()
     printMode.value = 'ledger'

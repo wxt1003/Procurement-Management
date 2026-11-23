@@ -120,7 +120,9 @@ function yuan(cents: number) {
       />
     </div>
     <div v-else-if="order.debtState === 'hanging'" class="sd-conn-empty is-wrong">原单已红冲，这些流水要到地址账本手工处理</div>
-    <div v-else-if="order.debtState === 'wrong'" class="sd-conn-empty is-wrong">退货应记负数，这里记成了正数</div>
+    <div v-else-if="order.debtState === 'wrong'" class="sd-conn-empty is-wrong">
+      {{ order.docType === 'RETURN' ? '退货应记负数，这里记成了正数' : '账本欠款金额与销售单金额不一致，请到地址账本核对更正' }}
+    </div>
     <div v-else-if="order.debtState === 'na'" class="sd-conn-empty">不涉及欠款</div>
   </details>
 </template>

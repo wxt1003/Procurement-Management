@@ -90,7 +90,7 @@ function markUnpaid() {
 
     <div class="sc-due">
       <span class="sc-due-lbl">{{ text.due }}</span>
-      <span class="sc-amount tnum">{{ idle ? '￥0.00' : yuan(props.totalCents) }}</span>
+      <span class="sc-amount tnum">{{ idle ? '¥0.00' : yuan(props.totalCents) }}</span>
     </div>
 
     <div class="sc-seg" role="radiogroup" aria-label="收款状态">

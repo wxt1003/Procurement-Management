@@ -70,7 +70,6 @@ const rows = computed(() => shown.value.map((event, index) => ({
   <section class="sdt" aria-label="地址时间线">
     <header class="sdt-head">
       <h3>全生命周期审计</h3>
-      <span></span>
     </header>
     <ol class="sdt-list">
       <li v-for="row in rows" :key="row.key" class="sdt-item">
@@ -178,7 +177,6 @@ const rows = computed(() => shown.value.map((event, index) => ({
 .sdt { border-top: 1px solid var(--fui-stroke-2); }
 .sdt-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 24px; }
 .sdt-head h3 { margin: 0; font-size: var(--fui-fs-md); font-weight: 600; color: var(--fui-text-1); }
-.sdt-head span { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 
 .sdt-list { margin: 0; padding: 4px 24px 20px; list-style: none; }
 .sdt-item { position: relative; display: grid; grid-template-columns: 24px 1fr; gap: 10px; padding-bottom: 16px; }

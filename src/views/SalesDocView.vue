@@ -1381,9 +1381,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </div>
         </div>
         <div v-if="order?.debtState === 'wrong'" class="sd-callout is-danger">
-          <div>
+          <div v-if="order.docType === 'RETURN'">
             <strong>这张退货单关联的欠款是正数（合计 {{ yuan(order.debtCents) }}）</strong>，给客户多记了欠款。
             退货冲减欠款应记为负数，请到「地址账本」手工更正。
+          </div>
+          <div v-else>
+            <strong>这张出库单关联的欠款金额（{{ yuan(order.debtCents) }}）与单据金额（{{ yuan(order.totalCents) }}）不一致</strong>，
+            请到「地址账本」核对更正。
           </div>
         </div>
         <div v-if="order?.docType === 'REVERSAL'" class="sd-callout is-info">
@@ -1463,7 +1467,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 </div>
                 <div class="sd-field">
                   <label>出库仓库</label>
-                  <div class="sd-val" :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '一个门店对应一个仓库，这里不能改'">{{ warehouseName }}<span v-if="warehouseMismatch">（非当前仓库）</span></div>
+                  <div class="sd-val" :title="warehouseMismatch ? '这张单属于别的仓库；当前仓库在顶栏切换' : '一个门店对应一个仓库，这里不能改'">
+                    <span>{{ warehouseName }}<span v-if="warehouseMismatch" class="is-warn-text">（非当前仓库）</span></span>
+                  </div>
                 </div>
                 <div class="sd-field sd-span-3">
                   <label>备注</label>
@@ -1551,9 +1557,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <div class="sd-table-scroll sd-rows-scroll"><table class="sd-table">
                 <colgroup>
                   <!-- 按内容定宽（单元格左右各留 12px），只有最后的「备注」不定宽、吸收剩余宽度：
-                       编号 144 ≈ 14 个字符（13px 粗体约 8.5px/字），更长的省略、悬停看全；规格 / 品牌 180（现有规格最长约 11 个字）；库位 76 =「未记库位」；
+                       编号 144 ≈ 14 个字符（13px 粗体约 8.5px/字），更长的省略、悬停看全；规格 / 品牌 180（现有规格最长约 11 个字）；库位 96（多库位截断悬停看全）；
                        出库量 104 = 4 位数 + 单位 + 换算图标；单价 100 =「¥9,999.00」；金额 110 =「¥99,999.00」 -->
-                  <col style="width: 40px"><col style="width: 144px"><col style="width: 180px"><col style="width: 64px"><col style="width: 76px">
+                  <col style="width: 40px"><col style="width: 144px"><col style="width: 180px"><col style="width: 64px"><col style="width: 96px">
                   <col style="width: 104px"><col style="width: 100px"><col style="width: 110px"><col>
                 </colgroup>
                 <thead>
@@ -1565,7 +1571,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     <td class="strong tnum ellipsis" :title="item.code">{{ item.code }}</td>
                     <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
                     <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
-                    <td>
+                    <td class="sd-loc-cell" :title="item.pickedLocation || item.location || item.locationSummary || undefined">
                       <span v-if="item.pickedLocation || item.location || item.locationSummary" class="sd-loc">{{ item.pickedLocation || item.location || item.locationSummary }}</span>
                       <span v-else class="sd-loc-none">未记库位</span>
                     </td>
@@ -1681,8 +1687,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <div>
                 <div class="sd-t-row"><span>行数</span><span class="val">{{ order.itemCount }}</span></div>
                 <div class="sd-t-row">
-                  <span>{{ order.docType === 'OUT' ? '出库数量' : order.docType === 'RETURN' ? '退货数量' : '回补数量' }}</span>
-                  <span class="val" :class="{ 'is-back': order.docType !== 'OUT' }">{{ order.docType === 'OUT' ? '' : '+' }}{{ order.totalQty }}</span>
+                  <span>{{ order.docType === 'OUT' ? '出库数量' : order.docType === 'RETURN' ? '退货数量' : reversesReturn ? '扣回数量' : '回补数量' }}</span>
+                  <span class="val" :class="{ 'is-back': order.docType === 'RETURN' || (order.docType === 'REVERSAL' && !reversesReturn) }">{{ order.docType === 'OUT' ? '' : reversesReturn ? '−' : '+' }}{{ order.totalQty }}</span>
                 </div>
                 <div class="sd-t-row" :title="orderWeight.title || undefined"><span>总重量</span><span class="val">{{ orderWeight.text }}</span></div>
               </div>
@@ -1768,9 +1774,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 <style scoped>
 /* 四联针式版式只当打印 / 导出的数据源，屏幕上不显示 */
 .sd-dot-source { display: none; }
-.sd-fee-name { min-width: 0; margin-right: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-fee-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sd-fee-deposit { margin-left: 4px; font-size: var(--fui-fs-xs); }
-.sd-select { width: 100%; }
+.sd-loc-cell { overflow: hidden; }
+.sd-alloc-line { grid-template-columns: 190px auto; justify-content: start; }
 .sd-actions :deep(.p-button) { gap: 6px; }
 .sd-actions .sd-kbd { margin-left: 2px; }
 /*

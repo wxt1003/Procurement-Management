@@ -3,7 +3,7 @@ let sessionLockedOrderDate: Date | null = null
 </script>
 
 <script setup lang="ts">
-import { reactive, computed, watch, ref, nextTick } from 'vue'
+import { reactive, computed, watch, ref, nextTick, onBeforeUnmount } from 'vue'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
@@ -12,9 +12,11 @@ import DatePicker from 'primevue/datepicker'
 import Button from 'primevue/button'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { getPaymentMethods } from '../../services/settingsService'
-import { getDebtWriteOffSettings } from '../../services/debtService'
+import { getDebtWriteOffSettings, lookupDebtSalesOrder, type DebtSalesOrderLookup } from '../../services/debtService'
 import { DEBT_WRITE_OFF_REASONS } from '../../domain/ledgerPresentation'
+import { LatestRequestGuard } from '../../utils/asyncCoordination'
 import { centsToMoney, moneyToCents } from '../../utils/money'
+import type { PendingDebtTxCommand } from '../../composables/debt/pendingTxCommand'
 import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto } from '../../types'
 
 interface PaymentPrefill {
@@ -34,6 +36,7 @@ const props = defineProps<{
   visible: boolean
   saving: boolean
   conflict?: string
+  pendingCommand?: PendingDebtTxCommand | null
   mode: DebtTxType
   ledger: Ledger | null
   editingTx?: DebtTransaction | null
@@ -48,7 +51,16 @@ const emit = defineEmits<{
   close: []
   openDepositPicker: []
   reloadConflict: []
+  retryPending: []
+  discardPending: []
 }>()
+
+const pendingCommandLabel = computed(() => {
+  const type = props.pendingCommand?.payload.type
+  if (type === 'DEBT') return '欠款'
+  if (type === 'WRITE_OFF') return '减免'
+  return '收款'
+})
 
 interface FormState {
   debtType: 'order' | 'expense'
@@ -131,6 +143,131 @@ const generatedOrderNo = computed(() => {
   return `${orderPrefix.value}-${y}${m}${d}-${normalizedOrderSeq.value}`
 })
 
+const orderLookupLoading = ref(false)
+const orderLookupResult = ref<DebtSalesOrderLookup | null>(null)
+const orderLookupKey = ref('')
+const orderLookupError = ref('')
+const orderVerifying = ref(false)
+const orderLookupGuard = new LatestRequestGuard()
+let orderLookupTimer: number | null = null
+
+/** 编辑老流水且未改单号/金额/类型时，允许直接改备注或日期，不拦历史外部单号 */
+const isUnchangedEditingOrder = computed(() => {
+  const editing = props.editingTx
+  if (!editing || editing.type !== 'DEBT' || currentMode.value !== 'DEBT' || form.debtType !== 'order') return false
+  return (editing.orderNo || '') === generatedOrderNo.value
+    && moneyToCents(editing.amount) === moneyToCents(form.amount)
+})
+
+const currentOrderLookupKey = computed(() =>
+  props.visible && props.ledger && currentMode.value === 'DEBT' && form.debtType === 'order'
+    && orderSeqRaw.value && !orderSeqInvalid.value && !isUnchangedEditingOrder.value
+    ? `${props.ledger.id}:${generatedOrderNo.value}:${props.editingTx?.id ?? ''}`
+    : '',
+)
+
+function clearOrderLookup() {
+  if (orderLookupTimer) window.clearTimeout(orderLookupTimer)
+  orderLookupTimer = null
+  orderLookupGuard.invalidate()
+  orderLookupLoading.value = false
+  orderLookupResult.value = null
+  orderLookupKey.value = ''
+  orderLookupError.value = ''
+}
+
+async function runOrderLookup(force = false): Promise<DebtSalesOrderLookup | null> {
+  const key = currentOrderLookupKey.value
+  if (!key || !props.ledger) {
+    clearOrderLookup()
+    return null
+  }
+  if (!force && orderLookupKey.value === key && orderLookupResult.value) {
+    return orderLookupResult.value
+  }
+  const requestId = orderLookupGuard.begin()
+  const orderNo = generatedOrderNo.value
+  const ledgerId = props.ledger.id
+  const excludeTxId = props.editingTx?.id
+  orderLookupLoading.value = true
+  orderLookupError.value = ''
+  try {
+    const result = await lookupDebtSalesOrder(orderNo, ledgerId, excludeTxId)
+    if (!orderLookupGuard.isCurrent(requestId)) return null
+    orderLookupResult.value = result
+    orderLookupKey.value = key
+    orderLookupError.value = ''
+    return result
+  } catch {
+    if (!orderLookupGuard.isCurrent(requestId)) return null
+    orderLookupResult.value = null
+    orderLookupKey.value = ''
+    orderLookupError.value = '销售单号核对失败，请重试'
+    return null
+  } finally {
+    if (orderLookupGuard.isCurrent(requestId)) orderLookupLoading.value = false
+  }
+}
+
+watch(currentOrderLookupKey, key => {
+  if (orderLookupTimer) window.clearTimeout(orderLookupTimer)
+  orderLookupTimer = null
+  if (!key) {
+    clearOrderLookup()
+    return
+  }
+  if (orderLookupKey.value !== key) {
+    orderLookupResult.value = null
+    orderLookupKey.value = ''
+    orderLookupError.value = ''
+  }
+  orderLookupTimer = window.setTimeout(() => {
+    orderLookupTimer = null
+    void runOrderLookup(true)
+  }, 220)
+})
+
+const matchedSalesOrder = computed(() =>
+  orderLookupKey.value === currentOrderLookupKey.value
+  && orderLookupResult.value?.found
+  && orderLookupResult.value.eligible
+    ? (orderLookupResult.value.order ?? null)
+    : null,
+)
+
+const orderLookupInvalidMessage = computed(() => {
+  if (isUnchangedEditingOrder.value) return ''
+  if (orderLookupError.value) return orderLookupError.value
+  if (orderLookupKey.value === currentOrderLookupKey.value && orderLookupResult.value && (!orderLookupResult.value.found || !orderLookupResult.value.eligible)) {
+    return orderLookupResult.value.reason || '该销售单不可记账'
+  }
+  return ''
+})
+
+const orderAmountMismatchError = computed(() => {
+  const matched = matchedSalesOrder.value
+  if (!matched) return ''
+  const amtCents = moneyToCents(form.amount)
+  if (amtCents === 0) return ''
+  const expectedCents = moneyToCents(matched.expectedDebtAmount)
+  if (amtCents === expectedCents) return ''
+  return matched.docType === 'RETURN'
+    ? `退货冲减金额须与退货单金额 ¥${formatYuan(moneyToCents(matched.totalAmount))} 一致`
+    : `欠款金额须与销售单金额 ¥${formatYuan(moneyToCents(matched.totalAmount))} 一致`
+})
+
+function applyMatchedSalesOrderAmount() {
+  const matched = matchedSalesOrder.value
+  if (!matched) return
+  form.amount = matched.expectedDebtAmount
+  amountErr.value = false
+}
+
+onBeforeUnmount(() => {
+  if (focusTimer) window.clearTimeout(focusTimer)
+  if (orderLookupTimer) window.clearTimeout(orderLookupTimer)
+})
+
 function cloneDate(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate())
 }
@@ -156,6 +293,7 @@ function resetForm(resetMode = false) {
   methodErr.value = false
   writeOffRemarkErr.value = false
   waiveErr.value = ''
+  clearOrderLookup()
   depositEnabled.value = false
   depositPickerErr.value = false
   form.settle = 'keep'
@@ -490,9 +628,6 @@ const previewBalance = computed(() => {
 })
 
 const isLinkedCash = computed(() => props.editingTx?.sourceType === 'LINKED_DEBT_RECEIPT')
-const willSyncAccount = computed(() => currentMode.value === 'PAYMENT'
-  && !depositEnabled.value && !isDepositDeduction.value && !onlyWaive.value
-  && (!props.editingTx || isLinkedCash.value))
 
 const previewDelta = computed(() => {
   const amt = Number(form.amount) || 0
@@ -552,8 +687,8 @@ function toIsoDate(d: Date) {
   return `${y}-${m}-${day}`
 }
 
-function doSave(closeAfterSave: boolean) {
-  if (!props.ledger || props.saving) return
+async function doSave(closeAfterSave: boolean) {
+  if (!props.ledger || props.saving || orderVerifying.value) return
   depositPickerErr.value = currentMode.value === 'PAYMENT' && depositEnabled.value && !isDepositDeduction.value
   if (depositPickerErr.value) {
     nextTick(() => document.querySelector<HTMLButtonElement>('.dtx-deposit-pick')?.focus())
@@ -587,6 +722,26 @@ function doSave(closeAfterSave: boolean) {
     return
   }
   if (methodErr.value) return
+
+  if (mode === 'DEBT' && form.debtType === 'order' && !isUnchangedEditingOrder.value) {
+    orderVerifying.value = true
+    let lookup: DebtSalesOrderLookup | null = null
+    try {
+      lookup = await runOrderLookup(false)
+    } finally {
+      orderVerifying.value = false
+    }
+    if (!props.visible || !props.ledger || props.saving) return
+    if (!lookup || !lookup.found || !lookup.eligible || !lookup.order) {
+      focusInput(orderSeqInput)
+      return
+    }
+    if (amountCents !== moneyToCents(lookup.order.expectedDebtAmount)) {
+      amountErr.value = true
+      nextTick(() => focusInput(amountInput))
+      return
+    }
+  }
 
   const base: CreateDebtTxDto = {
     ledgerId: props.ledger.id,
@@ -694,6 +849,17 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
     <!-- ── Form Body ── -->
     <!-- 新建时能切页签、点「减免掉」：正文固定成最高那种的高度，内容少时备注框拉长补齐，弹窗不忽高忽低 -->
     <div class="dtx-body" :class="{ 'is-fixed': !editingTx }">
+      <div v-if="pendingCommand" class="dtx-pending-banner" role="alert">
+        <div class="dtx-pending-text">
+          上次{{ pendingCommand.editingTxId != null ? '修改' : '登记' }}的{{ pendingCommandLabel }}（{{ pendingCommand.payload.date }} ¥{{ Number(pendingCommand.payload.amount).toLocaleString() }}）未收到服务器确认，可能已保存。为避免重复入账，请先重试确认结果。
+        </div>
+        <div class="dtx-pending-actions">
+          <Button type="button" size="small" label="重试确认结果" :disabled="saving" @click="emit('retryPending')" />
+          <Button type="button" size="small" severity="secondary" outlined label="核对账本并放弃"
+                  :disabled="saving" @click="emit('discardPending')" />
+        </div>
+      </div>
+
       <div v-if="conflict" class="dtx-order-error" role="status">
         {{ conflict }}
         <Button v-if="editingTx" type="button" size="small" outlined label="核对最新记录"
@@ -901,7 +1067,7 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
                 <DatePicker v-model="form.orderDate" date-format="yy-mm-dd" class="dtx-order-date" show-icon />
                 <span class="dtx-order-seq-wrap" :class="{ locked: orderDateLocked }">
                   <InputText ref="orderSeqInput" v-model="form.orderSeq" placeholder="单号(自动补全)"
-                             class="dtx-order-seq" :class="{ 'p-invalid': orderSeqInvalid || orderSeqErr }"
+                             class="dtx-order-seq" :class="{ 'p-invalid': orderSeqInvalid || orderSeqErr || Boolean(orderLookupInvalidMessage) }"
                              @keydown.enter.prevent="focusNextTxInput('orderSeq')" />
                   <button type="button" class="dtx-lock-btn" :class="{ locked: orderDateLocked }"
                           :aria-pressed="orderDateLocked"
@@ -920,6 +1086,32 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
               </small>
               <small v-else-if="orderSeqErr" class="dtx-order-error">
                 <FluentIcon name="warning" :size="12" />请填写销售单号
+              </small>
+              <small v-else-if="orderLookupLoading" class="dtx-order-status is-checking">
+                <FluentIcon name="sync" :size="12" />正在核对销售单…
+              </small>
+              <small v-else-if="orderLookupInvalidMessage" class="dtx-order-error">
+                <FluentIcon name="warning" :size="12" />{{ orderLookupInvalidMessage }}
+              </small>
+              <small v-else-if="orderAmountMismatchError && matchedSalesOrder" class="dtx-order-error dtx-order-error-row">
+                <span class="dtx-order-error-msg">
+                  <FluentIcon name="warning" :size="12" />{{ orderAmountMismatchError }}
+                </span>
+                <button type="button" class="dtx-order-fill-btn" @click="applyMatchedSalesOrderAmount">
+                  改为 ¥{{ formatYuan(moneyToCents(matchedSalesOrder.totalAmount)) }}
+                </button>
+              </small>
+              <small v-else-if="matchedSalesOrder" class="dtx-order-status is-matched">
+                <span class="dtx-order-matched-msg">
+                  <FluentIcon name="checkmark-circle" :size="12" />
+                  已匹配{{ matchedSalesOrder.docType === 'RETURN' ? '退货单' : '出库单' }} · {{ matchedSalesOrder.date }} · ¥{{ formatYuan(moneyToCents(matchedSalesOrder.totalAmount)) }}
+                </span>
+                <button
+                  v-if="moneyToCents(form.amount) !== moneyToCents(matchedSalesOrder.expectedDebtAmount)"
+                  type="button"
+                  class="dtx-order-fill-btn"
+                  @click="applyMatchedSalesOrderAmount"
+                >填入单据金额</button>
               </small>
             </div>
           </div>
@@ -1042,18 +1234,17 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
           <DatePicker v-if="!activeReminderKey" v-model="form.date" date-format="yy-mm-dd" class="dtx-ft-datepicker" />
         </div>
       </div>
-      <small v-if="willSyncAccount" role="status">{{ activeReminderKey ? '将关联原每日流水' : '保存后同步每日流水' }}</small>
       <div class="dtx-ft-actions" :aria-busy="saving">
         <button type="button" class="dtx-btn-cancel" :disabled="saving" @click="emit('close')">取消</button>
         <Button size="small" v-if="!editingTx" label="保存并继续"
                 severity="secondary" outlined
-                class="dtx-btn-continue" :disabled="saving || Boolean(conflict)" @click="doSave(false)">
+                class="dtx-btn-continue" :disabled="saving || orderVerifying || Boolean(conflict) || Boolean(pendingCommand)" @click="doSave(false)">
           <FluentIcon name="copy" :size="14" />
           <span>保存并继续</span>
         </Button>
-        <button type="button" class="dtx-btn-save" :disabled="saving || Boolean(conflict)" @click="doSave(true)">
+        <button type="button" class="dtx-btn-save" :disabled="saving || orderVerifying || Boolean(conflict) || Boolean(pendingCommand)" @click="doSave(true)">
           <FluentIcon name="save" :size="14" />
-          {{ saving ? '保存中…' : editingTx ? '保存修改' : '保存并关闭' }}
+          {{ saving ? '保存中…' : orderVerifying ? '核对单号…' : editingTx ? '保存修改' : '保存并关闭' }}
         </button>
       </div>
     </template>
@@ -2262,6 +2453,24 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   letter-spacing: 0.3px;
 }
 
+.dtx-pending-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--fui-radius-md, 6px);
+  border: 1px solid var(--fui-warning-stroke, #F0C475);
+  background: var(--fui-warning-bg, #FFF8EA);
+  color: var(--fui-warning-fg, #8A4B08);
+  font-size: var(--fui-fs-sm);
+  line-height: 1.45;
+}
+.dtx-pending-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .dtx-order-error {
   display: flex;
   align-items: center;
@@ -2271,6 +2480,47 @@ function onUpdateVisible(v: boolean) { if (!v) emit('close') }
   font-size: var(--fui-fs-sm);
   background-color: var(--fui-danger-bg, #FDF3F4);
   border-top: 1px solid var(--fui-danger-stroke, #F8B6BC);
+}
+.dtx-order-error-row {
+  justify-content: space-between;
+  gap: 8px;
+}
+.dtx-order-error-msg,
+.dtx-order-matched-msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.dtx-order-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 12px;
+  font-size: var(--fui-fs-sm);
+  border-top: 1px solid var(--fui-stroke-2, #E0E0E0);
+}
+.dtx-order-status.is-checking {
+  color: var(--fui-text-3, #616161);
+  background-color: var(--fui-neutral-bg-2, #FAFAFA);
+}
+.dtx-order-status.is-matched {
+  color: var(--fui-success-fg, #107C10);
+  background-color: var(--fui-success-bg, #F1FAF1);
+  border-top-color: var(--fui-success-stroke, #9FD89F);
+}
+.dtx-order-fill-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--fui-brand, #0F6CBD);
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dtx-order-fill-btn:hover {
+  text-decoration: underline;
 }
 
 /* ── 9. Category & Payment Method Pills ── */

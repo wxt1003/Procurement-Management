@@ -1148,11 +1148,14 @@ async function fillMissingAccountEntry(item: MissingAccountEntry, match?: DebtRe
   }
   const account = item.account ?? match
   const ledgerDescription = `「${item.ledgerAddress}」${item.date} ¥${item.amount.toLocaleString()}（${item.method || '方式未填'}）`
+  const accountDescription = account
+    ? `「${account.ledgerAddress}」${account.date} ¥${account.amount.toLocaleString()}（${account.method || '方式未填'}）`
+    : ''
   const accepted = await askConfirm({
     header: account ? '核对收款关联' : '补记每日流水',
     message: account
-      ? `核对账本收款 ${ledgerDescription} 和每日流水「${account.ledgerAddress}」${account.date} ¥${account.amount.toLocaleString()}（${account.method || '方式未填'}）。确认是同一笔后，以每日流水为准重算余额。`
-      : `为账本收款 ${ledgerDescription} 补记一条欠款入账？请先核对当天流水。`,
+      ? `账本收款：${ledgerDescription}\n每日流水：${accountDescription}\n\n确认是同一笔后，将以每日流水为准重算余额。`
+      : `将为以下账本收款补记一条欠款入账，请先核对当天流水：\n${ledgerDescription}`,
     acceptLabel: account ? '确认关联' : '确认补记',
     defaultFocus: 'reject',
   })

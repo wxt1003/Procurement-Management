@@ -8,6 +8,8 @@ import { customerTypeIcon, customerTypeLabel, ledgerStatusLabel, usesCustomerCon
 const {
   loading,
   ledgers,
+  ledgersError,
+  load,
   filtered,
   inlineLedger,
   quickLedgerVisible,
@@ -64,6 +66,14 @@ function cycleSort() {
     </header>
     <div class="ledger-card-scroll">
       <div v-if="loading" class="pv-empty">加载账本中…</div>
+      <div v-else-if="ledgersError && ledgers.length === 0" class="pv-empty">
+        <FluentIcon name="warning" :size="32" />
+        <p>账本列表加载失败：{{ ledgersError }}</p>
+        <Button size="small" outlined @click="load()">
+          <FluentIcon name="sync" :size="14" />
+          <span>重新加载</span>
+        </Button>
+      </div>
       <div v-else-if="filtered.length === 0" class="pv-empty">
         <FluentIcon name="book" :size="32" />
         <p>暂无账本</p>

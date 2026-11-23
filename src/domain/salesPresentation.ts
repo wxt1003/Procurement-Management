@@ -75,11 +75,17 @@ export function salesDebtView(
         title: '原单已红冲，但欠款流水还在——红冲不会自动撤销欠款，请到地址账本手工处理',
       }
     case 'wrong':
-      return {
-        label: '异常 · 记成了正数',
-        tone: 'wrong' as SalesDebtTone,
-        title: '退货冲减欠款应记为负数，这里是正数，给客户多记了欠款',
-      }
+      return isReturn
+        ? {
+            label: '异常 · 记成了正数',
+            tone: 'wrong' as SalesDebtTone,
+            title: '退货冲减欠款应记为负数，这里是正数，给客户多记了欠款',
+          }
+        : {
+            label: '异常 · 金额不符',
+            tone: 'wrong' as SalesDebtTone,
+            title: '账本记入的欠款金额与本销售单金额不一致，请到地址账本核对更正',
+          }
     default:
       return { label: '—', tone: 'na' as SalesDebtTone, title: '' }
   }

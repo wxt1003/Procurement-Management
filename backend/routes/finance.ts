@@ -27,6 +27,7 @@ import {
   getDailyReport,
   getDebtWriteOffSettings,
   getDebtSalesOrders,
+  lookupSalesOrderForDebt,
   getDepositRecord,
   getDepositRecords,
   getDepositSourceDates,
@@ -322,8 +323,11 @@ export const financeRoutes: RouteDef[] = [
   {
     method: 'POST', path: '/api/debt/payment-reminders/ignore', auth: ACCOUNT_EDIT,
     handler: async ({ body, db }) => {
-      const data = await body() as { syncKey?: unknown, force?: unknown }
-      return ignoreAccountPaymentReminder(db, data?.syncKey, data?.force)
+      const data = await body() as { syncKey?: unknown, force?: unknown, expectedAccountVersion?: unknown }
+      const expectedAccountVersion = data?.force === true || data?.expectedAccountVersion !== undefined
+        ? requirePositiveVersion(data?.expectedAccountVersion, '每日流水版本')
+        : undefined
+      return ignoreAccountPaymentReminder(db, data?.syncKey, data?.force, expectedAccountVersion)
     },
   },
   {
@@ -484,6 +488,14 @@ export const financeRoutes: RouteDef[] = [
   },
   { method: 'GET', path: '/api/debt/sales-orders', auth: 'user', handler: ({ db, query }) => getDebtSalesOrders(db, query('query') || '') },
   {
+    method: 'GET', path: '/api/debt/sales-order-lookup', auth: 'user',
+    handler: ({ db, query }) => lookupSalesOrderForDebt(db, {
+      orderNo: query('orderNo') || '',
+      ledgerId: readOptionalNumber(query('ledgerId')),
+      excludeTxId: query('excludeTxId') || undefined,
+    }),
+  },
+  {
     method: 'POST', path: '/api/debt/transactions', auth: 'user',
     handler: async ({ body, db, req, user }) => {
       const { saved, commandId, replayed } = saveDebtCommand(
@@ -549,8 +561,13 @@ export const financeRoutes: RouteDef[] = [
       })
       const change = deleted.accountSyncKey && deleted.accountDate
         ? setReceiptChange(req, receiptChange([ledgerId], deleted.accountDate, deleted.accountSyncKey)) : undefined
-      return orphanedAccountSource || deleted.accountSyncKey || deleted.ledgerReopened
-        ? { ledgerReopened: deleted.ledgerReopened, ...(change ? { receiptChange: change } : {}) } : null
+      return orphanedAccountSource || deleted.accountSyncKey || deleted.ledgerReopened || deleted.deletedWriteOffCount > 0
+        ? {
+            ledgerReopened: deleted.ledgerReopened,
+            ...(deleted.deletedWriteOffCount > 0 ? { deletedWriteOffCount: deleted.deletedWriteOffCount } : {}),
+            ...(change ? { receiptChange: change } : {}),
+          }
+        : null
     },
   },
 ]

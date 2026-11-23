@@ -4,6 +4,7 @@ import {
   createSalesOrder,
   createSalesReturn,
   deleteSalesOrder,
+  dismissTrack,
   getSalesOrder,
   getSalesOrders,
   getSalesStats,
@@ -87,7 +88,12 @@ export const salesRoutes: RouteDef[] = [
    */
   {
     method: 'GET', path: '/api/sales-orders/track-pool', auth: 'user', versionCheck: false,
-    handler: ({ db, query }) => getTrackPool(db, { tab: query('tab'), warehouseId: query('warehouseId') }),
+    handler: ({ db, query }) => getTrackPool(db, {
+      tab: query('tab'),
+      warehouseId: query('warehouseId'),
+      page: readOptionalNumber(query('page')),
+      pageSize: readOptionalNumber(query('pageSize')),
+    }),
   },
   {
     method: 'POST', path: '/api/sales-orders/track-pool/:id/ignore', auth: OUTBOUND_CREATE, versionCheck: false,
@@ -96,6 +102,10 @@ export const salesRoutes: RouteDef[] = [
   {
     method: 'POST', path: '/api/sales-orders/track-pool/:id/restore', auth: OUTBOUND_CREATE, versionCheck: false,
     handler: ({ db, id }) => { restoreTrack(db, id()) },
+  },
+  {
+    method: 'POST', path: '/api/sales-orders/track-pool/:id/dismiss', auth: OUTBOUND_CREATE, versionCheck: false,
+    handler: ({ db, id }) => { dismissTrack(db, id()) },
   },
   // 系统内置的「散客」地址（首次访问时建档）
   { method: 'GET', path: '/api/sales-orders/walk-in', auth: 'user', versionCheck: false, handler: ({ db }) => getWalkInLedger(db) },

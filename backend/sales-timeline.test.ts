@@ -115,12 +115,12 @@ try {
   assert.equal(debt.deletedAt, '')
   assert.equal(timeline(a.id)[0].amountCents, 60000, '现在账本还欠 ¥600')
 
-  updateDebtTransaction(database, tx.id, { ledgerId: ledger.id, type: 'DEBT', amount: 550, date: today, orderNo: aNo }, amy.id)
+  updateDebtTransaction(database, tx.id, { ledgerId: ledger.id, type: 'DEBT', amount: 600, date: today, orderNo: aNo, remark: '补备注' }, amy.id)
   deleteDebtTransaction(database, ledger.id, tx.id, amy.id)
   events = timeline(a.id)
   const edit = events.find(e => e.kind === 'TX_EDIT')!
   assert.equal(edit.operatorName, '李店长')
-  assert.equal(edit.amountCents, 55000, '改后的金额')
+  assert.equal(edit.amountCents, 60000, '改后的金额')
   assert.equal(edit.doc?.id, a.id)
   debt = events.find(e => e.kind === 'DEBT')!
   assert.notEqual(debt.deletedAt, '', '删掉的流水仍列出，带删除时间')
@@ -132,7 +132,14 @@ try {
   assert.equal(events[0].amountCents, 0, '删掉后账本结清')
 
   // ── 不挂单号的收款也有操作人；旧系统单号认得出来 ──
-  createDebtTransaction(database, { ledgerId: ledger.id, type: 'DEBT', amount: 100, date: today, orderNo: 'XSCKD-20260811-0002' }, bob.id)
+  const legacyTxId = Number(database.prepare(`
+    INSERT INTO debt_transactions (ledger_id, type, amount_cents, date, order_no, balance_cents, created_at)
+    VALUES (?, 'DEBT', 10000, ?, 'XSCKD-20260811-0002', 10000, ?)
+  `).run(ledger.id, today, `${today} 10:00:00`).lastInsertRowid)
+  database.prepare(`
+    INSERT INTO sales_order_events (ledger_id, order_id, kind, operator_id, debt_tx_id, amount_cents, created_at)
+    VALUES (?, NULL, 'DEBT_ADD', ?, ?, 10000, ?)
+  `).run(ledger.id, bob.id, legacyTxId, `${today} 10:00:00`)
   createDebtTransaction(database, { ledgerId: ledger.id, type: 'PAYMENT', amount: 100, date: today, method }, amy.id)
   events = timeline(a.id)
   const legacy = events.find(e => e.kind === 'DEBT' && e.refNo === 'XSCKD-20260811-0002')

@@ -448,13 +448,13 @@ defineExpose({ focusCode })
         <!-- 数量、单价、可用量一般不超过 4 位数，列收窄，省下的宽度都给「规格 / 品牌」（不定宽的那列）。
              数量列多留一个换算规则图标的位置。
              编号 180：13px 粗体约 8.5px/字，放得下 14 个字符（现有编号 99% 不超过 12 个），更长的省略、悬停看全。
-             库位 / 可用量 96：最宽是「未记库位」约 48px（库位徽标 3–4 个字符约 42px）+ 间距 6 + 4 位数约 30px，左右内边距收到 6px -->
-        <col style="width: 40px"><col style="width: 180px"><col><col style="width: 88px"><col style="width: 96px">
-        <col style="width: 128px"><col style="width: 100px"><col style="width: 100px"><col style="width: 240px"><col style="width: 40px">
+             库位 / 可用量 104：表头「库位 / 可用量」和单元格同用左右 6px 内边距，避免表头拥挤、多库位徽标挤掉可用量 -->
+        <col style="width: 40px"><col style="width: 180px"><col><col style="width: 88px"><col style="width: 104px">
+        <col style="width: 128px"><col style="width: 100px"><col style="width: 100px"><col style="width: 180px"><col style="width: 40px">
       </colgroup>
       <thead>
         <tr>
-          <th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th>库位 / 可用量</th>
+          <th class="num">#</th><th>编号</th><th>规格 / 品牌</th><th>色号</th><th class="loc-qty">库位 / 可用量</th>
           <th class="num">数量</th><th class="num">单价</th><th class="num">金额</th><th>备注</th><th />
         </tr>
       </thead>
@@ -561,6 +561,8 @@ defineExpose({ focusCode })
 <style scoped>
 .items-section { border-top: 1px solid var(--fui-stroke-subtle); }
 .items-section .sd-sec-head { border-bottom: none; }
+/* 固定列之和为 960px，提高最小宽度保证「规格 / 品牌」列在常见笔记本屏宽下至少保留 160px */
+.items-section .sd-table { min-width: 1120px; }
 .entry-pop {
   position: fixed;
   z-index: 20;
@@ -641,7 +643,9 @@ defineExpose({ focusCode })
 .qty-input { width: 56px; }
 .price-input { width: 72px; }
 .unit { margin-left: 4px; }
-.sd-table td.loc-qty { padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-table th.loc-qty, .sd-table td.loc-qty { padding: 0 6px; }
+.sd-table td.loc-qty { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loc-qty .sd-loc { max-width: calc(100% - 36px); }
 .loc-qty .avail { margin-left: 6px; color: var(--fui-text-2); }
 .loc-qty .avail.is-err-text { color: var(--fui-danger-fg); }
 /* 「老价」放在单价格左边的内边距里（列宽 100 只够放输入框），不挤别的列 */
