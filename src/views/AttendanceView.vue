@@ -3,11 +3,13 @@
  * 员工考勤：员工名单、按月的考勤格子（点一下在 全勤 → 半天 → 休息 间切换）、考勤表导出。
  * 工资计算是独立的一块，见 components/attendance/AttendanceSalaryPanel.vue。
  */
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onDeactivated, onMounted, reactive, ref } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
+import DatePicker from 'primevue/datepicker'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
+import Popover from 'primevue/popover'
 import AttendanceSalaryPanel from '../components/attendance/AttendanceSalaryPanel.vue'
 import {
   buildAttendanceSheetHtml,
@@ -41,6 +43,17 @@ const exportDialogVisible = ref(false)
 const editingEmployee = ref<AttendanceEmployee | null>(null)
 const employeeForm = reactive({ name: '' })
 const salaryPanel = ref<InstanceType<typeof AttendanceSalaryPanel> | null>(null)
+const monthPopover = ref<InstanceType<typeof Popover> | null>(null)
+
+const monthDisplay = computed(() => {
+  const [year, monthIndex] = month.value.split('-').map(Number)
+  return `${year} 年 ${monthIndex} 月`
+})
+
+const selectedMonthDate = computed(() => {
+  const [year, monthIndex] = month.value.split('-').map(Number)
+  return new Date(year, monthIndex - 1, 1)
+})
 
 const statusOrder: AttendanceStatus[] = ['FULL', 'HALF', 'REST']
 const statusMeta: Record<AttendanceStatus, { label: string; className: string }> = {
@@ -134,6 +147,7 @@ async function handleMonthChange() {
 }
 
 async function stepMonth(delta: number) {
+  monthPopover.value?.hide()
   const [year, monthIndex] = month.value.split('-').map(Number)
   const next = new Date(year, monthIndex - 1 + delta, 1)
   month.value = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`
@@ -141,9 +155,23 @@ async function stepMonth(delta: number) {
 }
 
 async function jumpCurrentMonth() {
+  monthPopover.value?.hide()
   const cur = currentMonth()
   if (month.value === cur) return
   month.value = cur
+  await handleMonthChange()
+}
+
+function toggleMonthPopover(event: MouseEvent) {
+  monthPopover.value?.toggle(event)
+}
+
+async function onPickMonth(value: Date | Date[] | (Date | null)[] | null | undefined) {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return
+  const next = `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}`
+  monthPopover.value?.hide()
+  if (next === month.value) return
+  month.value = next
   await handleMonthChange()
 }
 
@@ -255,6 +283,14 @@ function currentMonth() {
 onMounted(() => {
   void loadAll()
 })
+
+onDeactivated(() => {
+  monthPopover.value?.hide()
+})
+
+onBeforeUnmount(() => {
+  monthPopover.value?.hide()
+})
 </script>
 
 <template>
@@ -272,16 +308,26 @@ onMounted(() => {
           >
             <FluentIcon name="chevron-left" :size="13" />
           </button>
-          <div class="fui-month-picker-wrap">
-            <FluentIcon name="calendar" :size="13" class="fui-month-icon" />
-            <input
-              v-model="month"
-              type="month"
-              class="fui-month-input tnum"
-              aria-label="选择考勤月份"
-              @change="handleMonthChange"
+          <button
+            type="button"
+            class="month-trigger"
+            title="点击选择考勤月份"
+            aria-label="选择考勤月份"
+            aria-haspopup="dialog"
+            @click="toggleMonthPopover"
+          >
+            <span class="month-trigger-text tnum">{{ monthDisplay }}</span>
+            <FluentIcon name="calendar" :size="13" class="month-trigger-ic" />
+          </button>
+          <Popover ref="monthPopover" :pt="{ content: { style: 'padding: 0' } }">
+            <DatePicker
+              :model-value="selectedMonthDate"
+              view="month"
+              inline
+              :pt="{ panel: { style: 'border: 0; background: transparent' } }"
+              @update:model-value="onPickMonth"
             />
-          </div>
+          </Popover>
           <button
             type="button"
             class="month-step-btn"
@@ -320,26 +366,41 @@ onMounted(() => {
       <header class="sheet-card-head">
         <div class="legend-items" aria-label="考勤状态图例">
           <span class="legend-item">
-            <span class="legend-swatch full" aria-hidden="true">
-              <FluentIcon name="checkmark" :size="9" />
+            <span class="legend-swatch is-status full" aria-hidden="true">
+              <svg viewBox="0 0 16 16" class="glyph-svg"><path d="M3.6 8.3 L6.7 11.4 L12.6 4.9" /></svg>
             </span>
             <span>全勤</span>
           </span>
           <span class="legend-item">
-            <span class="legend-swatch half" aria-hidden="true">½</span>
+            <span class="legend-swatch is-status half" aria-hidden="true">
+              <svg viewBox="0 0 16 16" class="glyph-svg is-half">
+                <circle cx="8" cy="8" r="4.6" />
+                <path d="M8 3.4 A4.6 4.6 0 0 0 8 12.6 Z" class="glyph-fill" />
+              </svg>
+            </span>
             <span>半天</span>
           </span>
           <span class="legend-item">
-            <span class="legend-swatch rest" aria-hidden="true">×</span>
+            <span class="legend-swatch is-status rest" aria-hidden="true">
+              <svg viewBox="0 0 16 16" class="glyph-svg"><line x1="4.4" y1="8" x2="11.6" y2="8" /></svg>
+            </span>
             <span>休息</span>
           </span>
           <span class="legend-sep" aria-hidden="true"></span>
           <span class="legend-item">
-            <span class="legend-swatch payday" aria-hidden="true">15</span>
+            <span class="legend-swatch is-marker payday" aria-hidden="true">
+              <svg viewBox="0 0 16 16" class="glyph-svg is-thin">
+                <path d="M4.6 3.5 L8 7.8 L11.4 3.5 M8 7.8 V12.8 M5.1 9.2 H10.9 M5.1 11.2 H10.9" />
+              </svg>
+            </span>
             <span>发薪日</span>
           </span>
           <span class="legend-item">
-            <span class="legend-swatch today" aria-hidden="true">今</span>
+            <span class="legend-swatch is-marker today" aria-hidden="true">
+              <svg viewBox="0 0 16 16" class="glyph-svg">
+                <circle cx="8" cy="8" r="2.6" class="glyph-fill" />
+              </svg>
+            </span>
             <span>今天</span>
           </span>
         </div>
@@ -363,6 +424,7 @@ onMounted(() => {
                   payday: day.day === 15,
                   today: day.isToday,
                 }"
+                :title="day.day === 15 && day.isToday ? '今天 · 每月 15 日发薪日' : day.day === 15 ? '每月 15 日发薪日' : day.isToday ? '今天' : undefined"
               >
                 <span class="day-week">{{ day.weekLabel }}</span>
                 <span class="day-num tnum">{{ day.day }}</span>
@@ -423,25 +485,37 @@ onMounted(() => {
                   :disabled="isFutureDate(day.date)"
                   @click="toggleCell(employee, day.date)"
                 >
-                  <FluentIcon
+                  <svg
                     v-if="!isFutureDate(day.date) && getCellStatus(employee.id, day.date) === 'FULL'"
-                    name="checkmark"
-                    :size="10"
-                    class="status-icon"
-                  />
-                  <span
+                    viewBox="0 0 16 16"
+                    class="glyph-svg cell-glyph"
+                    aria-hidden="true"
+                  >
+                    <path d="M3.6 8.3 L6.7 11.4 L12.6 4.9" />
+                  </svg>
+                  <svg
                     v-else-if="!isFutureDate(day.date) && getCellStatus(employee.id, day.date) === 'HALF'"
-                    class="status-symbol"
-                  >½</span>
-                  <span
+                    viewBox="0 0 16 16"
+                    class="glyph-svg cell-glyph is-half"
+                    aria-hidden="true"
+                  >
+                    <circle cx="8" cy="8" r="4.6" />
+                    <path d="M8 3.4 A4.6 4.6 0 0 0 8 12.6 Z" class="glyph-fill" />
+                  </svg>
+                  <svg
                     v-else-if="!isFutureDate(day.date) && getCellStatus(employee.id, day.date) === 'REST'"
-                    class="status-symbol is-rest"
-                  >×</span>
+                    viewBox="0 0 16 16"
+                    class="glyph-svg cell-glyph"
+                    aria-hidden="true"
+                  >
+                    <line x1="4.4" y1="8" x2="11.6" y2="8" />
+                  </svg>
+                  <span v-else class="future-dot" aria-hidden="true"></span>
                 </button>
               </td>
-              <td class="sum-col is-first-sum tnum sum-full">{{ summary[employee.id]?.full ?? 0 }}</td>
-              <td class="sum-col tnum sum-half">{{ summary[employee.id]?.half ?? 0 }}</td>
-              <td class="sum-col tnum sum-rest">{{ summary[employee.id]?.rest ?? 0 }}</td>
+              <td class="sum-col is-first-sum tnum sum-full" :class="{ 'is-zero': !(summary[employee.id]?.full) }">{{ summary[employee.id]?.full ?? 0 }}</td>
+              <td class="sum-col tnum sum-half" :class="{ 'is-zero': !(summary[employee.id]?.half) }">{{ summary[employee.id]?.half ?? 0 }}</td>
+              <td class="sum-col tnum sum-rest" :class="{ 'is-zero': !(summary[employee.id]?.rest) }">{{ summary[employee.id]?.rest ?? 0 }}</td>
               <td class="action-col">
                 <div class="row-actions">
                   <button
@@ -596,32 +670,31 @@ onMounted(() => {
   min-width: 0;
 }
 
-/* 一体式月份切换器：< 上月 | 年-月 | 下月 > */
+/* 轻量隐形月份切换器：无外框无白底，常态如静默月份标题，悬停时浮现柔和反馈 */
 .month-switcher {
   display: inline-flex;
   align-items: center;
-  height: 30px;
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
-  overflow: hidden;
-}
-
-.month-switcher:focus-within {
-  border-color: var(--fui-stroke-focus-1);
+  gap: 2px;
 }
 
 .month-step-btn {
-  width: 28px;
-  height: 100%;
+  width: 26px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: none;
+  border-radius: var(--fui-radius-md);
   background: transparent;
-  color: var(--fui-text-2);
+  color: var(--fui-text-3);
+  opacity: 0.45;
   cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+}
+
+.month-switcher:hover .month-step-btn,
+.month-switcher:focus-within .month-step-btn {
+  opacity: 1;
 }
 
 .month-step-btn:hover {
@@ -631,37 +704,56 @@ onMounted(() => {
 
 .month-step-btn:focus-visible {
   outline: 1px solid var(--fui-stroke-focus-1);
-  outline-offset: -1px;
+  outline-offset: 2px;
 }
 
-.fui-month-picker-wrap {
-  position: relative;
+.month-trigger {
   display: inline-flex;
   align-items: center;
-  height: 100%;
-  border-left: 1px solid var(--fui-stroke-2);
-  border-right: 1px solid var(--fui-stroke-2);
-}
-
-.fui-month-icon {
-  position: absolute;
-  top: 50%;
-  left: 8px;
-  transform: translateY(-50%);
-  color: var(--fui-text-3);
-  pointer-events: none;
-}
-
-.fui-month-input {
-  height: 100%;
-  padding: 0 8px 0 24px;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
   border: none;
+  border-radius: var(--fui-radius-md);
   background: transparent;
-  color: var(--fui-text-1);
-  font-size: var(--fui-fs-base);
-  font-weight: 500;
-  outline: none;
+  color: var(--fui-text-2);
+  font-family: inherit;
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.month-trigger:hover {
+  background: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
+}
+
+.month-trigger:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
+}
+
+.month-trigger-ic {
+  color: var(--fui-text-3);
+  opacity: 0.4;
+  transition: opacity 0.12s ease, color 0.12s ease;
+}
+
+.month-trigger:hover .month-trigger-ic,
+.month-trigger:focus-visible .month-trigger-ic {
+  opacity: 1;
+  color: var(--fui-brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .month-step-btn,
+  .month-trigger,
+  .month-trigger-ic,
+  .status-cell {
+    transition: none;
+  }
 }
 
 .month-today-btn {
@@ -730,19 +822,53 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-/* 图例色块与表格内小方块 1:1 同形 */
+/* 统一几何 SVG 字形：图例与表格单元格共享同一套 16×16 网格与圆头笔触 */
+.glyph-svg {
+  width: 12px;
+  height: 12px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.glyph-svg.is-half {
+  stroke-width: 1.6;
+}
+
+.glyph-svg.is-thin {
+  stroke-width: 1.6;
+}
+
+.glyph-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+.cell-glyph {
+  width: 14px;
+  height: 14px;
+}
+
+/* 图例色块：考勤状态用圆角方块（与表格单元格同形），日期标记用正圆（与表头日期章同形） */
 .legend-swatch {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: var(--fui-radius-md);
-  font-size: var(--fui-fs-xs);
-  font-weight: 600;
-  line-height: 1;
   flex: none;
+}
+
+.legend-swatch.is-status {
+  border-radius: var(--fui-radius-md);
+}
+
+.legend-swatch.is-marker {
+  border-radius: var(--fui-radius-full);
 }
 
 .legend-swatch.full {
@@ -759,14 +885,14 @@ onMounted(() => {
 
 .legend-swatch.rest {
   background: var(--fui-neutral-bg-3);
-  border-color: var(--fui-stroke-1);
+  border-color: var(--fui-stroke-2);
   color: var(--fui-text-3);
 }
 
 .legend-swatch.payday {
-  background: var(--fui-brand-subtle);
-  border-color: var(--fui-brand-border);
-  color: var(--fui-brand);
+  background: color-mix(in srgb, var(--fui-chart-2) 12%, transparent);
+  border-color: color-mix(in srgb, var(--fui-chart-2) 40%, transparent);
+  color: var(--fui-chart-2);
 }
 
 .legend-swatch.today {
@@ -917,10 +1043,12 @@ onMounted(() => {
   align-items: center;
   width: 20px;
   height: 20px;
+  border: 1px solid transparent;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
   color: var(--fui-text-2);
+  box-sizing: border-box;
 }
 
 .day-head.weekend {
@@ -931,9 +1059,25 @@ onMounted(() => {
   color: var(--fui-text-3);
 }
 
+.day-head.payday {
+  background: color-mix(in srgb, var(--fui-chart-2) 6%, var(--fui-table-header-bg));
+  box-shadow: inset 0 2px 0 var(--fui-chart-2);
+}
+
+.day-head.payday .day-week {
+  color: var(--fui-chart-2);
+  font-weight: 600;
+}
+
 .day-head.payday .day-num {
-  background: var(--fui-brand-subtle);
-  color: var(--fui-brand);
+  background: color-mix(in srgb, var(--fui-chart-2) 12%, transparent);
+  border-color: color-mix(in srgb, var(--fui-chart-2) 40%, transparent);
+  color: var(--fui-chart-2);
+}
+
+.day-head.today {
+  background: color-mix(in srgb, var(--fui-brand) 6%, var(--fui-table-header-bg));
+  box-shadow: inset 0 2px 0 var(--fui-brand);
 }
 
 .day-head.today .day-week {
@@ -943,7 +1087,13 @@ onMounted(() => {
 
 .day-head.today .day-num {
   background: var(--fui-brand);
+  border-color: var(--fui-brand);
   color: var(--fui-on-brand);
+}
+
+/* 今天恰好是 15 日发薪日时，蓝底实心圆外再保留暖橘细环，两个标记互不遮挡 */
+.day-head.payday.today .day-num {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fui-chart-2) 60%, transparent);
 }
 
 .day-cell {
@@ -955,11 +1105,11 @@ onMounted(() => {
 }
 
 .day-cell.payday {
-  background: color-mix(in srgb, var(--fui-brand) 4%, transparent);
+  background: color-mix(in srgb, var(--fui-chart-2) 4%, transparent);
 }
 
 .day-cell.today {
-  background: color-mix(in srgb, var(--fui-brand) 6%, transparent);
+  background: color-mix(in srgb, var(--fui-brand) 5%, transparent);
 }
 
 .status-cell {
@@ -980,12 +1130,11 @@ onMounted(() => {
 
 .status-cell:hover:not(:disabled) {
   transform: scale(1.08);
-  border-color: var(--fui-brand);
 }
 
 .status-cell:focus-visible {
   outline: 1px solid var(--fui-stroke-focus-1);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 .status-cell.saving {
@@ -994,8 +1143,16 @@ onMounted(() => {
 
 .status-cell.future {
   background: transparent;
-  border-color: var(--fui-stroke-subtle);
+  border-color: transparent;
   cursor: default;
+}
+
+.future-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-stroke-1);
+  opacity: 0.65;
 }
 
 .status-cell.full {
@@ -1004,30 +1161,28 @@ onMounted(() => {
   color: var(--fui-success-fg);
 }
 
+.status-cell.full:hover:not(:disabled) {
+  border-color: var(--fui-success-fg);
+}
+
 .status-cell.half {
   background: var(--fui-warning-bg);
   border-color: var(--fui-warning-stroke);
   color: var(--fui-warning-fg);
 }
 
+.status-cell.half:hover:not(:disabled) {
+  border-color: var(--fui-warning-fg);
+}
+
 .status-cell.rest {
   background: var(--fui-neutral-bg-3);
-  border-color: var(--fui-stroke-1);
+  border-color: var(--fui-stroke-2);
   color: var(--fui-text-3);
 }
 
-.status-icon {
-  stroke-width: 2.5;
-}
-
-.status-symbol {
-  font-size: var(--fui-fs-xs);
-  font-weight: 600;
-  line-height: 1;
-}
-
-.status-symbol.is-rest {
-  font-weight: 500;
+.status-cell.rest:hover:not(:disabled) {
+  border-color: var(--fui-text-3);
 }
 
 /* 月度汇总三列：左侧加强分隔线，区分日历区与汇总区 */
@@ -1047,6 +1202,11 @@ onMounted(() => {
 .sum-full { color: var(--fui-success-fg); }
 .sum-half { color: var(--fui-warning-fg); }
 .sum-rest { color: var(--fui-text-3); }
+
+.sum-col.is-zero {
+  color: var(--fui-text-disabled);
+  font-weight: 400;
+}
 
 /* 操作列：纯图标无边框按钮，与全站列表统一 */
 .action-col {

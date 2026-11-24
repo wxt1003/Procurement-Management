@@ -44,6 +44,22 @@ const EMPTY_STATS: StockStats = {
   staleQty: 0,
   staleValueCents: null,
   staleCostMissingRows: 0,
+  positiveValueCents: null,
+  positiveCostedRows: 0,
+  positiveCostMissingRows: 0,
+  todayDate: '',
+  todayInCount: 0,
+  todayOutCount: 0,
+  todayPurchaseInCount: 0,
+  todaySalesOutCount: 0,
+  todayReturnCount: 0,
+  todayAdjustCount: 0,
+  lowCoverDays: 7,
+  lowCoverRows: 0,
+  lowCoverPreview: [],
+  remnantQty: 5,
+  remnantRows: 0,
+  remnantPreview: [],
 }
 
 /* ── 仓库 ─────────────────────────────────────────────────── */

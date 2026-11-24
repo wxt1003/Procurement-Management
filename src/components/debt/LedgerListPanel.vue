@@ -18,6 +18,7 @@ const {
   reminderCountByLedger,
   openInline,
   copyLedgerText,
+  exportAllDebtSummary,
 } = useLedgerWorkspace()
 
 /** 金额排序：默认（最后流水最新）→ 金额由大到小 → 金额由小到大 → 默认 */
@@ -63,6 +64,15 @@ function cycleSort() {
         <FluentIcon :name="sortHint.icon" :size="13" />
       </button>
       <span class="ledger-list-count">共 {{ filtered.length }} / {{ ledgers.length }} 个账本</span>
+      <button
+        type="button"
+        class="ledger-head-btn ledger-head-icon-btn"
+        aria-label="打印所有欠款"
+        v-tooltip.top="'打印所有欠款'"
+        @click="exportAllDebtSummary()"
+      >
+        <FluentIcon name="print" :size="14" />
+      </button>
     </header>
     <div class="ledger-card-scroll">
       <div v-if="loading" class="pv-empty">加载账本中…</div>
@@ -242,6 +252,11 @@ function cycleSort() {
 .ledger-head-btn.is-on:hover {
   background-color: var(--fui-brand-subtle-hover, #CFE4FA);
   color: var(--fui-brand, #0F6CBD);
+}
+
+.ledger-head-icon-btn {
+  justify-content: center;
+  padding: 4px;
 }
 
 .ledger-card-scroll { flex: 1; min-height: 0; overflow: auto; padding: 8px; }

@@ -23,6 +23,7 @@ const {
   readOnly,
   selectedDate,
   accountSubView,
+  openReportDialog,
   balanceDisplayDialogVisible,
   balanceActionsExpanded,
   debtOrderDialogVisible,
@@ -176,10 +177,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section v-show="accountSubView === 'entries'" class="table-card">
-    <!-- Tab 条兼作卡片顶盖，只切换下方的操作栏与列表 -->
-    <AccountSubnav v-model="accountSubView" />
-
+  <div v-show="accountSubView === 'entries'" class="account-subview">
     <div class="ledger-actionbar">
       <div class="ledger-actionbar-left">
         <div class="date-picker-wrap">
@@ -256,11 +254,21 @@ onBeforeUnmount(() => {
           <div class="balance-action-group">
             <button
               type="button"
-              class="balance-action-toggle"
-              :aria-label="balanceActionsExpanded ? '收起余额设置' : '展开余额设置'"
-              @click="balanceActionsExpanded = !balanceActionsExpanded"
+              class="balance-strip-config"
+              :disabled="expenseEditorVisible || loading || saving || reconciliation.opening.value || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey)"
+              @click="openReportDialog()"
             >
-              <FluentIcon :name="balanceActionsExpanded ? 'chevron-right' : 'chevron-left'" :size="12" />
+              <FluentIcon name="document-text" :size="14" />
+              <span>日报</span>
+            </button>
+            <button
+              type="button"
+              class="balance-strip-config"
+              :disabled="expenseEditorVisible || loading || saving || reconciliation.opening.value || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey)"
+              @click="reconciliation.open()"
+            >
+              <FluentIcon name="scales" :size="14" />
+              <span>{{ reconciliation.opening.value ? '正在打开…' : '对账助手' }}</span>
             </button>
             <button v-if="balanceActionsExpanded" type="button" class="balance-strip-config" @click="balanceDisplayDialogVisible = true">
               <FluentIcon name="settings" :size="14" />
@@ -279,17 +287,20 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="button"
-              class="reconciliation-trigger"
-              :disabled="expenseEditorVisible || loading || saving || reconciliation.opening.value || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey)"
-              @click="reconciliation.open()"
+              class="balance-action-toggle"
+              :aria-label="balanceActionsExpanded ? '收起余额设置' : '展开余额设置'"
+              @click="balanceActionsExpanded = !balanceActionsExpanded"
             >
-              <FluentIcon name="scales" :size="14" />
-              <span>{{ reconciliation.opening.value ? '正在打开…' : '对账助手' }}</span>
+              <FluentIcon :name="balanceActionsExpanded ? 'chevron-right' : 'chevron-left'" :size="12" />
             </button>
           </div>
         </div>
       </div>
     </div>
+
+    <section class="table-card">
+      <!-- Tab 条兼作卡片顶盖，只切换下方的列表 -->
+      <AccountSubnav v-model="accountSubView" />
 
     <div v-if="!reconciliation.visible.value && reconciliation.error.value" class="account-state-notice account-state-notice--error" role="alert">
       {{ reconciliation.error.value }}
@@ -653,5 +664,6 @@ onBeforeUnmount(() => {
         </template>
       </Column>
     </DataTable>
-  </section>
+    </section>
+  </div>
 </template>

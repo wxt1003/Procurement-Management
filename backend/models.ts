@@ -62,6 +62,10 @@ export interface StockBalanceFilters {
   onlyNegative?: boolean | string
   /** 只看呆滞库存：结存为正、超过「呆滞天数」没有销售出库（M6） */
   onlyStale?: boolean | string
+  /** 只看快断货批次：近 30 天日均净出库下可售不足 7 天的非零头批次 */
+  onlyLowCover?: boolean | string
+  /** 只看零头色号：同编号还有大货色号在库、该色号结存不足 5 的尾货批次 */
+  onlyRemnant?: boolean | string
   /**
    * 带上已出完（结存 0）的格子，给台账回查流水留入口。不传 = 只看结存表里的格子（零结存不留行）。
    * · 'cells' = 有结存的编号，连同它们已出完的色号；

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useToast } from 'primevue/usetoast'
+import FilterBar from '../common/FilterBar.vue'
 import SearchBox from '../common/SearchBox.vue'
 import SegFilter from '../common/SegFilter.vue'
 import Pagination from '../layout/Pagination.vue'
@@ -26,7 +27,6 @@ const {
   depositTotal,
   loadDeposits,
   setDepositStatusFilter,
-  newDepositRecord,
   editDepositRecord,
   removeDepositRecord,
   updateDepositStatus,
@@ -88,49 +88,47 @@ async function copyText(text: string | null | undefined, label: string) {
 </script>
 
 <template>
-  <section v-show="accountSubView === 'deposits'" class="table-card deposit-page-card">
-    <!-- Tab 条兼作卡片顶盖，只切换下方的操作栏与列表 -->
-    <AccountSubnav v-model="accountSubView" />
-
-    <div class="deposit-actionbar">
-      <div class="deposit-toolbar-actions">
+  <div v-show="accountSubView === 'deposits'" class="account-subview">
+    <FilterBar class="deposit-actionbar" aria-label="定金筛选">
+      <SegFilter
+        class="deposit-status-filter"
+        :model-value="depositStatusFilter"
+        :options="DEPOSIT_STATUS_FILTER_OPTIONS"
+        label="定金状态过滤"
+        @update:model-value="value => setDepositStatusFilter(value as DepositStatus | '')"
+      />
+      <span class="deposit-toolbar-total">
+        <span>共 <strong class="tnum">{{ formatNumber(activeDeposits.length) }}</strong> 单（待抵扣）</span>
+        <span class="deposit-toolbar-sep" aria-hidden="true">·</span>
+        <span>合计 <strong class="tnum">￥{{ formatMoney(depositTotal) }}</strong></span>
+      </span>
+      <template #search>
         <SearchBox
           v-model="depositSearch"
           placeholder="搜索订单号 / 地址 / 联系人 / 电话"
           :debounce="300"
           @search="handleDepositSearchChange"
         />
-        <SegFilter
-          class="deposit-status-filter"
-          :model-value="depositStatusFilter"
-          :options="DEPOSIT_STATUS_FILTER_OPTIONS"
-          label="定金状态过滤"
-          @update:model-value="value => setDepositStatusFilter(value as DepositStatus | '')"
-        />
-        <button v-if="!readOnly" type="button" class="action-btn action-btn--primary deposit-add-btn" @click="newDepositRecord">
-          <FluentIcon name="add" :size="14" />
-          <span>新增定金</span>
-        </button>
-        <span class="deposit-toolbar-total">
-          共 {{ formatNumber(activeDeposits.length) }} 单（待抵扣） · 合计：￥{{ formatMoney(depositTotal) }}
-        </span>
-      </div>
-    </div>
+      </template>
+    </FilterBar>
 
-    <!-- 左右双引擎分栏双列卡片流 -->
-    <div class="deposit-list-wrap">
-      <!-- Loading State -->
-      <div v-if="depositLoading" class="deposit-loading-state">
-        <FluentIcon name="sync" :size="24" class="deposit-loading-spin" />
-        <span>正在加载定金记录...</span>
-      </div>
+    <section class="table-card deposit-page-card">
+      <!-- Tab 条兼作卡片顶盖，只切换下方的列表 -->
+      <AccountSubnav v-model="accountSubView" />
 
-      <!-- Empty State -->
-      <div v-else-if="deposits.length === 0" class="empty-state deposit-empty-state">
-        <FluentIcon name="money" :size="36" class="empty-state-icon" />
-        <p>暂无定金记录</p>
-        <span v-if="!readOnly">点击右上角「新增定金」开始记录</span>
-      </div>
+      <!-- 左右双引擎分栏双列卡片流 -->
+      <div class="deposit-list-wrap">
+        <!-- Loading State -->
+        <div v-if="depositLoading" class="deposit-loading-state">
+          <FluentIcon name="sync" :size="24" class="deposit-loading-spin" />
+          <span>正在加载定金记录...</span>
+        </div>
+
+        <!-- Empty State -->
+        <div v-else-if="deposits.length === 0" class="empty-state deposit-empty-state">
+          <FluentIcon name="money" :size="36" class="empty-state-icon" />
+          <p>暂无定金记录</p>
+        </div>
 
       <!-- Split Engine Visual Cards -->
       <div v-else class="deposit-structured-list" role="list">
@@ -382,5 +380,6 @@ async function copyText(text: string | null | undefined, label: string) {
       @change="currentPage = $event"
       @update:page-size="pageSize = $event; currentPage = 1"
     />
-  </section>
+    </section>
+  </div>
 </template>

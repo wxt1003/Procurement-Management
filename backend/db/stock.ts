@@ -154,6 +154,45 @@ export interface StockBalance {
   isNew: boolean
 }
 
+/* ── 台账与分析共用的库存口径常量 ─────────────────────────── */
+
+/** 快断货：按近 30 天日均净出库估算，结存可售不足该天数（非零头） */
+export const STOCK_LOW_COVER_DAYS = 7
+/** 零头色号：结存为正但不足该数量，且同编号仍有大货色号（≥该数量）在库 */
+export const STOCK_REMNANT_QTY = 5
+
+function remnantWhereSql(warehouseId?: number): { sql: string; params: unknown[] } {
+  const wh = warehouseId ? ' AND sib.warehouse_id = ?' : ''
+  const params = warehouseId
+    ? [STOCK_REMNANT_QTY, STOCK_REMNANT_QTY, warehouseId]
+    : [STOCK_REMNANT_QTY, STOCK_REMNANT_QTY]
+  return {
+    sql: `(b.qty > 0 AND b.qty < ? AND EXISTS (
+      SELECT 1 FROM stock_balances sib
+      WHERE sib.goods_id = b.goods_id
+        AND sib.qty >= ?
+        AND (sib.color_code <> b.color_code OR sib.warehouse_id <> b.warehouse_id)${wh}
+    ))`,
+    params,
+  }
+}
+
+/** 近 30 天该格子净销售出库量（销售出库 − 销售退货；退货记正、出库记负，故取 -m.qty 求和） */
+const RECENT_30D_NET_OUT_SQL = `COALESCE((
+  SELECT SUM(-m.qty) FROM stock_movements m
+  WHERE m.goods_id = b.goods_id AND m.color_code = b.color_code AND m.warehouse_id = b.warehouse_id
+    AND m.type IN ('SALES_OUT', 'SALES_RETURN_IN') AND m.date > ?
+), 0)`
+
+function lowCoverWhereSql(warehouseId?: number): { sql: string; params: unknown[] } {
+  const cutoff = shiftIsoDate(todayLocal(), -30)
+  const rem = remnantWhereSql(warehouseId)
+  return {
+    sql: `(b.qty > 0 AND NOT ${rem.sql} AND ${RECENT_30D_NET_OUT_SQL} > 0 AND b.qty * 30 < ${RECENT_30D_NET_OUT_SQL} * ?)`,
+    params: [...rem.params, cutoff, cutoff, STOCK_LOW_COVER_DAYS],
+  }
+}
+
 /*
  * 「呆滞」的起算日（M6）：这一格最近一次销售出库的日期；从没卖过就取第一笔流水的日期。
  * 只看销售出库——采购退货、盘亏也会让货变少，但都不是「卖得动」。
@@ -256,6 +295,14 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
   if (readBoolean(filters.onlyStale)) {
     where.push(`b.qty > 0 AND ${IDLE_SINCE_SQL} <= ?`)
     params.push(staleCutoffDate(db))
+  } else if (readBoolean(filters.onlyLowCover)) {
+    const lowCover = lowCoverWhereSql(warehouseId)
+    where.push(lowCover.sql)
+    params.push(...lowCover.params)
+  } else if (readBoolean(filters.onlyRemnant)) {
+    const rem = remnantWhereSql(warehouseId)
+    where.push(rem.sql)
+    params.push(...rem.params)
   } else if (readBoolean(filters.onlyNegative)) {
     where.push('b.qty < 0')
   } else if (soldOut === 'cells') {
@@ -817,6 +864,21 @@ function rowToStockMovement(row: Record<string, unknown>): StockMovement {
 
 /* ── 指标 ─────────────────────────────────────────────────── */
 
+export interface StockLowCoverPreview {
+  code: string
+  colorCode: string
+  qty: number
+  unit: string
+  coverDays: number
+}
+
+export interface StockRemnantPreview {
+  code: string
+  colorCode: string
+  qty: number
+  unit: string
+}
+
 export interface StockStats {
   /** 有结存（≠0）的编号数 */
   activeGoodsCount: number
@@ -842,6 +904,30 @@ export interface StockStats {
    */
   staleValueCents: number | null
   staleCostMissingRows: number
+  /**
+   * 当前仓库全部正库存估值（整数分，不含负库存抵减）。
+   * 无「看成本」权限、或有正库存但全部缺成本时为 null
+   */
+  positiveValueCents: number | null
+  /** 正库存中有成本 / 缺成本的格子数（无看成本权限时均为 0） */
+  positiveCostedRows: number
+  positiveCostMissingRows: number
+  /** 今日（本地 YYYY-MM-DD）已过账库存变动笔数（不含编号合并 MERGE_IN / MERGE_OUT） */
+  todayDate: string
+  todayInCount: number
+  todayOutCount: number
+  todayPurchaseInCount: number
+  todaySalesOutCount: number
+  todayReturnCount: number
+  todayAdjustCount: number
+  /** 快断货：近 30 天日均净出库下可售不足 lowCoverDays 天的非零头格子数 */
+  lowCoverDays: number
+  lowCoverRows: number
+  lowCoverPreview: StockLowCoverPreview[]
+  /** 零头色号：同编号还有大货色号在库、该色号结存不足 remnantQty 的尾货格子数 */
+  remnantQty: number
+  remnantRows: number
+  remnantPreview: StockRemnantPreview[]
 }
 
 /**
@@ -855,6 +941,8 @@ export interface StockStats {
 export function getStockStats(db: AppDatabase, warehouseId?: number): StockStats {
   const where = warehouseId ? 'WHERE warehouse_id = ? AND qty <> 0' : 'WHERE qty <> 0'
   const params = warehouseId ? [warehouseId] : []
+  const showCost = canViewCost(db)
+  const today = todayLocal()
 
   const row = db.prepare(`
     SELECT
@@ -885,6 +973,80 @@ export function getStockStats(db: AppDatabase, warehouseId?: number): StockStats
     )
   `).get(staleCutoffDate(db), ...params) as Record<string, number | null>
 
+  // 全仓正库存总货值（不含负库存抵减）；按 (goods_id, color_code) 去重算一次批次加权均价
+  let positiveValueCents: number | null = null
+  let positiveCostedRows = 0
+  let positiveCostMissingRows = 0
+  if (showCost) {
+    const valRow = db.prepare(`
+      WITH pos AS MATERIALIZED (
+        SELECT b.goods_id, b.color_code, b.qty
+        FROM stock_balances b
+        WHERE b.qty > 0${warehouseId ? ' AND b.warehouse_id = ?' : ''}
+      ), batch_costs AS MATERIALIZED (
+        SELECT k.goods_id, k.color_code,
+          ${batchAverageCostSql('k.goods_id', 'k.color_code')} AS unit_cost
+        FROM (SELECT DISTINCT goods_id, color_code FROM pos) k
+      )
+      SELECT
+        COALESCE(SUM(CASE WHEN c.unit_cost IS NULL THEN 0 ELSE ROUND(p.qty * c.unit_cost) END), 0) AS value,
+        COALESCE(SUM(c.unit_cost IS NOT NULL), 0) AS costed,
+        COALESCE(SUM(c.unit_cost IS NULL), 0) AS missing
+      FROM pos p LEFT JOIN batch_costs c
+        ON c.goods_id = p.goods_id AND c.color_code = p.color_code
+    `).get(...params) as { value: number; costed: number; missing: number }
+    positiveCostedRows = Number(valRow.costed ?? 0)
+    positiveCostMissingRows = Number(valRow.missing ?? 0)
+    positiveValueCents = positiveCostMissingRows > 0 && positiveCostedRows === 0
+      ? null
+      : Number(valRow.value ?? 0)
+  }
+
+  // 今日已过账库存变动（排除内部编号合并 MERGE_IN / MERGE_OUT）
+  const todayRow = db.prepare(`
+    SELECT
+      COALESCE(SUM(CASE WHEN qty > 0 THEN 1 ELSE 0 END), 0) AS in_count,
+      COALESCE(SUM(CASE WHEN qty < 0 THEN 1 ELSE 0 END), 0) AS out_count,
+      COALESCE(SUM(CASE WHEN type = 'PURCHASE_IN' THEN 1 ELSE 0 END), 0) AS purchase_in_count,
+      COALESCE(SUM(CASE WHEN type = 'SALES_OUT' THEN 1 ELSE 0 END), 0) AS sales_out_count,
+      COALESCE(SUM(CASE WHEN type IN ('SALES_RETURN_IN', 'PURCHASE_RETURN_OUT') THEN 1 ELSE 0 END), 0) AS return_count,
+      COALESCE(SUM(CASE WHEN type IN ('OPENING', 'COUNT_ADJUST', 'MANUAL_ADJUST') THEN 1 ELSE 0 END), 0) AS adjust_count
+    FROM stock_movements
+    WHERE date = ? AND type NOT IN ('MERGE_OUT', 'MERGE_IN')${warehouseId ? ' AND warehouse_id = ?' : ''}
+  `).get(today, ...params) as Record<string, number | null>
+
+  // 快断货与零头色号（与 analytics.ts / 台账筛选共用同一口径）
+  const lowCover = lowCoverWhereSql(warehouseId)
+  const whCond = warehouseId ? ' AND b.warehouse_id = ?' : ''
+  const cutoff30 = shiftIsoDate(today, -30)
+  const lowCoverCountRow = db.prepare(`
+    SELECT COUNT(*) AS cnt FROM stock_balances b
+    WHERE ${lowCover.sql}${whCond}
+  `).get(...lowCover.params, ...params) as { cnt: number }
+  const lowCoverPreviewRows = db.prepare(`
+    SELECT g.code, b.color_code, b.qty, g.unit,
+      (b.qty * 30.0 / ${RECENT_30D_NET_OUT_SQL}) AS cover_days
+    FROM stock_balances b
+    JOIN goods g ON g.id = b.goods_id
+    WHERE ${lowCover.sql}${whCond}
+    ORDER BY cover_days ASC, g.code ASC
+    LIMIT 5
+  `).all(cutoff30, ...lowCover.params, ...params) as Array<Record<string, unknown>>
+
+  const rem = remnantWhereSql(warehouseId)
+  const remnantCountRow = db.prepare(`
+    SELECT COUNT(*) AS cnt FROM stock_balances b
+    WHERE ${rem.sql}${whCond}
+  `).get(...rem.params, ...params) as { cnt: number }
+  const remnantPreviewRows = db.prepare(`
+    SELECT g.code, b.color_code, b.qty, g.unit
+    FROM stock_balances b
+    JOIN goods g ON g.id = b.goods_id
+    WHERE ${rem.sql}${whCond}
+    ORDER BY b.qty ASC, g.code ASC
+    LIMIT 5
+  `).all(...rem.params, ...params) as Array<Record<string, unknown>>
+
   return {
     activeGoodsCount: Number(row.activeGoodsCount ?? 0),
     activeBalanceRows: Number(row.activeBalanceRows ?? 0),
@@ -896,8 +1058,35 @@ export function getStockStats(db: AppDatabase, warehouseId?: number): StockStats
     staleDays: getStockStaleDays(db),
     staleRows: Number(stale.rows_count ?? 0),
     staleQty: roundQty(Number(stale.qty ?? 0)),
-    staleValueCents: canViewCost(db) ? Math.round(Number(stale.value ?? 0)) : null,
+    staleValueCents: showCost ? Math.round(Number(stale.value ?? 0)) : null,
     staleCostMissingRows: Number(stale.missing ?? 0),
+    positiveValueCents,
+    positiveCostedRows,
+    positiveCostMissingRows,
+    todayDate: today,
+    todayInCount: Number(todayRow.in_count ?? 0),
+    todayOutCount: Number(todayRow.out_count ?? 0),
+    todayPurchaseInCount: Number(todayRow.purchase_in_count ?? 0),
+    todaySalesOutCount: Number(todayRow.sales_out_count ?? 0),
+    todayReturnCount: Number(todayRow.return_count ?? 0),
+    todayAdjustCount: Number(todayRow.adjust_count ?? 0),
+    lowCoverDays: STOCK_LOW_COVER_DAYS,
+    lowCoverRows: Number(lowCoverCountRow.cnt ?? 0),
+    lowCoverPreview: lowCoverPreviewRows.map(r => ({
+      code: String(r.code ?? ''),
+      colorCode: String(r.color_code ?? 'DF'),
+      qty: roundQty(Number(r.qty ?? 0)),
+      unit: String(r.unit ?? ''),
+      coverDays: Math.round(Number(r.cover_days ?? 0) * 10) / 10,
+    })),
+    remnantQty: STOCK_REMNANT_QTY,
+    remnantRows: Number(remnantCountRow.cnt ?? 0),
+    remnantPreview: remnantPreviewRows.map(r => ({
+      code: String(r.code ?? ''),
+      colorCode: String(r.color_code ?? 'DF'),
+      qty: roundQty(Number(r.qty ?? 0)),
+      unit: String(r.unit ?? ''),
+    })),
   }
 }
 

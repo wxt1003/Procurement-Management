@@ -16,7 +16,7 @@ export type PaymentGroupEntry = {
   total: number
 }
 export type TableRow = EntryRow | AddRowEntry | PaymentGroupEntry
-export type AccountSubView = 'entries' | 'deposits' | 'report'
+export type AccountSubView = 'entries' | 'deposits'
 export type DepositFormDraft = Omit<DepositRecordDraft, 'depositAmount'> & { depositAmount: number | null }
 export type EntryCellField = 'entryType' | 'subject' | 'paymentMethod' | 'amount' | 'remark'
 

@@ -8,7 +8,7 @@
   flex-direction: column;
   gap: 16px;
   padding: 16px 20px;
-  background: var(--fui-neutral-bg-3);
+  background: var(--fui-page-bg);
   color: var(--fui-text-1);
   font-family: var(--fui-font-base);
   overflow-y: auto;
@@ -454,21 +454,42 @@
   height: 32px;
   display: inline-flex;
   align-items: center;
-  margin-left: auto;
-  padding: 0 10px;
-  border: 1px solid var(--fui-stroke-2);
+  gap: 8px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--fui-text-3);
   font-size: var(--fui-fs-sm);
-  font-weight: 600;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.deposit-toolbar-total strong {
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.deposit-toolbar-sep {
+  color: var(--fui-stroke-1);
+}
+
+/* 子视图外框：上方独立过滤条（落在画布上） + 下方带 Tab 顶盖的主卡片 */
+.account-subview {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .deposit-actionbar {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 1px solid var(--fui-stroke-2);
+  flex-shrink: 0;
 }
 
 .ledger-actionbar {
@@ -476,7 +497,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 1px solid var(--fui-stroke-2);
+  flex-shrink: 0;
 }
 
 .ledger-actionbar-left,
@@ -899,8 +920,8 @@
 .account-table .p-datatable-tbody > tr.row-add-entry > td {
   height: 38px;
   padding: 0;
-  border-color: var(--fui-stroke-2);
   border-right: 0;
+  border-bottom: 0;
   background: var(--fui-neutral-bg-1);
 }
 
@@ -1717,7 +1738,6 @@
 .deposit-page-card {
   display: flex;
   flex-direction: column;
-  height: 100%;
   min-height: 0;
 }
 
@@ -1726,7 +1746,7 @@
   min-height: 0;
   overflow-y: auto;
   padding: 12px;
-  background: var(--fui-neutral-bg-2, #F8FAFC);
+  background: var(--fui-neutral-bg-1);
 }
 
 .deposit-loading-state {
@@ -3467,6 +3487,9 @@
     padding: 16px;
     gap: 12px;
   }
+  .account-subview {
+    gap: 12px;
+  }
 .balance-strip {
     align-items: stretch;
     gap: 8px;
@@ -3532,9 +3555,8 @@
     min-width: 0;
   }
   .deposit-toolbar-total {
-    height: 34px;
-    margin-left: 0;
-    padding: 0 12px;
+    height: auto;
+    padding: 0 4px;
   }
 
   .deposit-toolbar-actions {
@@ -3823,9 +3845,9 @@
 
 .ledger-actionbar,
 .deposit-actionbar {
-  padding: 8px 12px;
-  border-color: var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .ledger-actionbar-left,
@@ -3962,10 +3984,9 @@
 }
 
 .deposit-toolbar-total {
-  border-color: var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-2);
-  color: var(--fui-text-2);
+  border: 0;
+  background: transparent;
+  color: var(--fui-text-3);
 }
 
 .account-table,
@@ -4604,7 +4625,7 @@
    暗色下没被盖到：按钮 5px 内缩露出一圈白底，悬停时底色变透明后下边框又成了一道白线。
    ========================================================================== */
 .dark .account-table .p-datatable-tbody > tr.row-add-entry > td {
-  border-color: var(--fui-stroke-subtle);
+  border-bottom: 0;
   background: var(--fui-neutral-bg-1);
 }
 

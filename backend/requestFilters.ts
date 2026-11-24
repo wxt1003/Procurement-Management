@@ -30,6 +30,8 @@ export function readStockBalanceFilters(url: URL): StockBalanceFilters {
     onlyNonZero: url.searchParams.get('onlyNonZero') ?? undefined,
     onlyNegative: url.searchParams.get('onlyNegative') ?? undefined,
     onlyStale: url.searchParams.get('onlyStale') ?? undefined,
+    onlyLowCover: url.searchParams.get('onlyLowCover') ?? undefined,
+    onlyRemnant: url.searchParams.get('onlyRemnant') ?? undefined,
     soldOut: url.searchParams.get('soldOut') || undefined,
     groupBy: url.searchParams.get('groupBy') || undefined,
     sort: url.searchParams.get('sort') || undefined,

@@ -17,7 +17,7 @@ import { type AppDatabase, createValidationError } from './core'
 import { getEffectiveLk361Cutoff } from './lk361Sales'
 import { canViewCost } from './permission'
 import { batchAverageCostSql } from './salesCost'
-import { daysBetween, shiftIsoDate, todayLocal } from './stock'
+import { daysBetween, shiftIsoDate, STOCK_LOW_COVER_DAYS, STOCK_REMNANT_QTY, todayLocal } from './stock'
 import { getStockAlerts } from './stockAlert'
 
 /* ── 类型 ─────────────────────────────────────────────────── */
@@ -161,8 +161,8 @@ export interface AnalyticsYoy {
 
 /* ── 常量 ─────────────────────────────────────────────────── */
 
-const LOW_COVER_DAYS = 7
-const REMNANT_QTY = 5
+const LOW_COVER_DAYS = STOCK_LOW_COVER_DAYS
+const REMNANT_QTY = STOCK_REMNANT_QTY
 const SLEEP_DAYS = 30
 const SLEEP_MIN_ORDERS = 6
 const AGE_BUCKETS: Array<[string, number, number]> = [['0–30 天', 0, 30], ['31–60 天', 31, 60], ['61–90 天', 61, 90], ['90 天以上', 91, Infinity]]

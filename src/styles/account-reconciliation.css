@@ -1,4 +1,3 @@
-.reconciliation-trigger,
 .reconciliation-button,
 .reconciliation-icon-button {
   display: inline-flex;
@@ -19,35 +18,10 @@
   transition: all 0.15s ease;
 }
 
-.reconciliation-trigger {
-  height: 28px;
-  min-height: 28px;
-  padding: 0 10px;
-  gap: 4px;
-  border: 1px solid var(--fui-info-stroke, #bfdbfe);
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-info-bg, #eff6ff);
-  color: var(--fui-brand, #0f6cbd);
-  font-size: var(--fui-fs-sm, 12px);
-  font-weight: 600;
-}
-
 .reconciliation-button:hover:enabled,
 .reconciliation-icon-button:hover:enabled {
   background: var(--fui-neutral-bg-2, #f8fafc);
   color: var(--fui-text-1, #1e293b);
-}
-
-.reconciliation-trigger:hover:enabled {
-  background: var(--fui-brand-subtle-hover, #cfe4fa);
-  border-color: var(--fui-brand-border, #b4d6fa);
-  color: var(--fui-brand-hover, #115ea3);
-}
-
-.reconciliation-trigger:active:enabled {
-  background: var(--fui-brand, #0f6cbd);
-  border-color: var(--fui-brand, #0f6cbd);
-  color: var(--fui-on-brand, #ffffff);
 }
 
 .reconciliation-primary {
@@ -91,15 +65,13 @@
 }
 
 .reconciliation-dialog button:disabled,
-.reconciliation-edit-dialog button:disabled,
-.reconciliation-trigger:disabled {
+.reconciliation-edit-dialog button:disabled {
   cursor: default;
   opacity: 0.55;
 }
 
 .reconciliation-dialog button:focus-visible,
-.reconciliation-edit-dialog button:focus-visible,
-.reconciliation-trigger:focus-visible {
+.reconciliation-edit-dialog button:focus-visible {
   outline: 2px solid var(--fui-brand, #0f6cbd);
   outline-offset: 2px;
 }

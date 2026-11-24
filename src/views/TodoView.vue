@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useToast } from 'primevue/usetoast'
-import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import DatePicker from 'primevue/datepicker'
@@ -333,13 +332,6 @@ onMounted(() => {
           <span class="stat-value tnum">{{ doneCount }}</span>
         </div>
       </div>
-
-      <div class="page-actions">
-        <Button size="small" class="todo-create-btn" @click="openCreate()">
-          <FluentIcon name="add" :size="14" />
-          <span>新增任务</span>
-        </Button>
-      </div>
     </header>
 
     <FilterBar class="todo-fbar" aria-label="任务筛选" :clearable="hasFilters" @clear="resetFilters">
@@ -659,14 +651,6 @@ onMounted(() => {
   justify-content: space-between;
   gap: 16px;
   flex: 0 0 auto;
-}
-
-.page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  flex-shrink: 0;
 }
 
 .stat-chips {

@@ -74,6 +74,7 @@ import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { NO_LOCATION_FILTER, type GoodsMergeHistorySummary, type StockAlerts, type StockBalance, type StockBalanceFilters, type StockBalancePage, type StockStats, type StockSummaryFigures, type StockValueSummary } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
 import { splitStockByLocation, summarizeStockValues } from '../domain/stockValuation'
+import { todayIso } from '../utils/date'
 import { errMsg } from '../utils/errors'
 
 const { colorLabel, toColorCode, dfLabel } = useColorLabel()
@@ -195,10 +196,14 @@ const locations = ref<string[]>([])
 const stats = ref<StockStats>({
   activeGoodsCount: 0, activeBalanceRows: 0, totalQty: 0, dfQty: 0, dfRatio: 0, negativeRows: 0,
   staleEnabled: true, staleDays: 90, staleRows: 0, staleQty: 0, staleValueCents: null, staleCostMissingRows: 0,
+  positiveValueCents: null, positiveCostedRows: 0, positiveCostMissingRows: 0,
+  todayDate: '', todayInCount: 0, todayOutCount: 0,
+  todayPurchaseInCount: 0, todaySalesOutCount: 0, todayReturnCount: 0, todayAdjustCount: 0,
+  lowCoverDays: 7, lowCoverRows: 0, lowCoverPreview: [],
+  remnantQty: 5, remnantRows: 0, remnantPreview: [],
 })
 const exporting = ref(false)
 const cellTotal = ref(0)
-const valueSummary = ref<StockValueSummary | null>(null)
 
 /* ── 按结存排序：比的是整个编号的合计（汇总行上的数），后端排好再分页 ── */
 type QtySort = 'qty_desc' | 'qty_asc' | undefined
@@ -216,13 +221,14 @@ function toggleQtySort() {
 
 type BalanceFilters = StockBalanceFilters & {
   search: string; onlyNonZero: boolean; onlyNegative: boolean; onlyStale: boolean
+  onlyLowCover: boolean; onlyRemnant: boolean
   /** 「结存：含已出完」：整个编号都出完的也显示 */
   includeSoldOut: boolean
 }
 
-/** 只有「含已出完」才补零结存的格子；「在库」/ 负库存 / 呆滞都只看结存不为 0 的格子 */
+/** 只有「含已出完」才补零结存的格子；「在库」/ 负库存 / 呆滞 / 快断货 / 零头都只看结存不为 0 的格子 */
 function soldOutParam(f: BalanceFilters): StockBalanceFilters['soldOut'] {
-  if (f.onlyNegative || f.onlyStale) return undefined
+  if (f.onlyNegative || f.onlyStale || f.onlyLowCover || f.onlyRemnant) return undefined
   return f.includeSoldOut ? 'all' : undefined
 }
 
@@ -232,7 +238,6 @@ const {
   page,
   pageSize,
   loading,
-  refreshing,
   error: balanceLoadError,
   filters,
   resultFrom,
@@ -245,7 +250,7 @@ const {
 } = usePagedList<StockBalance, BalanceFilters, StockBalancePage>({
   defaultFilters: () => ({
     search: '', colorScope: undefined, warehouseId: currentWarehouseId.value || undefined,
-    onlyNonZero: true, onlyNegative: false, onlyStale: false,
+    onlyNonZero: true, onlyNegative: false, onlyStale: false, onlyLowCover: false, onlyRemnant: false,
     includeSoldOut: false,
   }),
   defaultPageSize: 25,
@@ -257,31 +262,20 @@ const {
   },
   onLoaded: result => {
     cellTotal.value = result.cellTotal ?? result.rows.length
-    valueSummary.value = result.summary ?? null
   },
   onError: () => {
-    valueSummary.value = null
     cellTotal.value = 0
   },
 })
 
 const balanceErrorText = computed(() => errMsg(balanceLoadError.value, '加载库存数据失败'))
-const amountTooltip = '全部匹配结果的结存 × 批次加权平均入库成本（非仅当前页）；负库存以负金额计入，与库存健康的正库存估值口径不同'
+const amountTooltip = '结存 × 批次加权平均入库成本；负库存按负金额显示'
 const unitCostTooltip = '批次加权平均入库单位成本。编号汇总按各批次结存加权；缺成本、结存为零或含正负结存的汇总显示「—」'
-function valueText(cents: number | null | undefined) {
-  return cents == null ? '—' : formatYuan(cents)
-}
-const valueSummaryText = computed(() => {
-  if (loading.value || refreshing.value) return '正在计算…'
-  if (balanceLoadError.value) return '获取失败'
-  if (!valueSummary.value) return '暂无法获取'
-  return valueSummary.value.valueCents == null ? '暂无法计算' : valueText(valueSummary.value.valueCents)
-})
 
 /** 「仅显示有结存」默认勾着、仓库固定为当前仓库，都不算用户加的筛选 */
 const hasFilters = computed(() => {
   const f = filters.value
-  return Boolean(f.search || f.colorScope || !f.onlyNonZero || f.onlyNegative || f.onlyStale || f.includeSoldOut)
+  return Boolean(f.search || f.colorScope || !f.onlyNonZero || f.onlyNegative || f.onlyStale || f.onlyLowCover || f.onlyRemnant || f.includeSoldOut)
 })
 
 /* ── 筛选：「＋ 添加筛选」的两个字段（仓库在顶栏固定选择，不在这里） ── */
@@ -289,15 +283,19 @@ const colorScopeOptions = computed(() => [
   { label: `仅 ${dfLabel.value}（未指定色号）`, value: 'df' },
   { label: '仅实际色号', value: 'batch' },
 ])
-type StockScope = 'nonzero' | 'all' | 'negative' | 'stale'
+type StockScope = 'nonzero' | 'all' | 'lowCover' | 'remnant' | 'negative' | 'stale'
 const STOCK_SCOPE_OPTIONS: Array<{ label: string; value: StockScope }> = [
   { label: '在库（结存>0）', value: 'nonzero' },
   { label: '含已出完（结存=0）', value: 'all' },
+  { label: '仅快断货', value: 'lowCover' },
+  { label: '仅零头色号', value: 'remnant' },
   { label: '仅负库存', value: 'negative' },
   { label: '仅呆滞', value: 'stale' },
 ]
 const stockScope = computed<StockScope>(() => {
   if (filters.value.onlyStale) return 'stale'
+  if (filters.value.onlyLowCover) return 'lowCover'
+  if (filters.value.onlyRemnant) return 'remnant'
   if (filters.value.onlyNegative) return 'negative'
   return filters.value.includeSoldOut ? 'all' : 'nonzero'
 })
@@ -318,6 +316,8 @@ function setColorScope(scope?: 'df' | 'batch') {
 function setStockScope(scope: StockScope) {
   filters.value.onlyNegative = scope === 'negative'
   filters.value.onlyStale = scope === 'stale'
+  filters.value.onlyLowCover = scope === 'lowCover'
+  filters.value.onlyRemnant = scope === 'remnant'
   filters.value.includeSoldOut = scope === 'all'
   filters.value.onlyNonZero = true
   onFilterChange()
@@ -532,43 +532,101 @@ function openLedger(row: StockBalance, cell = true) {
   })
 }
 
-/* ── 指标 ── */
-const dfPercent = computed(() => (stats.value.dfRatio * 100).toFixed(1))
-
-/**
- * DF 占比是运营纪律指标，不是技术指标。DF 是为「确实没有色号」准备的兜底，
- * 不是为了省事——占比持续走高意味着入库时在图快，批次管理会名存实亡。
- */
-const dfLevel = computed(() => {
-  const ratio = stats.value.dfRatio
-  if (ratio >= 0.4) return 'is-danger'
-  if (ratio >= 0.25) return 'is-warn'
-  return ''
+/* ── 台账顶部指标（在库货值 / 今日变动 / 快断货 / 零头色号 / 负库存） ── */
+const positiveValueText = computed(() => {
+  const s = stats.value
+  if (s.positiveValueCents == null) {
+    return s.positiveCostMissingRows > 0 ? '暂无法计算' : '—'
+  }
+  return formatYuan(s.positiveValueCents)
 })
 
-function showNegative() {
-  setStockScope('negative')
+const positiveValueTooltip = computed(() => {
+  const s = stats.value
+  const lines = ['当前仓库全部正库存按批次加权平均入库成本合计（不含负库存抵减）。']
+  if (s.positiveCostMissingRows > 0) {
+    lines.push(`另有 ${s.positiveCostMissingRows} 个在库批次缺少入库成本，未计入货值。`)
+  }
+  if (s.staleEnabled && s.staleRows > 0 && s.staleValueCents != null) {
+    const staleYuan = formatYuan(s.staleValueCents, 0)
+    const pct = s.positiveValueCents && s.positiveValueCents > 0
+      ? `（占 ${Math.min(100, Math.round((s.staleValueCents / s.positiveValueCents) * 100))}%）`
+      : ''
+    lines.push(`其中呆滞库存 ${s.staleRows} 项，占用 ${staleYuan}${pct}。`)
+  }
+  return lines.join('\n')
+})
+
+const todayMovementTotal = computed(() => stats.value.todayInCount + stats.value.todayOutCount)
+const todayMovementTooltip = computed(() => {
+  const s = stats.value
+  const day = s.todayDate || todayIso()
+  if (todayMovementTotal.value === 0) {
+    return `${day} 暂无已过账库存流水。点击查看全部流水`
+  }
+  const parts = [
+    s.todayPurchaseInCount ? `采购入库 ${s.todayPurchaseInCount}` : '',
+    s.todaySalesOutCount ? `销售出库 ${s.todaySalesOutCount}` : '',
+    s.todayReturnCount ? `退货 ${s.todayReturnCount}` : '',
+    s.todayAdjustCount ? `盘点/调整 ${s.todayAdjustCount}` : '',
+  ].filter(Boolean)
+  return [
+    `${day} 已过账库存流水共 ${todayMovementTotal.value} 笔（增加 ${s.todayInCount} · 减少 ${s.todayOutCount}）`,
+    parts.length ? parts.join(' · ') : '',
+    '点击跳转到今日流水明细',
+  ].filter(Boolean).join('\n')
+})
+
+function openTodayLedger() {
+  const day = stats.value.todayDate || todayIso()
+  void router.push({ path: '/stock/ledger', query: { dateFrom: day, dateTo: day } })
+}
+
+const lowCoverTooltip = computed(() => {
+  const s = stats.value
+  if (s.lowCoverRows === 0) {
+    return `按近 30 天日均净出库估算，当前没有可售不足 ${s.lowCoverDays} 天的非零头批次`
+  }
+  const preview = s.lowCoverPreview.map(
+    (item, idx) => `${idx + 1}. ${item.code} · ${colorLabel(item.colorCode)}：剩 ${item.qty}${item.unit}（约 ${item.coverDays} 天）`,
+  )
+  return [
+    `按近 30 天日均净出库估算，可售不足 ${s.lowCoverDays} 天的非零头批次共 ${s.lowCoverRows} 格：`,
+    ...preview,
+    '点击在台账中直接筛选',
+  ].join('\n')
+})
+
+const remnantTooltip = computed(() => {
+  const s = stats.value
+  if (s.remnantRows === 0) {
+    return `同编号仍有大货色号（≥${s.remnantQty}）在库、但某旧色号不足 ${s.remnantQty} 的尾货当前为 0`
+  }
+  const preview = s.remnantPreview.map(
+    (item, idx) => `${idx + 1}. ${item.code} · ${colorLabel(item.colorCode)}：剩 ${item.qty}${item.unit}`,
+  )
+  return [
+    `同编号还有大货色号（≥${s.remnantQty}）在库，以下色号仅剩尾货（<${s.remnantQty}），共 ${s.remnantRows} 格：`,
+    ...preview,
+    '点击在台账中直接筛选',
+  ].join('\n')
+})
+
+function toggleLowCover() {
+  setStockScope(stockScope.value === 'lowCover' ? 'nonzero' : 'lowCover')
+}
+
+function toggleRemnant() {
+  setStockScope(stockScope.value === 'remnant' ? 'nonzero' : 'remnant')
+}
+
+function toggleNegative() {
+  setStockScope(stockScope.value === 'negative' ? 'nonzero' : 'negative')
 }
 
 function showStale() {
   setStockScope('stale')
 }
-
-/** 呆滞占用资金。没有看成本权限时后端给 null，整段不显示 */
-const staleValueText = computed(() => {
-  const cents = stats.value.staleValueCents
-  if (cents == null) return ''
-  return `¥${(cents / 100).toLocaleString('zh-CN', { maximumFractionDigits: 0 })}`
-})
-const staleTooltip = computed(() => {
-  const s = stats.value
-  let text = `结存大于 0、超过 ${s.staleDays} 天没有销售出库的批次（天数在「库存预警」页签的预警规则里改）`
-  if (s.staleValueCents != null) {
-    text += `。占用资金按批次加权平均入库成本算`
-    if (s.staleCostMissingRows > 0) text += `，其中 ${s.staleCostMissingRows} 项找不到入库成本、没算进去`
-  }
-  return text
-})
 
 function idleText(days: number | null) {
   return days == null ? '—' : `${days} 天`
@@ -603,9 +661,9 @@ async function exportExcel() {
   exporting.value = true
   try {
     // 导出走「当前筛选的全量」而不是当前页——用户要的是这批数据，不是这一屏
-    const { search, warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale } = filters.value
+    const { search, warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale, onlyLowCover, onlyRemnant } = filters.value
     const rows = await getStockBalances({
-      includeValue: true, search: toColorCode(search), warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale,
+      includeValue: true, search: toColorCode(search), warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale, onlyLowCover, onlyRemnant,
       soldOut: soldOutParam(filters.value), sort: qtySort.value,
     })
     if (rows.length === 0) {
@@ -731,45 +789,76 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           </template>
         </div>
         <div v-else-if="tab === 'balances'" class="sk-chips">
-          <div class="sk-chip">
-            <span class="sk-chip-label">在库编号</span>
-            <span class="sk-chip-value">{{ stats.activeGoodsCount }}</span>
-          </div>
-          <div class="sk-chip" v-tooltip.bottom="'有结存的「编号 × 色号 × 仓库」格子数'">
-            <span class="sk-chip-label">在库色号</span>
-            <span class="sk-chip-value">{{ stats.activeBalanceRows }}</span>
-          </div>
           <div
-            class="sk-chip"
-            v-tooltip.bottom="`${dfLabel} 是「未指定色号」的混池。占比持续走高意味着入库时在图快，批次管理会名存实亡——这是运营纪律问题，系统只能提供可见性`"
+            v-if="canViewCost"
+            v-tooltip.bottom="positiveValueTooltip"
+            class="sk-chip is-hoverable"
           >
-            <span class="sk-chip-label">{{ dfLabel }} 占比</span>
-            <span class="sk-chip-value" :class="dfLevel">{{ dfPercent }}%</span>
-            <span class="sk-bar-mini" aria-hidden="true">
-              <i :class="dfLevel" :style="{ width: `${Math.min(100, stats.dfRatio * 100)}%` }"></i>
-            </span>
+            <span class="sk-chip-label">在库货值</span>
+            <span class="sk-chip-value">{{ positiveValueText }}</span>
+            <FluentIcon v-if="stats.positiveCostMissingRows > 0" name="error-circle" :size="13" class="sk-chip-icon" />
           </div>
           <button
-            v-if="stats.negativeRows > 0"
+            v-tooltip.bottom="todayMovementTooltip"
             type="button"
             class="sk-chip is-link"
+            @click="openTodayLedger"
+          >
+            <span class="sk-chip-label">今日变动</span>
+            <template v-if="todayMovementTotal > 0">
+              <span class="sk-chip-value" :class="{ 'is-success': stats.todayInCount > 0 }">入 {{ stats.todayInCount }}</span>
+              <span class="sk-chip-label">·</span>
+              <span class="sk-chip-value">出 {{ stats.todayOutCount }}</span>
+            </template>
+            <template v-else>
+              <span class="sk-chip-value">0</span>
+              <span class="sk-chip-label">笔</span>
+            </template>
+          </button>
+          <button
+            v-tooltip.bottom="lowCoverTooltip"
+            type="button"
+            class="sk-chip is-link"
+            :class="{
+              'is-active': stockScope === 'lowCover',
+              'is-zero': stats.lowCoverRows === 0 && stockScope !== 'lowCover',
+            }"
+            :aria-pressed="stockScope === 'lowCover'"
+            :disabled="stats.lowCoverRows === 0 && stockScope !== 'lowCover'"
+            @click="toggleLowCover"
+          >
+            <span class="sk-chip-label">快断货</span>
+            <span class="sk-chip-value" :class="{ 'is-warn': stats.lowCoverRows > 0 }">{{ stats.lowCoverRows }}</span>
+            <span class="sk-chip-label">格</span>
+          </button>
+          <button
+            v-tooltip.bottom="remnantTooltip"
+            type="button"
+            class="sk-chip is-link"
+            :class="{
+              'is-active': stockScope === 'remnant',
+              'is-zero': stats.remnantRows === 0 && stockScope !== 'remnant',
+            }"
+            :aria-pressed="stockScope === 'remnant'"
+            :disabled="stats.remnantRows === 0 && stockScope !== 'remnant'"
+            @click="toggleRemnant"
+          >
+            <span class="sk-chip-label">零头色号</span>
+            <span class="sk-chip-value" :class="{ 'is-warn': stats.remnantRows > 0 }">{{ stats.remnantRows }}</span>
+            <span class="sk-chip-label">格</span>
+          </button>
+          <button
+            v-if="stats.negativeRows > 0 || stockScope === 'negative'"
+            type="button"
+            class="sk-chip is-link"
+            :class="{ 'is-active': stockScope === 'negative' }"
+            :aria-pressed="stockScope === 'negative'"
             title="只看负库存"
-            @click="showNegative"
+            @click="toggleNegative"
           >
             <span class="sk-chip-label">负库存</span>
             <span class="sk-chip-value is-danger">{{ stats.negativeRows }}</span>
             <span class="sk-chip-label">项</span>
-          </button>
-          <button
-            v-if="stats.staleEnabled && stats.staleRows > 0"
-            v-tooltip.bottom="staleTooltip"
-            type="button"
-            class="sk-chip is-link"
-            @click="showStale"
-          >
-            <span class="sk-chip-label">呆滞</span>
-            <span class="sk-chip-value is-warn">{{ stats.staleRows }}</span>
-            <span class="sk-chip-label">项<template v-if="staleValueText"> · {{ staleValueText }}</template></span>
           </button>
         </div>
         <div v-else-if="tab === 'merges'" class="sk-chips">
@@ -1115,16 +1204,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           :page-size="pageSize"
           @change="onPageChange"
           @update:page-size="onPageSizeChange"
-        >
-          <div v-if="canViewCost" class="sk-value-summary" :title="amountTooltip" aria-live="polite" :aria-busy="loading || refreshing">
-            <span>当前筛选金额合计</span>
-            <strong class="tnum" :class="{ 'is-danger': !loading && !refreshing && valueSummary?.valueCents != null && valueSummary.valueCents < 0 }">{{ valueSummaryText }}</strong>
-            <template v-if="!loading && !refreshing && !balanceLoadError && valueSummary">
-              <span v-if="valueSummary.costMissingRows > 0" class="sk-value-incomplete">{{ valueSummary.valueCents == null ? '' : '部分金额 · ' }}{{ valueSummary.costMissingRows }} 个批次缺成本，未计入</span>
-              <span v-if="valueSummary.negativeRows > 0">含负库存抵减</span>
-            </template>
-          </div>
-        </Pagination>
+        />
       </section>
     </div>
 
@@ -1179,7 +1259,22 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
 /* 抵消 stock-page.css 里 .is-link 底部 padding+border 带来的基线上移 */
+.sk-chip.is-hoverable { cursor: help; }
+.sk-chip.is-hoverable .sk-chip-label { text-decoration: underline dotted var(--fui-stroke-1); text-underline-offset: 4px; }
+.sk-chip-icon { align-self: center; color: var(--fui-warning-fg); }
 .sk-chip.is-link { margin-bottom: -2px; }
+.sk-chip.is-link.is-zero { cursor: default; border-bottom-color: transparent; }
+.sk-chip.is-link.is-zero:hover .sk-chip-label { color: var(--fui-text-3); }
+.sk-chip.is-link.is-zero .sk-chip-value { color: var(--fui-text-3); }
+.sk-chip.is-link.is-active {
+  padding: 2px 8px;
+  margin-bottom: 0;
+  border-radius: var(--fui-radius-md);
+  border-bottom-color: transparent;
+  background-color: var(--fui-brand-subtle);
+}
+.sk-chip.is-link.is-active .sk-chip-label,
+.sk-chip.is-link.is-active .sk-chip-value { color: var(--fui-brand); }
 .sk-actions :deep(.p-button) { gap: 6px; }
 .sk-empty-icon { color: var(--fui-text-disabled); }
 .sk-empty-act { margin-top: 8px; gap: 6px; }
@@ -1198,10 +1293,6 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 .sk-table .sk-code-col .sk-link { white-space: nowrap; }
 .sk-table .sk-value-col { width: 156px; min-width: 156px; }
 .sk-card > .pg-bar.sk-pagination { padding: 6px 16px; }
-.sk-value-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
-.sk-value-summary strong { font-size: var(--fui-fs-base); color: var(--fui-text-1); }
-.sk-value-summary strong.is-danger { color: var(--fui-danger-fg); }
-.sk-value-incomplete { color: var(--fui-warning-fg); }
 /* 呆滞的停滞天数 */
 .sk-idle { color: var(--fui-warning-fg); }
 /* 供货商 / 品牌 / 规格名可能很长，截断后悬停看全称 */

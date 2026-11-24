@@ -884,6 +884,21 @@ export interface StockLocationMovementPage extends PagedResult<StockLocationMove
 /** 按库位的流水筛「未指定库位」时传它（同后端 NO_LOCATION_FILTER） */
 export const NO_LOCATION_FILTER = '__none__'
 
+export interface StockLowCoverPreview {
+  code: string
+  colorCode: string
+  qty: number
+  unit: string
+  coverDays: number
+}
+
+export interface StockRemnantPreview {
+  code: string
+  colorCode: string
+  qty: number
+  unit: string
+}
+
 export interface StockStats {
   activeGoodsCount: number
   activeBalanceRows: number
@@ -892,7 +907,7 @@ export interface StockStats {
   /** DF 混池占比，0~1。运营纪律指标：过高意味着批次管理名存实亡 */
   dfRatio: number
   negativeRows: number
-  /** 呆滞预警是否开启（预警规则里可关）。关了以后台账顶部不再提示呆滞 */
+  /** 呆滞预警是否开启（预警规则里可关） */
   staleEnabled: boolean
   /** 呆滞判定天数（预警规则，默认 90） */
   staleDays: number
@@ -903,6 +918,26 @@ export interface StockStats {
   staleValueCents: number | null
   /** 找不到入库成本、没算进占用资金的呆滞格子数 */
   staleCostMissingRows: number
+  /** 全仓正库存总估值（整数分，不含负库存抵减）。无看成本权限或全部缺成本时为 null */
+  positiveValueCents: number | null
+  positiveCostedRows: number
+  positiveCostMissingRows: number
+  /** 今日（YYYY-MM-DD）已过账库存变动笔数（不含编号合并） */
+  todayDate: string
+  todayInCount: number
+  todayOutCount: number
+  todayPurchaseInCount: number
+  todaySalesOutCount: number
+  todayReturnCount: number
+  todayAdjustCount: number
+  /** 快断货：按近 30 天日均净出库估算，可售不足 lowCoverDays 天的非零头格子数 */
+  lowCoverDays: number
+  lowCoverRows: number
+  lowCoverPreview: StockLowCoverPreview[]
+  /** 零头色号：同编号还有大货色号在库、该色号结存不足 remnantQty 的尾货格子数 */
+  remnantQty: number
+  remnantRows: number
+  remnantPreview: StockRemnantPreview[]
 }
 
 /** 库存预警规则（「库存预警」页签最下方维护，只有管理员能改） */
@@ -1059,6 +1094,10 @@ export interface StockBalanceFilters {
   onlyNegative?: boolean
   /** 只看呆滞库存（M6） */
   onlyStale?: boolean
+  /** 只看快断货批次（可售不足 7 天的非零头） */
+  onlyLowCover?: boolean
+  /** 只看零头色号（同编号仍有大货色号在库的尾货） */
+  onlyRemnant?: boolean
   /**
    * 带上已出完（结存 0）的格子，回查流水用。'cells' = 有结存的编号连同它们已出完的色号；
    * 'all' = 凡有过流水的格子都要。传了它 onlyNonZero 不再生效

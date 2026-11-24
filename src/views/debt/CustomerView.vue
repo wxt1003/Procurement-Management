@@ -2,8 +2,8 @@
 /* ─── 客户往来管理 ────────────────────────────────────────────────────────────
    设计原则：
    1. 遵循 DESIGN/DESIGN.md（Frappe Books 白底工作台、细边框分区、无阴影、--fui-* 语义层）；
-   2. 左侧分组栏整合待收总额、账龄分档、账户状态与客户类型，计数与右侧列表严格同口径联动；
-   3. 控件行为自解释：点击账龄自动回到欠款视角，切到非欠款状态自动清账龄，已选条件直接以标签呈现在工具栏；
+   2. 顶部通栏指标条贯穿全页（同 SalesOrderView.vue），下方通栏过滤条，主体左栏总览与分组、右栏客户列表，计数与右侧严格同口径联动；
+   3. 控件行为自解释：点击账龄/停动预警自动回到欠款视角，切到非欠款状态自动清账龄与预警，已选条件直接以标签呈现在过滤栏；
    4. 财务排版：等宽数字（--fui-font-number + tnum）、金额严格右对齐、全列定宽按比例缩放；
    5. 交互：双击行进入客户账本独立页（CustomerLedgersView），行尾直出查看/编辑图标按钮。 */
 
@@ -19,10 +19,13 @@ import {
   setCustomerActive,
 } from '../../services/debtService'
 import QuickCustomerDialog from '../../components/customer/QuickCustomerDialog.vue'
+import FilterBar from '../../components/common/FilterBar.vue'
 import SearchBox from '../../components/common/SearchBox.vue'
+import FilterMenu, { type FilterMenuField } from '../../components/common/FilterMenu.vue'
 import FilterTag from '../../components/common/FilterTag.vue'
 import Pagination from '../../components/layout/Pagination.vue'
 import { copyTextToClipboard } from '../../utils/clipboard'
+import { todayIso } from '../../utils/date'
 import { errMsg } from '../../utils/errors'
 import { moneyToCents, sumMoney } from '../../utils/money'
 import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
@@ -32,6 +35,14 @@ import {
   daysSince,
   type AgingBucketKey,
 } from '../../utils/debtAging'
+import {
+  DORMANT_DEBT_DAYS,
+  computeCreditAndGrowthSummary,
+  computeDebtConcentration,
+  computeDormantDebtSummary,
+  computeFilteredSummary,
+  computeOverdueSummary,
+} from '../../domain/customerStats'
 import type { IconMenuItem, IconName } from '../../components/common/icons'
 import type {
   Customer,
@@ -50,6 +61,7 @@ const loading = ref(false)
 const customersLoaded = ref(false)
 
 type StatusScope = 'debt' | 'all' | 'settled' | 'credit' | 'inactive'
+type BucketFilter = AgingBucketKey | 'overdue' | ''
 type SortField = 'debt' | 'age' | 'recent' | 'name'
 type SortDir = 'desc' | 'asc'
 
@@ -61,14 +73,30 @@ const STATUS_LABELS: Record<StatusScope, string> = {
   inactive: '不活跃',
 }
 
+const STATUS_OPTIONS: Array<{ label: string; value: StatusScope }> = [
+  { label: '有欠款', value: 'debt' },
+  { label: '全部活跃', value: 'all' },
+  { label: '已结清', value: 'settled' },
+  { label: '预存结余', value: 'credit' },
+  { label: '不活跃', value: 'inactive' },
+]
+
+const TYPE_OPTIONS: Array<{ label: string; value: CustomerType }> = [
+  { label: '公司', value: 'COMPANY' },
+  { label: '个人', value: 'INDIVIDUAL' },
+  { label: '零售', value: 'RETAIL' },
+]
+
 const filters = ref<{
   search: string
-  bucket: AgingBucketKey | ''
+  bucket: BucketFilter
+  dormant: boolean
   status: StatusScope
   type: CustomerType | ''
 }>({
   search: '',
   bucket: '',
+  dormant: false,
   status: 'debt',
   type: '',
 })
@@ -108,21 +136,65 @@ const bucketStats = computed(() => {
   })
 })
 
-// 状态分档统计
-const statusCounts = computed(() => {
-  const all = customers.value
-  return {
-    debt: debtors.value.length,
-    all: activeCustomers.value.length,
-    settled: activeCustomers.value.filter((c) => moneyToCents(c.totalDebt) === 0).length,
-    credit: activeCustomers.value.filter((c) => moneyToCents(c.totalDebt) < 0).length,
-    inactive: all.filter((c) => c.status === 'INACTIVE').length,
+// ── 按工地地址 / 收货人检索（先构建索引，供停动预警与表格共用） ────────────────
+const ledgersByCustomer = computed(() => {
+  const map = new Map<number, Ledger[]>()
+  for (const l of allLedgers.value) {
+    const list = map.get(l.customerId)
+    if (list) list.push(l)
+    else map.set(l.customerId, [l])
   }
+  return map
 })
 
-// 按当前状态与账龄范围过滤后的客户集合，供客户类型统计使用（与右侧列表同口径）
+// ── 5 项扩展统计：逾期汇总 / 停动欠款 / 集中度 / 预存与新增 / 类型金额分布 ───────
+const currentMonth = computed(() => todayIso().slice(0, 7))
+const overdueStats = computed(() => computeOverdueSummary(customers.value))
+const dormantStats = computed(() => computeDormantDebtSummary(customers.value, ledgersByCustomer.value))
+const concentration = computed(() => computeDebtConcentration(customers.value, 5))
+const creditAndGrowth = computed(() => computeCreditAndGrowthSummary(customers.value, currentMonth.value))
+
+const overdueTooltip = computed(() => {
+  const s = overdueStats.value
+  if (s.count === 0) return '当前没有逾期超过 60 天的欠款客户'
+  const severePart = s.severeCount > 0
+    ? `，其中 90 天以上严重逾期 ${s.severeCount} 位（${fmtAmount(s.severeAmount)}）`
+    : ''
+  return `共 ${s.count} 位客户逾期超过 60 天，占总待收 ${s.shareText}${severePart}。点击一键筛选`
+})
+
+const creditTooltip = computed(() => {
+  const s = creditAndGrowth.value
+  const net = `净应收（待收 − 预存）：${fmtAmount(s.netReceivable)}`
+  if (s.creditCount === 0) return `当前没有预存结余客户 · ${net}`
+  return `共 ${s.creditCount} 位客户有预存结余，合计 ${fmtAmount(s.creditAmount)} · ${net}。点击查看明细`
+})
+
+const dormantTooltip = computed(() => {
+  const s = dormantStats.value
+  if (s.count === 0) return `当前没有超过 ${DORMANT_DEBT_DAYS} 天无任何往来的欠款客户`
+  return `有欠款且名下全部账本最近一次往来距今超过 ${DORMANT_DEBT_DAYS} 天（共 ${s.count} 位，占待收 ${s.shareText}）。点击筛选`
+})
+
+const concentrationTooltip = computed(() => {
+  const c = concentration.value
+  if (c.topCount === 0) return '当前暂无欠款客户'
+  const lines = c.topItems.map((item, idx) => `${idx + 1}. ${item.name} · ${fmtAmount(item.amount)}（${item.shareText}）`)
+  return [
+    `前 ${c.topCount} 大欠款客户合计 ${fmtAmount(c.topAmount)}（占待收 ${c.topShareText}）`,
+    ...lines,
+    `欠款户均：${fmtAmount(c.avgDebt)}（共 ${c.debtorCount} 位欠款客户）`,
+  ].join('\n')
+})
+
+const monthNewTooltip = computed(() =>
+  `${currentMonth.value} 新建客户档案 ${creditAndGrowth.value.monthNewCount} 位 · 当前活跃客户共 ${activeCustomers.value.length} 位`,
+)
+
+// 按当前状态、账龄与停动预警过滤后的客户集合
 const scopedByStatusAndBucket = computed(() => {
-  const { status, bucket } = filters.value
+  const { status, bucket, dormant } = filters.value
+  const dormantIds = dormantStats.value.ids
   return customers.value.filter((c) => {
     if (status === 'inactive') {
       if (c.status !== 'INACTIVE') return false
@@ -134,33 +206,22 @@ const scopedByStatusAndBucket = computed(() => {
     }
     if (bucket) {
       const b = bucketOf(c.totalDebt, daysSince(c.debtSince))
-      if (b?.key !== bucket) return false
+      if (bucket === 'overdue') {
+        if (b?.key !== 'b3' && b?.key !== 'b4') return false
+      } else if (b?.key !== bucket) {
+        return false
+      }
     }
+    if (dormant && !dormantIds.has(c.id)) return false
     return true
   })
 })
 
-// 客户类型分档统计（与当前状态/账龄同口径，避免侧栏数字与右侧表格不符）
-const typeCounts = computed(() => {
-  const list = scopedByStatusAndBucket.value
-  return {
-    all: list.length,
-    COMPANY: list.filter((c) => c.type === 'COMPANY').length,
-    INDIVIDUAL: list.filter((c) => c.type === 'INDIVIDUAL').length,
-    RETAIL: list.filter((c) => c.type === 'RETAIL').length,
-  }
-})
-
-// ── 按工地地址 / 收货人检索 ─────────────────────────────────────────────────
-const ledgersByCustomer = computed(() => {
-  const map = new Map<number, Ledger[]>()
-  for (const l of allLedgers.value) {
-    const list = map.get(l.customerId)
-    if (list) list.push(l)
-    else map.set(l.customerId, [l])
-  }
-  return map
-})
+// 「＋ 添加筛选」菜单字段（账户状态 / 客户类型，同 StockInboundView.vue）
+const filterFields = computed<FilterMenuField[]>(() => [
+  { key: 'status', label: '账户状态', options: STATUS_OPTIONS, value: filters.value.status },
+  { key: 'type', label: '客户类型', options: TYPE_OPTIONS, value: filters.value.type || undefined },
+])
 
 const searchQuery = computed(() => filters.value.search.trim().toLowerCase())
 
@@ -284,14 +345,20 @@ const pagedRows = computed(() => {
   })
 })
 
-const activeBucketInfo = computed(() =>
-  filters.value.bucket ? AGING_BUCKETS.find((b) => b.key === filters.value.bucket) ?? null : null,
-)
+const filteredSummary = computed(() => computeFilteredSummary(filtered.value))
+
+const activeBucketLabel = computed(() => {
+  if (!filters.value.bucket) return ''
+  if (filters.value.bucket === 'overdue') return '60 天以上 · 逾期合计'
+  const info = AGING_BUCKETS.find((b) => b.key === filters.value.bucket)
+  return info ? `${info.label} · ${info.name}` : ''
+})
 
 const hasActiveFilter = computed(
   () =>
     Boolean(
       filters.value.bucket ||
+        filters.value.dormant ||
         filters.value.type ||
         filters.value.status !== 'debt' ||
         filters.value.search.trim(),
@@ -301,6 +368,7 @@ const hasActiveFilter = computed(
 function clearAllFilters() {
   filters.value.search = ''
   filters.value.bucket = ''
+  filters.value.dormant = false
   filters.value.type = ''
   filters.value.status = 'debt'
 }
@@ -312,18 +380,49 @@ function setBucket(key: AgingBucketKey) {
   if (next && filters.value.status !== 'debt' && filters.value.status !== 'all') {
     filters.value.status = 'debt'
   }
+  // 0-60 天账龄与「超 60 天无往来」互斥，切换时自动清停动筛选
+  if (next === 'b1' || next === 'b2') {
+    filters.value.dormant = false
+  }
+}
+
+function toggleOverdueBucket() {
+  const next: BucketFilter = filters.value.bucket === 'overdue' ? '' : 'overdue'
+  filters.value.bucket = next
+  if (next && filters.value.status !== 'debt' && filters.value.status !== 'all') {
+    filters.value.status = 'debt'
+  }
+}
+
+function toggleCreditScope() {
+  setStatus(filters.value.status === 'credit' ? 'debt' : 'credit')
+}
+
+function toggleDormant() {
+  const next = !filters.value.dormant
+  filters.value.dormant = next
+  if (next) {
+    if (filters.value.status !== 'debt' && filters.value.status !== 'all') {
+      filters.value.status = 'debt'
+    }
+    if (filters.value.bucket === 'b1' || filters.value.bucket === 'b2') {
+      filters.value.bucket = ''
+    }
+  }
 }
 
 function setStatus(st: StatusScope) {
   filters.value.status = st
-  // 切换到无欠款状态时清空账龄筛选，避免无效条件组合
+  // 切换到无欠款状态时清空账龄与停动筛选，避免无效条件组合
   if (st !== 'debt' && st !== 'all') {
     filters.value.bucket = ''
+    filters.value.dormant = false
   }
 }
 
-function setType(t: CustomerType | '') {
-  filters.value.type = filters.value.type === t ? '' : t
+function onPickFilter(key: string, value: string) {
+  if (key === 'status') setStatus(value as StatusScope)
+  else if (key === 'type') filters.value.type = value as CustomerType
 }
 
 function toggleSort(key: SortField) {
@@ -535,7 +634,146 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 <template>
   <div class="erp-workspace" role="main" aria-label="客户往来管理">
-    <!-- ── 双栏工作区（左侧分组筛选 + 右侧主列表） ── -->
+    <!-- ── 1. 顶部通栏统计与操作条（贯穿全页，同 SalesOrderView.vue） ── -->
+    <header class="erp-top-bar" role="region" aria-label="客户往来统计指标">
+      <div class="top-chips">
+        <button
+          type="button"
+          class="top-chip is-link"
+          :class="{
+            'is-active': filters.bucket === 'overdue',
+            'is-zero': overdueStats.count === 0 && filters.bucket !== 'overdue',
+          }"
+          :aria-pressed="filters.bucket === 'overdue'"
+          :disabled="overdueStats.count === 0 && filters.bucket !== 'overdue'"
+          v-tooltip.bottom="overdueTooltip"
+          @click="toggleOverdueBucket"
+        >
+          <span class="top-chip-label">&gt;60天逾期</span>
+          <span class="top-chip-value tnum" :class="{ 'is-danger': overdueStats.count > 0 }">
+            {{ fmtAmount(overdueStats.amount) }}
+          </span>
+          <span v-if="overdueStats.count > 0" class="top-chip-note tnum">
+            {{ overdueStats.shareText }} · {{ overdueStats.count }}位
+          </span>
+        </button>
+
+        <span class="top-chip-sep" aria-hidden="true"></span>
+
+        <button
+          type="button"
+          class="top-chip is-link"
+          :class="{
+            'is-active': filters.dormant,
+            'is-zero': dormantStats.count === 0 && !filters.dormant,
+          }"
+          :aria-pressed="filters.dormant"
+          :disabled="dormantStats.count === 0 && !filters.dormant"
+          v-tooltip.bottom="dormantTooltip"
+          @click="toggleDormant"
+        >
+          <span class="top-chip-label">停动欠款</span>
+          <span class="top-chip-value tnum" :class="{ 'is-warn': dormantStats.count > 0 }">
+            <template v-if="dormantStats.count > 0">{{ fmtAmount(dormantStats.amount) }}</template>
+            <template v-else>0 位</template>
+          </span>
+          <span v-if="dormantStats.count > 0" class="top-chip-note tnum">{{ dormantStats.count }}位</span>
+        </button>
+
+        <span class="top-chip-sep" aria-hidden="true"></span>
+
+        <div class="top-chip is-hoverable" v-tooltip.bottom="concentrationTooltip">
+          <span class="top-chip-label">Top {{ concentration.topCount || 5 }} 占比</span>
+          <span class="top-chip-value tnum">{{ concentration.topShareText }}</span>
+          <span v-if="concentration.topCount > 0" class="top-chip-note is-avg tnum">
+            户均 {{ fmtAmount(concentration.avgDebt) }}
+          </span>
+        </div>
+
+        <span class="top-chip-sep" aria-hidden="true"></span>
+
+        <button
+          type="button"
+          class="top-chip is-link"
+          :class="{
+            'is-active': filters.status === 'credit',
+            'is-zero': creditAndGrowth.creditCount === 0 && filters.status !== 'credit',
+          }"
+          :aria-pressed="filters.status === 'credit'"
+          :disabled="creditAndGrowth.creditCount === 0 && filters.status !== 'credit'"
+          v-tooltip.bottom="creditTooltip"
+          @click="toggleCreditScope"
+        >
+          <span class="top-chip-label">预存结余</span>
+          <span class="top-chip-value tnum" :class="{ 'is-brand': creditAndGrowth.creditCount > 0 }">
+            {{ fmtAmount(creditAndGrowth.creditAmount) }}
+          </span>
+          <span v-if="creditAndGrowth.creditCount > 0" class="top-chip-note tnum">{{ creditAndGrowth.creditCount }}位</span>
+        </button>
+
+        <span class="top-chip-sep" aria-hidden="true"></span>
+
+        <div class="top-chip is-hoverable" v-tooltip.bottom="monthNewTooltip">
+          <span class="top-chip-label">本月新增</span>
+          <span class="top-chip-value tnum">{{ creditAndGrowth.monthNewCount }}</span>
+          <span class="top-chip-label">位</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <Button
+          size="small"
+          class="fui-btn-primary"
+          @click="openQuickCreate"
+        >
+          <FluentIcon name="add" :size="14" />
+          <span>新建客户</span>
+        </Button>
+      </div>
+    </header>
+
+    <!-- ── 2. 通栏过滤条（左放已选筛选标签与「＋ 添加筛选」，右放搜索框，同全站 FilterBar） ── -->
+    <FilterBar
+      aria-label="搜索与当前筛选"
+      :clearable="hasActiveFilter"
+      clear-title="重置为默认（有欠款客户）"
+      @clear="clearAllFilters"
+    >
+      <FilterTag
+        v-if="filters.status !== 'debt'"
+        label="账户状态"
+        :value="STATUS_LABELS[filters.status]"
+        @clear="setStatus('debt')"
+      />
+      <FilterTag
+        v-if="activeBucketLabel"
+        label="账龄"
+        :value="activeBucketLabel"
+        @clear="filters.bucket = ''"
+      />
+      <FilterTag
+        v-if="filters.dormant"
+        label="预警"
+        :value="`超${DORMANT_DEBT_DAYS}天无往来`"
+        @clear="filters.dormant = false"
+      />
+      <FilterTag
+        v-if="filters.type"
+        label="客户类型"
+        :value="typeLabel(filters.type)"
+        @clear="filters.type = ''"
+      />
+      <FilterMenu :fields="filterFields" @pick="onPickFilter" />
+      <template #search>
+        <SearchBox
+          ref="searchBoxRef"
+          v-model="filters.search"
+          placeholder="搜索客户、电话、工地或收货人"
+        />
+      </template>
+    </FilterBar>
+
+    <!-- ── 3. 双栏工作区（左侧总览与分组筛选 + 右侧客户列表） ── -->
     <div class="erp-body-grid">
       <!-- ── 左侧分组栏 ── -->
       <aside class="erp-sidebar" aria-label="分类与筛选">
@@ -581,168 +819,10 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
             </button>
           </div>
         </section>
-
-        <!-- 账户状态 -->
-        <section class="sidebar-group" aria-label="账户状态">
-          <h2 class="group-heading">账户状态</h2>
-          <div class="group-list">
-            <button
-              type="button"
-              class="side-btn"
-              :class="{ 'is-active': filters.status === 'debt' }"
-              :aria-pressed="filters.status === 'debt'"
-              @click="setStatus('debt')"
-            >
-              <span class="side-btn-label">有欠款</span>
-              <span class="side-btn-count tnum">{{ statusCounts.debt }}</span>
-            </button>
-            <button
-              type="button"
-              class="side-btn"
-              :class="{ 'is-active': filters.status === 'all' }"
-              :aria-pressed="filters.status === 'all'"
-              @click="setStatus('all')"
-            >
-              <span class="side-btn-label">全部活跃</span>
-              <span class="side-btn-count tnum">{{ statusCounts.all }}</span>
-            </button>
-            <button
-              type="button"
-              class="side-btn"
-              :class="{ 'is-active': filters.status === 'settled' }"
-              :aria-pressed="filters.status === 'settled'"
-              @click="setStatus('settled')"
-            >
-              <span class="side-btn-label">已结清</span>
-              <span class="side-btn-count tnum">{{ statusCounts.settled }}</span>
-            </button>
-            <button
-              type="button"
-              class="side-btn"
-              :class="{ 'is-active': filters.status === 'credit' }"
-              :aria-pressed="filters.status === 'credit'"
-              @click="setStatus('credit')"
-            >
-              <span class="side-btn-label">预存结余</span>
-              <span class="side-btn-count tnum">{{ statusCounts.credit }}</span>
-            </button>
-            <button
-              type="button"
-              class="side-btn"
-              :class="{ 'is-active': filters.status === 'inactive' }"
-              :aria-pressed="filters.status === 'inactive'"
-              @click="setStatus('inactive')"
-            >
-              <span class="side-btn-label">不活跃</span>
-              <span class="side-btn-count tnum">{{ statusCounts.inactive }}</span>
-            </button>
-          </div>
-        </section>
-
-        <!-- 客户类型 -->
-        <section class="sidebar-group" aria-label="客户类型">
-          <h2 class="group-heading">客户类型</h2>
-          <div class="group-list">
-            <button
-              type="button"
-              class="side-btn"
-              :class="{ 'is-active': filters.type === '' }"
-              :aria-pressed="filters.type === ''"
-              @click="setType('')"
-            >
-              <span class="side-btn-label">全部类型</span>
-              <span class="side-btn-count tnum">{{ typeCounts.all }}</span>
-            </button>
-            <button
-              type="button"
-              class="side-btn"
-              :class="{ 'is-active': filters.type === 'COMPANY' }"
-              :aria-pressed="filters.type === 'COMPANY'"
-              @click="setType('COMPANY')"
-            >
-              <span class="side-btn-label">公司</span>
-              <span class="side-btn-count tnum">{{ typeCounts.COMPANY }}</span>
-            </button>
-            <button
-              type="button"
-              class="side-btn"
-              :class="{ 'is-active': filters.type === 'INDIVIDUAL' }"
-              :aria-pressed="filters.type === 'INDIVIDUAL'"
-              @click="setType('INDIVIDUAL')"
-            >
-              <span class="side-btn-label">个人</span>
-              <span class="side-btn-count tnum">{{ typeCounts.INDIVIDUAL }}</span>
-            </button>
-            <button
-              type="button"
-              class="side-btn"
-              :class="{ 'is-active': filters.type === 'RETAIL' }"
-              :aria-pressed="filters.type === 'RETAIL'"
-              @click="setType('RETAIL')"
-            >
-              <span class="side-btn-label">零售</span>
-              <span class="side-btn-count tnum">{{ typeCounts.RETAIL }}</span>
-            </button>
-          </div>
-        </section>
       </aside>
 
       <!-- ── 右侧主数据区 ── -->
       <main class="erp-main">
-        <!-- 工具筛选栏 -->
-        <div class="erp-filter-bar" role="search" aria-label="搜索与当前筛选">
-          <div class="filter-left">
-            <div class="filter-search-box">
-              <SearchBox
-                ref="searchBoxRef"
-                v-model="filters.search"
-                placeholder="搜索客户、电话、工地或收货人"
-              />
-            </div>
-
-            <FilterTag
-              v-if="filters.status !== 'debt'"
-              label="状态"
-              :value="STATUS_LABELS[filters.status]"
-              @clear="setStatus('debt')"
-            />
-            <FilterTag
-              v-if="activeBucketInfo"
-              label="账龄"
-              :value="`${activeBucketInfo.label} · ${activeBucketInfo.name}`"
-              @clear="filters.bucket = ''"
-            />
-            <FilterTag
-              v-if="filters.type"
-              label="类型"
-              :value="typeLabel(filters.type)"
-              @clear="filters.type = ''"
-            />
-
-            <button
-              v-if="hasActiveFilter"
-              type="button"
-              class="filter-clear-btn"
-              title="重置为默认（有欠款客户）"
-              @click="clearAllFilters"
-            >
-              <FluentIcon name="filter-dismiss" :size="13" />
-              <span>重置筛选</span>
-            </button>
-          </div>
-
-          <div class="filter-actions">
-            <Button
-              size="small"
-              class="fui-btn-primary"
-              @click="openQuickCreate"
-            >
-              <FluentIcon name="add" :size="14" />
-              <span>新建客户</span>
-            </Button>
-          </div>
-        </div>
-
         <!-- 客户档案表格卡片 -->
         <section class="erp-card-table" aria-label="客户档案表格">
           <div class="table-scroll" tabindex="0">
@@ -941,13 +1021,13 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                 <FluentIcon name="checkmark-circle" :size="32" class="empty-icon is-ok" />
                 <strong>当前没有欠款客户</strong>
                 <button type="button" class="state-clear-btn" @click="setStatus('all')">
-                  <span>查看全部活跃客户（{{ statusCounts.all }}）</span>
+                  <span>查看全部活跃客户（{{ activeCustomers.length }}）</span>
                 </button>
               </template>
             </div>
           </div>
 
-          <!-- 分页底栏 -->
+          <!-- 分页底栏（左侧动态筛选小计，右侧分页） -->
           <footer class="erp-table-footer">
             <Pagination
               :total="filtered.length"
@@ -955,7 +1035,45 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
               :page-size="pageSize"
               @change="onPageChange"
               @update:page-size="onPageSizeChange"
-            />
+            >
+              <template #summary>
+                <div class="table-summary-bar" aria-live="polite">
+                  <span class="summary-chip">
+                    <span>当前筛选</span>
+                    <strong class="tnum">{{ filteredSummary.count }}</strong>
+                    <span>位</span>
+                  </span>
+                  <span class="summary-sep" aria-hidden="true">·</span>
+                  <template v-if="filters.status === 'credit'">
+                    <span class="summary-chip">
+                      <span>预存结余合计</span>
+                      <strong class="tnum amt-credit">{{ fmtAmount(filteredSummary.creditTotal) }}</strong>
+                    </span>
+                  </template>
+                  <template v-else-if="filters.status === 'settled'">
+                    <span class="summary-chip">
+                      <span>待收合计</span>
+                      <strong class="tnum amt-settled">¥0.00</strong>
+                    </span>
+                  </template>
+                  <template v-else>
+                    <span class="summary-chip">
+                      <span>待收合计</span>
+                      <strong class="tnum" :class="filteredSummary.debtCents > 0 ? 'amt-debt' : 'amt-settled'">
+                        {{ fmtAmount(filteredSummary.debtTotal) }}
+                      </strong>
+                    </span>
+                    <template v-if="filteredSummary.creditCents > 0">
+                      <span class="summary-sep" aria-hidden="true">·</span>
+                      <span class="summary-chip">
+                        <span>预存结余</span>
+                        <strong class="tnum amt-credit">{{ fmtAmount(filteredSummary.creditTotal) }}</strong>
+                      </span>
+                    </template>
+                  </template>
+                </div>
+              </template>
+            </Pagination>
           </footer>
         </section>
       </main>
@@ -991,6 +1109,8 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: 12px;
+  padding: 0 20px 16px;
   overflow: hidden;
   background-color: var(--fui-page-bg);
   color: var(--fui-text-1);
@@ -1004,14 +1124,148 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   font-feature-settings: 'tnum';
 }
 
-/* ── 双栏工作区 Grid ── */
+/* ── 1. 顶部通栏统计与操作条（贯穿全页，同 SalesOrderView.vue 的 .sk-bar） ── */
+.erp-top-bar {
+  min-height: 52px;
+  margin: 0 -20px;
+  padding: 6px 20px;
+  background-color: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: 0 0 auto;
+}
+
+.top-chips {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+  font-size: var(--fui-fs-sm);
+}
+
+.top-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 0;
+  border: none;
+  border-bottom: 1px dashed transparent;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  font: inherit;
+  color: var(--fui-text-2);
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.top-chip.is-hoverable {
+  cursor: help;
+}
+
+.top-chip.is-hoverable .top-chip-label {
+  text-decoration: underline dotted var(--fui-stroke-1);
+  text-underline-offset: 4px;
+}
+
+.top-chip.is-link:not(:disabled) {
+  cursor: pointer;
+  border-bottom-color: var(--fui-stroke-1);
+}
+
+.top-chip.is-link:not(:disabled):hover {
+  border-bottom-color: var(--fui-brand);
+}
+
+.top-chip.is-link:not(:disabled):hover .top-chip-label {
+  color: var(--fui-brand);
+}
+
+.top-chip.is-link:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
+}
+
+.top-chip.is-active {
+  padding: 2px 8px;
+  border-radius: var(--fui-radius-md);
+  border-bottom-color: transparent;
+  background-color: var(--fui-brand-subtle);
+}
+
+.top-chip.is-active .top-chip-label,
+.top-chip.is-active .top-chip-value,
+.top-chip.is-active .top-chip-note {
+  color: var(--fui-brand);
+}
+
+.top-chip.is-zero {
+  cursor: default;
+}
+
+.top-chip.is-zero .top-chip-value {
+  color: var(--fui-text-3);
+}
+
+.top-chip-label {
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  color: var(--fui-text-3);
+}
+
+.top-chip-value {
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.top-chip-value.is-danger {
+  color: var(--fui-danger-fg);
+}
+
+.top-chip-value.is-warn {
+  color: var(--fui-warning-fg);
+}
+
+.top-chip-value.is-brand {
+  color: var(--fui-brand);
+}
+
+.top-chip-note {
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  color: var(--fui-text-3);
+}
+
+.top-chip-sep {
+  width: 1px;
+  height: 14px;
+  background-color: var(--fui-stroke-1);
+  flex: none;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+
+.top-actions :deep(.p-button) {
+  gap: 6px;
+}
+
+/* ── 3. 双栏工作区 Grid ── */
 .erp-body-grid {
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: 244px minmax(0, 1fr);
   gap: 16px;
-  padding: 12px 20px 16px;
   overflow: hidden;
 }
 
@@ -1019,7 +1273,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .erp-sidebar {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   overflow-y: auto;
   min-height: 0;
 }
@@ -1213,73 +1467,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   flex-direction: column;
   gap: 10px;
   overflow: hidden;
-}
-
-/* 过滤工具条 */
-.erp-filter-bar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  min-height: 32px;
-}
-
-.filter-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.filter-search-box {
-  width: 300px;
-  max-width: 100%;
-  flex: 0 1 300px;
-  display: flex;
-}
-
-.filter-search-box :deep(.pm-search-box) {
-  width: 100%;
-  max-width: none;
-}
-
-.filter-clear-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 8px;
-  border: none;
-  border-radius: var(--fui-radius-md);
-  background: transparent;
-  color: var(--fui-brand);
-  font-family: inherit;
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.12s ease;
-}
-
-.filter-clear-btn:hover {
-  background-color: var(--fui-brand-subtle);
-}
-
-.filter-clear-btn:focus-visible {
-  outline: 1px solid var(--fui-stroke-focus-1);
-  outline-offset: -1px;
-}
-
-.filter-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  flex: none;
 }
 
 /* ── 表格卡片 ── */
@@ -1770,12 +1957,62 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   border-top: none;
 }
 
+/* 表格底栏左侧动态小计 */
+.table-summary-bar {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.summary-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.summary-chip strong {
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.summary-chip strong.amt-debt {
+  color: var(--fui-danger-fg);
+}
+
+.summary-chip strong.amt-credit {
+  color: var(--fui-brand);
+}
+
+.summary-chip strong.amt-settled {
+  color: var(--fui-text-3);
+}
+
+.summary-sep {
+  color: var(--fui-stroke-1);
+}
+
 /* ── 响应式适配（窄屏不丢筛选与 KPI） ── */
+@media (max-width: 1360px) {
+  .top-chip-note.is-avg {
+    display: none;
+  }
+}
+
 @media (max-width: 1200px) {
+  .erp-workspace {
+    padding: 0 16px 16px;
+  }
+  .erp-top-bar {
+    margin: 0 -16px;
+    padding: 6px 16px;
+  }
   .erp-body-grid {
     grid-template-columns: 220px minmax(0, 1fr);
     gap: 12px;
-    padding: 12px 16px 16px;
   }
   .erp-table {
     min-width: 820px;
@@ -1786,10 +2023,23 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 @media (max-width: 860px) {
-  .erp-body-grid {
-    grid-template-columns: 1fr;
+  .erp-workspace {
     overflow-y: auto;
-    padding: 12px 16px 16px;
+    padding: 0 12px 16px;
+  }
+  .erp-top-bar {
+    margin: 0 -12px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .top-chip-sep {
+    display: none;
+  }
+  .erp-body-grid {
+    flex: none;
+    grid-template-columns: 1fr;
+    overflow: visible;
   }
   .erp-sidebar {
     overflow: visible;

@@ -16,7 +16,7 @@ const code = transformSync(`${source}\nglobalThis.harness = { report, printing, 
 }).code
 
 async function main() {
-  const accountSubView = ref('report')
+  const reportDialogVisible = ref(true)
   const selectedDate = ref(new Date(2027, 1, 10))
   const activations: Array<() => void> = []
   const requests: string[] = []
@@ -45,8 +45,8 @@ async function main() {
       }
       if (name === 'vue-router') return { useRouter: () => ({ push: async (route: typeof routes[number]) => { routes.push(route) } }) }
       if (name.endsWith('/useAccountWorkspace')) return { useAccountWorkspace: () => ({
-        accountSubView, selectedDate,
-        openReportAccountEntry: async (date: string, id: number | null) => { openedAccounts.push([date, id]); return true },
+        reportDialogVisible, selectedDate,
+        openReportAccountEntry: async (date: string, id: number | null) => { reportDialogVisible.value = false; openedAccounts.push([date, id]); return true },
         loadMissingEntries: async () => { missingReloads += 1 }, openMissingPanel: () => { missingOpens += 1 },
       }) }
       if (name.endsWith('/useAppToast')) return { useAppToast: () => ({ success: () => {}, error: (message: string) => { throw new Error(message) } }) }
@@ -100,15 +100,15 @@ async function main() {
     await ledgerSubscription.refresh()
     assert.equal(api.report.value.repaymentToday, 200, '其他客户端账本记收款也要重新取数')
 
-    accountSubView.value = 'entries'
+    reportDialogVisible.value = false
     await nextTick()
-    assert.equal(ledgerSubscription.canRefresh(), false, '日报未显示时不触发后台取数')
+    assert.equal(ledgerSubscription.canRefresh(), false, '日报弹窗关闭时不触发后台取数')
     const before = requests.length
     activations.forEach(activate => activate())
-    assert.equal(requests.length, before, '返回流水明细时不加载隐藏的日报')
-    accountSubView.value = 'report'
+    assert.equal(requests.length, before, '返回页面时不加载已关闭的日报弹窗')
+    reportDialogVisible.value = true
     await flush()
-    assert.equal(requests.length, before + 1, '切回日报时重新取数')
+    assert.equal(requests.length, before + 1, '重新打开日报弹窗时重新取数')
     api.printing.value = true
     assert.equal(ledgerSubscription.canRefresh(), false, '打印期间保留当前报表')
     api.printing.value = false
@@ -117,6 +117,9 @@ async function main() {
     const accountRow = { accountId: 42, accountDate: '2027-02-09', ledgerId: 7 } as DailyRepaymentDifference
     await api.reviewRepayment('account', accountRow)
     assert.deepEqual(openedAccounts.at(-1), ['2027-02-09', 42], '核对入口定位原流水日期和记录')
+    assert.equal(reportDialogVisible.value, false, '跳去每日流水核对时关闭日报弹窗')
+    reportDialogVisible.value = true
+    await flush()
     await api.reviewRepayment('ledger', accountRow)
     assert.equal(routes.at(-1)?.path, '/debt/ledger')
     assert.equal(routes.at(-1)?.query.focus, '7', '账本入口定位对应地址')
@@ -124,6 +127,8 @@ async function main() {
     assert.deepEqual(openedAccounts.at(-1), ['2027-02-10', null])
     assert.equal(missingReloads, 1)
     assert.equal(missingOpens, 1, '缺流水时打开现有缺失提醒，核对入口不自动补写')
+    reportDialogVisible.value = true
+    await flush()
 
     api.exportingImage.value = false
     api.sheetRef.value = { $el: {} }

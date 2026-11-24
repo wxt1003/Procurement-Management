@@ -29,7 +29,6 @@ import { useLedgerDepositPicker } from './useLedgerDepositPicker'
 import type { Ledger, DebtTransaction, DebtTxType, CreateDebtTxDto, DepositRecord, AccountPaymentReminder, AccountPaymentLedgerMatch, DebtDashboardStats, DebtCustomerRank, PendingDebtReview } from '../types'
 import { useDataSyncRefresh } from './useDataSyncRefresh'
 import { usePermissions } from './usePermissions'
-import type { IconMenuItem } from '../components/common/icons'
 
 interface MonthGroup { month: string; items: DebtTransaction[] }
 
@@ -318,16 +317,6 @@ function createLedgerWorkspaceController() {
   function exportAllDebtSummary() {
     return exportDebtSummaryPdf(showToast)
   }
-
-  const moreActionItems = computed<IconMenuItem[]>(() => [
-    {
-      label: '打印所有欠款',
-      icon: 'document-pdf',
-      command: () => {
-        exportAllDebtSummary()
-      }
-    }
-  ])
 
   function openQuickLedger() {
     quickLedgerVisible.value = true
@@ -1028,7 +1017,6 @@ function createLedgerWorkspaceController() {
     inlineGroupedTx,
     // Modals
     quickLedgerVisible,
-    moreActionItems,
     openQuickLedger,
     onQuickLedgerCreated,
     // Tx modal

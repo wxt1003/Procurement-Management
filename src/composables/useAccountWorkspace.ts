@@ -75,6 +75,7 @@ const { canEditAccount, canEditPurchase } = usePermissions()
 const readOnly = computed(() => !canEditAccount.value)
 const selectedDate = ref(new Date())
 const accountSubView = ref<AccountSubView>('entries')
+const reportDialogVisible = ref(false)
 const rows = ref<EntryRow[]>([])
 const paymentMethods = ref<string[]>([])
 const destructiveEditSyncKey = ref<string | null>(null)
@@ -1092,6 +1093,16 @@ function waitUntil(predicate: () => boolean, timeoutMs: number) {
   })
 }
 
+/** 打开日报预览弹窗前先落盘当前流水改动，保证日报反映最新数据 */
+async function openReportDialog() {
+  if (expenseEditorVisible.value || reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
+    toast.add({ severity: 'warn', summary: '请先完成或取消当前编辑', life: 2600 })
+    return
+  }
+  await flushAutoSave(true)
+  reportDialogVisible.value = true
+}
+
 /** 日报对账入口：只打开并定位原流水，补记仍由用户在现有提醒里处理。 */
 async function openReportAccountEntry(date: string, entryId: number | null) {
   if (expenseEditorVisible.value || reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
@@ -1099,6 +1110,7 @@ async function openReportAccountEntry(date: string, entryId: number | null) {
     return false
   }
   await flushAutoSave(true)
+  reportDialogVisible.value = false
   accountSubView.value = 'entries'
   subjectSearch.value = ''
   if (dateToIso(selectedDate.value) !== date) selectedDate.value = new Date(`${date}T00:00:00`)
@@ -1533,6 +1545,8 @@ watch(accountSubView, (view) => {
     ...expenses, openExpenseEditor, handleExpenseSubtypeChange,
     ...missingAccountEntries,
     openReportAccountEntry,
+    reportDialogVisible,
+    openReportDialog,
     selectedDate,
     accountSubView,
     readOnly,
