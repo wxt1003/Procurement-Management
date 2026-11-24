@@ -1,0 +1,1527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>供应商管理 · 4 套布局方案交互对比 Demo</title>
+<style>
+/* ── 与项目 src/styles/fluent-tokens.css 完全一致的语义 Token ── */
+:root {
+  --fui-brand: #0F6CBD;
+  --fui-brand-hover: #115EA3;
+  --fui-brand-subtle: #EBF3FC;
+  --fui-brand-subtle-hover: #CFE4FA;
+  --fui-brand-border: #B4D6FA;
+  --fui-on-brand: #FFFFFF;
+
+  --fui-page-bg: #FFFFFF;
+  --fui-neutral-bg-1: #FFFFFF;
+  --fui-neutral-bg-2: #F8FAFC;
+  --fui-neutral-bg-3: #F1F5F9;
+  --fui-neutral-bg-4: #E2E8F0;
+  --fui-neutral-hover: rgba(0, 0, 0, 0.035);
+
+  --fui-text-1: #18181B;
+  --fui-text-2: #3F3F46;
+  --fui-text-3: #52525B;
+  --fui-text-disabled: #A1A1AA;
+
+  --fui-stroke-1: #CBD5E1;
+  --fui-stroke-2: #E2E8F0;
+  --fui-stroke-subtle: #F1F5F9;
+
+  --fui-danger-fg: #DC2626;
+  --fui-danger-bg: #FEF2F2;
+  --fui-danger-stroke: #FECACA;
+  --fui-success-fg: #107C10;
+  --fui-success-bg: #F0FDF4;
+  --fui-success-stroke: #BBF7D0;
+  --fui-warning-fg: #CA8A04;
+  --fui-warning-bg: #FEFCE8;
+  --fui-warning-stroke: #FEF08A;
+
+  --fui-radius-sm: 2px;
+  --fui-radius-md: 4px;
+  --fui-radius-lg: 8px;
+  --fui-radius-full: 9999px;
+
+  --fui-font-base: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --fui-font-number: "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+
+  --fui-fs-xs: 11px;
+  --fui-fs-sm: 12px;
+  --fui-fs-base: 13px;
+  --fui-fs-md: 14px;
+  --fui-fs-lg: 16px;
+  --fui-fs-xl: 18px;
+  --fui-fs-display: 24px;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: var(--fui-font-base);
+  font-size: var(--fui-fs-base);
+  color: var(--fui-text-1);
+  background: var(--fui-page-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tnum {
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+/* ── 顶部 Demo 切换条（不属于业务界面，仅用于对比预览） ── */
+.demo-shell {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.demo-switcher {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 20px;
+  background: #18181B;
+  color: #FAFAFA;
+  border-bottom: 1px solid #27272A;
+}
+
+.demo-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.demo-badge {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255,255,255,0.12);
+  color: #D4D4D8;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.demo-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.demo-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 6px;
+  background: transparent;
+  color: #D4D4D8;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.demo-tab:hover {
+  background: rgba(255,255,255,0.08);
+  color: #FFFFFF;
+}
+
+.demo-tab.is-active {
+  background: var(--fui-brand);
+  border-color: var(--fui-brand);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+.demo-tab kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.14);
+  font-family: inherit;
+  font-size: 10px;
+}
+
+.demo-meta-note {
+  font-size: 12px;
+  color: #A1A1AA;
+  white-space: nowrap;
+}
+
+/* ── 模拟应用工作区 ── */
+.app-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--fui-page-bg);
+  overflow: hidden;
+}
+
+/* 公共通栏页头 */
+.page-bar {
+  min-height: 52px;
+  padding: 6px 20px;
+  background: var(--fui-neutral-bg-1);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+}
+
+.page-title {
+  margin: 0;
+  font-size: var(--fui-fs-lg);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+
+.stat-chips {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-left: 16px;
+  border-left: 1px solid var(--fui-stroke-2);
+  min-width: 0;
+}
+
+.stat-chip {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
+
+.stat-chip strong {
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.stat-chip strong.is-danger {
+  color: var(--fui-danger-fg);
+}
+
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+/* 按钮体系 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--fui-radius-md);
+  border: 1px solid var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font: inherit;
+  font-size: var(--fui-fs-base);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.btn:hover { background: var(--fui-neutral-bg-2); }
+.btn-primary {
+  background: var(--fui-brand);
+  border-color: var(--fui-brand);
+  color: var(--fui-on-brand);
+}
+.btn-primary:hover {
+  background: var(--fui-brand-hover);
+  border-color: var(--fui-brand-hover);
+}
+.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--fui-text-2);
+}
+.btn-ghost:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+
+/* 过滤栏 */
+.workspace-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 20px 16px;
+  overflow: hidden;
+}
+
+.fbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex: none;
+}
+
+.fbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: #F8F8F8;
+}
+
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--fui-radius-sm);
+  background: transparent;
+  color: var(--fui-text-2);
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.seg button:hover { color: var(--fui-text-1); }
+.seg button.is-on {
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-brand);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+}
+
+.seg .seg-count {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+.seg button.is-on .seg-count { color: var(--fui-brand); }
+
+.search-wrap {
+  position: relative;
+  width: 300px;
+}
+
+.search-wrap svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--fui-text-3);
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 32px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font: inherit;
+  font-size: var(--fui-fs-base);
+  outline: none;
+}
+.search-input:focus { border-color: var(--fui-brand); }
+
+/* 公共胶囊、图标按钮、勾选框 */
+.type-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-full);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.type-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.tone-brand { background: var(--fui-brand-subtle); border-color: var(--fui-brand-border); color: var(--fui-brand); }
+.tone-warn { background: var(--fui-warning-bg); border-color: var(--fui-warning-stroke); color: var(--fui-warning-fg); }
+.tone-success { background: var(--fui-success-bg); border-color: var(--fui-success-stroke); color: var(--fui-success-fg); }
+.tone-neutral { background: var(--fui-neutral-bg-3); border-color: var(--fui-stroke-2); color: var(--fui-text-2); }
+
+.icon-btn {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-3);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.icon-btn:hover { background: var(--fui-neutral-bg-3); color: var(--fui-brand); }
+.icon-btn.is-danger:hover { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
+
+.chk {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--fui-brand);
+  cursor: pointer;
+  margin: 0;
+  flex: none;
+}
+
+.phone-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  margin-left: -4px;
+  border-radius: var(--fui-radius-sm);
+  color: var(--fui-text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.phone-btn:hover { background: var(--fui-neutral-bg-3); color: var(--fui-brand); }
+.muted { color: var(--fui-text-disabled); }
+
+/* 公共主白卡片壳 */
+.panel-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  overflow: hidden;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-1);
+  flex: none;
+}
+
+.panel-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-brand-subtle);
+  border: 1px solid var(--fui-brand-border);
+  color: var(--fui-brand);
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+}
+.sel-pill button {
+  border: none;
+  background: transparent;
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 0;
+}
+
+.count-info {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+.count-info strong { color: var(--fui-text-1); font-weight: 600; }
+
+/* ═══════════════════════════════════════════════════════════════
+   方案 1：左名录 + 右详情工作台 (Master-Detail)
+   ═══════════════════════════════════════════════════════════════ */
+.s1-split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr);
+  gap: 16px;
+  overflow: hidden;
+}
+
+.s1-list-pane {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  overflow: hidden;
+}
+
+.s1-list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.s1-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+.s1-item:last-child { border-bottom: none; }
+.s1-item:hover { background: var(--fui-neutral-hover); }
+.s1-item.is-active {
+  background: var(--fui-brand-subtle);
+  box-shadow: inset 3px 0 0 var(--fui-brand);
+}
+
+.s1-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.s1-item-name {
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s1-item.is-active .s1-item-name { color: var(--fui-brand); }
+
+.s1-item-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+.s1-item-count {
+  flex: none;
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  color: var(--fui-text-2);
+  min-width: 44px;
+  text-align: right;
+}
+.s1-item-count.is-zero { color: var(--fui-text-disabled); font-weight: 400; }
+
+.s1-detail-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.s1-profile-card {
+  flex: none;
+  padding: 16px 20px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.s1-profile-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.s1-profile-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.s1-profile-title h2 {
+  margin: 0;
+  font-size: var(--fui-fs-xl);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.s1-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--fui-stroke-subtle);
+}
+
+.s1-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.s1-field-lbl {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+.s1-field-val {
+  font-size: var(--fui-fs-base);
+  color: var(--fui-text-1);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.s1-goods-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  overflow: hidden;
+}
+
+.s1-goods-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   方案 2：补入真实采购数据的丰富卡片
+   ═══════════════════════════════════════════════════════════════ */
+.s2-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 16px;
+  background: var(--fui-neutral-bg-2);
+  overflow-y: auto;
+}
+
+.s2-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 1480px) { .s2-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1080px) { .s2-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.s2-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.s2-card:hover { border-color: var(--fui-brand-border); }
+.s2-card.is-selected { border-color: var(--fui-brand); background: var(--fui-brand-subtle); }
+
+.s2-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.s2-top-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.s2-name {
+  margin: 0;
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s2-card:hover .s2-name { color: var(--fui-brand); }
+
+.s2-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+/* 三联业务指标条 */
+.s2-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2);
+  border: 1px solid var(--fui-stroke-subtle);
+}
+.s2-card.is-selected .s2-metrics { background: var(--fui-neutral-bg-1); }
+
+.s2-m {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.s2-m-lbl {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+.s2-m-val {
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.s2-m-val.is-unpaid { color: var(--fui-danger-fg); }
+.s2-m-val.is-zero { color: var(--fui-text-disabled); font-weight: 500; }
+
+.s2-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+  min-height: 20px;
+}
+
+.s2-brands {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   方案 3：按类型分组的 5–6 列紧凑小砖块
+   ═══════════════════════════════════════════════════════════════ */
+.s3-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 20px;
+  background: var(--fui-neutral-bg-2);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.s3-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.s3-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fui-fs-sm);
+  font-weight: 600;
+  color: var(--fui-text-2);
+}
+
+.s3-group-cnt {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  font-weight: 500;
+}
+
+.s3-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+
+.s3-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.s3-tile:hover { border-color: var(--fui-brand-border); }
+.s3-tile.is-selected { border-color: var(--fui-brand); background: var(--fui-brand-subtle); }
+
+.s3-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.s3-tile-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.s3-tile-name {
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s3-tile:hover .s3-tile-name { color: var(--fui-brand); }
+
+.s3-tile-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0.45;
+  transition: opacity 0.12s ease;
+}
+.s3-tile:hover .s3-tile-acts { opacity: 1; }
+
+.s3-tile-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+.s3-tile-info {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.s3-tile-goods {
+  flex: none;
+  font-weight: 600;
+  color: var(--fui-brand);
+}
+.s3-tile-goods.is-zero { color: var(--fui-text-disabled); font-weight: 400; }
+
+/* ═══════════════════════════════════════════════════════════════
+   方案 4：全站统一紧凑列表表格
+   ═══════════════════════════════════════════════════════════════ */
+.table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.erp-table {
+  width: 100%;
+  min-width: 920px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--fui-fs-base);
+}
+
+.erp-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--fui-neutral-bg-1);
+  padding: 8px 12px;
+  text-align: left;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  color: var(--fui-text-3);
+  border-bottom: 1px solid var(--fui-stroke-2);
+  white-space: nowrap;
+}
+
+.erp-table td {
+  height: 42px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--fui-stroke-subtle);
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.erp-table tbody tr {
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+.erp-table tbody tr:hover { background: var(--fui-neutral-hover); }
+.erp-table tbody tr.is-selected { background: var(--fui-brand-subtle); }
+.erp-table tbody tr:last-child td { border-bottom: none; }
+
+.erp-table .num { text-align: right; }
+.erp-table .ctr { text-align: center; }
+.erp-table .strong { font-weight: 600; color: var(--fui-text-1); }
+.erp-table tbody tr:hover .name-cell { color: var(--fui-brand); }
+
+.row-acts {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+/* Toast 反馈 */
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: #18181B;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  z-index: 100;
+}
+.toast.is-show { opacity: 1; transform: none; }
+</style>
+</head>
+<body>
+<div class="demo-shell">
+  <!-- 顶部对比切换条 -->
+  <div class="demo-switcher">
+    <div class="demo-brand">
+      <span>供应商管理 · 布局对比 Demo</span>
+      <span class="demo-badge">含真实稀疏数据（约 60% 仅填名称+类型）</span>
+    </div>
+
+    <div class="demo-tabs" role="tablist">
+      <button type="button" class="demo-tab is-active" data-scheme="1"><kbd>1</kbd> 左名录 + 右详情工作台</button>
+      <button type="button" class="demo-tab" data-scheme="2"><kbd>2</kbd> 补入采购数据的丰富卡片</button>
+      <button type="button" class="demo-tab" data-scheme="3"><kbd>3</kbd> 分组高密度小砖块</button>
+      <button type="button" class="demo-tab" data-scheme="4"><kbd>4</kbd> 全站统一紧凑表格</button>
+    </div>
+
+    <div class="demo-meta-note" id="schemeHint">无需改后端 · 点左侧直看名下商品</div>
+  </div>
+
+  <!-- 模拟应用画布 -->
+  <div class="app-frame">
+    <header class="page-bar">
+      <h1 class="page-title">供应商管理</h1>
+      <div class="stat-chips" id="headerStats"></div>
+      <div class="page-actions">
+        <button type="button" class="btn" onclick="showToast('触发：导入 CSV')">导入 CSV</button>
+        <button type="button" class="btn" id="exportBtn" onclick="showToast('触发：导出 Excel')">导出 Excel</button>
+        <button type="button" class="btn btn-primary" onclick="showToast('打开：新增供应商弹窗')">+ 新增供应商</button>
+      </div>
+    </header>
+
+    <div class="workspace-body">
+      <!-- 过滤栏 -->
+      <div class="fbar">
+        <div class="fbar-left">
+          <div class="seg" id="typeSeg"></div>
+          <button type="button" class="btn btn-ghost" id="clearFilterBtn" style="display:none;height:28px;padding:0 8px;font-size:12px;color:var(--fui-brand)" onclick="clearFilters()">清除筛选</button>
+        </div>
+        <div class="search-wrap">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="currentColor"><path d="M8.5 3a5.5 5.5 0 0 1 4.38 8.82l3.65 3.65a.75.75 0 1 1-1.06 1.06l-3.65-3.65A5.5 5.5 0 1 1 8.5 3Zm0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg>
+          <input id="searchInput" class="search-input" type="search" placeholder="搜索供应商名称、联系人或品牌" />
+        </div>
+      </div>
+
+      <!-- 主内容挂载区 -->
+      <div id="stage" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+// ── 真实建材行业模拟数据：故意还原「约 60% 供应商仅填了名称/类型，无电话地址备注」的真实稀疏情况 ──
+const SUPPLIERS = [
+  { id: 1,  name: '广东宏宇陶瓷',   type: '生产厂家', contact: '陈建明', phone: '13928281234', brands: ['宏宇', '威尔斯'], address: '佛山市禅城区南庄华夏陶瓷博览城', remark: '满 500 箱免运费，月底对账', goodsCount: 42, unpaid: 38600, monthPurchase: 124500, lastPurchase: '2026-11-21', goods: [
+    { code: 'HY8001', brand: '宏宇', spec: '800×800', unit: '片', price: 34.50 },
+    { code: 'HY8009', brand: '宏宇', spec: '800×800', unit: '片', price: 36.00 },
+    { code: 'HY7515-A', brand: '宏宇', spec: '750×1500', unit: '片', price: 68.00 },
+    { code: 'WLS6012', brand: '威尔斯', spec: '600×1200', unit: '片', price: 48.00 },
+    { code: 'HY3060-W', brand: '宏宇', spec: '300×600', unit: '片', price: 9.80 },
+  ]},
+  { id: 2,  name: '夹江华兴瓷厂',   type: '生产厂家', contact: '', phone: '', brands: [], address: '', remark: '', goodsCount: 19, unpaid: 12400, monthPurchase: 41200, lastPurchase: '2026-11-18', goods: [
+    { code: 'HX3060-1', brand: '华兴', spec: '300×600', unit: '片', price: 6.20 },
+    { code: 'HX4080-2', brand: '华兴', spec: '400×800', unit: '片', price: 11.50 },
+    { code: 'HX800-G', brand: '华兴', spec: '800×800', unit: '片', price: 24.00 },
+  ]},
+  { id: 3,  name: '顺达建材批发',   type: '经销商',   contact: '王经理', phone: '13800138920', brands: ['东鹏', '冠珠'], address: '城北建材市场 B 区 18 号', remark: '', goodsCount: 28, unpaid: 0, monthPurchase: 53800, lastPurchase: '2026-11-23', goods: [
+    { code: 'DP8011', brand: '东鹏', spec: '800×800', unit: '片', price: 42.00 },
+    { code: 'GZ7515', brand: '冠珠', spec: '750×1500', unit: '片', price: 74.00 },
+    { code: 'DP3060-Y', brand: '东鹏', spec: '300×600', unit: '片', price: 11.20 },
+  ]},
+  { id: 4,  name: '新明珠厂家直供', type: '生产厂家', contact: '', phone: '13755601188', brands: ['冠珠', '萨米特'], address: '', remark: '', goodsCount: 64, unpaid: 64200, monthPurchase: 198000, lastPurchase: '2026-11-24', goods: [
+    { code: 'SMT9018', brand: '萨米特', spec: '900×1800', unit: '片', price: 118.00 },
+    { code: 'GZ8088', brand: '冠珠', spec: '800×800', unit: '片', price: 39.50 },
+    { code: 'GZ6012-M', brand: '冠珠', spec: '600×1200', unit: '片', price: 52.00 },
+  ]},
+  { id: 5,  name: '鑫源辅料行',     type: '经销商',   contact: '', phone: '', brands: [], address: '', remark: '', goodsCount: 15, unpaid: 3200, monthPurchase: 8900, lastPurchase: '2026-11-15', goods: [
+    { code: 'CJ-20KG', brand: '德高', spec: '20kg/袋', unit: '袋', price: 32.00 },
+    { code: 'MJ-01', brand: '皇氏工匠', spec: '400ml', unit: '支', price: 18.50 },
+  ]},
+  { id: 6,  name: '荣盛岩板代理',   type: '代理商',   contact: '李姐', phone: '15828194402', brands: ['诺贝尔', '简一'], address: '西部国际石材城 3 栋', remark: '岩板需提前 2 天排单切割', goodsCount: 11, unpaid: 19800, monthPurchase: 76000, lastPurchase: '2026-11-20', goods: [
+    { code: 'NBE1224', brand: '诺贝尔', spec: '1200×2400', unit: '片', price: 360.00 },
+    { code: 'JY9018', brand: '简一', spec: '900×1800', unit: '片', price: 245.00 },
+  ]},
+  { id: 7,  name: '恒通瓷砖总代',   type: '代理商',   contact: '', phone: '', brands: [], address: '', remark: '', goodsCount: 23, unpaid: 0, monthPurchase: 29400, lastPurchase: '2026-11-12', goods: [
+    { code: 'HT8002', brand: '恒通', spec: '800×800', unit: '片', price: 29.00 },
+  ]},
+  { id: 8,  name: '德高粘结剂仓',   type: '代理商',   contact: '', phone: '18980112233', brands: ['德高'], address: '', remark: '', goodsCount: 9, unpaid: 0, monthPurchase: 16500, lastPurchase: '2026-11-19', goods: [
+    { code: 'DG-TTB1', brand: '德高', spec: '20kg', unit: '袋', price: 35.00 },
+    { code: 'DG-K11', brand: '德高', spec: '18kg', unit: '桶', price: 188.00 },
+  ]},
+  { id: 9,  name: '嘉俊陶瓷四川办', type: '生产厂家', contact: '', phone: '', brands: [], address: '', remark: '', goodsCount: 31, unpaid: 27500, monthPurchase: 84000, lastPurchase: '2026-11-22', goods: [
+    { code: 'JJ7515-B', brand: '嘉俊', spec: '750×1500', unit: '片', price: 66.00 },
+  ]},
+  { id: 10, name: '金舵瓷砖库房',   type: '代理商',   contact: '', phone: '', brands: [], address: '', remark: '', goodsCount: 7, unpaid: 0, monthPurchase: 0, lastPurchase: '2026-09-28', goods: [] },
+  { id: 11, name: '永兴腰线加工厂', type: '生产厂家', contact: '赵师傅', phone: '13666109988', brands: [], address: '', remark: '', goodsCount: 14, unpaid: 4800, monthPurchase: 12100, lastPurchase: '2026-11-17', goods: [
+    { code: 'YX-1080', brand: '定制', spec: '100×800', unit: '条', price: 8.50 },
+  ]},
+  { id: 12, name: '博德精工建材',   type: '代理商',   contact: '', phone: '', brands: [], address: '', remark: '', goodsCount: 0, unpaid: 0, monthPurchase: 0, lastPurchase: '', goods: [] },
+  { id: 13, name: '汇亚陶瓷经销点', type: '经销商',   contact: '', phone: '', brands: ['汇亚'], address: '', remark: '', goodsCount: 18, unpaid: 9100, monthPurchase: 31000, lastPurchase: '2026-11-14', goods: [] },
+  { id: 14, name: '百特美缝直供',   type: '经销商',   contact: '', phone: '', brands: [], address: '', remark: '', goodsCount: 6, unpaid: 0, monthPurchase: 4200, lastPurchase: '2026-11-09', goods: [] },
+  { id: 15, name: '蒙娜丽莎川渝仓', type: '代理商',   contact: '周经理', phone: '13540018876', brands: ['蒙娜丽莎'], address: '青白江物流园 8 号库', remark: '', goodsCount: 37, unpaid: 41000, monthPurchase: 112000, lastPurchase: '2026-11-23', goods: [
+    { code: 'MN9018-G', brand: '蒙娜丽莎', spec: '900×1800', unit: '片', price: 142.00 },
+    { code: 'MN7515-W', brand: '蒙娜丽莎', spec: '750×1500', unit: '片', price: 82.00 },
+  ]},
+  { id: 16, name: '大将军瓷砖厂',   type: '生产厂家', contact: '', phone: '', brands: [], address: '', remark: '', goodsCount: 22, unpaid: 0, monthPurchase: 22500, lastPurchase: '2026-11-10', goods: [] },
+]
+
+const SCHEME_HINTS = {
+  1: '方案 1：无需改后端 · 左侧紧凑清单 + 右侧档案与关联商品台账（点击左侧任意一家试试）',
+  2: '方案 2：需小改后端聚合 · 卡片注入未付货款 / 本月进货 / 最近进货日，让大卡片有真内容',
+  3: '方案 3：纯前端 · 按类型分组的 5–6 列紧凑小砖块，容器贴合内容尺寸，不再拉成大白框',
+  4: '方案 4：纯前端 · 全站统一紧凑表格，稀疏字段轻轻一个 —，同屏扫读 16+ 家',
+}
+
+const ICONS = {
+  edit: '<svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor"><path d="M13.25 3.25a2.12 2.12 0 1 1 3 3L7.5 15l-3.75.75.75-3.75 8.75-8.75Zm1.94 1.06a.62.62 0 0 0-.88 0L5.9 12.72l-.4 1.98 1.98-.4 8.41-8.41a.62.62 0 0 0 0-.88Z"/></svg>',
+  del:  '<svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor"><path d="M8.5 3h3a1.5 1.5 0 0 1 1.5 1.5V5h3.25a.75.75 0 0 1 0 1.5h-.82l-.76 9.16A2 2 0 0 1 12.68 17.5H7.32a2 2 0 0 1-1.99-1.84L4.57 6.5h-.82a.75.75 0 0 1 0-1.5H7v-.5A1.5 1.5 0 0 1 8.5 3Zm3 2v-.5h-3V5h3ZM6.08 6.5l.74 9.03a.5.5 0 0 0 .5.47h5.36a.5.5 0 0 0 .5-.47l.74-9.03H6.08Z"/></svg>',
+  phone:'<svg width="12" height="12" viewBox="0 0 20 20" fill="currentColor"><path d="M6.2 3.25c.75 0 1.4.47 1.65 1.18l.67 1.9a1.75 1.75 0 0 1-.42 1.82l-.8.8a9.2 9.2 0 0 0 3.75 3.75l.8-.8a1.75 1.75 0 0 1 1.82-.42l1.9.67c.71.25 1.18.9 1.18 1.65v1.45a1.75 1.75 0 0 1-1.84 1.75C8.32 16.65 3.35 11.68 3 5.09A1.75 1.75 0 0 1 4.75 3.25H6.2Z"/></svg>',
+  copy: '<svg width="11" height="11" viewBox="0 0 20 20" fill="currentColor"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h7A1.5 1.5 0 0 1 16 4.5v9a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 6 13.5v-9ZM4 6.5V14a3 3 0 0 0 3 3h6.5v-.5a.5.5 0 0 0-.5-.5H7a2 2 0 0 1-2-2V6.5a.5.5 0 0 0-1 0Z"/></svg>',
+}
+
+let state = {
+  scheme: 1,
+  type: '',
+  search: '',
+  selectedIds: new Set(),
+  activeId: 1,
+}
+
+function toneClass(t) {
+  if (t === '生产厂家') return 'tone-brand'
+  if (t === '代理商') return 'tone-warn'
+  if (t === '经销商') return 'tone-success'
+  return 'tone-neutral'
+}
+
+function fmtMoney(n) {
+  if (!n) return '¥0'
+  return '¥' + Number(n).toLocaleString('zh-CN')
+}
+
+function filteredList() {
+  const q = state.search.trim().toLowerCase()
+  return SUPPLIERS.filter(s => {
+    if (state.type && s.type !== state.type) return false
+    if (!q) return true
+    return s.name.toLowerCase().includes(q)
+      || s.contact.toLowerCase().includes(q)
+      || s.phone.includes(q)
+      || s.brands.join('、').toLowerCase().includes(q)
+  })
+}
+
+let toastTimer
+function showToast(msg) {
+  const el = document.getElementById('toast')
+  el.textContent = msg
+  el.classList.add('is-show')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => el.classList.remove('is-show'), 1800)
+}
+
+function copyPhone(e, phone) {
+  e.stopPropagation()
+  if (navigator.clipboard) navigator.clipboard.writeText(phone).catch(() => {})
+  showToast(`已复制电话：${phone}`)
+}
+
+function toggleSelect(e, id) {
+  e.stopPropagation()
+  if (state.selectedIds.has(id)) state.selectedIds.delete(id)
+  else state.selectedIds.add(id)
+  render()
+}
+
+function toggleSelectAll() {
+  const list = filteredList()
+  const allOn = list.length > 0 && list.every(s => state.selectedIds.has(s.id))
+  if (allOn) list.forEach(s => state.selectedIds.delete(s.id))
+  else list.forEach(s => state.selectedIds.add(s.id))
+  render()
+}
+
+function clearSelection() {
+  state.selectedIds.clear()
+  render()
+}
+
+function setType(t) {
+  state.type = t
+  render()
+}
+
+function clearFilters() {
+  state.type = ''
+  state.search = ''
+  document.getElementById('searchInput').value = ''
+  render()
+}
+
+function selectActive(id) {
+  state.activeId = id
+  render()
+}
+
+function renderChrome(list) {
+  // 页头统计
+  const totalUnpaid = SUPPLIERS.reduce((sum, s) => sum + s.unpaid, 0)
+  const extraStat = state.scheme === 2
+    ? `<div class="stat-chip"><span>待付货款</span><strong class="tnum is-danger">${fmtMoney(totalUnpaid)}</strong></div>`
+    : ''
+  document.getElementById('headerStats').innerHTML = `
+    <div class="stat-chip"><span>共</span><strong class="tnum">${SUPPLIERS.length}</strong><span>家</span></div>
+    ${extraStat}
+  `
+
+  // 导出按钮文案
+  document.getElementById('exportBtn').textContent = state.selectedIds.size
+    ? `导出已选 (${state.selectedIds.size})`
+    : '导出 Excel'
+
+  // 分段筛选
+  const types = ['生产厂家', '代理商', '经销商']
+  const segHtml = [
+    { label: '全部', value: '', count: SUPPLIERS.length },
+    ...types.map(t => ({ label: t, value: t, count: SUPPLIERS.filter(s => s.type === t).length }))
+  ].map(o => `
+    <button type="button" class="${state.type === o.value ? 'is-on' : ''}" onclick="setType('${o.value}')">
+      <span>${o.label}</span><span class="seg-count tnum">${o.count}</span>
+    </button>
+  `).join('')
+  document.getElementById('typeSeg').innerHTML = segHtml
+  document.getElementById('clearFilterBtn').style.display = (state.type || state.search) ? 'inline-flex' : 'none'
+  document.getElementById('schemeHint').textContent = SCHEME_HINTS[state.scheme]
+}
+
+function renderPanelHead(list) {
+  const allOn = list.length > 0 && list.every(s => state.selectedIds.has(s.id))
+  const selBadge = state.selectedIds.size
+    ? `<span class="sel-pill tnum">已选 ${state.selectedIds.size} 家 <button type="button" onclick="clearSelection()">清空</button></span>`
+    : ''
+  return `
+    <div class="panel-head">
+      <div class="panel-head-left">
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--fui-text-2);font-weight:500;">
+          <input type="checkbox" class="chk" ${allOn ? 'checked' : ''} onchange="toggleSelectAll()" />
+          <span>${allOn ? '取消全选' : '全选本页'}</span>
+        </label>
+        ${selBadge}
+      </div>
+      <span class="count-info tnum">共 <strong>${list.length}</strong> 家供应商</span>
+    </div>
+  `
+}
+
+// ── 方案 1：左名录 + 右详情工作台 ──
+function renderScheme1(list) {
+  if (!list.some(s => s.id === state.activeId) && list.length) {
+    state.activeId = list[0].id
+  }
+  const active = list.find(s => s.id === state.activeId) || null
+  const allOn = list.length > 0 && list.every(s => state.selectedIds.has(s.id))
+
+  const leftItems = list.map(s => `
+    <div class="s1-item ${active && active.id === s.id ? 'is-active' : ''}" onclick="selectActive(${s.id})">
+      <input type="checkbox" class="chk" ${state.selectedIds.has(s.id) ? 'checked' : ''} onclick="toggleSelect(event, ${s.id})" />
+      <div class="s1-item-main">
+        <div class="s1-item-name" title="${s.name}">${s.name}</div>
+        <div class="s1-item-sub">
+          <span class="type-pill ${toneClass(s.type)}" style="height:18px;padding:0 6px;">
+            <span class="type-dot"></span>${s.type}
+          </span>
+          ${s.phone ? `<span class="tnum">${s.phone}</span>` : ''}
+        </div>
+      </div>
+      <div class="s1-item-count tnum ${s.goodsCount === 0 ? 'is-zero' : ''}">${s.goodsCount} 件</div>
+    </div>
+  `).join('')
+
+  let rightPane = `<div class="panel-card" style="align-items:center;justify-content:center;color:var(--fui-text-3)">暂无匹配供应商</div>`
+  if (active) {
+    const goodsRows = active.goods.length
+      ? active.goods.map((g, i) => `
+          <tr>
+            <td class="ctr muted tnum">${i + 1}</td>
+            <td class="strong tnum">${g.code}</td>
+            <td>${g.brand || '<span class="muted">—</span>'}</td>
+            <td class="tnum">${g.spec}</td>
+            <td>${g.unit}</td>
+            <td class="num strong tnum">¥${g.price.toFixed(2)}</td>
+          </tr>
+        `).join('')
+      : `<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--fui-text-3)">${active.goodsCount ? `（演示数据：该供应商共有 ${active.goodsCount} 个关联商品，接入 getGoodsPaged({ supplierId: ${active.id} }) 即实时展示全部商品）` : '该供应商暂无关联商品'}</td></tr>`
+
+    rightPane = `
+      <div class="s1-detail-pane">
+        <section class="s1-profile-card">
+          <div class="s1-profile-top">
+            <div class="s1-profile-title">
+              <h2>${active.name}</h2>
+              <span class="type-pill ${toneClass(active.type)}"><span class="type-dot"></span>${active.type}</span>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn" onclick="showToast('编辑：${active.name}')">${ICONS.edit}<span>编辑资料</span></button>
+              <button type="button" class="icon-btn is-danger" title="删除档案" onclick="showToast('删除：${active.name}')">${ICONS.del}</button>
+            </div>
+          </div>
+
+          <div class="s1-fields">
+            <div class="s1-field">
+              <span class="s1-field-lbl">联系人</span>
+              <span class="s1-field-val">${active.contact || '<span class="muted">—</span>'}</span>
+            </div>
+            <div class="s1-field">
+              <span class="s1-field-lbl">联系电话</span>
+              <span class="s1-field-val tnum">${active.phone ? `<button type="button" class="phone-btn tnum" onclick="copyPhone(event,'${active.phone}')">${active.phone} ${ICONS.copy}</button>` : '<span class="muted">—</span>'}</span>
+            </div>
+            <div class="s1-field">
+              <span class="s1-field-lbl">代理品牌</span>
+              <span class="s1-field-val">${active.brands.length ? active.brands.join('、') : '<span class="muted">—</span>'}</span>
+            </div>
+            <div class="s1-field">
+              <span class="s1-field-lbl">地址</span>
+              <span class="s1-field-val" title="${active.address}">${active.address || '<span class="muted">—</span>'}</span>
+            </div>
+            ${active.remark ? `<div class="s1-field" style="grid-column:1 / -1"><span class="s1-field-lbl">备注</span><span class="s1-field-val">${active.remark}</span></div>` : ''}
+          </div>
+        </section>
+
+        <section class="s1-goods-card">
+          <div class="panel-head">
+            <strong style="font-size:13px;">关联商品</strong>
+            <span class="count-info tnum">共 <strong>${active.goodsCount}</strong> 个商品</span>
+          </div>
+          <div class="s1-goods-scroll">
+            <table class="erp-table" style="min-width:520px;">
+              <colgroup>
+                <col style="width:48px"><col style="width:140px"><col style="width:110px"><col style="width:120px"><col style="width:72px"><col style="width:110px">
+              </colgroup>
+              <thead>
+                <tr><th class="ctr">#</th><th>商品编号</th><th>品牌</th><th>规格</th><th>单位</th><th class="num">参考进价</th></tr>
+              </thead>
+              <tbody>${goodsRows}</tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    `
+  }
+
+  return `
+    <div class="s1-split">
+      <aside class="s1-list-pane">
+        <div class="panel-head" style="padding:8px 12px;">
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--fui-text-2);font-weight:500;">
+            <input type="checkbox" class="chk" ${allOn ? 'checked' : ''} onchange="toggleSelectAll()" />
+            <span>供应商名录 (${list.length})</span>
+          </label>
+          ${state.selectedIds.size ? `<span class="sel-pill tnum" style="height:20px;font-size:11px;">已选 ${state.selectedIds.size}</span>` : ''}
+        </div>
+        <div class="s1-list-scroll">${leftItems}</div>
+      </aside>
+      ${rightPane}
+    </div>
+  `
+}
+
+// ── 方案 2：补入真实采购数据的丰富卡片 ──
+function renderScheme2(list) {
+  const cards = list.map(s => `
+    <article class="s2-card ${state.selectedIds.has(s.id) ? 'is-selected' : ''}" ondblclick="showToast('编辑：${s.name}')">
+      <div class="s2-top">
+        <div class="s2-top-left">
+          <input type="checkbox" class="chk" ${state.selectedIds.has(s.id) ? 'checked' : ''} onclick="toggleSelect(event, ${s.id})" />
+          <h2 class="s2-name" title="${s.name}">${s.name}</h2>
+        </div>
+        <div style="display:inline-flex;gap:2px;" onclick="event.stopPropagation()">
+          <button type="button" class="icon-btn" title="编辑档案" onclick="showToast('编辑：${s.name}')">${ICONS.edit}</button>
+          <button type="button" class="icon-btn is-danger" title="删除档案" onclick="showToast('删除：${s.name}')">${ICONS.del}</button>
+        </div>
+      </div>
+
+      <div class="s2-meta-row">
+        <span class="type-pill ${toneClass(s.type)}"><span class="type-dot"></span>${s.type}</span>
+        <span class="tnum">${s.lastPurchase ? `最近进货 ${s.lastPurchase}` : '暂无进货记录'}</span>
+      </div>
+
+      <div class="s2-metrics">
+        <div class="s2-m">
+          <span class="s2-m-lbl">未付货款</span>
+          <span class="s2-m-val tnum ${s.unpaid > 0 ? 'is-unpaid' : 'is-zero'}">${fmtMoney(s.unpaid)}</span>
+        </div>
+        <div class="s2-m">
+          <span class="s2-m-lbl">本月进货</span>
+          <span class="s2-m-val tnum ${s.monthPurchase === 0 ? 'is-zero' : ''}">${fmtMoney(s.monthPurchase)}</span>
+        </div>
+        <div class="s2-m" style="text-align:right;">
+          <span class="s2-m-lbl">关联商品</span>
+          <span class="s2-m-val tnum ${s.goodsCount === 0 ? 'is-zero' : ''}">${s.goodsCount} 件</span>
+        </div>
+      </div>
+
+      <div class="s2-foot">
+        <span style="display:inline-flex;align-items:center;gap:6px;min-width:0;">
+          ${s.contact ? `<span>${s.contact}</span>` : ''}
+          ${s.phone ? `<button type="button" class="phone-btn tnum" style="font-size:12px;" onclick="copyPhone(event,'${s.phone}')">${ICONS.phone} ${s.phone}</button>` : ''}
+          ${!s.contact && !s.phone ? '<span class="muted" style="font-size:12px;">未留联系方式</span>' : ''}
+        </span>
+        ${s.brands.length ? `<span class="s2-brands" title="${s.brands.join('、')}">${s.brands.join('、')}</span>` : ''}
+      </div>
+    </article>
+  `).join('')
+
+  return `
+    <section class="panel-card">
+      ${renderPanelHead(list)}
+      <div class="s2-scroll"><div class="s2-grid">${cards}</div></div>
+    </section>
+  `
+}
+
+// ── 方案 3：按类型分组的 5–6 列紧凑小砖块 ──
+function renderScheme3(list) {
+  const groups = ['生产厂家', '代理商', '经销商']
+    .map(t => ({ type: t, items: list.filter(s => s.type === t) }))
+    .filter(g => g.items.length > 0)
+
+  const html = groups.map(g => `
+    <section class="s3-group">
+      <div class="s3-group-head">
+        <span class="type-pill ${toneClass(g.type)}"><span class="type-dot"></span>${g.type}</span>
+        <span class="s3-group-cnt tnum">${g.items.length} 家</span>
+      </div>
+      <div class="s3-grid">
+        ${g.items.map(s => {
+          const info = s.phone || (s.brands.length ? s.brands.join('、') : s.contact) || ''
+          return `
+            <article class="s3-tile ${state.selectedIds.has(s.id) ? 'is-selected' : ''}" ondblclick="showToast('编辑：${s.name}')">
+              <div class="s3-tile-top">
+                <div class="s3-tile-left">
+                  <input type="checkbox" class="chk" ${state.selectedIds.has(s.id) ? 'checked' : ''} onclick="toggleSelect(event, ${s.id})" />
+                  <span class="s3-tile-name" title="${s.name}">${s.name}</span>
+                </div>
+                <div class="s3-tile-acts" onclick="event.stopPropagation()">
+                  <button type="button" class="icon-btn" style="width:22px;height:22px;" title="编辑" onclick="showToast('编辑：${s.name}')">${ICONS.edit}</button>
+                  <button type="button" class="icon-btn is-danger" style="width:22px;height:22px;" title="删除" onclick="showToast('删除：${s.name}')">${ICONS.del}</button>
+                </div>
+              </div>
+              <div class="s3-tile-sub">
+                <span class="s3-tile-info tnum" title="${info}">${info || '<span class="muted">仅档案名称</span>'}</span>
+                <span class="s3-tile-goods tnum ${s.goodsCount === 0 ? 'is-zero' : ''}">${s.goodsCount} 件</span>
+              </div>
+            </article>
+          `
+        }).join('')}
+      </div>
+    </section>
+  `).join('')
+
+  return `
+    <section class="panel-card">
+      ${renderPanelHead(list)}
+      <div class="s3-scroll">${html}</div>
+    </section>
+  `
+}
+
+// ── 方案 4：全站统一紧凑列表表格 ──
+function renderScheme4(list) {
+  const allOn = list.length > 0 && list.every(s => state.selectedIds.has(s.id))
+  const rows = list.map((s, idx) => `
+    <tr class="${state.selectedIds.has(s.id) ? 'is-selected' : ''}" ondblclick="showToast('编辑：${s.name}')">
+      <td class="ctr" onclick="event.stopPropagation()">
+        <input type="checkbox" class="chk" ${state.selectedIds.has(s.id) ? 'checked' : ''} onclick="toggleSelect(event, ${s.id})" />
+      </td>
+      <td class="ctr muted tnum">${idx + 1}</td>
+      <td class="strong name-cell" title="${s.name}">${s.name}</td>
+      <td><span class="type-pill ${toneClass(s.type)}"><span class="type-dot"></span>${s.type}</span></td>
+      <td>${s.contact || '<span class="muted">—</span>'}</td>
+      <td class="tnum">${s.phone ? `<button type="button" class="phone-btn tnum" onclick="copyPhone(event,'${s.phone}')">${s.phone}</button>` : '<span class="muted">—</span>'}</td>
+      <td title="${s.brands.join('、')}">${s.brands.length ? s.brands.join('、') : '<span class="muted">—</span>'}</td>
+      <td title="${s.address}">${s.address || '<span class="muted">—</span>'}</td>
+      <td class="num tnum ${s.goodsCount > 0 ? 'strong' : 'muted'}">${s.goodsCount}</td>
+      <td class="num" onclick="event.stopPropagation()">
+        <div class="row-acts">
+          <button type="button" class="icon-btn" title="编辑档案" onclick="showToast('编辑：${s.name}')">${ICONS.edit}</button>
+          <button type="button" class="icon-btn is-danger" title="删除档案" onclick="showToast('删除：${s.name}')">${ICONS.del}</button>
+        </div>
+      </td>
+    </tr>
+  `).join('')
+
+  return `
+    <section class="panel-card">
+      ${renderPanelHead(list)}
+      <div class="table-scroll">
+        <table class="erp-table">
+          <colgroup>
+            <col style="width:42px"><col style="width:44px"><col style="width:176px"><col style="width:104px">
+            <col style="width:92px"><col style="width:128px"><col style="width:140px"><col style="width:200px">
+            <col style="width:80px"><col style="width:82px">
+          </colgroup>
+          <thead>
+            <tr>
+              <th class="ctr"><input type="checkbox" class="chk" ${allOn ? 'checked' : ''} onchange="toggleSelectAll()" /></th>
+              <th class="ctr">#</th>
+              <th>供应商名称</th>
+              <th>类型</th>
+              <th>联系人</th>
+              <th>联系电话</th>
+              <th>代理品牌</th>
+              <th>地址</th>
+              <th class="num">商品数</th>
+              <th class="num">操作</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </section>
+  `
+}
+
+function render() {
+  const list = filteredList()
+  renderChrome(list)
+  const stage = document.getElementById('stage')
+  if (state.scheme === 1) stage.innerHTML = renderScheme1(list)
+  else if (state.scheme === 2) stage.innerHTML = renderScheme2(list)
+  else if (state.scheme === 3) stage.innerHTML = renderScheme3(list)
+  else stage.innerHTML = renderScheme4(list)
+}
+
+// 绑定事件
+document.querySelectorAll('.demo-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.scheme = Number(btn.dataset.scheme)
+    document.querySelectorAll('.demo-tab').forEach(b => b.classList.toggle('is-active', b === btn))
+    render()
+  })
+})
+
+document.getElementById('searchInput').addEventListener('input', e => {
+  state.search = e.target.value
+  render()
+})
+
+window.addEventListener('keydown', e => {
+  if (document.activeElement?.tagName === 'INPUT') return
+  if (['1', '2', '3', '4'].includes(e.key)) {
+    state.scheme = Number(e.key)
+    document.querySelectorAll('.demo-tab').forEach(b => b.classList.toggle('is-active', Number(b.dataset.scheme) === state.scheme))
+    render()
+  }
+})
+
+render()
+</script>
+</body>
+</html>

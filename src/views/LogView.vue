@@ -345,13 +345,8 @@ onMounted(load)
 
 <template>
   <main class="fui-log-workspace" aria-label="操作日志工作台">
-    <!-- ── 1. Page Header & Actions ── -->
+    <!-- ── 1. Page Bar & Actions ── -->
     <header class="page-bar">
-      <div class="page-heading">
-        <h1>操作日志</h1>
-        <p class="heading-desc">系统操作审计与业务变更追踪</p>
-      </div>
-
       <div class="stat-chips">
         <div class="stat-chip" title="符合当前筛选条件的日志总数">
           <span class="stat-label">日志总数</span>
@@ -641,14 +636,12 @@ onMounted(load)
 }
 
 
-/* ── 1. 顶部通栏标题栏 (对齐 CustomerView / SupplierView / GoodsView / AttendanceView) ── */
-/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片 */
+/* ── 1. 顶部操作与统计栏（无底部分隔线，与画布自然衔接） ── */
 .page-bar {
-  min-height: 52px;
+  min-height: 42px;
   margin: 0 -20px;
-  padding: 0 20px;
-  background: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
+  padding: 12px 20px 0;
+  background: var(--fui-page-bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -656,36 +649,12 @@ onMounted(load)
   flex: 0 0 auto;
 }
 
-.page-heading {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  min-width: 0;
-}
-
-.page-heading h1 {
-  margin: 0;
-  font-size: var(--fui-fs-lg);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  line-height: 1.25;
-  letter-spacing: -0.2px;
-  white-space: nowrap;
-}
-
-.heading-desc {
-  margin: 0;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
 .fui-header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 /* ── 2. 顶部极简统计条 ── */
@@ -694,9 +663,6 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 16px;
-  padding-left: 20px;
-  margin-left: 4px;
-  border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
   overflow: hidden;
@@ -989,9 +955,6 @@ onMounted(load)
     padding: 8px 10px;
     flex-direction: column;
     align-items: stretch;
-  }
-  .heading-desc {
-    white-space: normal;
   }
   .fui-header-actions {
     flex-wrap: wrap;

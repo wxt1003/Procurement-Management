@@ -109,11 +109,6 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 <template>
   <main class="quote-workspace" role="main" aria-label="客户报价管理工作台">
     <header class="page-bar">
-      <div class="page-heading">
-        <h1>客户报价</h1>
-        <p class="heading-desc">集中管理对客户发出的报价单，确认后可生成标准 A4 PDF。</p>
-      </div>
-
       <div class="stat-chips">
         <div class="stat-chip is-hoverable" v-tooltip.bottom="statusTooltip">
           <span class="stat-label">报价单</span>
@@ -407,14 +402,12 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   font-family: var(--fui-font-base);
 }
 
-/* ── 顶部通栏标题栏与极简统计条 (对齐其余工作台页面) ── */
-/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片 */
+/* ── 顶部操作与极简统计条（无底部分隔线，与画布自然衔接） ── */
 .page-bar {
-  min-height: 52px;
-  margin: 0 -20px 12px;
-  padding: 0 20px;
-  background: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
+  min-height: 44px;
+  margin: 0 -20px 4px;
+  padding: 10px 20px 8px;
+  background: var(--fui-page-bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -422,40 +415,11 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   flex: 0 0 auto;
 }
 
-.page-heading {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  min-width: 0;
-}
-
-.page-heading h1 {
-  margin: 0;
-  color: var(--fui-text-1);
-  font-size: var(--fui-fs-lg);
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.2px;
-  white-space: nowrap;
-}
-
-.heading-desc {
-  margin: 0;
-  color: var(--fui-text-3);
-  font-size: var(--fui-fs-sm);
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
 .stat-chips {
   flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: 16px;
-  padding-left: 20px;
-  margin-left: 4px;
-  border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
   overflow: hidden;
@@ -512,6 +476,8 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 /* ── Primary & Secondary Buttons ── */
@@ -789,14 +755,11 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
     padding: 0 12px 12px;
   }
   .page-bar {
-    margin: 0 -12px 12px;
+    margin: 0 -12px 4px;
     padding: 8px 12px;
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
-  }
-  .heading-desc {
-    white-space: normal;
   }
   .stat-chips {
     display: none;

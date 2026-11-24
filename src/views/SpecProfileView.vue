@@ -493,12 +493,8 @@ function conversionText(profile: SpecProfile) {
 
 <template>
   <div class="fui-spec-workspace">
-    <!-- ── 顶部标题与极简统计条（骨架与 GoodsView / SupplierView 一致：通栏、不做成卡片） ── -->
+    <!-- ── 顶部操作与极简统计条（骨架与 GoodsView / SupplierView 一致：通栏、不做成卡片） ── -->
     <header class="page-bar" role="region" aria-label="规格换算概览">
-      <div class="page-heading">
-        <h1>规格换算规则管理</h1>
-      </div>
-
       <div class="stat-chips">
         <div class="stat-chip" title="已经配了换算资料的尺寸数 / 全部尺寸">
           <span class="stat-label">已配置尺寸</span>
@@ -926,15 +922,12 @@ function conversionText(profile: SpecProfile) {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ── 页头 ──
-   与 GoodsView / SupplierView 同一套：通栏白条 + 底边线，抵消 workspace 的左右内边距；
-   统计不做成小卡片，只用一条竖线跟标题分开。改这里时三个页面要一起改。 */
+/* ── 页头（无底部分隔线，与画布自然衔接） ── */
 .page-bar {
-  min-height: 52px;
+  min-height: 42px;
   margin: 0 -20px;
-  padding: 0 20px;
-  background-color: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
+  padding: 12px 20px 0;
+  background-color: var(--fui-page-bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -942,30 +935,11 @@ function conversionText(profile: SpecProfile) {
   flex: 0 0 auto;
 }
 
-.page-heading {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.page-heading h1 {
-  margin: 0;
-  font-size: var(--fui-fs-lg);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  line-height: 1.25;
-  letter-spacing: -0.2px;
-  white-space: nowrap;
-}
-
 .stat-chips {
   flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: 16px;
-  padding-left: 20px;
-  margin-left: 4px;
-  border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
   overflow: hidden;
@@ -1008,6 +982,7 @@ function conversionText(profile: SpecProfile) {
 .fui-action-card {
   display: flex;
   align-items: center;
+  margin-left: auto;
   flex-shrink: 0;
 }
 

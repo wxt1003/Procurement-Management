@@ -612,13 +612,9 @@ watch(warehouseId, () => { void load(true) })
 
 <template>
   <div class="sk-page fui-inbound-review" :style="{ '--ir-cols': columns }">
-    <!-- ── 1. 标题、指标、动作，下面是页签 ── -->
+    <!-- ── 1. 指标、动作，下面是页签 ── -->
     <header class="sk-bar has-tabs" role="region" aria-label="采购入库">
       <div class="sk-bar-row">
-        <div class="sk-heading">
-          <div class="sk-title"><h1>采购入库</h1></div>
-        </div>
-
         <div class="sk-chips">
           <div class="sk-chip">
             <span class="sk-chip-label">待审核</span>

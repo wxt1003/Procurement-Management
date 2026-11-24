@@ -304,6 +304,11 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
             <FluentIcon name="warning" :size="14" />
             <span>未匹配到商品编号「<strong class="tnum">{{ form.code.trim() }}</strong>」，可点击「新增」录入档案</span>
           </span>
+
+          <span v-else class="pe-hint">
+            <FluentIcon name="info" :size="14" class="pe-hint-icon" />
+            <span>输入商品编号回车自动匹配供货商与规格 · 数量填负数记退货</span>
+          </span>
         </div>
 
         <div class="pe-actions">
@@ -461,6 +466,11 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
   background-color: var(--fui-warning-bg); color: var(--fui-warning-fg);
   font-size: var(--fui-fs-sm); font-weight: 500;
 }
+.pe-hint {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: var(--fui-fs-sm); color: var(--fui-text-3); line-height: 20px;
+}
+.pe-hint-icon { flex-shrink: 0; opacity: 0.75; }
 .pe-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
 
 @media (max-width: 1320px) {

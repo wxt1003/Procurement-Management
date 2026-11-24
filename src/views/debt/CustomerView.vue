@@ -1,16 +1,14 @@
 <script setup lang="ts">
-/* ─── 客户往来管理（ERPNext 列表视图规范重构） ────────────────────────────────
-   设计哲学：
-   1. Frappe Books / ERPNext 规范：白底工作台、细边框分区、信息密集、克制用色；
-   2. 左侧分组栏（Sidebar Group-By）：将顶部切片与多重筛选收拢为左侧 220px 栏目；
-      整合待收总额 KPI、账龄分档、账户状态（默认「有欠款」催收视角）、客户类型；
-   3. 状态标识（ERPNext Indicator）：圆点 + 浅底文字胶囊，大面积中性，消除 50 条彩色进度条；
-   4. 严格财务排版：待收欠款绝对靠右对齐、等宽数字（tnum）、千分位严丝合缝；
-   5. 交互：整行点击抽屉联动、行内一键复制电话反馈、快捷键（/ 搜索，Esc 关闭）。
-   配色全部走 fluent-tokens.css 的 --fui-* 语义层。 */
+/* ─── 客户往来管理 ────────────────────────────────────────────────────────────
+   设计原则：
+   1. 遵循 DESIGN/DESIGN.md（Frappe Books 白底工作台、细边框分区、无阴影、--fui-* 语义层）；
+   2. 左侧分组栏整合待收总额、账龄分档、账户状态与客户类型，计数与右侧列表严格同口径联动；
+   3. 控件行为自解释：点击账龄自动回到欠款视角，切到非欠款状态自动清账龄，已选条件直接以标签呈现在工具栏；
+   4. 财务排版：等宽数字（--fui-font-number + tnum）、金额严格右对齐、全列定宽按比例缩放；
+   5. 交互：双击行进入客户账本独立页（CustomerLedgersView），行尾直出查看/编辑图标按钮。 */
 
-import { computed, ref, onMounted, watch, onBeforeUnmount } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { computed, ref, onMounted, onActivated, onDeactivated, watch, onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import Button from 'primevue/button'
@@ -19,12 +17,10 @@ import {
   getCustomers,
   getLedgers,
   setCustomerActive,
-  getLedgersByCustomer,
-  getLedgerTransactions,
 } from '../../services/debtService'
 import QuickCustomerDialog from '../../components/customer/QuickCustomerDialog.vue'
-import CustomerDetailDrawer from '../../components/debt/CustomerDetailDrawer.vue'
 import SearchBox from '../../components/common/SearchBox.vue'
+import FilterTag from '../../components/common/FilterTag.vue'
 import Pagination from '../../components/layout/Pagination.vue'
 import { copyTextToClipboard } from '../../utils/clipboard'
 import { errMsg } from '../../utils/errors'
@@ -41,11 +37,9 @@ import type {
   Customer,
   CustomerType,
   Ledger,
-  DebtTransaction,
 } from '../../types'
 
 const router = useRouter()
-const route = useRoute()
 const toast = useToast()
 const confirm = useConfirm()
 
@@ -59,6 +53,14 @@ type StatusScope = 'debt' | 'all' | 'settled' | 'credit' | 'inactive'
 type SortField = 'debt' | 'age' | 'recent' | 'name'
 type SortDir = 'desc' | 'asc'
 
+const STATUS_LABELS: Record<StatusScope, string> = {
+  debt: '有欠款',
+  all: '全部活跃',
+  settled: '已结清',
+  credit: '预存结余',
+  inactive: '不活跃',
+}
+
 const filters = ref<{
   search: string
   bucket: AgingBucketKey | ''
@@ -67,7 +69,7 @@ const filters = ref<{
 }>({
   search: '',
   bucket: '',
-  status: 'debt', // ERPNext 默认催收视角：有欠款
+  status: 'debt',
   type: '',
 })
 
@@ -76,16 +78,7 @@ const sortDir = ref<SortDir>('desc')
 const page = ref(1)
 const pageSize = ref(25)
 const copiedPhone = ref<string>('')
-const searchBoxRef = ref<{ focus?: () => void } | null>(null)
-
-// ── 抽屉与所选客户 ───────────────────────────────────────────────────────────
-const selectedCustomer = ref<Customer | null>(null)
-const selectedCustomerLedgers = ref<Ledger[]>([])
-const selectedCustomerTransactions = ref<DebtTransaction[]>([])
-const dossierLoading = ref(false)
-const dossierRefreshing = ref(false)
-const drawerRef = ref<InstanceType<typeof CustomerDetailDrawer> | null>(null)
-let printAfterLoad = false
+const searchBoxRef = ref<InstanceType<typeof SearchBox> | null>(null)
 
 // ── 账龄与总体统计计算 ───────────────────────────────────────────────────────
 const activeCustomers = computed(() => customers.value.filter((c) => c.status !== 'INACTIVE'))
@@ -96,8 +89,11 @@ const debtors = computed(() =>
 )
 
 const totalDebt = computed(() => sumMoney(debtors.value.map((d) => d.customer.totalDebt)))
+const totalDebtCents = computed(() => moneyToCents(totalDebt.value))
 const debtCustomerCount = computed(() => debtors.value.length)
-const activeLedgerCount = computed(() => customers.value.reduce((sum, c) => sum + c.activeLedgers, 0))
+const activeLedgerCount = computed(() =>
+  activeCustomers.value.reduce((sum, c) => sum + c.activeLedgers, 0),
+)
 
 // 账龄分档统计（左侧分组使用）
 const bucketStats = computed(() => {
@@ -124,11 +120,29 @@ const statusCounts = computed(() => {
   }
 })
 
-// 客户类型分档统计
+// 按当前状态与账龄范围过滤后的客户集合，供客户类型统计使用（与右侧列表同口径）
+const scopedByStatusAndBucket = computed(() => {
+  const { status, bucket } = filters.value
+  return customers.value.filter((c) => {
+    if (status === 'inactive') {
+      if (c.status !== 'INACTIVE') return false
+    } else {
+      if (c.status === 'INACTIVE') return false
+      if (status === 'debt' && moneyToCents(c.totalDebt) <= 0) return false
+      if (status === 'settled' && moneyToCents(c.totalDebt) !== 0) return false
+      if (status === 'credit' && moneyToCents(c.totalDebt) >= 0) return false
+    }
+    if (bucket) {
+      const b = bucketOf(c.totalDebt, daysSince(c.debtSince))
+      if (b?.key !== bucket) return false
+    }
+    return true
+  })
+})
+
+// 客户类型分档统计（与当前状态/账龄同口径，避免侧栏数字与右侧表格不符）
 const typeCounts = computed(() => {
-  const list = filters.value.status === 'inactive'
-    ? customers.value.filter((c) => c.status === 'INACTIVE')
-    : activeCustomers.value
+  const list = scopedByStatusAndBucket.value
   return {
     all: list.length,
     COMPANY: list.filter((c) => c.type === 'COMPANY').length,
@@ -166,7 +180,7 @@ function matchedLedger(c: Customer, q: string): Ledger | null {
   )
 }
 
-// ── ERPNext 状态胶囊 (Indicator) 计算 ─────────────────────────────────────────
+// ── 状态胶囊 (Indicator) 计算 ────────────────────────────────────────────────
 function customerIndicator(c: Customer) {
   if (c.status === 'INACTIVE') {
     return { text: '不活跃', cls: 'ind-gray' }
@@ -187,7 +201,7 @@ function customerIndicator(c: Customer) {
     b1: 'ind-gray',
     b2: 'ind-orange',
     b3: 'ind-red',
-    b4: 'ind-red',
+    b4: 'ind-severe',
   }
   return {
     text: `${days ?? 0} 天 · ${bk.name}`,
@@ -198,34 +212,14 @@ function customerIndicator(c: Customer) {
 // ── 过滤、排序与分页 ─────────────────────────────────────────────────────────
 const filtered = computed(() => {
   const q = searchQuery.value
-  const { status, bucket, type } = filters.value
+  const { type } = filters.value
 
-  const rows = customers.value.filter((c) => {
-    // 状态过滤
-    if (status === 'inactive') {
-      if (c.status !== 'INACTIVE') return false
-    } else {
-      if (c.status === 'INACTIVE') return false
-      if (status === 'debt' && moneyToCents(c.totalDebt) <= 0) return false
-      if (status === 'settled' && moneyToCents(c.totalDebt) !== 0) return false
-      if (status === 'credit' && moneyToCents(c.totalDebt) >= 0) return false
-    }
-
-    // 类型过滤
+  const rows = scopedByStatusAndBucket.value.filter((c) => {
     if (type && c.type !== type) return false
-
-    // 账龄过滤
-    if (bucket) {
-      const b = bucketOf(c.totalDebt, daysSince(c.debtSince))
-      if (b?.key !== bucket) return false
-    }
-
-    // 搜索过滤
     if (!q) return true
     return directHit(c, q) || !!matchedLedger(c, q)
   })
 
-  // 排序
   const dir = sortDir.value === 'desc' ? -1 : 1
   return rows.slice().sort((a, b) => {
     if (sortKey.value === 'age') {
@@ -241,34 +235,57 @@ const filtered = computed(() => {
     if (sortKey.value === 'name') {
       return dir * a.name.localeCompare(b.name, 'zh-CN')
     }
-    // 默认待收欠款排序
     return dir * (a.totalDebt - b.totalDebt)
   })
 })
 
-const filteredTotal = computed(() => sumMoney(filtered.value.map((c) => c.totalDebt)))
 const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)))
+
+function customerSiteSummary(c: Customer, matched: Ledger | null) {
+  const list = ledgersByCustomer.value.get(c.id) ?? []
+  const active = list.filter((l) => l.status === 'ACTIVE')
+  const pool = active.length > 0 ? active : list
+  if (matched) {
+    return {
+      address: matched.address,
+      extraCount: Math.max(0, pool.length - 1),
+      isMatched: true,
+      tooltip: pool.map((l) => l.address).join('\n') || matched.address,
+    }
+  }
+  if (pool.length === 0) {
+    return { address: '', extraCount: 0, isMatched: false, tooltip: '' }
+  }
+  // 优先展示欠款最高（其次最近交易）的送货工地
+  const primary = pool.slice().sort((a, b) => {
+    const diff = Number(b.total || 0) - Number(a.total || 0)
+    if (diff !== 0) return diff
+    return (b.lastTx || '').localeCompare(a.lastTx || '')
+  })[0]
+  return {
+    address: primary.address,
+    extraCount: Math.max(0, pool.length - 1),
+    isMatched: false,
+    tooltip: pool.map((l) => l.address).join('\n'),
+  }
+}
 
 const pagedRows = computed(() => {
   const start = (page.value - 1) * pageSize.value
   const q = searchQuery.value
-  return filtered.value.slice(start, start + pageSize.value).map((c, i) => ({
-    customer: c,
-    rank: String(start + i + 1).padStart(2, '0'),
-    indicator: customerIndicator(c),
-    matched: q && !directHit(c, q) ? matchedLedger(c, q) : null,
-  }))
+  return filtered.value.slice(start, start + pageSize.value).map((c, i) => {
+    const matched = q && !directHit(c, q) ? matchedLedger(c, q) : null
+    return {
+      customer: c,
+      rank: start + i + 1,
+      indicator: customerIndicator(c),
+      site: customerSiteSummary(c, matched),
+    }
+  })
 })
 
-// 抽屉上下翻页
-const selectedIndex = computed(() =>
-  selectedCustomer.value ? filtered.value.findIndex((c) => c.id === selectedCustomer.value!.id) : -1,
-)
-const prevCustomer = computed(() => (selectedIndex.value > 0 ? filtered.value[selectedIndex.value - 1] : null))
-const nextCustomer = computed(() =>
-  selectedIndex.value !== -1 && selectedIndex.value < filtered.value.length - 1
-    ? filtered.value[selectedIndex.value + 1]
-    : null,
+const activeBucketInfo = computed(() =>
+  filters.value.bucket ? AGING_BUCKETS.find((b) => b.key === filters.value.bucket) ?? null : null,
 )
 
 const hasActiveFilter = computed(
@@ -289,11 +306,20 @@ function clearAllFilters() {
 }
 
 function setBucket(key: AgingBucketKey) {
-  filters.value.bucket = filters.value.bucket === key ? '' : key
+  const next = filters.value.bucket === key ? '' : key
+  filters.value.bucket = next
+  // 选中账龄分档时若当前处于无欠款状态，自动切回「有欠款」视角，避免必出空表
+  if (next && filters.value.status !== 'debt' && filters.value.status !== 'all') {
+    filters.value.status = 'debt'
+  }
 }
 
 function setStatus(st: StatusScope) {
-  filters.value.status = filters.value.status === st && st !== 'debt' ? 'debt' : st
+  filters.value.status = st
+  // 切换到无欠款状态时清空账龄筛选，避免无效条件组合
+  if (st !== 'debt' && st !== 'all') {
+    filters.value.bucket = ''
+  }
 }
 
 function setType(t: CustomerType | '') {
@@ -306,7 +332,7 @@ function toggleSort(key: SortField) {
     return
   }
   sortKey.value = key
-  sortDir.value = 'desc'
+  sortDir.value = key === 'name' ? 'asc' : 'desc'
 }
 
 // ── 数据加载 ─────────────────────────────────────────────────────────────────
@@ -321,74 +347,12 @@ async function load(silent = false) {
     customers.value = customerList
     allLedgers.value = ledgerList
     customersLoaded.value = true
-
-    if (selectedCustomer.value) {
-      const refreshed = customers.value.find((c) => c.id === selectedCustomer.value!.id)
-      selectedCustomer.value = refreshed ?? null
-    }
   } catch (error) {
     console.error('加载客户与账本列表失败:', error)
     toast.add({ severity: 'error', summary: '加载客户档案失败', detail: errMsg(error), life: 3500 })
   } finally {
     if (showLoading) loading.value = false
   }
-}
-
-async function loadCustomerDetails(customer: Customer, silent = false) {
-  if (silent) dossierRefreshing.value = true
-  else dossierLoading.value = true
-
-  try {
-    const ledgers = await getLedgersByCustomer(customer.id)
-    const allTxArrays = await Promise.all(ledgers.map((l) => getLedgerTransactions(l.id)))
-    if (selectedCustomer.value?.id !== customer.id) return
-    selectedCustomerLedgers.value = ledgers
-
-    const flattened = allTxArrays.flat()
-    flattened.sort((a, b) => {
-      const dateA = new Date(`${a.date}T00:00:00`).getTime() || 0
-      const dateB = new Date(`${b.date}T00:00:00`).getTime() || 0
-      if (dateB !== dateA) return dateB - dateA
-      return Number(b.id) - Number(a.id)
-    })
-
-    selectedCustomerTransactions.value = flattened
-    if (silent) toast.add({ severity: 'success', summary: '已同步最新账本流水', life: 1600 })
-    if (printAfterLoad) {
-      printAfterLoad = false
-      drawerRef.value?.openPrintDialog()
-    }
-  } catch (error) {
-    console.error('加载客户详细账务失败:', error)
-    toast.add({ severity: 'error', summary: '加载客户账务失败', detail: errMsg(error), life: 3500 })
-  } finally {
-    if (selectedCustomer.value?.id === customer.id) {
-      dossierLoading.value = false
-      dossierRefreshing.value = false
-    }
-  }
-}
-
-function openCustomer(customer: Customer) {
-  printAfterLoad = false
-  selectedCustomer.value = customer
-  selectedCustomerLedgers.value = []
-  selectedCustomerTransactions.value = []
-  dossierRefreshing.value = false
-  loadCustomerDetails(customer)
-}
-
-function closeDrawer() {
-  printAfterLoad = false
-  selectedCustomer.value = null
-}
-
-function reloadCurrentCustomerDetails() {
-  if (selectedCustomer.value) loadCustomerDetails(selectedCustomer.value, true)
-}
-
-function navigateCustomer(customer: Customer) {
-  openCustomer(customer)
 }
 
 async function copyRowPhone(phone: string) {
@@ -404,7 +368,7 @@ async function copyRowPhone(phone: string) {
   }
 }
 
-// ── 新建与行菜单 ─────────────────────────────────────────────────────────────
+// ── 新建与行操作 ─────────────────────────────────────────────────────────────
 const quickVisible = ref(false)
 const actionMenu = ref()
 const actionCustomer = ref<Customer | null>(null)
@@ -413,24 +377,17 @@ function openQuickCreate() {
   quickVisible.value = true
 }
 
-async function onQuickCreated(ledger: Ledger) {
+async function onQuickCreated() {
   quickVisible.value = false
   await load(true)
-  const created = customers.value.find((c) => c.id === ledger.customerId)
-  if (created) openCustomer(created)
 }
 
 function openProfilePage(customer?: Customer, query = '') {
-  closeDrawer()
   router.push(`/debt/customer-profile${customer ? `/${customer.id}` : ''}${query}`)
 }
 
 function openCustomerLedgers(c: Customer) {
   router.push(`/debt/customer/${c.id}`)
-}
-
-function openLedgerDetail(l: Ledger) {
-  router.push(`/debt/ledger?focus=${l.id}`)
 }
 
 function onPageChange(nextPage: number) {
@@ -469,30 +426,6 @@ function confirmSetCustomerInactive(c: Customer) {
 }
 
 const customerActionItems = computed<IconMenuItem[]>(() => [
-  {
-    label: '编辑客户资料',
-    icon: 'edit',
-    command: () => {
-      if (actionCustomer.value) openProfilePage(actionCustomer.value)
-    },
-  },
-  {
-    label: '打印往来对账单',
-    icon: 'print',
-    command: () => {
-      if (!actionCustomer.value) return
-      openCustomer(actionCustomer.value)
-      printAfterLoad = true
-    },
-  },
-  {
-    label: '在独立完整页面查看',
-    icon: 'arrow-up-right',
-    command: () => {
-      if (actionCustomer.value) openCustomerLedgers(actionCustomer.value)
-    },
-  },
-  { separator: true },
   {
     label: actionCustomer.value?.status === 'INACTIVE' ? '恢复为活跃客户' : '设为不活跃客户',
     icon: actionCustomer.value?.status === 'INACTIVE' ? 'person-available' : 'person-delete',
@@ -536,12 +469,33 @@ function amountClass(v: number) {
   }
 }
 
-// 快捷键支持：按下 "/" 聚焦搜索框
+function isTypingTarget(target: EventTarget | null) {
+  const el = target as HTMLElement | null
+  return Boolean(
+    el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable),
+  )
+}
+
+// 快捷键支持：按下 "/" 聚焦搜索框（弹窗打开或正在输入时让位）
 function onKeyDown(e: KeyboardEvent) {
-  if (e.key === '/' && (e.target as HTMLElement)?.tagName !== 'INPUT') {
-    e.preventDefault()
-    searchBoxRef.value?.focus?.()
-  }
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+  if (quickVisible.value || isTypingTarget(e.target)) return
+  const input = searchBoxRef.value?.$el?.querySelector('input') as HTMLInputElement | null | undefined
+  if (!input) return
+  e.preventDefault()
+  input.focus()
+}
+
+let keyListenerBound = false
+function bindKeyListener() {
+  if (keyListenerBound) return
+  window.addEventListener('keydown', onKeyDown)
+  keyListenerBound = true
+}
+function unbindKeyListener() {
+  if (!keyListenerBound) return
+  window.removeEventListener('keydown', onKeyDown)
+  keyListenerBound = false
 }
 
 watch(filters, () => {
@@ -556,17 +510,24 @@ watch([() => filtered.value.length, pageSize], () => {
   if (page.value > totalPages.value) page.value = totalPages.value
 })
 
+let hasMounted = false
 onMounted(async () => {
+  bindKeyListener()
   await load()
-  window.addEventListener('keydown', onKeyDown)
-  if (route.query.selected) {
-    const found = customers.value.find((c) => String(c.id) === String(route.query.selected))
-    if (found) openCustomer(found)
-  }
+  hasMounted = true
+})
+
+onActivated(() => {
+  bindKeyListener()
+  if (hasMounted) void load(true)
+})
+
+onDeactivated(() => {
+  unbindKeyListener()
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeyDown)
+  unbindKeyListener()
 })
 
 useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
@@ -574,110 +535,92 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 <template>
   <div class="erp-workspace" role="main" aria-label="客户往来管理">
-    <!-- ── 1. 顶部页头 (Page Header) ── -->
-    <header class="erp-page-head">
-      <div class="head-title-wrap">
-        <h1 class="head-title">客户往来管理</h1>
-        <span class="head-desc">客户档案、送货工地账本及应收账龄核对</span>
-      </div>
-
-      <div class="head-actions">
-        <Button
-          size="small"
-          severity="secondary"
-          outlined
-          :loading="loading"
-          title="刷新列表数据"
-          @click="load(true)"
-        >
-          <FluentIcon name="sync" :size="14" />
-          <span>刷新</span>
-        </Button>
-        <Button
-          size="small"
-          class="fui-btn-primary"
-          title="登记新的客户档案"
-          @click="openQuickCreate"
-        >
-          <FluentIcon name="flash" :size="14" />
-          <span>新建客户档案</span>
-        </Button>
-      </div>
-    </header>
-
-    <!-- ── 2. ERPNext 双栏布局（左侧侧边栏 + 右侧主数据区） ── -->
+    <!-- ── 双栏工作区（左侧分组筛选 + 右侧主列表） ── -->
     <div class="erp-body-grid">
-      <!-- ── 左侧侧边栏 (Sidebar · Group By) ── -->
+      <!-- ── 左侧分组栏 ── -->
       <aside class="erp-sidebar" aria-label="分类与筛选">
-        <!-- 待收指标总览 -->
-        <div class="sidebar-kpi-card">
-          <div class="kpi-label">
-            <FluentIcon name="warning" :size="13" class="kpi-warn-icon" />
-            <span>待收欠款总额</span>
+        <!-- 待收总额概览 -->
+        <section class="sidebar-kpi-card" aria-label="待收欠款总额">
+          <div class="kpi-label">待收欠款总额</div>
+          <div
+            class="kpi-amount tnum"
+            :class="{ 'is-clear': totalDebtCents === 0 }"
+            :title="fmtAmount(totalDebt)"
+          >
+            {{ fmtAmount(totalDebt) }}
           </div>
-          <div class="kpi-amount tnum">{{ fmtAmount(totalDebt) }}</div>
           <div class="kpi-meta">
-            <span>待收客户 <b class="tnum">{{ debtCustomerCount }}</b> 位</span>
-            <span class="kpi-sep">·</span>
-            <span>账本 <b class="tnum">{{ activeLedgerCount }}</b> 个</span>
+            <span>欠款 <strong class="tnum">{{ debtCustomerCount }}</strong> 位</span>
+            <span class="kpi-sep" aria-hidden="true">·</span>
+            <span>活跃工地 <strong class="tnum">{{ activeLedgerCount }}</strong> 个</span>
           </div>
-        </div>
+        </section>
 
-        <!-- 账龄分档群组 -->
-        <div class="sidebar-group">
-          <h6 class="group-heading">账龄分档</h6>
+        <!-- 账龄分档 -->
+        <section class="sidebar-group" aria-label="账龄分档">
+          <h2 class="group-heading">账龄分档</h2>
           <div class="group-list">
             <button
               v-for="bk in bucketStats"
               :key="bk.key"
               type="button"
-              class="side-btn"
-              :class="{ 'is-active': filters.bucket === bk.key }"
+              class="side-btn is-bucket"
+              :class="{
+                'is-active': filters.bucket === bk.key,
+                'is-zero': bk.count === 0 && filters.bucket !== bk.key,
+              }"
+              :aria-pressed="filters.bucket === bk.key"
               @click="setBucket(bk.key)"
             >
-              <span class="dot-indicator" :class="`dot-${bk.key}`"></span>
-              <span class="side-btn-label">{{ bk.label }} · {{ bk.name }}</span>
-              <span class="side-btn-amt tnum">{{ fmtAmount(bk.amount) }}</span>
-              <span class="side-btn-count tnum">{{ bk.count }}</span>
+              <span class="bucket-top">
+                <span class="dot-indicator" :class="`dot-${bk.key}`" aria-hidden="true"></span>
+                <span class="side-btn-label">{{ bk.label }} · {{ bk.name }}</span>
+                <span class="side-btn-count tnum">{{ bk.count }}</span>
+              </span>
+              <span class="bucket-amt tnum">{{ fmtAmount(bk.amount) }}</span>
             </button>
           </div>
-        </div>
+        </section>
 
-        <!-- 账户状态群组 -->
-        <div class="sidebar-group">
-          <h6 class="group-heading">账户状态</h6>
+        <!-- 账户状态 -->
+        <section class="sidebar-group" aria-label="账户状态">
+          <h2 class="group-heading">账户状态</h2>
           <div class="group-list">
             <button
               type="button"
               class="side-btn"
               :class="{ 'is-active': filters.status === 'debt' }"
+              :aria-pressed="filters.status === 'debt'"
               @click="setStatus('debt')"
             >
-              <span class="side-btn-label">仅看欠款</span>
+              <span class="side-btn-label">有欠款</span>
               <span class="side-btn-count tnum">{{ statusCounts.debt }}</span>
             </button>
             <button
               type="button"
               class="side-btn"
               :class="{ 'is-active': filters.status === 'all' }"
+              :aria-pressed="filters.status === 'all'"
               @click="setStatus('all')"
             >
-              <span class="side-btn-label">全部客户</span>
+              <span class="side-btn-label">全部活跃</span>
               <span class="side-btn-count tnum">{{ statusCounts.all }}</span>
             </button>
             <button
               type="button"
               class="side-btn"
               :class="{ 'is-active': filters.status === 'settled' }"
+              :aria-pressed="filters.status === 'settled'"
               @click="setStatus('settled')"
             >
-              <span class="side-btn-label">往来已结清</span>
+              <span class="side-btn-label">已结清</span>
               <span class="side-btn-count tnum">{{ statusCounts.settled }}</span>
             </button>
             <button
               type="button"
               class="side-btn"
               :class="{ 'is-active': filters.status === 'credit' }"
+              :aria-pressed="filters.status === 'credit'"
               @click="setStatus('credit')"
             >
               <span class="side-btn-label">预存结余</span>
@@ -687,22 +630,24 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
               type="button"
               class="side-btn"
               :class="{ 'is-active': filters.status === 'inactive' }"
+              :aria-pressed="filters.status === 'inactive'"
               @click="setStatus('inactive')"
             >
-              <span class="side-btn-label">不活跃账户</span>
+              <span class="side-btn-label">不活跃</span>
               <span class="side-btn-count tnum">{{ statusCounts.inactive }}</span>
             </button>
           </div>
-        </div>
+        </section>
 
-        <!-- 客户类型群组 -->
-        <div class="sidebar-group">
-          <h6 class="group-heading">客户类型</h6>
+        <!-- 客户类型 -->
+        <section class="sidebar-group" aria-label="客户类型">
+          <h2 class="group-heading">客户类型</h2>
           <div class="group-list">
             <button
               type="button"
               class="side-btn"
               :class="{ 'is-active': filters.type === '' }"
+              :aria-pressed="filters.type === ''"
               @click="setType('')"
             >
               <span class="side-btn-label">全部类型</span>
@@ -712,6 +657,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
               type="button"
               class="side-btn"
               :class="{ 'is-active': filters.type === 'COMPANY' }"
+              :aria-pressed="filters.type === 'COMPANY'"
               @click="setType('COMPANY')"
             >
               <span class="side-btn-label">公司</span>
@@ -721,6 +667,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
               type="button"
               class="side-btn"
               :class="{ 'is-active': filters.type === 'INDIVIDUAL' }"
+              :aria-pressed="filters.type === 'INDIVIDUAL'"
               @click="setType('INDIVIDUAL')"
             >
               <span class="side-btn-label">个人</span>
@@ -730,57 +677,103 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
               type="button"
               class="side-btn"
               :class="{ 'is-active': filters.type === 'RETAIL' }"
+              :aria-pressed="filters.type === 'RETAIL'"
               @click="setType('RETAIL')"
             >
               <span class="side-btn-label">零售</span>
               <span class="side-btn-count tnum">{{ typeCounts.RETAIL }}</span>
             </button>
           </div>
-        </div>
-
-        <!-- 清除全部筛选 -->
-        <button
-          v-if="hasActiveFilter"
-          type="button"
-          class="sidebar-clear-btn"
-          @click="clearAllFilters"
-        >
-          <FluentIcon name="filter-dismiss" :size="13" />
-          <span>清除筛选</span>
-        </button>
+        </section>
       </aside>
 
-      <!-- ── 右侧主数据区 (Main Content) ── -->
+      <!-- ── 右侧主数据区 ── -->
       <main class="erp-main">
-        <!-- ── 工具筛选栏 (Filter Bar) ── -->
-        <div class="erp-filter-bar">
-          <div class="filter-search-box">
-            <SearchBox
-              ref="searchBoxRef"
-              v-model="filters.search"
-              placeholder="搜索客户姓名、电话、工地地址或收货人… (按 / 聚焦)"
+        <!-- 工具筛选栏 -->
+        <div class="erp-filter-bar" role="search" aria-label="搜索与当前筛选">
+          <div class="filter-left">
+            <div class="filter-search-box">
+              <SearchBox
+                ref="searchBoxRef"
+                v-model="filters.search"
+                placeholder="搜索客户、电话、工地或收货人"
+              />
+            </div>
+
+            <FilterTag
+              v-if="filters.status !== 'debt'"
+              label="状态"
+              :value="STATUS_LABELS[filters.status]"
+              @clear="setStatus('debt')"
             />
+            <FilterTag
+              v-if="activeBucketInfo"
+              label="账龄"
+              :value="`${activeBucketInfo.label} · ${activeBucketInfo.name}`"
+              @clear="filters.bucket = ''"
+            />
+            <FilterTag
+              v-if="filters.type"
+              label="类型"
+              :value="typeLabel(filters.type)"
+              @clear="filters.type = ''"
+            />
+
+            <button
+              v-if="hasActiveFilter"
+              type="button"
+              class="filter-clear-btn"
+              title="重置为默认（有欠款客户）"
+              @click="clearAllFilters"
+            >
+              <FluentIcon name="filter-dismiss" :size="13" />
+              <span>重置筛选</span>
+            </button>
           </div>
 
-          <div class="filter-spacer"></div>
-
-          <!-- 汇总与排序 -->
-          <div class="filter-summary-info">
-            <span class="summary-text tnum">
-              共 {{ filtered.length }} 位客户 · 合计 {{ fmtAmount(filteredTotal) }}
-            </span>
+          <div class="filter-actions">
+            <Button
+              size="small"
+              class="fui-btn-primary"
+              @click="openQuickCreate"
+            >
+              <FluentIcon name="add" :size="14" />
+              <span>新建客户</span>
+            </Button>
           </div>
         </div>
 
-        <!-- ── 白卡片列表 (Frappe Books Card Table) ── -->
+        <!-- 客户档案表格卡片 -->
         <section class="erp-card-table" aria-label="客户档案表格">
           <div class="table-scroll" tabindex="0">
             <table class="erp-table">
+              <colgroup>
+                <!-- 全列定宽：宽屏时多余空间按比例分摊给各列，避免某一列独占大半画幅 -->
+                <col class="col-rank">
+                <col class="col-name">
+                <col class="col-phone">
+                <col class="col-site">
+                <col class="col-age">
+                <col class="col-debt">
+                <col class="col-since">
+                <col class="col-actions">
+              </colgroup>
               <thead>
                 <tr>
                   <th class="col-rank">#</th>
-                  <th class="col-name">客户名称 / 联系电话</th>
-                  <th class="col-type">类型 / 工地</th>
+                  <th class="col-name">
+                    <button
+                      type="button"
+                      class="th-sort-btn"
+                      :class="{ 'is-active': sortKey === 'name' }"
+                      @click="toggleSort('name')"
+                    >
+                      <span>客户</span>
+                      <span class="sort-icon" aria-hidden="true">{{ sortKey === 'name' ? (sortDir === 'desc' ? '↓' : '↑') : '↕' }}</span>
+                    </button>
+                  </th>
+                  <th class="col-phone">联系电话</th>
+                  <th class="col-site">送货工地</th>
                   <th class="col-age">
                     <button
                       type="button"
@@ -789,7 +782,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                       @click="toggleSort('age')"
                     >
                       <span>账龄状态</span>
-                      <span class="sort-icon">{{ sortKey === 'age' ? (sortDir === 'desc' ? '↓' : '↑') : '↕' }}</span>
+                      <span class="sort-icon" aria-hidden="true">{{ sortKey === 'age' ? (sortDir === 'desc' ? '↓' : '↑') : '↕' }}</span>
                     </button>
                   </th>
                   <th class="col-debt">
@@ -800,7 +793,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                       @click="toggleSort('debt')"
                     >
                       <span>待收欠款</span>
-                      <span class="sort-icon">{{ sortKey === 'debt' ? (sortDir === 'desc' ? '↓' : '↑') : '↕' }}</span>
+                      <span class="sort-icon" aria-hidden="true">{{ sortKey === 'debt' ? (sortDir === 'desc' ? '↓' : '↑') : '↕' }}</span>
                     </button>
                   </th>
                   <th class="col-since">
@@ -811,7 +804,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                       @click="toggleSort('recent')"
                     >
                       <span>最近赊销</span>
-                      <span class="sort-icon">{{ sortKey === 'recent' ? (sortDir === 'desc' ? '↓' : '↑') : '↕' }}</span>
+                      <span class="sort-icon" aria-hidden="true">{{ sortKey === 'recent' ? (sortDir === 'desc' ? '↓' : '↑') : '↕' }}</span>
                     </button>
                   </th>
                   <th class="col-actions">操作</th>
@@ -823,60 +816,56 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                   v-for="row in pagedRows"
                   :key="row.customer.id"
                   class="erp-row"
-                  :class="{
-                    'is-selected': selectedCustomer?.id === row.customer.id,
-                    'is-inactive': row.customer.status === 'INACTIVE',
-                  }"
+                  :class="{ 'is-inactive': row.customer.status === 'INACTIVE' }"
                   tabindex="0"
-                  @click="openCustomer(row.customer)"
-                  @keydown.enter.prevent="openCustomer(row.customer)"
+                  @dblclick="openCustomerLedgers(row.customer)"
+                  @keydown.enter.prevent="openCustomerLedgers(row.customer)"
                 >
                   <td class="col-rank tnum">{{ row.rank }}</td>
 
                   <td class="col-name">
-                    <div class="row-customer-cell">
-                      <div class="row-name-line">
-                        <span class="row-name-text" :title="row.customer.name">{{ row.customer.name }}</span>
-                        <span v-if="row.customer.status === 'INACTIVE'" class="ind-badge-gray">不活跃</span>
-                      </div>
-                      <div class="row-sub-line">
-                        <button
-                          v-if="row.customer.phone"
-                          type="button"
-                          class="phone-copy-btn tnum"
-                          :class="{ 'is-copied': copiedPhone === row.customer.phone }"
-                          title="点击复制联系电话"
-                          @click.stop="copyRowPhone(row.customer.phone)"
-                        >
-                          <span v-if="copiedPhone === row.customer.phone" class="copy-success-text">已复制 ✓</span>
-                          <span v-else>{{ row.customer.phone }}</span>
-                          <FluentIcon name="copy" :size="11" class="copy-ic" />
-                        </button>
-                        <span v-else class="tnum muted-text">未填写电话</span>
-                        <span v-if="row.matched" class="match-site-chip" :title="row.matched.address">
-                          <FluentIcon name="location" :size="11" />
-                          <span>工地：{{ row.matched.address }}</span>
-                        </span>
-                      </div>
+                    <div class="row-name-line">
+                      <span class="row-name-text" :title="row.customer.name">{{ row.customer.name }}</span>
+                      <span class="type-tag">{{ typeLabel(row.customer.type) }}</span>
                     </div>
                   </td>
 
-                  <td class="col-type">
-                    <div class="type-cell">
-                      <span class="type-name-label">{{ typeLabel(row.customer.type) }}</span>
-                      <span class="type-ledger-count tnum">{{ row.customer.activeLedgers }} 个送货工地</span>
-                    </div>
+                  <td class="col-phone">
+                    <button
+                      v-if="row.customer.phone"
+                      type="button"
+                      class="phone-copy-btn tnum"
+                      :class="{ 'is-copied': copiedPhone === row.customer.phone }"
+                      title="点击复制电话"
+                      @click.stop="copyRowPhone(row.customer.phone)"
+                      @dblclick.stop
+                    >
+                      <span v-if="copiedPhone === row.customer.phone" class="copy-success-text">已复制 ✓</span>
+                      <span v-else>{{ row.customer.phone }}</span>
+                      <FluentIcon v-if="copiedPhone !== row.customer.phone" name="copy" :size="11" class="copy-ic" />
+                    </button>
+                    <span v-else class="tnum muted-dash">—</span>
                   </td>
 
-                  <!-- ERPNext 经典 Indicator 胶囊（圆点 + 文字） -->
+                  <td class="col-site">
+                    <div v-if="row.site.address" class="site-cell" :title="row.site.tooltip">
+                      <span v-if="row.site.isMatched" class="match-site-chip">
+                        <FluentIcon name="location" :size="11" class="match-site-ic" />
+                        <span class="site-addr-text">{{ row.site.address }}</span>
+                      </span>
+                      <span v-else class="site-addr-text">{{ row.site.address }}</span>
+                      <span v-if="row.site.extraCount > 0" class="site-extra-badge tnum">+{{ row.site.extraCount }}</span>
+                    </div>
+                    <span v-else class="muted-dash">—</span>
+                  </td>
+
                   <td class="col-age">
                     <span class="erp-indicator" :class="row.indicator.cls">
-                      <span class="indicator-dot"></span>
+                      <span class="indicator-dot" aria-hidden="true"></span>
                       <span class="indicator-text">{{ row.indicator.text }}</span>
                     </span>
                   </td>
 
-                  <!-- 纯财务等宽数字严格右对齐 -->
                   <td class="col-debt">
                     <span class="row-debt-amt tnum" :class="amountClass(row.customer.totalDebt)">
                       {{ fmtAmount(row.customer.totalDebt) }}
@@ -884,45 +873,77 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
                   </td>
 
                   <td class="col-since tnum">
-                    {{ row.customer.lastDebtDate || '—' }}
+                    <span :class="{ 'muted-dash': !row.customer.lastDebtDate }">
+                      {{ row.customer.lastDebtDate || '—' }}
+                    </span>
                   </td>
 
-                  <td class="col-actions">
-                    <button
-                      type="button"
-                      class="erp-more-btn"
-                      aria-label="操作菜单"
-                      title="操作菜单"
-                      @click.stop="openActionMenu($event, row.customer)"
-                    >
-                      <FluentIcon name="more-horizontal" :size="15" />
-                    </button>
+                  <td class="col-actions" @click.stop @dblclick.stop>
+                    <div class="row-actions">
+                      <button
+                        v-tooltip.top="'在独立完整页面查看'"
+                        type="button"
+                        class="row-icon-btn"
+                        aria-label="在独立完整页面查看"
+                        @click="openCustomerLedgers(row.customer)"
+                      >
+                        <FluentIcon name="arrow-up-right" :size="15" />
+                      </button>
+                      <button
+                        v-tooltip.top="'编辑客户资料'"
+                        type="button"
+                        class="row-icon-btn"
+                        aria-label="编辑客户资料"
+                        @click="openProfilePage(row.customer)"
+                      >
+                        <FluentIcon name="edit" :size="15" />
+                      </button>
+                      <button
+                        v-tooltip.top="'更多操作'"
+                        type="button"
+                        class="row-icon-btn"
+                        aria-label="更多操作"
+                        @click="openActionMenu($event, row.customer)"
+                      >
+                        <FluentIcon name="more-horizontal" :size="15" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               </tbody>
             </table>
 
-            <!-- 加载与空状态 -->
+            <!-- 加载态 -->
             <div v-if="loading && customers.length === 0" class="erp-table-state">
               <FluentIcon name="sync" :size="20" class="spin-icon" />
               <span>正在加载客户档案…</span>
             </div>
 
+            <!-- 空状态：直接提供对应动作，不堆叠说明文字 -->
             <div v-else-if="pagedRows.length === 0" class="erp-table-state">
-              <FluentIcon name="people" :size="32" class="empty-icon" />
-              <strong>没有符合当前条件的客户档案</strong>
-              <span class="empty-sub">
-                {{ customers.length ? '请尝试清除筛选条件或调整左侧的分组选择。' : '当前尚未登记客户档案，点击右上角新建客户。' }}
-              </span>
-              <button
-                v-if="hasActiveFilter"
-                type="button"
-                class="state-clear-btn"
-                @click="clearAllFilters"
-              >
-                <FluentIcon name="filter-dismiss" :size="13" />
-                <span>清除全部筛选条件</span>
-              </button>
+              <template v-if="customers.length === 0">
+                <FluentIcon name="people" :size="32" class="empty-icon" />
+                <strong>暂无客户档案</strong>
+                <Button size="small" class="fui-btn-primary" @click="openQuickCreate">
+                  <FluentIcon name="add" :size="14" />
+                  <span>新建客户</span>
+                </Button>
+              </template>
+              <template v-else-if="hasActiveFilter">
+                <FluentIcon name="people" :size="32" class="empty-icon" />
+                <strong>没有符合条件的客户</strong>
+                <button type="button" class="state-clear-btn" @click="clearAllFilters">
+                  <FluentIcon name="filter-dismiss" :size="13" />
+                  <span>重置筛选</span>
+                </button>
+              </template>
+              <template v-else>
+                <FluentIcon name="checkmark-circle" :size="32" class="empty-icon is-ok" />
+                <strong>当前没有欠款客户</strong>
+                <button type="button" class="state-clear-btn" @click="setStatus('all')">
+                  <span>查看全部活跃客户（{{ statusCounts.all }}）</span>
+                </button>
+              </template>
             </div>
           </div>
 
@@ -932,7 +953,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
               :total="filtered.length"
               :page="page"
               :page-size="pageSize"
-              :compact="true"
               @change="onPageChange"
               @update:page-size="onPageSizeChange"
             />
@@ -940,23 +960,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
         </section>
       </main>
     </div>
-
-    <!-- ── 详情抽屉 (Customer Detail Drawer) ── -->
-    <CustomerDetailDrawer
-      ref="drawerRef"
-      :customer="selectedCustomer"
-      :loading="dossierLoading"
-      :refreshing="dossierRefreshing"
-      :ledgers="selectedCustomerLedgers"
-      :transactions="selectedCustomerTransactions"
-      :prev-customer="prevCustomer"
-      :next-customer="nextCustomer"
-      @close="closeDrawer"
-      @refresh="reloadCurrentCustomerDetails"
-      @navigate="navigateCustomer"
-      @open-ledger="openLedgerDetail"
-      @add-ledger="openProfilePage($event, '?add=1')"
-    />
 
     <!-- 操作菜单 -->
     <Menu ref="actionMenu" :model="customerActionItems" popup class="customer-action-menu">
@@ -979,8 +982,8 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 <style scoped>
 /* ═══════════════════════════════════════════════════════════════
-   ERPNext 风格客户往来管理
-   严格遵从 DESIGN/DESIGN.md（Frappe Books、无阴影、信息密集、Token 规范）
+   客户往来管理
+   严格遵循 DESIGN/DESIGN.md（Frappe Books、无阴影、--fui-* 语义层）
    ═══════════════════════════════════════════════════════════════ */
 
 .erp-workspace {
@@ -991,67 +994,28 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   overflow: hidden;
   background-color: var(--fui-page-bg);
   color: var(--fui-text-1);
+  font-family: var(--fui-font-base);
+  -webkit-font-smoothing: antialiased;
 }
 
 .tnum {
+  font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
 }
 
-/* ── 1. 顶栏 Header ── */
-.erp-page-head {
-  min-height: 48px;
-  padding: 8px 20px;
-  background: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex: none;
-}
-
-.head-title-wrap {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  min-width: 0;
-}
-
-.head-title {
-  margin: 0;
-  font-size: var(--fui-fs-xl);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  letter-spacing: -0.2px;
-  white-space: nowrap;
-}
-
-.head-desc {
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-  white-space: nowrap;
-}
-
-.head-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-}
-
-/* ── 2. ERPNext 双栏布局 Grid ── */
+/* ── 双栏工作区 Grid ── */
 .erp-body-grid {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 244px minmax(0, 1fr);
   gap: 16px;
   padding: 12px 20px 16px;
   overflow: hidden;
 }
 
-/* ── 左侧侧边栏 Sidebar (Group By) ── */
+/* ── 左侧分组栏 ── */
 .erp-sidebar {
   display: flex;
   flex-direction: column;
@@ -1060,7 +1024,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   min-height: 0;
 }
 
-/* 待收总揽卡片 */
+/* 待收总览卡片 */
 .sidebar-kpi-card {
   padding: 12px;
   background: var(--fui-neutral-bg-1);
@@ -1072,16 +1036,9 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 .kpi-label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   font-weight: 500;
-}
-
-.kpi-warn-icon {
-  color: var(--fui-danger-fg);
 }
 
 .kpi-amount {
@@ -1094,15 +1051,20 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   text-overflow: ellipsis;
 }
 
+.kpi-amount.is-clear {
+  color: var(--fui-text-1);
+}
+
 .kpi-meta {
-  font-size: var(--fui-fs-xs);
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   display: flex;
   gap: 6px;
   align-items: baseline;
+  flex-wrap: wrap;
 }
 
-.kpi-meta b {
+.kpi-meta strong {
   color: var(--fui-text-2);
   font-weight: 600;
 }
@@ -1111,7 +1073,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   color: var(--fui-stroke-1);
 }
 
-/* 分组群组列表 */
+/* 分组列表 */
 .sidebar-group {
   display: flex;
   flex-direction: column;
@@ -1138,12 +1100,13 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
-  padding: 0 8px;
+  min-height: 30px;
+  padding: 4px 8px;
   border: none;
   border-radius: var(--fui-radius-md);
   background: transparent;
   color: var(--fui-text-2);
+  font-family: inherit;
   font-size: var(--fui-fs-base);
   text-align: left;
   cursor: pointer;
@@ -1155,10 +1118,52 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   color: var(--fui-text-1);
 }
 
+.side-btn:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: -1px;
+}
+
 .side-btn.is-active {
   background-color: var(--fui-brand-subtle);
   color: var(--fui-brand);
   font-weight: 600;
+}
+
+.side-btn.is-zero {
+  color: var(--fui-text-disabled);
+}
+
+/* 账龄分档两行微排版：上行「圆点 + 区间名 + 人数」，下行「缩进对齐金额」 */
+.side-btn.is-bucket {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 6px 8px;
+}
+
+.bucket-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bucket-amt {
+  padding-left: 12px;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.side-btn.is-active .bucket-amt {
+  color: var(--fui-brand);
+}
+
+.side-btn.is-zero .bucket-amt {
+  color: var(--fui-text-disabled);
 }
 
 .side-btn-label {
@@ -1169,12 +1174,8 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   text-overflow: ellipsis;
 }
 
-.side-btn-amt {
-  font-size: var(--fui-fs-xs);
-  color: var(--fui-text-3);
-}
-
 .side-btn-count {
+  flex: none;
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
   font-weight: 500;
@@ -1182,63 +1183,62 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .side-btn.is-active .side-btn-count {
   color: var(--fui-brand);
+  font-weight: 600;
 }
 
-/* 账龄圆点指示器 */
+.side-btn.is-zero .side-btn-count {
+  color: var(--fui-text-disabled);
+}
+
+/* 账龄圆点指示器（b3 逾期 vs b4 严重通过外环拉开梯度） */
 .dot-indicator {
   width: 6px;
   height: 6px;
   border-radius: var(--fui-radius-full);
   flex: none;
 }
+
 .dot-b1 { background-color: var(--fui-text-disabled); }
 .dot-b2 { background-color: var(--fui-warning-fg); }
 .dot-b3 { background-color: var(--fui-danger-fg); }
-.dot-b4 { background-color: var(--fui-danger-fg); }
-
-.sidebar-clear-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--fui-brand-border);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-brand-subtle);
-  color: var(--fui-brand);
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.12s ease;
+.dot-b4 {
+  background-color: var(--fui-danger-fg);
+  box-shadow: 0 0 0 2px var(--fui-danger-stroke);
 }
 
-.sidebar-clear-btn:hover {
-  background-color: var(--fui-brand-subtle-hover);
-}
-
-/* ── 右侧主区域 Main ── */
+/* ── 右侧主数据区 ── */
 .erp-main {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   overflow: hidden;
 }
 
-/* 过滤工具条 Filter Bar */
+/* 过滤工具条 */
 .erp-filter-bar {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
   flex-wrap: wrap;
   min-height: 32px;
 }
 
+.filter-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .filter-search-box {
-  width: 360px;
-  flex: none;
+  width: 300px;
+  max-width: 100%;
+  flex: 0 1 300px;
   display: flex;
 }
 
@@ -1247,23 +1247,42 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   max-width: none;
 }
 
-.filter-spacer {
-  flex: 1;
+.filter-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-brand);
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease;
 }
 
-.filter-summary-info {
+.filter-clear-btn:hover {
+  background-color: var(--fui-brand-subtle);
+}
+
+.filter-clear-btn:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: -1px;
+}
+
+.filter-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
+  flex: none;
 }
 
-.summary-text {
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-  white-space: nowrap;
-}
-
-/* ── 表格卡片 List Card ── */
+/* ── 表格卡片 ── */
 .erp-card-table {
   flex: 1;
   min-height: 0;
@@ -1284,6 +1303,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .erp-table {
   width: 100%;
+  min-width: 960px;
   border-collapse: collapse;
   table-layout: fixed;
   font-size: var(--fui-fs-base);
@@ -1303,6 +1323,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   white-space: nowrap;
 }
 
+/* 可排序表头：平时隐藏箭头，悬停淡显，当前排序列品牌色实显 */
 .th-sort-btn {
   display: inline-flex;
   align-items: center;
@@ -1313,11 +1334,17 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   cursor: pointer;
   font: inherit;
   color: inherit;
+  border-radius: var(--fui-radius-sm);
 }
 
 .th-sort-btn:hover,
 .th-sort-btn.is-active {
   color: var(--fui-brand);
+}
+
+.th-sort-btn:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
 }
 
 .th-sort-btn.align-right {
@@ -1328,12 +1355,27 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 .sort-icon {
   font-size: var(--fui-fs-xs);
   min-width: 10px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.th-sort-btn:hover .sort-icon {
+  opacity: 0.55;
+}
+
+.th-sort-btn.is-active .sort-icon {
+  opacity: 1;
 }
 
 .erp-table td {
+  height: 44px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--fui-stroke-subtle);
   vertical-align: middle;
+}
+
+.erp-table tbody tr:last-child td {
+  border-bottom: none;
 }
 
 .erp-row {
@@ -1345,15 +1387,18 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   background-color: var(--fui-neutral-hover);
 }
 
-.erp-row.is-selected {
-  background-color: var(--fui-brand-subtle);
+.erp-row:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: -1px;
 }
 
-.erp-row.is-inactive {
-  opacity: 0.65;
+.erp-row.is-inactive .row-name-text,
+.erp-row.is-inactive .site-addr-text,
+.erp-row.is-inactive .row-debt-amt {
+  color: var(--fui-text-3);
 }
 
-/* 列宽定义 */
+/* 全列定宽（总计 1040px），宽屏按比例平摊剩余空间，窄屏受 min-width 保护不挤压 */
 .col-rank {
   width: 44px;
   text-align: center;
@@ -1362,45 +1407,52 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 }
 
 .col-name {
-  width: 28%;
+  width: 176px;
 }
 
-.col-type {
-  width: 14%;
+.col-phone {
+  width: 128px;
+}
+
+.col-site {
+  width: 224px;
 }
 
 .col-age {
-  width: 18%;
+  width: 132px;
 }
 
 .col-debt {
-  width: 18%;
+  width: 124px;
   text-align: right;
 }
 
 .col-since {
-  width: 12%;
+  width: 100px;
   color: var(--fui-text-3);
   font-size: var(--fui-fs-sm);
+  white-space: nowrap;
 }
 
 .col-actions {
-  width: 60px;
-  text-align: center;
+  width: 112px;
+  text-align: right;
+}
+
+.erp-table thead th.col-actions {
+  text-align: right;
+  padding-right: 16px;
+}
+
+.erp-table td.col-actions {
+  padding: 6px 12px;
 }
 
 /* 客户主单元格排版 */
-.row-customer-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
 .row-name-line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -1411,32 +1463,42 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .erp-row:hover .row-name-text {
   color: var(--fui-brand);
 }
 
-.row-sub-line {
-  display: flex;
+.type-tag {
+  flex: none;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: var(--fui-fs-xs);
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--fui-radius-sm);
+  background: var(--fui-neutral-bg-3);
   color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .phone-copy-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
   border: none;
   background: transparent;
   padding: 2px 4px;
   margin-left: -4px;
   border-radius: var(--fui-radius-sm);
   color: var(--fui-text-2);
+  font-size: var(--fui-fs-base);
   cursor: pointer;
-  transition: all 0.12s ease;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .phone-copy-btn:hover {
@@ -1444,60 +1506,93 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   color: var(--fui-brand);
 }
 
+.phone-copy-btn:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: -1px;
+}
+
 .copy-ic {
   opacity: 0;
+  flex: none;
   transition: opacity 0.12s ease;
 }
 
-.phone-copy-btn:hover .copy-ic {
+.phone-copy-btn:hover .copy-ic,
+.phone-copy-btn:focus-visible .copy-ic {
   opacity: 1;
 }
 
 .copy-success-text {
   color: var(--fui-success-fg);
+  font-size: var(--fui-fs-sm);
   font-weight: 500;
+}
+
+.muted-dash {
+  color: var(--fui-text-disabled);
+}
+
+/* 送货工地列 */
+.site-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.site-addr-text {
+  font-size: var(--fui-fs-base);
+  color: var(--fui-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .match-site-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  height: 20px;
   padding: 0 6px;
   border-radius: var(--fui-radius-sm);
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
-  font-size: var(--fui-fs-xs);
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 类型单元格 */
-.type-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.type-name-label {
   font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  color: var(--fui-text-2);
+  min-width: 0;
+  overflow: hidden;
 }
 
-.type-ledger-count {
-  font-size: var(--fui-fs-xs);
+.match-site-chip .site-addr-text {
+  color: var(--fui-brand);
+  font-size: var(--fui-fs-sm);
+}
+
+.match-site-ic {
+  flex: none;
+}
+
+.site-extra-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3);
   color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
 }
 
-/* ── ERPNext 经典 Indicator（圆点 + 浅色胶囊，取代 50 根彩色进度条） ── */
+/* ── 状态胶囊（圆点 + 语义细框，区分逾期与严重） ── */
 .erp-indicator {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 22px;
   padding: 0 8px;
+  border: 1px solid transparent;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-sm);
   font-weight: 500;
@@ -1514,43 +1609,46 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .ind-gray {
   background: var(--fui-neutral-bg-3);
+  border-color: var(--fui-stroke-2);
   color: var(--fui-text-2);
 }
 
 .ind-orange {
   background: var(--fui-warning-bg);
+  border-color: var(--fui-warning-stroke);
   color: var(--fui-warning-fg);
 }
 
 .ind-red {
   background: var(--fui-danger-bg);
+  border-color: transparent;
+  color: var(--fui-danger-fg);
+}
+
+.ind-severe {
+  background: var(--fui-danger-bg);
+  border-color: var(--fui-danger-stroke);
   color: var(--fui-danger-fg);
   font-weight: 600;
 }
 
+.ind-severe .indicator-dot {
+  box-shadow: 0 0 0 2px var(--fui-danger-stroke);
+}
+
 .ind-green {
   background: var(--fui-success-bg);
+  border-color: var(--fui-success-stroke);
   color: var(--fui-success-fg);
 }
 
 .ind-blue {
   background: var(--fui-brand-subtle);
+  border-color: var(--fui-brand-border);
   color: var(--fui-brand);
 }
 
-.ind-badge-gray {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 4px;
-  border-radius: var(--fui-radius-sm);
-  font-size: var(--fui-fs-xs);
-  line-height: 16px;
-  background: var(--fui-neutral-bg-3);
-  color: var(--fui-text-3);
-  flex: none;
-}
-
-/* 待收欠款金额（纯文字严谨右对齐） */
+/* 待收欠款金额 */
 .row-debt-amt {
   font-size: var(--fui-fs-md);
   font-weight: 600;
@@ -1570,8 +1668,15 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   color: var(--fui-brand);
 }
 
-/* 行操作按钮 */
-.erp-more-btn {
+/* 行尾图标操作组 */
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.row-icon-btn {
   width: 26px;
   height: 26px;
   display: inline-flex;
@@ -1579,49 +1684,65 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   justify-content: center;
   border: none;
   background: transparent;
-  border-radius: var(--fui-radius-sm);
+  border-radius: var(--fui-radius-md);
   color: var(--fui-text-3);
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
-.erp-more-btn:hover {
-  background-color: var(--fui-neutral-bg-4);
-  color: var(--fui-text-1);
+.row-icon-btn:hover {
+  background-color: var(--fui-neutral-bg-3);
+  color: var(--fui-brand);
 }
 
-/* 状态展示与空状态 */
+.row-icon-btn:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: -1px;
+}
+
+/* 加载与空状态 */
 .erp-table-state {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 10px;
   padding: 48px 20px;
   text-align: center;
   color: var(--fui-text-3);
   font-size: var(--fui-fs-base);
 }
 
-.empty-icon {
-  opacity: 0.35;
+.erp-table-state strong {
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
+  color: var(--fui-text-1);
 }
 
-.empty-sub {
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-disabled);
+.empty-icon {
+  opacity: 0.4;
+}
+
+.empty-icon.is-ok {
+  opacity: 0.85;
+  color: var(--fui-success-fg);
 }
 
 .state-clear-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 8px;
+  height: 28px;
+  padding: 0 10px;
   border: none;
   background: transparent;
+  font-family: inherit;
   font-size: var(--fui-fs-sm);
+  font-weight: 500;
   color: var(--fui-brand);
   cursor: pointer;
   border-radius: var(--fui-radius-md);
+  transition: background-color 0.12s ease;
 }
 
 .state-clear-btn:hover {
@@ -1649,12 +1770,15 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   border-top: none;
 }
 
-/* ── 响应式适配 ── */
-@media (max-width: 1080px) {
+/* ── 响应式适配（窄屏不丢筛选与 KPI） ── */
+@media (max-width: 1200px) {
   .erp-body-grid {
-    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-columns: 220px minmax(0, 1fr);
     gap: 12px;
-    padding: 10px 16px 12px;
+    padding: 12px 16px 16px;
+  }
+  .erp-table {
+    min-width: 820px;
   }
   .col-since {
     display: none;
@@ -1664,11 +1788,39 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 @media (max-width: 860px) {
   .erp-body-grid {
     grid-template-columns: 1fr;
+    overflow-y: auto;
+    padding: 12px 16px 16px;
   }
   .erp-sidebar {
-    display: none; /* 极窄屏收起侧栏，由顶栏工具条承担 */
+    overflow: visible;
+    gap: 10px;
   }
-  .col-type {
+  .group-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .side-btn,
+  .side-btn.is-bucket {
+    width: auto;
+    border: 1px solid var(--fui-stroke-2);
+    background-color: var(--fui-neutral-bg-1);
+  }
+  .side-btn.is-active,
+  .side-btn.is-bucket.is-active {
+    border-color: var(--fui-brand-border);
+    background-color: var(--fui-brand-subtle);
+  }
+  .erp-main {
+    overflow: visible;
+  }
+  .erp-card-table {
+    min-height: 420px;
+  }
+  .erp-table {
+    min-width: 0;
+  }
+  .col-site {
     display: none;
   }
 }

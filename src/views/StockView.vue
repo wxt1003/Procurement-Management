@@ -71,7 +71,7 @@ import { useRouteTab } from '../composables/useRouteTab'
 import { downloadExcel as downloadExcelFile } from '../utils/excel'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
-import { NO_LOCATION_FILTER, type StockAlerts, type StockBalance, type StockBalanceFilters, type StockBalancePage, type StockStats, type StockSummaryFigures, type StockValueSummary } from '../types'
+import { NO_LOCATION_FILTER, type GoodsMergeHistorySummary, type StockAlerts, type StockBalance, type StockBalanceFilters, type StockBalancePage, type StockStats, type StockSummaryFigures, type StockValueSummary } from '../types'
 import { useColorLabel } from '../composables/useColorLabel'
 import { splitStockByLocation, summarizeStockValues } from '../domain/stockValuation'
 import { errMsg } from '../utils/errors'
@@ -104,6 +104,8 @@ watch(tab, value => {
 const countLoss = ref(0)
 /** 全部草稿数（不是本页）：页签徽标与盘点单页签的指标都用它 */
 const draftCount = ref(0)
+/** 「合并记录」页签的顶部统计汇总（随搜索条件同步） */
+const mergeSummary = ref<GoodsMergeHistorySummary>({ mergedGoodsCount: 0, affectedGoodsCount: 0, movedBatchCount: 0 })
 
 const tabs = computed<PageTab<StockTab>[]>(() => [
   { value: 'balances', label: '库存台账' },
@@ -658,13 +660,9 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 
 <template>
   <div class="sk-page">
-    <!-- ── 1. 标题、指标、动作 ── -->
+    <!-- ── 1. 指标、动作，下面是页签 ── -->
     <header class="sk-bar has-tabs" role="region" aria-label="库存管理">
       <div class="sk-bar-row">
-        <div class="sk-heading">
-          <div class="sk-title"><h1>库存管理</h1></div>
-        </div>
-
         <div v-if="tab === 'counts'" class="sk-chips">
           <div class="sk-chip">
             <span class="sk-chip-label">草稿</span>
@@ -773,6 +771,23 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
             <span class="sk-chip-value is-warn">{{ stats.staleRows }}</span>
             <span class="sk-chip-label">项<template v-if="staleValueText"> · {{ staleValueText }}</template></span>
           </button>
+        </div>
+        <div v-else-if="tab === 'merges'" class="sk-chips">
+          <div class="sk-chip" title="累计被合并掉的重复商品编号数">
+            <span class="sk-chip-label">已合并编号数</span>
+            <span class="sk-chip-value">{{ mergeSummary.mergedGoodsCount }}</span>
+            <span class="sk-chip-label">个</span>
+          </div>
+          <div class="sk-chip" title="参与合并的不重复编号总数（含保留编号与被合并编号）">
+            <span class="sk-chip-label">影响编号</span>
+            <span class="sk-chip-value">{{ mergeSummary.affectedGoodsCount }}</span>
+            <span class="sk-chip-label">个</span>
+          </div>
+          <div class="sk-chip" title="合并过程中转移的库存批次总数（色号 × 仓库）">
+            <span class="sk-chip-label">共转移批次</span>
+            <span class="sk-chip-value">{{ mergeSummary.movedBatchCount }}</span>
+            <span class="sk-chip-label">个</span>
+          </div>
         </div>
 
         <div class="sk-actions">
@@ -1126,7 +1141,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
     />
 
     <!-- ── 合并记录（仅管理员）── -->
-    <GoodsMergeHistoryPanel v-if="isAdmin && tab === 'merges'" ref="historyPanel" />
+    <GoodsMergeHistoryPanel v-if="isAdmin && tab === 'merges'" ref="historyPanel" @summary="mergeSummary = $event" />
 
     <GoodsMergeDialog :visible="mergeVisible" @close="mergeVisible = false" @merged="onGoodsMerged" />
 

@@ -45,23 +45,19 @@ onMounted(() => { void loadSalaryAccessStatus() })
   <section class="fui-salary-section" aria-label="工资计算">
     <header class="fui-salary-header">
       <div class="salary-title-wrap">
-        <span class="salary-header-icon">
-          <FluentIcon name="money" :size="18" />
-        </span>
-        <div>
-          <h2 class="salary-title">工资计算</h2>
-          <p class="salary-subtitle">{{ month }} · 根据本月考勤中的休息与半天记录实时计算</p>
-        </div>
+        <h2 class="salary-title">工资计算</h2>
+        <span class="salary-month-tag tnum">{{ month }}</span>
       </div>
       <div v-if="salaryUnlocked" class="salary-header-actions">
-        <span class="salary-dirty-summary" :class="{ 'is-active': dirtyRows.length > 0 }">
-          {{ dirtyRows.length > 0 ? `${dirtyRows.length} 名员工待保存` : '全部修改已保存' }}
+        <span v-if="dirtyRows.length > 0" class="salary-dirty-summary is-active tnum">
+          {{ dirtyRows.length }} 名员工未保存
         </span>
         <Button
+          v-if="dirtyRows.length > 0"
           size="small"
           severity="secondary"
           text
-          :disabled="dirtyRows.length === 0 || salarySaving"
+          :disabled="salarySaving"
           @click="discardSalaryChanges"
         >
           <FluentIcon name="dismiss" :size="14" />
@@ -69,15 +65,8 @@ onMounted(() => { void loadSalaryAccessStatus() })
         </Button>
         <Button
           size="small"
-          :loading="salarySaving"
-          :disabled="dirtyRows.length === 0 || salarySaving"
-          @click="saveAllSalaries"
-        >
-          <FluentIcon :name="salarySaving ? 'sync' : 'save'" :size="14" :class="{ spin: salarySaving }" />
-          <span>{{ salarySaving ? '正在保存…' : `保存修改${dirtyRows.length > 0 ? ` (${dirtyRows.length})` : ''}` }}</span>
-        </Button>
-        <Button
-          size="small"
+          severity="secondary"
+          outlined
           @click="openSalarySummaryExport"
         >
           <FluentIcon name="arrow-upload" :size="14" />
@@ -90,23 +79,31 @@ onMounted(() => { void loadSalaryAccessStatus() })
           @click="confirmLockSalary"
         >
           <FluentIcon name="lock" :size="14" />
-          <span>锁定工资</span>
+          <span>锁定</span>
+        </Button>
+        <Button
+          size="small"
+          :disabled="dirtyRows.length === 0 || salarySaving"
+          @click="saveAllSalaries"
+        >
+          <FluentIcon :name="salarySaving ? 'sync' : 'save'" :size="14" :class="{ spin: salarySaving }" />
+          <span>{{ salarySaving ? '正在保存…' : `保存修改${dirtyRows.length > 0 ? ` (${dirtyRows.length})` : ''}` }}</span>
         </Button>
       </div>
     </header>
 
-    <!-- Locked State Card -->
+    <!-- 未解锁态：单行紧凑锁定条 -->
     <div v-if="!salaryUnlocked" class="salary-locked-panel">
-      <span class="salary-lock-icon">
-        <FluentIcon name="lock" :size="24" />
-      </span>
-      <div class="salary-locked-text">
-        <strong>工资数据已启用访问保护</strong>
-        <p>{{ salaryPasswordSet ? '输入工资访问密码后，才能查看和修改员工工资数据。' : '首次使用请设置工资访问密码，密码设置后方可进入。' }}</p>
+      <div class="salary-locked-left">
+        <FluentIcon name="lock" :size="16" class="salary-lock-ic" />
+        <span class="salary-locked-title">
+          {{ salaryPasswordSet ? '工资数据已锁定' : '首次使用需设置工资访问密码' }}
+        </span>
       </div>
-      <Button size="small"
-        class="salary-unlock-btn"
-        :loading="salaryStatusLoading || loading"
+      <Button
+        size="small"
+        severity="secondary"
+        outlined
         :disabled="salaryStatusLoading || loading"
         @click="openSalaryAccessDialog"
       >
@@ -115,40 +112,44 @@ onMounted(() => { void loadSalaryAccessStatus() })
           :size="14"
           :class="{ spin: salaryStatusLoading || loading }"
         />
-        <span>{{ salaryStatusLoading || loading ? '正在检查…' : salaryPasswordSet ? '输入密码解锁' : '设置访问密码' }}</span>
+        <span>{{ salaryStatusLoading || loading ? '正在检查…' : salaryPasswordSet ? '解锁查看' : '设置访问密码' }}</span>
       </Button>
     </div>
 
-    <!-- Unlocked State Grid -->
+    <!-- 已解锁态 -->
     <template v-else>
-      <div class="salary-formula-banner">
-        <FluentIcon name="calculator" :size="15" />
-        <span class="formula-text">本月应发工资 = 月到手工资 + 四舍五入（月工资 ÷ 30）×（应休天数 − 实际休息天数）</span>
-        <small class="formula-tip">半天按 0.5 个休息日统计</small>
-      </div>
-
-      <div class="salary-kpi-grid">
-        <article class="salary-kpi-card">
+      <div class="salary-kpi-strip">
+        <article class="salary-kpi-cell">
           <span class="kpi-label">已配置员工</span>
           <strong class="kpi-value tnum">{{ salaryTotals.configured }}<small> / {{ employees.length }} 人</small></strong>
         </article>
-        <article class="salary-kpi-card tone-payable">
+        <article class="salary-kpi-cell">
           <span class="kpi-label">预计应发合计</span>
-          <strong class="kpi-value tnum">{{ formatMoney(salaryTotals.payable) }}</strong>
+          <strong class="kpi-value tnum is-payable">{{ formatMoney(salaryTotals.payable) }}</strong>
         </article>
-        <article class="salary-kpi-card tone-supplement">
+        <article class="salary-kpi-cell">
           <span class="kpi-label">休息余额补发</span>
-          <strong class="kpi-value tnum">+{{ formatMoney(salaryTotals.supplement) }}</strong>
+          <strong class="kpi-value tnum" :class="salaryTotals.supplement > 0 ? 'is-supplement' : 'is-zero'">
+            +{{ formatMoney(salaryTotals.supplement) }}
+          </strong>
         </article>
-        <article class="salary-kpi-card tone-deduction">
+        <article class="salary-kpi-cell">
           <span class="kpi-label">超休扣除</span>
-          <strong class="kpi-value tnum">-{{ formatMoney(salaryTotals.deduction) }}</strong>
+          <strong class="kpi-value tnum" :class="salaryTotals.deduction > 0 ? 'is-deduction' : 'is-zero'">
+            -{{ formatMoney(salaryTotals.deduction) }}
+          </strong>
         </article>
       </div>
 
+      <div class="salary-formula-banner">
+        <FluentIcon name="calculator" :size="14" class="formula-ic" />
+        <span class="formula-text">本月应发 = 月到手 + 四舍五入(月到手 ÷ 30) × (应休 − 实休)</span>
+        <span class="formula-tip">半天计 0.5 天休息</span>
+      </div>
+
       <div v-if="employees.length === 0" class="salary-empty">
-        <FluentIcon name="people-community" :size="32" />
-        <span>暂无员工，请先在上方新增员工</span>
+        <FluentIcon name="people-community" :size="28" class="salary-empty-ic" />
+        <span>暂无员工</span>
       </div>
 
       <div v-else class="salary-cards-grid">
@@ -161,10 +162,10 @@ onMounted(() => { void loadSalaryAccessStatus() })
           <header class="salary-card-header">
             <div class="salary-card-id">
               <strong>{{ row.employee.name }}</strong>
-              <small>{{ row.employee.employeeNo || `${month} 工资` }}</small>
+              <small v-if="row.employee.employeeNo" class="tnum">{{ row.employee.employeeNo }}</small>
             </div>
             <span
-              class="salary-balance-pill"
+              class="salary-balance-pill tnum"
               :class="{ supplement: row.restDayBalance > 0, deduction: row.restDayBalance < 0 }"
             >
               {{ row.restDayBalance > 0
@@ -215,31 +216,28 @@ onMounted(() => { void loadSalaryAccessStatus() })
 
             <div class="salary-details-grid">
               <div class="detail-item">
-                <span class="detail-label">实休天数</span>
+                <span class="detail-label">实休</span>
                 <strong class="detail-val tnum">{{ formatRestDays(row.actualRestDays) }} 天</strong>
-                <small class="detail-tip">考勤统计</small>
               </div>
 
               <div class="detail-item">
-                <span class="detail-label">日工资折算</span>
+                <span class="detail-label">折算日薪</span>
                 <strong class="detail-val tnum">¥{{ formatRestDays(row.dailySalary) }}</strong>
-                <small class="detail-tip">月工资 ÷ 30</small>
               </div>
 
               <div
                 class="detail-item"
                 :class="{ 'is-supplement': row.adjustment > 0, 'is-deduction': row.adjustment < 0 }"
               >
-                <span class="detail-label">{{ row.adjustment >= 0 ? '补发金额' : '扣除金额' }}</span>
+                <span class="detail-label">{{ row.adjustment >= 0 ? '补发' : '扣除' }}</span>
                 <strong class="detail-val tnum">{{ row.adjustment >= 0 ? '+' : '-' }}¥{{ formatRestDays(Math.abs(row.adjustment)) }}</strong>
-                <small class="detail-tip">{{ formatRestDays(Math.abs(row.restDayBalance)) }} 天差额</small>
               </div>
             </div>
           </div>
 
           <footer class="salary-card-footer">
             <div class="payable-block">
-              <span class="payable-label">本月应发工资</span>
+              <span class="payable-label">本月应发</span>
               <strong class="payable-val tnum">{{ formatMoney(row.payableSalary) }}</strong>
             </div>
             <span v-if="isDraftDirty(row.employee.id)" class="salary-dirty-flag">
@@ -264,14 +262,12 @@ onMounted(() => { void loadSalaryAccessStatus() })
     <template #header>
       <div class="fui-dialog-title-row">
         <FluentIcon :name="salaryPasswordSet ? 'key' : 'lock'" :size="16" class="fui-dialog-icon" />
-        <span>{{ salaryPasswordSet ? '访问工资计算' : '设置工资访问密码' }}</span>
+        <span>{{ salaryPasswordSet ? '解锁工资计算' : '设置工资访问密码' }}</span>
       </div>
     </template>
     <div class="fui-dialog-form salary-password-form">
-      <p class="salary-access-desc">
-        {{ salaryPasswordSet
-          ? '工资属于敏感隐私数据，请输入访问密码。关闭页面或点击“锁定工资”后需重新输入。'
-          : '首次使用需要设置独立的工资访问密码，密码长度至少 6 位。' }}
+      <p v-if="!salaryPasswordSet" class="salary-access-desc">
+        密码长度至少 6 位，用于保护工资数据。
       </p>
       <label class="fui-form-label">
         <span>{{ salaryPasswordSet ? '访问密码' : '设置新密码' }} <b class="req">*</b></span>
@@ -303,8 +299,9 @@ onMounted(() => { void loadSalaryAccessStatus() })
     </div>
     <template #footer>
       <Button size="small" label="取消" severity="secondary" text :disabled="salaryAccessBusy" @click="salaryAccessDialogVisible = false" />
-      <Button size="small"
-        :loading="salaryAccessBusy"
+      <Button
+        size="small"
+        :disabled="salaryAccessBusy"
         @click="submitSalaryAccess"
       >
         <FluentIcon :name="salaryAccessBusy ? 'sync' : salaryPasswordSet ? 'lock-open' : 'checkmark'" :size="14" :class="{ spin: salaryAccessBusy }" />
@@ -322,11 +319,9 @@ onMounted(() => { void loadSalaryAccessStatus() })
   >
     <template #header>
       <div class="salary-export-header-wrap">
-        <FluentIcon name="money" :size="18" class="fui-dialog-icon" />
-        <div>
-          <div class="export-header-title">工资条汇总预览</div>
-          <small class="export-header-sub">{{ month }} · {{ salaryExportRows.length }} 名员工 · 依据当前计算结果生成</small>
-        </div>
+        <FluentIcon name="money" :size="16" class="fui-dialog-icon" />
+        <span class="export-header-title">工资条汇总预览</span>
+        <span class="export-header-sub tnum">{{ month }} · {{ salaryExportRows.length }} 名员工</span>
       </div>
     </template>
     <div class="salary-export-stage">
@@ -341,10 +336,11 @@ onMounted(() => { void loadSalaryAccessStatus() })
     <template #footer>
       <span class="salary-export-security-note">
         <FluentIcon name="lock" :size="12" />
-        <span>工资属于内部资料，请妥善保管导出文件</span>
+        <span>内部工资资料，请妥善保管</span>
       </span>
       <Button size="small" label="关闭" severity="secondary" outlined @click="salaryExportDialogVisible = false" />
-      <Button size="small"
+      <Button
+        size="small"
         severity="secondary"
         outlined
         title="横版宽图，适合在电脑上查看"
@@ -354,7 +350,8 @@ onMounted(() => { void loadSalaryAccessStatus() })
         <FluentIcon :name="salaryExportingImage === 'desktop' ? 'sync' : 'image'" :size="14" :class="{ spin: salaryExportingImage === 'desktop' }" />
         <span>导出图片（电脑）</span>
       </Button>
-      <Button size="small"
+      <Button
+        size="small"
         severity="secondary"
         outlined
         title="竖版长图，每人一张卡片，适合发到微信在手机上查看"
@@ -383,7 +380,7 @@ onMounted(() => { void loadSalaryAccessStatus() })
 
 <style scoped src="./attendance-shared.css"></style>
 <style scoped>
-/* ── 4. Salary Calculator Section ── */
+/* ── 工资计算区块（无阴影、细边框、克制用色） ── */
 .fui-salary-section {
   display: flex;
   flex-direction: column;
@@ -392,7 +389,6 @@ onMounted(() => { void loadSalaryAccessStatus() })
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
 }
 
 .fui-salary-header {
@@ -400,144 +396,112 @@ onMounted(() => { void loadSalaryAccessStatus() })
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  flex-wrap: wrap;
 }
 
 .salary-title-wrap {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.salary-header-icon {
-  width: 36px;
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-brand-subtle);
-  color: var(--fui-brand);
+  gap: 8px;
 }
 
 .salary-title {
   margin: 0;
-  font-size: var(--fui-fs-lg);
+  font-size: var(--fui-fs-md);
   font-weight: 600;
   color: var(--fui-text-1);
 }
 
-.salary-subtitle {
-  margin: 2px 0 0;
-  font-size: var(--fui-fs-sm);
+.salary-month-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3);
   color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
 }
 
 .salary-header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .salary-dirty-summary {
-  margin-right: 2px;
-  color: var(--fui-text-3);
+  margin-right: 4px;
+  color: var(--fui-warning-fg);
   font-size: var(--fui-fs-sm);
+  font-weight: 600;
   white-space: nowrap;
 }
 
-.salary-dirty-summary.is-active {
-  color: var(--fui-warning-fg);
-  font-weight: 600;
-}
-
-/* Salary Locked Card */
+/* 未解锁态：单行紧凑锁定条 */
 .salary-locked-panel {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16px;
-  padding: 20px;
-  border: 1px dashed var(--fui-stroke-1);
+  padding: 12px 16px;
+  border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-2);
 }
 
-.salary-lock-icon {
-  width: 44px;
-  height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
-  border: 1px solid var(--fui-stroke-2);
-  color: var(--fui-text-2);
-  box-shadow: var(--fui-shadow-card);
-}
-
-.salary-locked-text strong {
-  display: block;
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  color: var(--fui-text-1);
-}
-
-.salary-locked-text p {
-  margin: 4px 0 0;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-  line-height: 1.5;
-}
-
-/* Salary Unlocked Content */
-.salary-formula-banner {
+.salary-locked-left {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--fui-info-stroke);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-info-bg);
-  color: var(--fui-info-fg);
-  font-size: var(--fui-fs-sm);
+  min-width: 0;
 }
 
-.formula-text {
-  font-weight: 600;
-}
-
-.formula-tip {
-  margin-left: auto;
+.salary-lock-ic {
   color: var(--fui-text-3);
-  font-size: var(--fui-fs-xs);
+  flex: none;
 }
 
-.salary-kpi-grid {
+.salary-locked-title {
+  font-size: var(--fui-fs-base);
+  font-weight: 500;
+  color: var(--fui-text-2);
+}
+
+/* 4 列细线分格 KPI 条（统一中性底，只给数字上语义色） */
+.salary-kpi-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  overflow: hidden;
 }
 
-.salary-kpi-card {
+.salary-kpi-cell {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 10px 12px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-2);
+  padding: 10px 16px;
+  border-right: 1px solid var(--fui-stroke-2);
+}
+
+.salary-kpi-cell:last-child {
+  border-right: none;
 }
 
 .kpi-label {
   font-size: var(--fui-fs-xs);
+  font-weight: 500;
   color: var(--fui-text-3);
 }
 
 .kpi-value {
-  font-size: var(--fui-fs-lg);
+  font-size: var(--fui-fs-xl);
   font-weight: 600;
   color: var(--fui-text-1);
-  font-family: var(--fui-font-number);
+  line-height: 1.2;
 }
 
 .kpi-value small {
@@ -546,65 +510,98 @@ onMounted(() => { void loadSalaryAccessStatus() })
   color: var(--fui-text-3);
 }
 
-.salary-kpi-card.tone-payable {
-  border-color: var(--fui-info-stroke);
-  background: var(--fui-info-bg);
-}
-.salary-kpi-card.tone-payable .kpi-value { color: var(--fui-info-fg); }
+.kpi-value.is-payable { color: var(--fui-brand); }
+.kpi-value.is-supplement { color: var(--fui-success-fg); }
+.kpi-value.is-deduction { color: var(--fui-danger-fg); }
+.kpi-value.is-zero { color: var(--fui-text-disabled); font-weight: 500; }
 
-.salary-kpi-card.tone-supplement {
-  border-color: var(--fui-success-stroke);
-  background: var(--fui-success-bg);
+/* 公式条：克制中性底 */
+.salary-formula-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  border: 1px solid var(--fui-stroke-subtle);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
+  font-size: var(--fui-fs-xs);
 }
-.salary-kpi-card.tone-supplement .kpi-value { color: var(--fui-success-fg); }
 
-.salary-kpi-card.tone-deduction {
-  border-color: var(--fui-danger-stroke);
-  background: var(--fui-danger-bg);
+.formula-ic {
+  color: var(--fui-text-3);
+  flex: none;
 }
-.salary-kpi-card.tone-deduction .kpi-value { color: var(--fui-danger-fg); }
 
+.formula-text {
+  font-weight: 500;
+}
+
+.formula-tip {
+  margin-left: auto;
+  color: var(--fui-text-3);
+}
+
+.salary-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 16px;
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-base);
+}
+
+.salary-empty-ic {
+  opacity: 0.4;
+}
+
+/* 员工工资卡片：auto-fill 防止人少时单张卡片被横拉过宽 */
 .salary-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   gap: 12px;
 }
 
 .salary-card {
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-md);
+  border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  overflow: hidden;
+  transition: border-color 0.12s ease;
 }
 
 .salary-card:hover {
   border-color: var(--fui-brand-border);
-  box-shadow: var(--fui-shadow-flyout);
 }
 
 .salary-card.is-dirty {
   border-color: var(--fui-warning-fg);
-  box-shadow: 0 0 0 1px var(--fui-warning-fg), var(--fui-shadow-card);
 }
 
 .salary-card-header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--fui-stroke-2);
+  border-bottom: 1px solid var(--fui-stroke-subtle);
   background: var(--fui-neutral-bg-2);
 }
 
 .salary-card-id {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
 }
 
 .salary-card-id strong {
-  font-size: var(--fui-fs-base);
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
   color: var(--fui-text-1);
 }
 
@@ -618,14 +615,14 @@ onMounted(() => { void loadSalaryAccessStatus() })
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 22px;
-  padding: 0 10px;
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-circular);
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-full);
   background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-2);
+  color: var(--fui-text-3);
   font-size: var(--fui-fs-xs);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
 }
@@ -634,12 +631,14 @@ onMounted(() => { void loadSalaryAccessStatus() })
   border-color: var(--fui-success-stroke);
   background: var(--fui-success-bg);
   color: var(--fui-success-fg);
+  font-weight: 600;
 }
 
 .salary-balance-pill.deduction {
   border-color: var(--fui-danger-stroke);
   background: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
+  font-weight: 600;
 }
 
 .salary-card-body {
@@ -697,7 +696,6 @@ onMounted(() => { void loadSalaryAccessStatus() })
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1);
   color: var(--fui-text-1);
-  font-family: var(--fui-font-number);
   font-size: var(--fui-fs-base);
   font-weight: 600;
   outline: none;
@@ -718,13 +716,12 @@ onMounted(() => { void loadSalaryAccessStatus() })
 
 .salary-num-input:focus {
   border-color: var(--fui-brand);
-  box-shadow: 0 0 0 1px var(--fui-brand);
 }
 
 .salary-details-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
   padding: 8px 10px;
   border: 1px solid var(--fui-stroke-subtle);
   border-radius: var(--fui-radius-md);
@@ -735,6 +732,7 @@ onMounted(() => { void loadSalaryAccessStatus() })
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .detail-label {
@@ -746,12 +744,6 @@ onMounted(() => { void loadSalaryAccessStatus() })
   font-size: var(--fui-fs-sm);
   font-weight: 600;
   color: var(--fui-text-1);
-  font-family: var(--fui-font-number);
-}
-
-.detail-tip {
-  font-size: var(--fui-fs-xs);
-  color: var(--fui-text-disabled);
 }
 
 .detail-item.is-supplement .detail-val { color: var(--fui-success-fg); }
@@ -762,15 +754,15 @@ onMounted(() => { void loadSalaryAccessStatus() })
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--fui-stroke-2);
-  background: var(--fui-neutral-bg-2);
+  padding: 8px 12px;
+  border-top: 1px solid var(--fui-stroke-subtle);
+  background: var(--fui-neutral-bg-1);
 }
 
 .payable-block {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  gap: 8px;
 }
 
 .payable-label {
@@ -782,25 +774,22 @@ onMounted(() => { void loadSalaryAccessStatus() })
   font-size: var(--fui-fs-lg);
   font-weight: 600;
   color: var(--fui-brand);
-  font-family: var(--fui-font-number);
 }
 
-/* 未保存标记：卡片右下角，与顶部统一保存按钮呼应 */
 .salary-dirty-flag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 22px;
+  height: 20px;
   padding: 0 8px;
   border: 1px solid var(--fui-warning-stroke);
-  border-radius: var(--fui-radius-circular, 999px);
-  background: var(--fui-warning-bg, var(--fui-neutral-bg-4));
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-warning-bg);
   color: var(--fui-warning-fg);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
   white-space: nowrap;
 }
-
 
 .salary-password-form .salary-access-desc {
   margin: 0;
@@ -820,7 +809,7 @@ onMounted(() => { void loadSalaryAccessStatus() })
 .salary-export-header-wrap {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .export-header-title {
@@ -830,7 +819,7 @@ onMounted(() => { void loadSalaryAccessStatus() })
 }
 
 .export-header-sub {
-  font-size: var(--fui-fs-xs);
+  font-size: var(--fui-fs-sm);
   color: var(--fui-text-3);
 }
 
@@ -849,9 +838,25 @@ onMounted(() => { void loadSalaryAccessStatus() })
   font-weight: 500;
 }
 
+.spin {
+  animation: salary-spin 1s linear infinite;
+}
+
+@keyframes salary-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (max-width: 820px) {
-  .salary-kpi-grid {
+  .salary-kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .salary-kpi-cell:nth-child(2n) {
+    border-right: none;
+  }
+  .salary-kpi-cell:nth-child(-n+2) {
+    border-bottom: 1px solid var(--fui-stroke-2);
   }
   .salary-cards-grid {
     grid-template-columns: 1fr;

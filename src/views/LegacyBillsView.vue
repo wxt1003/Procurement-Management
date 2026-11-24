@@ -374,11 +374,10 @@ const descText = computed(() => {
   <div v-else class="sk-page">
     <header class="sk-bar" :class="{ 'has-tabs': status?.available }" role="region" aria-label="老系统单据">
       <div class="sk-bar-row">
-        <div class="sk-heading">
-          <div class="sk-title"><h1>老系统单据</h1><span class="lgv-ro">只读</span></div>
-          <p class="sk-desc">{{ descText || '老系统（来肯云商）的历史单据' }}</p>
+        <div class="lgv-meta">
+          <span class="lgv-ro">只读</span>
+          <span class="sk-desc">{{ descText || '老系统（来肯云商）的历史单据' }}</span>
         </div>
-        <span class="sk-spacer" />
         <div v-if="status?.available && pageTab === 'bills'" class="sk-actions">
           <Button size="small" severity="secondary" outlined title="开一个浮在上面的小窗口，可以拖到第二块屏幕" @click="popout">
             <FluentIcon name="arrow-up-right" :size="14" />
@@ -483,6 +482,12 @@ const descText = computed(() => {
 <style scoped src="../components/legacy/legacy.css"></style>
 <style scoped>
 /* ── 查询页（ERPNext 极简白底 + 细线分割 + 主次排版） ── */
+.lgv-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .lgv-ro {
   font-size: var(--fui-fs-xs);
   padding: 0 8px;

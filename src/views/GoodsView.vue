@@ -405,12 +405,8 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 <template>
   <main class="fui-goods-workspace" aria-label="商品档案管理工作台">
-    <!-- ── 1. 顶部标题与极简统计条 ── -->
+    <!-- ── 1. 顶部操作与极简统计条 ── -->
     <header class="page-bar" role="region" aria-label="商品指标概览">
-      <div class="page-heading">
-        <h1>商品管理</h1>
-      </div>
-
       <div class="stat-chips">
         <div class="stat-chip" title="档案库中商品总数">
           <span class="stat-label">商品总数</span>
@@ -660,14 +656,12 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 }
 
 
-/* ── 1. 顶部标题与极简统计条 (对齐 CustomerView 的 .page-bar / .stat-chips) ── */
-/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片 */
+/* ── 1. 顶部操作与极简统计条（无底部分隔线，与画布自然衔接） ── */
 .page-bar {
-  min-height: 52px;
+  min-height: 42px;
   margin: 0 -20px;
-  padding: 0 20px;
-  background: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
+  padding: 12px 20px 0;
+  background: var(--fui-page-bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -675,30 +669,11 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   flex: 0 0 auto;
 }
 
-.page-heading {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.page-heading h1 {
-  margin: 0;
-  font-size: var(--fui-fs-lg);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  line-height: 1.25;
-  letter-spacing: -0.2px;
-  white-space: nowrap;
-}
-
 .stat-chips {
   flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: 16px;
-  padding-left: 20px;
-  margin-left: 4px;
-  border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
   overflow: hidden;
@@ -751,6 +726,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 .fui-action-card {
   display: flex;
   align-items: center;
+  margin-left: auto;
   flex-shrink: 0;
 }
 

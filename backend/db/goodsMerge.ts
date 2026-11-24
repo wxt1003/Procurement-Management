@@ -384,6 +384,12 @@ export interface GoodsMergeHistoryRow {
   lines: GoodsMergeHistoryLine[]
 }
 
+export interface GoodsMergeHistorySummary {
+  mergedGoodsCount: number
+  affectedGoodsCount: number
+  movedBatchCount: number
+}
+
 export interface GoodsMergeHistoryFilters {
   search?: unknown
   page?: unknown
@@ -399,6 +405,32 @@ export function getGoodsMergeHistory(db: AppDatabase, filters: GoodsMergeHistory
   const page = Math.max(1, Number(filters.page) || 1)
   const pageSize = Math.min(200, Math.max(1, Number(filters.pageSize) || 25))
   const total = Number((db.prepare(`SELECT COUNT(*) AS n FROM goods_merges m ${where}`).get(params) as { n: number }).n)
+  const mergedGoodsCount = Number(
+    (db.prepare(`
+      SELECT COALESCE(SUM(CASE WHEN json_valid(m.merged_json) THEN json_array_length(m.merged_json) ELSE 0 END), 0) AS n
+      FROM goods_merges m ${where}
+    `).get(params) as { n: number }).n,
+  )
+  const affectedGoodsCount = Number(
+    (db.prepare(`
+      SELECT COUNT(DISTINCT gid) AS n FROM (
+        SELECT m.target_goods_id AS gid FROM goods_merges m ${where}
+        UNION
+        SELECT CAST(json_extract(j.value, '$.id') AS INTEGER) AS gid
+        FROM goods_merges m, json_each(CASE WHEN json_valid(m.merged_json) THEN m.merged_json ELSE '[]' END) j
+        ${where}
+      ) WHERE gid > 0
+    `).get(params) as { n: number }).n,
+  )
+  const movedBatchCount = Number(
+    (db.prepare(`
+      SELECT COUNT(*) AS n
+      FROM goods_merge_lines l
+      JOIN goods_merges m ON m.id = l.merge_id
+      ${where}
+    `).get(params) as { n: number }).n,
+  )
+  const summary: GoodsMergeHistorySummary = { mergedGoodsCount, affectedGoodsCount, movedBatchCount }
   const heads = db.prepare(`
     SELECT m.*, (g.id IS NOT NULL) AS target_exists
     FROM goods_merges m LEFT JOIN goods g ON g.id = m.target_goods_id
@@ -454,7 +486,7 @@ export function getGoodsMergeHistory(db: AppDatabase, filters: GoodsMergeHistory
       lines,
     }
   })
-  return { rows, total, page, pageSize }
+  return { rows, total, page, pageSize, summary }
 }
 
 function roundQty(value: number) {

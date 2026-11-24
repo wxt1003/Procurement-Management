@@ -68,10 +68,11 @@ function openPermissionsModal(user: User) {
 const showUserModal = ref(false)
 const editingUser = ref<User | null>(null)
 
+const adminCount = computed(() => users.value.filter(u => u.isSystemAdmin).length)
+
 const isSoleAdminUser = computed(() => {
   if (!editingUser.value || !editingUser.value.isSystemAdmin) return false
-  const adminCount = users.value.filter(u => u.isSystemAdmin).length
-  return adminCount <= 1
+  return adminCount.value <= 1
 })
 
 const showResetPasswordModal = ref(false)
@@ -174,25 +175,20 @@ onMounted(() => fetchUsers())
 
 <template>
   <main class="fui-user-workspace" aria-label="用户管理工作台">
-    <!-- ── 1. Page Header ── -->
+    <!-- ── 1. Page Bar ── -->
     <header class="page-bar">
-      <div class="page-heading">
-        <h1>用户管理</h1>
-        <p class="heading-desc">创建、编辑、重置密码及启用/禁用系统用户账号</p>
-      </div>
-
       <div class="stat-chips">
         <div class="stat-chip" title="系统中的用户账号总数">
           <span class="stat-label">用户总数</span>
           <span class="stat-value tnum">{{ users.length }}</span>
           <span class="stat-label">个</span>
         </div>
-        <div
-          class="stat-chip"
-          title="持有「审核采购入库」权限的启用账号数（含管理员）"
-        >
-          <span class="stat-label">可审核入库</span>
-          <span class="stat-value tnum" :class="{ 'is-danger': approverCount === 0 }">{{ approverCount }}</span>
+
+        <div class="stat-divider"></div>
+
+        <div class="stat-chip" title="系统管理员账号数">
+          <span class="stat-label">管理员权限</span>
+          <span class="stat-value tnum">{{ adminCount }}</span>
           <span class="stat-label">人</span>
         </div>
       </div>
@@ -396,18 +392,15 @@ onMounted(() => fetchUsers())
 }
 
 
-/* ── 1. 顶部通栏标题栏与极简统计条 (对齐其余工作台页面) ── */
-/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片。
-   本页内容区自身滚动，故标题栏吸顶。 */
+/* ── 1. 顶部操作与统计栏（吸顶，无底部分隔线，与画布自然衔接） ── */
 .page-bar {
-  min-height: 52px;
+  min-height: 44px;
   position: sticky;
   top: 0;
   z-index: 5;
-  margin: 0 -20px;
-  padding: 0 20px;
-  background: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
+  margin: 0 -20px -4px;
+  padding: 12px 20px 4px;
+  background: var(--fui-page-bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -415,40 +408,11 @@ onMounted(() => fetchUsers())
   flex: 0 0 auto;
 }
 
-.page-heading {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  min-width: 0;
-}
-
-.page-heading h1 {
-  margin: 0;
-  font-size: var(--fui-fs-lg);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  line-height: 1.25;
-  letter-spacing: -0.2px;
-  white-space: nowrap;
-}
-
-.heading-desc {
-  margin: 0;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
 .stat-chips {
   flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: 16px;
-  padding-left: 20px;
-  margin-left: 4px;
-  border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
   overflow: hidden;
@@ -488,6 +452,8 @@ onMounted(() => fetchUsers())
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 /* ── 2. Content Card ── */
@@ -618,8 +584,6 @@ onMounted(() => fetchUsers())
 }
 
 .fui-approver-warning .fluent-icon { flex-shrink: 0; margin-top: 2px; }
-
-.stat-value.is-danger { color: var(--fui-danger-fg); }
 
 .center { text-align: center; }
 .right { text-align: right; }
@@ -807,9 +771,6 @@ onMounted(() => fetchUsers())
     padding: 8px 12px;
     flex-direction: column;
     align-items: stretch;
-  }
-  .heading-desc {
-    white-space: normal;
   }
 }
 </style>

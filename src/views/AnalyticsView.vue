@@ -5,7 +5,6 @@
  * 第四个页签「AI 助手」：经营简报 + 问数据（第二期）；AI 接口在参数设置里配，没配时只有规则洞察。
  */
 import { computed, onActivated, ref, watch } from 'vue'
-import Button from 'primevue/button'
 import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import AnalyticsOverview from '../components/analytics/AnalyticsOverview.vue'
 import AnalyticsSales from '../components/analytics/AnalyticsSales.vue'
@@ -63,21 +62,7 @@ useDataSyncRefresh(['stock', 'goods', 'purchases', 'suppliers', 'debt-customers'
 
 <template>
   <div class="sk-page is-scroll">
-    <header class="sk-bar has-tabs" role="region" aria-label="数据分析">
-      <div class="sk-bar-row">
-        <div class="sk-heading">
-          <div class="sk-title"><h1>数据分析</h1></div>
-          <p v-if="tab === 'purchase'" class="sk-desc">截至 {{ today }} · 采购成本含调货、已开单采购单（含费用）及已入库运费分摊</p>
-          <p v-else class="sk-desc">截至 {{ today }} · 金额含单据费用，毛利只算货款</p>
-        </div>
-        <span class="sk-spacer" />
-        <div class="sk-actions">
-          <Button size="small" severity="secondary" outlined @click="reload">
-            <FluentIcon name="arrow-clockwise" :size="14" />
-            <span>刷新</span>
-          </Button>
-        </div>
-      </div>
+    <header class="sk-bar has-tabs an-tabs-bar" role="region" aria-label="数据分析">
       <PageTabs v-model="tab" :tabs="tabs" aria-label="数据分析页签" />
     </header>
 
@@ -112,6 +97,7 @@ useDataSyncRefresh(['stock', 'goods', 'purchases', 'suppliers', 'debt-customers'
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped src="../components/analytics/analytics.css"></style>
 <style scoped>
+.sk-bar.an-tabs-bar { min-height: 0; padding-top: 4px; padding-bottom: 0; }
 .an-filters { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .an-range { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 </style>

@@ -353,13 +353,9 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 
 <template>
   <div class="sk-page">
-    <!-- ── 1. 标题、指标、动作，下面是页签 ── -->
+    <!-- ── 1. 指标、动作，下面是页签 ── -->
     <header class="sk-bar has-tabs" role="region" aria-label="销售业务">
       <div class="sk-bar-row">
-        <div class="sk-heading">
-          <div class="sk-title"><h1>销售业务</h1></div>
-        </div>
-
         <div class="sk-chips">
           <div v-tooltip.bottom="orderTooltip" class="sk-chip is-hoverable">
             <span class="sk-chip-label">本月单量</span><span class="sk-chip-value">{{ monthOrderTotal }}</span>

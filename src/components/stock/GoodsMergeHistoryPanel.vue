@@ -16,8 +16,9 @@ import { getGoodsMergeHistory } from '../../services/goodsMergeService'
 import { usePagedList } from '../../composables/usePagedList'
 import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
 import { useColorLabel } from '../../composables/useColorLabel'
-import type { GoodsMergeHistoryRow } from '../../types'
+import type { GoodsMergeHistoryPage, GoodsMergeHistoryRow, GoodsMergeHistorySummary } from '../../types'
 
+const emit = defineEmits<{ summary: [value: GoodsMergeHistorySummary] }>()
 const router = useRouter()
 const { colorLabel } = useColorLabel()
 
@@ -36,10 +37,28 @@ const {
   resetFilters,
   onPageChange,
   onPageSizeChange,
-} = usePagedList<GoodsMergeHistoryRow, { search: string }>({
+} = usePagedList<GoodsMergeHistoryRow, { search: string }, GoodsMergeHistoryPage>({
   defaultFilters: () => ({ search: '' }),
   defaultPageSize: 25,
   load: params => getGoodsMergeHistory(params),
+  onLoaded: result => {
+    if (result.summary) {
+      emit('summary', result.summary)
+      return
+    }
+    const affected = new Set<number>()
+    let mergedGoodsCount = 0
+    let movedBatchCount = 0
+    for (const row of result.rows) {
+      if (row.targetGoodsId) affected.add(row.targetGoodsId)
+      for (const m of row.merged) {
+        mergedGoodsCount += 1
+        if (m.id) affected.add(m.id)
+      }
+      movedBatchCount += row.lines.length
+    }
+    emit('summary', { mergedGoodsCount, affectedGoodsCount: affected.size, movedBatchCount })
+  },
 })
 
 const expanded = ref(new Set<number>())
@@ -96,7 +115,7 @@ defineExpose({ reload })
         <table v-else class="sk-table gm-table">
           <thead>
             <tr>
-              <th style="width: 174px">合并后编号</th>
+              <th style="width: 240px">合并后编号</th>
               <th>被合并编号</th>
               <th style="width: 110px">规格</th>
               <th style="width: 140px">供货商</th>
@@ -109,20 +128,24 @@ defineExpose({ reload })
           <tbody>
             <template v-for="row in rows" :key="row.id">
               <tr class="is-row" tabindex="0" @dblclick="toggle(row.id)" @keydown.enter="toggle(row.id)">
-                <td class="nowrap">
-                  <button
-                    v-if="row.lines.length" type="button" class="sk-caret" :class="{ 'is-open': expanded.has(row.id) }"
-                    :aria-label="expanded.has(row.id) ? '收起' : '展开'" @click.stop="toggle(row.id)" @dblclick.stop
-                  >
-                    <FluentIcon name="chevron-right" :size="12" />
-                  </button>
-                  <span v-else class="sk-caret-gap" aria-hidden="true"></span>
-                  <button
-                    v-if="row.targetGoodsId" type="button" class="sk-link strong"
-                    @click.stop="openLedger(row.targetGoodsId, row.targetCode)" @dblclick.stop
-                  >{{ row.targetCode }}</button>
-                  <strong v-else :title="'这个编号之后又被合并掉了'">{{ row.targetCode }}</strong>
-                  <span v-if="row.oldCode" class="gm-old" :title="`自定义了新编号，保留档案原来是 ${row.oldCode}`">原 {{ row.oldCode }}</span>
+                <td class="gm-target-cell">
+                  <div class="gm-target">
+                    <button
+                      v-if="row.lines.length" type="button" class="sk-caret" :class="{ 'is-open': expanded.has(row.id) }"
+                      :aria-label="expanded.has(row.id) ? '收起' : '展开'" @click.stop="toggle(row.id)" @dblclick.stop
+                    >
+                      <FluentIcon name="chevron-right" :size="12" />
+                    </button>
+                    <span v-else class="sk-caret-gap" aria-hidden="true"></span>
+                    <div class="gm-target-body">
+                      <button
+                        v-if="row.targetGoodsId" type="button" class="sk-link strong gm-target-code"
+                        :title="row.targetCode" @click.stop="openLedger(row.targetGoodsId, row.targetCode)" @dblclick.stop
+                      >{{ row.targetCode }}</button>
+                      <strong v-else class="gm-target-code" :title="`${row.targetCode}（这个编号之后又被合并掉了）`">{{ row.targetCode }}</strong>
+                      <span v-if="row.oldCode" class="gm-old" :title="`自定义了新编号，保留档案原来是 ${row.oldCode}`">原 {{ row.oldCode }}</span>
+                    </div>
+                  </div>
                 </td>
                 <td>
                   <span class="gm-merged">
@@ -194,7 +217,7 @@ defineExpose({ reload })
 <style scoped>
 .sk-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .sk-empty-icon { color: var(--fui-text-disabled); }
-.gm-table { min-width: 1020px; table-layout: fixed; }
+.gm-table { min-width: 1080px; table-layout: fixed; }
 .gm-table > thead th:first-child,
 .gm-table > tbody > tr:not(.gm-detail-row) > td:first-child { padding-left: 16px; }
 .gm-table > thead th:last-child,
@@ -202,7 +225,18 @@ defineExpose({ reload })
 .gm-table > tbody > tr:last-child > td { border-bottom: none; }
 .gm-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-supplier { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gm-old { margin-left: 6px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.gm-target { display: flex; align-items: flex-start; min-width: 0; }
+.gm-target > .sk-caret,
+.gm-target > .sk-caret-gap { flex-shrink: 0; margin-top: 1px; }
+.gm-target-body {
+  flex: 1; min-width: 0;
+  display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 2px;
+}
+.gm-target-code { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-old {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fui-fs-xs); color: var(--fui-text-3);
+}
 .gm-merged { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
 .gm-detail-row > td { padding: 0 16px 10px calc(16px + var(--sk-caret-w, 18px) + 12px); background: var(--fui-neutral-bg-2); }
 .gm-lines { width: 660px; table-layout: fixed; border-collapse: collapse; font-size: var(--fui-fs-sm); }

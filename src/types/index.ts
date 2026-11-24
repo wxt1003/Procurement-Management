@@ -2495,3 +2495,17 @@ export interface GoodsMergeHistoryRow {
   totalQty: number
   lines: GoodsMergeHistoryLine[]
 }
+
+/** 「库存管理 › 合并记录」页头统计汇总（随搜索条件同步口径） */
+export interface GoodsMergeHistorySummary {
+  /** 已合并编号数（被合并掉的重复编号总数） */
+  mergedGoodsCount: number
+  /** 影响编号（参与合并的不重复编号总数：保留编号 + 被合并编号） */
+  affectedGoodsCount: number
+  /** 共转移批次 */
+  movedBatchCount: number
+}
+
+export type GoodsMergeHistoryPage = PagedResult<GoodsMergeHistoryRow> & {
+  summary?: GoodsMergeHistorySummary
+}

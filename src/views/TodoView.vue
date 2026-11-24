@@ -313,11 +313,6 @@ onMounted(() => {
 <template>
   <div class="todo-page" role="main" aria-label="待办事项看板">
     <header class="page-bar">
-      <div class="page-heading">
-        <h1>待办事项</h1>
-        <p class="heading-desc">管理日常工作任务、跟进状态和截止时间</p>
-      </div>
-
       <div class="stat-chips" aria-label="任务概览">
         <div class="stat-chip" title="尚未完成的任务">
           <span class="stat-label">待跟进</span>
@@ -650,18 +645,15 @@ onMounted(() => {
 }
 
 
-/* ── 顶部通栏标题栏与极简统计条 (对齐其余工作台页面) ── */
-/* 通栏：抵消 .todo-page 的左右内边距，横贯整个右侧内容区，不做成卡片。
-   本页内容区自身滚动，故标题栏吸顶。 */
+/* ── 顶部操作与极简统计条（无底部分隔线，与画布自然衔接） ── */
 .page-bar {
-  min-height: 52px;
+  min-height: 44px;
   position: sticky;
   top: 0;
   z-index: 5;
-  margin: 0 -20px 12px;
-  padding: 0 20px;
-  background: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
+  margin: 0 -20px 4px;
+  padding: 10px 20px 8px;
+  background: var(--fui-page-bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -669,36 +661,11 @@ onMounted(() => {
   flex: 0 0 auto;
 }
 
-.page-heading {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  min-width: 0;
-}
-
-.page-heading h1 {
-  margin: 0;
-  color: var(--fui-text-1);
-  font-size: var(--fui-fs-lg);
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.2px;
-  white-space: nowrap;
-}
-
-.heading-desc {
-  margin: 0;
-  color: var(--fui-text-3);
-  font-size: var(--fui-fs-sm);
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
 .page-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
   flex-shrink: 0;
 }
 
@@ -707,9 +674,6 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding-left: 20px;
-  margin-left: 4px;
-  border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
   overflow: hidden;
@@ -1343,14 +1307,11 @@ onMounted(() => {
     padding: 0 12px 16px;
   }
   .page-bar {
-    margin: 0 -12px 12px;
+    margin: 0 -12px 4px;
     padding: 8px 12px;
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
-  }
-  .heading-desc {
-    white-space: normal;
   }
   .board-heading > span {
     display: none;

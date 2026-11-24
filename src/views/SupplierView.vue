@@ -452,13 +452,8 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 
 <template>
   <div class="fui-supplier-workspace">
-    <!-- ── 1. 顶部标题与极简统计条 ── -->
+    <!-- ── 1. 顶部操作与极简统计条 ── -->
     <header class="page-bar" role="region" aria-label="供应商指标概览">
-      <div class="page-heading">
-        <h1>供应商管理</h1>
-        <p class="heading-desc">统一维护供应商档案、品牌代理与联系方式</p>
-      </div>
-
       <div class="stat-chips">
         <div class="stat-chip is-hoverable" v-tooltip.bottom="totalTooltip">
           <span class="stat-label">供应商总数</span>
@@ -519,7 +514,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
       <header class="fui-supplier-list-header">
         <div class="fui-header-left">
           <h2 class="fui-header-title">供应商档案</h2>
-          <p class="fui-header-subtitle">双击卡片可快速编辑信息 · 勾选卡片支持批量导出</p>
         </div>
 
         <div class="fui-header-right">
@@ -554,15 +548,14 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
         </div>
 
         <div v-else-if="suppliers.length === 0" class="fui-empty-state">
-          <FluentIcon name="building-shop" :size="32" />
-          <strong>暂无匹配的供应商</strong>
-          <span>{{ hasFilters ? '请调整筛选条件或重置后重试' : '新增供应商后可在这里集中统一管理' }}</span>
+          <FluentIcon name="building-shop" :size="32" class="fui-empty-icon" />
+          <strong>{{ hasFilters ? '暂无匹配的供应商' : '暂无供应商档案' }}</strong>
           <Button
             v-if="hasFilters"
             size="small"
             severity="secondary"
             outlined
-            class="mt-2"
+            class="fui-empty-action"
             @click="resetFilters"
           >
             <FluentIcon name="dismiss" :size="14" />
@@ -571,7 +564,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
           <Button
             v-else
             size="small"
-            class="fui-btn-primary mt-2"
+            class="fui-btn-primary fui-empty-action"
             @click="openAdd"
           >
             <FluentIcon name="add" :size="14" />
@@ -666,11 +659,11 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
             <!-- Card Details Grid -->
             <div class="fui-card-details">
               <span :class="{ 'is-muted': !supplier.contact }" :title="supplier.contact">
-                <FluentIcon name="person" :size="12" />
+                <FluentIcon name="person" :size="12" class="fui-detail-icon" />
                 <span class="fui-detail-text">{{ supplier.contact || '未填联系人' }}</span>
               </span>
               <span :class="{ 'is-muted': !supplier.phone }" :title="supplier.phone">
-                <FluentIcon name="phone" :size="12" />
+                <FluentIcon name="phone" :size="12" class="fui-detail-icon" />
                 <span class="fui-detail-text">{{ supplier.phone || '未填写电话' }}</span>
               </span>
               <span
@@ -678,7 +671,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
                 :class="{ 'is-muted': !supplier.address }"
                 :title="supplier.address"
               >
-                <FluentIcon name="location" :size="12" />
+                <FluentIcon name="location" :size="12" class="fui-detail-icon" />
                 <span class="fui-detail-text">{{ supplier.address || '未填写地址' }}</span>
               </span>
               <span
@@ -686,7 +679,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
                 :class="{ 'is-muted': !supplier.brands.length }"
                 :title="supplier.brands.join('、')"
               >
-                <FluentIcon name="tag" :size="12" />
+                <FluentIcon name="tag" :size="12" class="fui-detail-icon" />
                 <span class="fui-detail-text">{{ supplier.brands.length ? supplier.brands.join('、') : '未维护品牌' }}</span>
               </span>
               <span
@@ -694,7 +687,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
                 :class="{ 'is-muted': !supplier.remark }"
                 :title="supplier.remark"
               >
-                <FluentIcon name="info" :size="12" />
+                <FluentIcon name="info" :size="12" class="fui-detail-icon" />
                 <span class="fui-detail-text">{{ supplier.remark || '暂无备注' }}</span>
               </span>
             </div>
@@ -739,14 +732,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
    ═══════════════════════════════════════════════════════════════ */
 
 .fui-supplier-workspace {
-
-
-
-
-  /* Feather-light clean elevation */
-
-
-
   flex: 1;
   min-height: 0;
   display: flex;
@@ -760,51 +745,14 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   -webkit-font-smoothing: antialiased;
 }
 
-
-/* ── 1. Page Header & Actions ── */
-.fui-supplier-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-shrink: 0;
-}
-
-.fui-header-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.fui-header-title {
-  margin: 0;
-  font-size: var(--fui-fs-xl);
-  font-weight: 600;
-  color: var(--fui-text-1);
-}
-
-.fui-header-subtitle {
-  margin: 0;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-}
-
-.fui-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 /* ── PrimeVue 组件观感 = 全局 Aura token（src/primevue.ts）；此处仅保留布局/宽度 ── */
 
-/* ── 2. 顶部标题与极简统计条 (对齐 CustomerView 的 .page-bar / .stat-chips) ── */
-/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片 */
+/* ── 1. 顶部操作与极简统计条（无底部分隔线，与画布自然衔接） ── */
 .page-bar {
-  min-height: 52px;
+  min-height: 42px;
   margin: 0 -20px;
-  padding: 0 20px;
-  background-color: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
+  padding: 12px 20px 0;
+  background-color: var(--fui-page-bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -812,40 +760,11 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   flex: 0 0 auto;
 }
 
-.page-heading {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  min-width: 0;
-}
-
-.page-heading h1 {
-  margin: 0;
-  font-size: var(--fui-fs-lg);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  line-height: 1.25;
-  letter-spacing: -0.2px;
-  white-space: nowrap;
-}
-
-.heading-desc {
-  margin: 0;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
 .stat-chips {
   flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: 16px;
-  padding-left: 20px;
-  margin-left: 4px;
-  border-left: 1px solid var(--fui-stroke-2);
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
   overflow: hidden;
@@ -886,23 +805,17 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   white-space: nowrap;
 }
 
-.stat-divider {
-  width: 1px;
-  height: 14px;
-  background-color: var(--fui-stroke-1);
-  flex-shrink: 0;
-}
-
 .tnum {
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
 }
 
-/* ── 3. 页头右侧的新增 / 导入 / 导出（过滤栏在 FilterBar 组件里） ── */
+/* ── 2. 页头右侧的新增 / 导入 / 导出（过滤栏在 FilterBar 组件里） ── */
 .fui-action-card {
   display: flex;
   align-items: center;
+  margin-left: auto;
   flex-shrink: 0;
 }
 
@@ -912,7 +825,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   gap: 8px;
 }
 
-/* ── 4. Main List Card Container ── */
+/* ── 3. Main List Card Container ── */
 .fui-supplier-list-card {
   flex: 1;
   min-height: 0;
@@ -938,8 +851,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 
 .fui-header-left {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
 }
 
 .fui-supplier-list-header .fui-header-title {
@@ -948,13 +860,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   font-size: var(--fui-fs-base);
   font-weight: 600;
   line-height: 18px;
-}
-
-.fui-supplier-list-header .fui-header-subtitle {
-  margin: 0;
-  color: var(--fui-text-3);
-  font-size: var(--fui-fs-xs);
-  line-height: 14px;
 }
 
 .fui-header-right {
@@ -1150,6 +1055,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 }
 
 .fui-supplier-card:hover .fui-card-actions,
+.fui-supplier-card:focus-within .fui-card-actions,
 .fui-card-actions.has-selection {
   opacity: 1;
   pointer-events: auto;
@@ -1174,7 +1080,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   margin-top: 10px;
 }
 
-.fui-card-details span {
+.fui-card-details > span {
   min-width: 0;
   display: flex;
   align-items: center;
@@ -1184,16 +1090,15 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   font-size: var(--fui-fs-sm);
   line-height: 16px;
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
-.fui-card-details i {
+.fui-detail-icon {
   flex-shrink: 0;
   color: var(--fui-text-3);
-  font-size: var(--fui-fs-base);
 }
 
 .fui-detail-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1246,14 +1151,14 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   color: var(--fui-text-3);
   font-size: var(--fui-fs-base);
 }
 
-.fui-empty-state > i {
-  font-size: var(--fui-icon-xl);
+.fui-empty-icon {
   color: var(--fui-text-3);
+  opacity: 0.45;
 }
 
 .fui-empty-state strong {
@@ -1261,18 +1166,23 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   font-size: var(--fui-fs-md);
 }
 
-/* ── 8. Pagination Wrap ── */
+.fui-empty-action {
+  margin-top: 4px;
+}
+
+/* ── 8. Pagination Wrap（避免与 Pagination 内置顶线/内边距重叠） ── */
 .fui-pagination-wrap {
+  flex-shrink: 0;
   border-top: 1px solid var(--fui-stroke-2);
   background-color: var(--fui-table-footer-bg);
-  padding: 6px 12px;
-  display: flex;
-  justify-content: flex-end;
+}
+
+.fui-pagination-wrap :deep(.pg-bar) {
+  border-top: none;
 }
 
 /* ── 9. Dark Theme Adaptations ── */
-/* 工具栏已经没有底色和描边，不再列在这里 */
-.dark .page-bar,
+/* 工具栏和顶栏均融入画布，不再单独设底色和描边 */
 .dark .fui-supplier-list-card {
   background-color: var(--fui-neutral-bg-2);
   border-color: var(--fui-stroke-2);
@@ -1317,6 +1227,12 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 /* ── 10. Responsive Breakpoints ── */
 @media (max-width: 1450px) {
   .fui-supplier-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1080px) {
+  .fui-supplier-card-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -1349,4 +1265,3 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   }
 }
 </style>
-

@@ -279,7 +279,7 @@ function createOrder() {
   void router.push('/purchase/orders/new')
 }
 
-/* 页头「导出 Excel」：调货记录页签导出调货记录（勾选了就只导已选），采购单页签导出采购单明细 */
+/* 页签栏「导出 Excel」：调货记录页签导出调货记录（勾选了就只导已选），采购单页签导出采购单明细 */
 const exportBusy = computed(() => (activeTab.value === 'direct' ? exporting.value : orderExporting.value))
 const exportTitle = computed(() => (activeTab.value === 'direct'
   ? (selected.value.length ? `导出已勾选的 ${selected.value.length} 条调货记录` : '按当前筛选导出调货记录')
@@ -528,37 +528,7 @@ onBeforeUnmount(disablePurchaseShortcut)
 </script>
 
 <template>
-  <div class="sk-page is-scroll" role="main" aria-label="进货管理工作台">
-    <!-- ── 1. 标题 + 动作：导出跟着当前页签导出对应列表；新建采购单两个页签下都在 ── -->
-    <header class="sk-bar" role="region" aria-label="进货管理">
-      <div class="sk-heading">
-        <div class="sk-title"><h1>进货管理</h1></div>
-      </div>
-      <div class="sk-spacer" />
-      <div class="sk-actions">
-        <Button
-          size="small" severity="secondary" outlined
-          title="查看采购分析看板（调货 + 采购单 + 运费分摊）"
-          @click="router.push({ path: '/analytics', query: { tab: 'purchase' } })"
-        >
-          <FluentIcon name="chart" :size="14" />
-          <span>采购分析</span>
-        </Button>
-        <Button
-          size="small" severity="secondary" outlined
-          :disabled="exportBusy || (activeTab === 'direct' && total === 0)" :aria-busy="exportBusy"
-          :title="exportTitle" @click="exportCurrentTab"
-        >
-          <FluentIcon :name="exportBusy ? 'sync' : 'document-table'" :size="14" :class="{ spin: exportBusy }" />
-          <span>导出 Excel</span>
-        </Button>
-        <Button v-if="canEditPurchase" size="small" title="一次向供货商开单多个编号，货可分批提取" @click="createOrder">
-          <FluentIcon name="add" :size="14" />
-          <span>新建采购单</span>
-        </Button>
-      </div>
-    </header>
-
+  <div class="sk-page is-scroll pw-page" role="main" aria-label="进货管理工作台">
     <!-- 指标卡随页签换口径：直发看进货额 / 付款，备货看未提货量 -->
     <PurchaseSummaryMetrics v-if="activeTab === 'direct'" :stats="stats" :records="records" :filters="filters" />
     <PurchaseOrderMetrics v-else :stats="orderStats" />
@@ -589,9 +559,23 @@ onBeforeUnmount(disablePurchaseShortcut)
       @reset="resetForm"
     />
 
-    <!-- ── 2. 页签 + 过滤栏 + 表格：页签只切换下面的筛选和列表，上面的指标、录入区常驻 ── -->
+    <!-- ── 页签 + 动作：导出跟着当前页签导出对应列表；新建采购单两个页签下都在 ── -->
     <div class="pw-tabs">
       <PageTabs v-model="activeTab" :tabs="PURCHASE_TABS" aria-label="进货业务类型" />
+      <div class="sk-actions pw-tab-actions">
+        <Button
+          size="small" severity="secondary" outlined
+          :disabled="exportBusy || (activeTab === 'direct' && total === 0)" :aria-busy="exportBusy"
+          :title="exportTitle" @click="exportCurrentTab"
+        >
+          <FluentIcon :name="exportBusy ? 'sync' : 'document-table'" :size="14" :class="{ spin: exportBusy }" />
+          <span>导出 Excel</span>
+        </Button>
+        <Button v-if="canEditPurchase" size="small" title="一次向供货商开单多个编号，货可分批提取" @click="createOrder">
+          <FluentIcon name="add" :size="14" />
+          <span>新建采购单</span>
+        </Button>
+      </div>
     </div>
 
     <template v-if="activeTab === 'direct'">
@@ -704,8 +688,26 @@ onBeforeUnmount(disablePurchaseShortcut)
 
 <style scoped src="./stock/stock-page.css"></style>
 <style scoped>
+/* 取消通栏标题后给画布顶部留出呼吸间距（与纵向 gap 一致） */
+.sk-page.pw-page { padding-top: 12px; }
 /* 录入卡常驻在上面，列表卡片至少留出 10 行左右的高度，屏幕矮时整页滚动 */
 .sk-page > .sk-card:not(.pe-panel) { min-height: 480px; }
-/* 页签条：下划线压在这条分隔线上，紧贴下面的过滤栏 */
-.pw-tabs { flex: none; margin-bottom: -4px; border-bottom: 1px solid var(--fui-stroke-2); }
+/* 页签条：左页签下划线压在分隔线上，右放导出/新建采购单按钮，紧贴下面的过滤栏 */
+.pw-tabs {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: -4px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+}
+.pw-tab-actions {
+  margin-left: auto;
+  padding-bottom: 4px;
+}
+@media (max-width: 760px) {
+  .sk-page.pw-page { padding-top: 10px; }
+}
 </style>

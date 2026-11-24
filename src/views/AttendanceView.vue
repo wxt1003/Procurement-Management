@@ -49,16 +49,27 @@ const statusMeta: Record<AttendanceStatus, { label: string; className: string }>
   REST: { label: '休息', className: 'rest' },
 }
 
+const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六']
+
 const days = computed(() => {
+  const today = todayIso()
   const [year, monthIndex] = month.value.split('-').map(Number)
   const count = new Date(year, monthIndex, 0).getDate()
   return Array.from({ length: count }, (_, index) => {
     const day = index + 1
     const date = `${month.value}-${String(day).padStart(2, '0')}`
     const weekday = new Date(`${date}T00:00:00`).getDay()
-    return { day, date, weekend: weekday === 0 || weekday === 6 }
+    return {
+      day,
+      date,
+      weekLabel: WEEKDAY_LABELS[weekday],
+      weekend: weekday === 0 || weekday === 6,
+      isToday: date === today,
+    }
   })
 })
+
+const isCurrentMonth = computed(() => month.value === currentMonth())
 
 const recordsByKey = computed(() => {
   const map = new Map<string, AttendanceStatus>()
@@ -120,6 +131,26 @@ async function handleMonthChange() {
   await loadRecords()
   await salaryPanel.value?.reloadForMonth()
   loadedMonth.value = month.value
+}
+
+async function stepMonth(delta: number) {
+  const [year, monthIndex] = month.value.split('-').map(Number)
+  const next = new Date(year, monthIndex - 1 + delta, 1)
+  month.value = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`
+  await handleMonthChange()
+}
+
+async function jumpCurrentMonth() {
+  const cur = currentMonth()
+  if (month.value === cur) return
+  month.value = cur
+  await handleMonthChange()
+}
+
+function nextStatusLabel(employeeId: number, date: string) {
+  const current = getCellStatus(employeeId, date)
+  const next = statusOrder[(statusOrder.indexOf(current) + 1) % statusOrder.length]
+  return statusMeta[next].label
 }
 
 function openCreateEmployee() {
@@ -228,24 +259,51 @@ onMounted(() => {
 
 <template>
   <main class="fui-attendance-workspace" aria-label="员工考勤管理工作台">
-    <!-- ── 1. Page Header & Toolbar ── -->
+    <!-- ── 1. 顶部操作栏（月份一体切换 + 导出 / 新增员工） ── -->
     <header class="page-bar">
-      <div class="page-heading">
-        <h1>考勤管理</h1>
-        <p class="heading-desc">按月维护员工每日考勤，点击日期方块快速切换全勤、半天、休息</p>
+      <div class="page-bar-left">
+        <div class="month-switcher" role="group" aria-label="切换考勤月份">
+          <button
+            type="button"
+            class="month-step-btn"
+            title="上个月"
+            aria-label="上个月"
+            @click="stepMonth(-1)"
+          >
+            <FluentIcon name="chevron-left" :size="13" />
+          </button>
+          <div class="fui-month-picker-wrap">
+            <FluentIcon name="calendar" :size="13" class="fui-month-icon" />
+            <input
+              v-model="month"
+              type="month"
+              class="fui-month-input tnum"
+              aria-label="选择考勤月份"
+              @change="handleMonthChange"
+            />
+          </div>
+          <button
+            type="button"
+            class="month-step-btn"
+            title="下个月"
+            aria-label="下个月"
+            @click="stepMonth(1)"
+          >
+            <FluentIcon name="chevron-right" :size="13" />
+          </button>
+        </div>
+
+        <button
+          v-if="!isCurrentMonth"
+          type="button"
+          class="month-today-btn"
+          @click="jumpCurrentMonth"
+        >
+          回到本月
+        </button>
       </div>
 
       <div class="fui-header-actions">
-        <div class="fui-month-picker-wrap">
-          <FluentIcon name="calendar" :size="14" class="fui-month-icon" />
-          <input
-            v-model="month"
-            type="month"
-            class="fui-month-input"
-            aria-label="选择考勤月份"
-            @change="handleMonthChange"
-          />
-        </div>
         <Button size="small" severity="secondary" outlined @click="exportExcel">
           <FluentIcon name="arrow-download" :size="14" />
           <span>导出考勤</span>
@@ -257,33 +315,40 @@ onMounted(() => {
       </div>
     </header>
 
-    <!-- ── 2. Attendance Status Legend ── -->
-    <section class="fui-attendance-legend" aria-label="考勤状态图例">
-      <div class="legend-items">
-        <span class="legend-pill full">
-          <span class="legend-dot"></span>
-          <span class="legend-text">全勤</span>
-        </span>
-        <span class="legend-pill half">
-          <span class="legend-dot"></span>
-          <span class="legend-text">半天</span>
-        </span>
-        <span class="legend-pill rest">
-          <span class="legend-dot"></span>
-          <span class="legend-text">休息</span>
-        </span>
-        <span class="legend-pill payday">
-          <span class="legend-dot"></span>
-          <span class="legend-text">发薪日</span>
-        </span>
-      </div>
-      <div class="legend-stats">
-        <span class="legend-count tnum">{{ employees.length }} 名员工 · {{ days.length }} 天</span>
-      </div>
-    </section>
-
-    <!-- ── 3. Main Attendance Sheet Grid ── -->
+    <!-- ── 2. 考勤表主卡片（同形图例内嵌于卡片头） ── -->
     <section class="fui-attendance-sheet-card" :class="{ loading }" aria-label="员工考勤表">
+      <header class="sheet-card-head">
+        <div class="legend-items" aria-label="考勤状态图例">
+          <span class="legend-item">
+            <span class="legend-swatch full" aria-hidden="true">
+              <FluentIcon name="checkmark" :size="9" />
+            </span>
+            <span>全勤</span>
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch half" aria-hidden="true">½</span>
+            <span>半天</span>
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch rest" aria-hidden="true">×</span>
+            <span>休息</span>
+          </span>
+          <span class="legend-sep" aria-hidden="true"></span>
+          <span class="legend-item">
+            <span class="legend-swatch payday" aria-hidden="true">15</span>
+            <span>发薪日</span>
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch today" aria-hidden="true">今</span>
+            <span>今天</span>
+          </span>
+        </div>
+
+        <span class="legend-count tnum">
+          <strong>{{ employees.length }}</strong> 名员工 · {{ days.length }} 天
+        </span>
+      </header>
+
       <div class="fui-sheet-scroll-wrap">
         <table class="fui-attendance-table">
           <thead>
@@ -293,11 +358,16 @@ onMounted(() => {
                 v-for="day in days"
                 :key="day.date"
                 class="day-head"
-                :class="{ weekend: day.weekend, payday: day.day === 15 }"
+                :class="{
+                  weekend: day.weekend,
+                  payday: day.day === 15,
+                  today: day.isToday,
+                }"
               >
+                <span class="day-week">{{ day.weekLabel }}</span>
                 <span class="day-num tnum">{{ day.day }}</span>
               </th>
-              <th class="sum-col">全勤</th>
+              <th class="sum-col is-first-sum">全勤</th>
               <th class="sum-col">半天</th>
               <th class="sum-col">休息</th>
               <th class="action-col">操作</th>
@@ -307,12 +377,16 @@ onMounted(() => {
             <tr v-if="employees.length === 0">
               <td class="empty-cell" :colspan="days.length + 5">
                 <div class="empty-wrap">
-                  <FluentIcon name="person-add" :size="28" />
-                  <span>暂无员工，请先点击右上角“新增员工”开始登记考勤</span>
+                  <FluentIcon name="person-add" :size="28" class="empty-icon" />
+                  <strong>暂无员工</strong>
+                  <Button size="small" @click="openCreateEmployee">
+                    <FluentIcon name="person-add" :size="14" />
+                    <span>新增员工</span>
+                  </Button>
                 </div>
               </td>
             </tr>
-            <tr v-for="employee in employees" :key="employee.id">
+            <tr v-for="employee in employees" :key="employee.id" class="attendance-row">
               <th class="employee-col">
                 <button
                   type="button"
@@ -327,17 +401,25 @@ onMounted(() => {
                 v-for="day in days"
                 :key="`${employee.id}-${day.date}`"
                 class="day-cell"
-                :class="{ weekend: day.weekend, payday: day.day === 15 }"
+                :class="{
+                  weekend: day.weekend,
+                  payday: day.day === 15,
+                  today: day.isToday,
+                }"
               >
                 <button
                   type="button"
                   class="status-cell"
                   :class="[
                     isFutureDate(day.date) ? 'future' : statusMeta[getCellStatus(employee.id, day.date)].className,
-                    { saving: savingCell === recordKey(employee.id, day.date) }
+                    { saving: savingCell === recordKey(employee.id, day.date) },
                   ]"
-                  :title="isFutureDate(day.date) ? `${employee.name} ${day.date} 未到日期` : `${employee.name} ${day.date} ${statusMeta[getCellStatus(employee.id, day.date)].label}`"
-                  :aria-label="isFutureDate(day.date) ? `${employee.name} ${day.date} 未到日期` : `${employee.name} ${day.date} ${statusMeta[getCellStatus(employee.id, day.date)].label}`"
+                  :title="isFutureDate(day.date)
+                    ? `${employee.name} ${day.date}（未到日期）`
+                    : `${employee.name} ${day.date} · ${statusMeta[getCellStatus(employee.id, day.date)].label}（点击切换为${nextStatusLabel(employee.id, day.date)}）`"
+                  :aria-label="isFutureDate(day.date)
+                    ? `${employee.name} ${day.date} 未到日期`
+                    : `${employee.name} ${day.date} ${statusMeta[getCellStatus(employee.id, day.date)].label}`"
                   :disabled="isFutureDate(day.date)"
                   @click="toggleCell(employee, day.date)"
                 >
@@ -347,29 +429,38 @@ onMounted(() => {
                     :size="10"
                     class="status-icon"
                   />
-                  <span v-else-if="!isFutureDate(day.date) && getCellStatus(employee.id, day.date) === 'HALF'" class="status-half-symbol">½</span>
+                  <span
+                    v-else-if="!isFutureDate(day.date) && getCellStatus(employee.id, day.date) === 'HALF'"
+                    class="status-symbol"
+                  >½</span>
+                  <span
+                    v-else-if="!isFutureDate(day.date) && getCellStatus(employee.id, day.date) === 'REST'"
+                    class="status-symbol is-rest"
+                  >×</span>
                 </button>
               </td>
-              <td class="sum-col tnum sum-full">{{ summary[employee.id]?.full ?? 0 }}</td>
+              <td class="sum-col is-first-sum tnum sum-full">{{ summary[employee.id]?.full ?? 0 }}</td>
               <td class="sum-col tnum sum-half">{{ summary[employee.id]?.half ?? 0 }}</td>
               <td class="sum-col tnum sum-rest">{{ summary[employee.id]?.rest ?? 0 }}</td>
               <td class="action-col">
                 <div class="row-actions">
                   <button
+                    v-tooltip.top="'编辑员工'"
                     type="button"
                     class="row-action-btn"
-                    title="编辑员工"
+                    aria-label="编辑员工"
                     @click="openEditEmployee(employee)"
                   >
-                    <FluentIcon name="edit" :size="13" />
+                    <FluentIcon name="edit" :size="14" />
                   </button>
                   <button
+                    v-tooltip.top="'删除员工'"
                     type="button"
                     class="row-action-btn danger"
-                    title="删除员工"
+                    aria-label="删除员工"
                     @click="removeEmployee(employee)"
                   >
-                    <FluentIcon name="delete" :size="13" />
+                    <FluentIcon name="delete" :size="14" />
                   </button>
                 </div>
               </td>
@@ -379,8 +470,7 @@ onMounted(() => {
       </div>
     </section>
 
-
-    <!-- ── 4. 工资计算（含访问密码、工资汇总两个弹窗） ── -->
+    <!-- ── 3. 工资计算（含访问密码、工资汇总两个弹窗） ── -->
     <AttendanceSalaryPanel
       ref="salaryPanel"
       :employees="employees"
@@ -389,7 +479,7 @@ onMounted(() => {
       :loading="loading"
     />
 
-    <!-- ── 5. Modals & Teleported Dialogs ── -->
+    <!-- ── 4. 弹窗 ── -->
     <Dialog
       v-model:visible="employeeDialogVisible"
       modal
@@ -424,7 +514,6 @@ onMounted(() => {
       </template>
     </Dialog>
 
-
     <Dialog
       v-model:visible="exportDialogVisible"
       modal
@@ -439,22 +528,21 @@ onMounted(() => {
         </div>
       </template>
       <div class="export-dialog-content">
-        <p class="export-guide-p">请选择您需要导出的文件格式：</p>
         <div class="export-format-list">
-          <div class="format-card" @click="doExport('xls')">
+          <button type="button" class="format-card" @click="doExport('xls')">
             <FluentIcon name="document-table" :size="20" class="format-icon" />
-            <div>
+            <span class="format-copy">
               <strong>Excel 工作表 (.xls)</strong>
               <small>内嵌考勤色彩与汇总，支持 Excel / WPS 打开</small>
-            </div>
-          </div>
-          <div class="format-card" @click="doExport('html')">
+            </span>
+          </button>
+          <button type="button" class="format-card" @click="doExport('html')">
             <FluentIcon name="code" :size="20" class="format-icon" />
-            <div>
+            <span class="format-copy">
               <strong>独立网页格式 (.html)</strong>
-              <small>双击即开，无兼容性警告，支持一键浏览器打印</small>
-            </div>
-          </div>
+              <small>双击即开，无兼容性警告，支持浏览器打印</small>
+            </span>
+          </button>
         </div>
       </div>
       <template #footer>
@@ -467,22 +555,11 @@ onMounted(() => {
 <style scoped src="../components/attendance/attendance-shared.css"></style>
 <style scoped>
 /* ═══════════════════════════════════════════════════════════════
-   Microsoft Fluent 2 Design System — Attendance Workspace
+   考勤管理工作台
+   遵循 DESIGN/DESIGN.md（Frappe Books 白底细边框、无阴影、--fui-* 语义层）
    ═══════════════════════════════════════════════════════════════ */
 
 .fui-attendance-workspace {
-
-
-
-
-
-
-
-
-  /* Clean feather-light elevation */
-
-
-
   flex: 1;
   min-height: 0;
   display: flex;
@@ -496,19 +573,15 @@ onMounted(() => {
   -webkit-font-smoothing: antialiased;
 }
 
-
-/* ── 1. 顶部通栏标题栏 (对齐 CustomerView / SupplierView / GoodsView 的 .page-bar) ── */
-/* 通栏：抵消 workspace 的左右内边距，横贯整个右侧内容区，不做成卡片。
-   本页内容区自身滚动，故标题栏吸顶。 */
+/* ── 1. 顶部操作栏（吸顶，无底部分隔线，与画布自然衔接） ── */
 .page-bar {
-  min-height: 52px;
+  min-height: 44px;
   position: sticky;
   top: 0;
-  z-index: 5;
-  margin: 0 -20px;
-  padding: 0 20px;
-  background: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
+  z-index: 6;
+  margin: 0 -20px -4px;
+  padding: 12px 20px 4px;
+  background: var(--fui-page-bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -516,199 +589,207 @@ onMounted(() => {
   flex: 0 0 auto;
 }
 
-.page-heading {
+.page-bar-left {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
+  align-items: center;
+  gap: 12px;
   min-width: 0;
 }
 
-.page-heading h1 {
-  margin: 0;
-  font-size: var(--fui-fs-lg);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  line-height: 1.25;
-  letter-spacing: -0.2px;
-  white-space: nowrap;
+/* 一体式月份切换器：< 上月 | 年-月 | 下月 > */
+.month-switcher {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  overflow: hidden;
 }
 
-.heading-desc {
-  margin: 0;
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
-  line-height: 1.2;
-  white-space: nowrap;
+.month-switcher:focus-within {
+  border-color: var(--fui-stroke-focus-1);
 }
 
-/* 子元素纵向拉伸：月份框不写死高度，跟同一行 PrimeVue 按钮一样高 */
-.fui-header-actions {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
+.month-step-btn {
+  width: 28px;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--fui-text-2);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.month-step-btn:hover {
+  background: var(--fui-neutral-hover);
+  color: var(--fui-brand);
+}
+
+.month-step-btn:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: -1px;
 }
 
 .fui-month-picker-wrap {
   position: relative;
   display: inline-flex;
-  align-items: stretch;
+  align-items: center;
+  height: 100%;
+  border-left: 1px solid var(--fui-stroke-2);
+  border-right: 1px solid var(--fui-stroke-2);
 }
 
 .fui-month-icon {
   position: absolute;
   top: 50%;
-  left: 10px;
+  left: 8px;
   transform: translateY(-50%);
   color: var(--fui-text-3);
   pointer-events: none;
 }
 
 .fui-month-input {
-  height: auto;
-  box-sizing: border-box;
-  padding: 0 10px 0 32px;
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1);
+  height: 100%;
+  padding: 0 8px 0 24px;
+  border: none;
+  background: transparent;
   color: var(--fui-text-1);
-  font-family: var(--fui-font-base);
-  font-size: var(--fui-fs-sm);
+  font-size: var(--fui-fs-base);
+  font-weight: 500;
   outline: none;
-  transition: border-color 0.12s ease;
+  cursor: pointer;
 }
 
-.fui-month-input:hover {
-  border-color: var(--fui-text-3);
-}
-
-.fui-month-input:focus {
-  border-color: var(--fui-brand);
-  box-shadow: 0 0 0 1px var(--fui-brand);
-}
-
-/* ── 2. Legend ── */
-.fui-attendance-legend {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-shrink: 0;
-  flex-wrap: nowrap;
-  padding: 8px 12px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
-  overflow-x: auto;
-}
-
-.legend-items {
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.legend-pill {
-  width: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 10px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-circular);
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-2);
-  font-size: var(--fui-fs-sm);
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  flex-shrink: 0;
-  box-sizing: border-box;
-}
-
-.legend-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  display: inline-block;
-}
-
-.legend-text {
-  display: inline-block;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.legend-pill.full {
-  width: auto;
-  border-color: var(--fui-success-stroke);
-  background: var(--fui-success-bg);
-  color: var(--fui-success-fg);
-}
-.legend-pill.full .legend-dot {
-  background: var(--fui-success-fg);
-}
-
-.legend-pill.half {
-  border-color: var(--fui-warning-stroke);
-  background: var(--fui-warning-bg);
-  color: var(--fui-warning-fg);
-}
-.legend-pill.half .legend-dot {
-  background: var(--fui-warning-fg);
-}
-
-.legend-pill.rest {
-  border-color: var(--fui-stroke-1);
-  background: var(--fui-neutral-bg-4);
-  color: var(--fui-text-3);
-}
-.legend-pill.rest .legend-dot {
-  background: var(--fui-text-3);
-}
-
-.legend-pill.payday {
-  border-color: var(--fui-brand-border);
-  background: var(--fui-brand-subtle);
+.month-today-btn {
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
   color: var(--fui-brand);
-}
-.legend-pill.payday .legend-dot {
-  background: var(--fui-brand);
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease;
 }
 
-.legend-stats {
+.month-today-btn:hover {
+  background: var(--fui-brand-subtle);
+}
+
+.fui-header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
-  margin-left: auto;
 }
 
-.legend-count {
-  color: var(--fui-text-3);
-  font-family: var(--fui-font-number);
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-/* ── 3. Attendance Sheet Table ── */
+/* ── 2. 考勤表主卡片（无阴影，内嵌同形图例头） ── */
 .fui-attendance-sheet-card {
   overflow: hidden;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
-  box-shadow: var(--fui-shadow-card);
 }
 
 .fui-attendance-sheet-card.loading {
   opacity: 0.65;
+}
+
+.sheet-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  background: var(--fui-card-head-bg);
+  flex-wrap: wrap;
+}
+
+.legend-items {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* 图例色块与表格内小方块 1:1 同形 */
+.legend-swatch {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--fui-radius-md);
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+  line-height: 1;
+  flex: none;
+}
+
+.legend-swatch.full {
+  background: var(--fui-success-bg);
+  border-color: var(--fui-success-stroke);
+  color: var(--fui-success-fg);
+}
+
+.legend-swatch.half {
+  background: var(--fui-warning-bg);
+  border-color: var(--fui-warning-stroke);
+  color: var(--fui-warning-fg);
+}
+
+.legend-swatch.rest {
+  background: var(--fui-neutral-bg-3);
+  border-color: var(--fui-stroke-1);
+  color: var(--fui-text-3);
+}
+
+.legend-swatch.payday {
+  background: var(--fui-brand-subtle);
+  border-color: var(--fui-brand-border);
+  color: var(--fui-brand);
+}
+
+.legend-swatch.today {
+  background: var(--fui-brand);
+  border-color: var(--fui-brand);
+  color: var(--fui-on-brand);
+}
+
+.legend-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--fui-stroke-2);
+}
+
+.legend-count {
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-sm);
+  white-space: nowrap;
+}
+
+.legend-count strong {
+  color: var(--fui-text-1);
+  font-weight: 600;
 }
 
 .fui-sheet-scroll-wrap {
@@ -717,8 +798,8 @@ onMounted(() => {
 }
 
 .fui-attendance-table {
-  width: max-content;
-  min-width: 100%;
+  width: 100%;
+  min-width: 1220px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: var(--fui-fs-base);
@@ -735,33 +816,52 @@ onMounted(() => {
   box-sizing: border-box;
 }
 
+.fui-attendance-table th:last-child,
+.fui-attendance-table td:last-child {
+  border-right: none;
+}
+
+.fui-attendance-table tbody tr:last-child th,
+.fui-attendance-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
 .fui-attendance-table thead th {
   position: sticky;
   top: 0;
   z-index: 3;
-  height: 38px;
+  height: 44px;
   background: var(--fui-table-header-bg);
-  color: var(--fui-text-2);
+  color: var(--fui-text-3);
   font-size: var(--fui-fs-sm);
-  font-weight: 600;
+  font-weight: 500;
+  border-bottom-color: var(--fui-stroke-2);
 }
 
-.employee-col {
+.fui-attendance-table .employee-col {
   position: sticky;
   left: 0;
   z-index: 4;
-  width: 140px;
-  min-width: 140px;
-  max-width: 140px;
+  width: 136px;
+  min-width: 136px;
   background: var(--fui-neutral-bg-1);
-  text-align: left !important;
-  box-shadow: 1px 0 0 var(--fui-stroke-2);
+  text-align: left;
+  border-right-color: var(--fui-stroke-2);
 }
 
-thead .employee-col {
+.fui-attendance-table thead .employee-col {
   z-index: 5;
   background: var(--fui-table-header-bg);
-  padding-left: 12px;
+  padding-left: 16px;
+}
+
+.attendance-row:hover td {
+  background-color: var(--fui-neutral-hover);
+}
+
+/* 左侧吸顶姓名列必须保持不透明底色，防止横向滚动时下方日期格透出来 */
+.attendance-row:hover .employee-col {
+  background-color: var(--fui-neutral-bg-2);
 }
 
 .employee-name-btn {
@@ -769,19 +869,18 @@ thead .employee-col {
   height: 42px;
   display: flex;
   align-items: center;
-  gap: 8px;
   border: 0;
-  padding: 0 10px;
+  padding: 0 12px 0 16px;
   background: transparent;
   text-align: left;
   cursor: pointer;
   font-family: inherit;
-  transition: background-color 0.12s ease;
-  box-sizing: border-box;
+  transition: color 0.12s ease;
 }
 
-.employee-name-btn:hover {
-  background: var(--fui-neutral-hover);
+.employee-name-btn:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: -1px;
 }
 
 .employee-name {
@@ -793,44 +892,62 @@ thead .employee-col {
   white-space: nowrap;
 }
 
+.employee-name-btn:hover .employee-name {
+  color: var(--fui-brand);
+}
+
+/* 日期列头：上行星期 + 下行日期 */
 .day-head {
-  width: 32px;
-  min-width: 32px;
-  max-width: 32px;
-  height: 38px;
-  padding: 0;
+  min-width: 30px;
+  padding: 4px 0;
+}
+
+.day-week {
+  display: block;
+  font-size: var(--fui-fs-xs);
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--fui-text-disabled);
+  margin-bottom: 2px;
 }
 
 .day-num {
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--fui-radius-sm);
+  width: 20px;
+  height: 20px;
+  border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
-  margin: 0 auto;
+  color: var(--fui-text-2);
 }
 
 .day-head.weekend {
-  background: var(--fui-neutral-bg-3);
+  background: var(--fui-neutral-bg-2);
+}
+
+.day-head.weekend .day-week {
+  color: var(--fui-text-3);
 }
 
 .day-head.payday .day-num {
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
+}
+
+.day-head.today .day-week {
+  color: var(--fui-brand);
   font-weight: 600;
 }
 
+.day-head.today .day-num {
+  background: var(--fui-brand);
+  color: var(--fui-on-brand);
+}
+
 .day-cell {
-  width: 32px;
-  min-width: 32px;
-  max-width: 32px;
-  height: 40px;
-  padding: 0;
-  text-align: center;
-  vertical-align: middle;
+  height: 42px;
 }
 
 .day-cell.weekend {
@@ -841,9 +958,13 @@ thead .employee-col {
   background: color-mix(in srgb, var(--fui-brand) 4%, transparent);
 }
 
+.day-cell.today {
+  background: color-mix(in srgb, var(--fui-brand) 6%, transparent);
+}
+
 .status-cell {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -854,13 +975,17 @@ thead .employee-col {
   cursor: pointer;
   line-height: 1;
   vertical-align: middle;
-  box-sizing: border-box;
-  transition: all 0.12s ease;
+  transition: transform 0.1s ease, border-color 0.12s ease, background-color 0.12s ease;
 }
 
 .status-cell:hover:not(:disabled) {
   transform: scale(1.08);
-  box-shadow: var(--fui-shadow-subtle);
+  border-color: var(--fui-brand);
+}
+
+.status-cell:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: 1px;
 }
 
 .status-cell.saving {
@@ -868,7 +993,7 @@ thead .employee-col {
 }
 
 .status-cell.future {
-  background: var(--fui-neutral-bg-2);
+  background: transparent;
   border-color: var(--fui-stroke-subtle);
   cursor: default;
 }
@@ -886,7 +1011,7 @@ thead .employee-col {
 }
 
 .status-cell.rest {
-  background: var(--fui-neutral-bg-4);
+  background: var(--fui-neutral-bg-3);
   border-color: var(--fui-stroke-1);
   color: var(--fui-text-3);
 }
@@ -895,69 +1020,79 @@ thead .employee-col {
   stroke-width: 2.5;
 }
 
-.status-half-symbol {
+.status-symbol {
   font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
-  display: inline-block;
 }
 
+.status-symbol.is-rest {
+  font-weight: 500;
+}
+
+/* 月度汇总三列：左侧加强分隔线，区分日历区与汇总区 */
 .sum-col {
   width: 44px;
   min-width: 44px;
-  max-width: 44px;
   background: var(--fui-neutral-bg-2);
   color: var(--fui-text-2);
   font-size: var(--fui-fs-sm);
   font-weight: 600;
 }
 
+.sum-col.is-first-sum {
+  border-left: 1px solid var(--fui-stroke-2);
+}
+
 .sum-full { color: var(--fui-success-fg); }
 .sum-half { color: var(--fui-warning-fg); }
 .sum-rest { color: var(--fui-text-3); }
 
+/* 操作列：纯图标无边框按钮，与全站列表统一 */
 .action-col {
-  width: 72px;
-  min-width: 72px;
-  max-width: 72px;
+  width: 68px;
+  min-width: 68px;
   background: var(--fui-neutral-bg-1);
 }
 
 .row-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-}
-
-.row-action-btn {
-  width: 24px;
-  height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--fui-stroke-1);
-  border-radius: var(--fui-radius-sm);
-  background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-2);
+  gap: 2px;
+}
+
+.row-action-btn {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-3);
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .row-action-btn:hover {
-  border-color: var(--fui-brand);
   color: var(--fui-brand);
-  background: var(--fui-brand-subtle);
+  background: var(--fui-neutral-bg-3);
 }
 
 .row-action-btn.danger:hover {
-  border-color: var(--fui-danger-fg);
   color: var(--fui-danger-fg);
   background: var(--fui-danger-bg);
 }
 
+.row-action-btn:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: -1px;
+}
+
 .empty-cell {
-  height: 140px;
+  height: 180px;
   padding: 20px;
 }
 
@@ -966,22 +1101,24 @@ thead .employee-col {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   color: var(--fui-text-3);
   font-size: var(--fui-fs-base);
 }
 
-.export-dialog-content {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 4px 0 10px;
+.empty-wrap strong {
+  color: var(--fui-text-1);
+  font-size: var(--fui-fs-md);
+  font-weight: 600;
 }
 
-.export-guide-p {
-  margin: 0;
-  font-size: var(--fui-fs-base);
-  color: var(--fui-text-2);
+.empty-icon {
+  opacity: 0.4;
+}
+
+/* 导出格式弹窗 */
+.export-dialog-content {
+  padding: 4px 0 8px;
 }
 
 .export-format-list {
@@ -991,15 +1128,18 @@ thead .employee-col {
 }
 
 .format-card {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 12px;
-  border: 1px solid var(--fui-stroke-1);
+  padding: 12px;
+  border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1);
+  text-align: left;
+  font-family: inherit;
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
 }
 
 .format-card:hover {
@@ -1007,38 +1147,46 @@ thead .employee-col {
   background: var(--fui-brand-subtle);
 }
 
+.format-card:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: -1px;
+}
+
 .format-icon {
   color: var(--fui-brand);
   flex-shrink: 0;
 }
 
-.format-card strong {
-  display: block;
+.format-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.format-copy strong {
   font-size: var(--fui-fs-base);
+  font-weight: 600;
   color: var(--fui-text-1);
 }
 
-.format-card small {
-  display: block;
-  margin-top: 2px;
+.format-copy small {
   font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }
 
-/* ── Responsive ── */
+/* ── 响应式 ── */
 @media (max-width: 820px) {
   .fui-attendance-workspace {
-    padding: 0 10px 20px;
+    padding: 0 12px 20px;
   }
   .page-bar {
-    margin: 0 -10px;
-    padding: 8px 10px;
+    margin: 0 -12px;
+    padding: 8px 12px;
     flex-direction: column;
     align-items: stretch;
+    gap: 8px;
   }
-  .heading-desc {
-    white-space: normal;
-  }
+  .page-bar-left,
   .fui-header-actions {
     flex-wrap: wrap;
   }
