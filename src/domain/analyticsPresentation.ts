@@ -168,7 +168,8 @@ export function classifyAbc(goods: GoodsSalesRow[]) {
 /* ── 格式 ── */
 
 export function yuan(cents: number): string {
-  return `¥${Math.round(cents / 100).toLocaleString('zh-CN')}`
+  const rounded = Math.round(cents / 100)
+  return `${rounded < 0 ? '−' : ''}¥${Math.abs(rounded).toLocaleString('zh-CN')}`
 }
 
 /** 坐标轴用：不带 ¥，整元带千分位。金额一律写全，不折成「万」（用户要求） */

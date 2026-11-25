@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>进货管理工作台 · 方案 A 六候选缩略图总览</title>
+<style>
+:root {
+  --bg: #F4F5F7;
+  --surface: #FFFFFF;
+  --subtle: #F8FAFC;
+  --border: #E2E8F0;
+  --ink-1: #18181B;
+  --ink-2: #3F3F46;
+  --ink-3: #52525B;
+  --brand: #0F6CBD;
+  --brand-soft: #EBF3FC;
+  --brand-border: #B4D6FA;
+  --green: #107C10;
+  --warn: #B45309;
+  --danger: #DC2626;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; padding: 24px 28px 40px;
+  background: var(--bg); color: var(--ink-1);
+  font-family: "HarmonyOS Sans SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font-size: 14px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.head { max-width: 1480px; margin: 0 auto 20px; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.head h1 { margin: 0; font-size: 18px; font-weight: 600; }
+.head p { margin: 4px 0 0; font-size: 13px; color: var(--ink-3); }
+.grid {
+  max-width: 1480px; margin: 0 auto;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px;
+}
+.thumb-card {
+  display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  overflow: hidden; text-decoration: none; color: inherit;
+  transition: border-color .15s ease, transform .15s ease;
+}
+a.thumb-card:hover { border-color: var(--brand); transform: translateY(-1px); }
+.thumb-card.is-backup { opacity: .92; }
+.stage {
+  height: 256px; padding: 12px; background: #EEF1F5; border-bottom: 1px solid var(--border);
+  display: flex; flex-direction: column;
+}
+.mini-app {
+  flex: 1; background: #FFFFFF; border: 1px solid #D8DEE6; border-radius: 6px;
+  display: flex; flex-direction: column; overflow: hidden;
+  font-size: 10px;
+}
+.mini-topbar {
+  height: 18px; padding: 0 8px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0;
+  display: flex; align-items: center; justify-content: space-between; color: #52525B; font-weight: 600;
+}
+.mini-stats {
+  padding: 5px 8px; border-bottom: 1px solid #E2E8F0;
+  display: flex; align-items: center; gap: 8px; background: #FFFFFF;
+}
+.mini-stat { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+.mini-stat span { color: #64748B; }
+.mini-stat strong { color: #18181B; font-variant-numeric: tabular-nums; }
+.mini-stat strong.w { color: #B45309; }
+.mini-stat strong.d { color: #DC2626; }
+.mini-btn { margin-left: auto; padding: 2px 6px; border-radius: 3px; background: var(--brand); color: #FFF; font-weight: 600; }
+.mini-tabs {
+  height: 18px; padding: 0 8px; border-bottom: 1px solid #E2E8F0;
+  display: flex; align-items: center; gap: 10px; background: #FFFFFF;
+}
+.mini-tab { color: #64748B; height: 100%; display: inline-flex; align-items: center; border-bottom: 2px solid transparent; }
+.mini-tab.on { color: #18181B; font-weight: 600; border-bottom-color: var(--brand); }
+.mini-filter { height: 18px; padding: 0 8px; display: flex; align-items: center; gap: 4px; background: #FFFFFF; border-bottom: 1px solid #F1F5F9; }
+.mini-pill { padding: 1px 5px; border-radius: 3px; background: #F1F5F9; color: #52525B; }
+.mini-table { flex: 1; padding: 4px 8px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.mini-row { display: grid; grid-template-columns: 44px 54px 1fr 34px 44px 36px; gap: 4px; align-items: center; padding: 2px 0; border-bottom: 1px solid #F1F5F9; color: #3F3F46; }
+.mini-row.hd { color: #64748B; font-weight: 600; border-bottom-color: #E2E8F0; }
+.mini-tag { padding: 0 4px; border-radius: 99px; background: #FEFCE8; color: #B45309; text-align: center; }
+.mini-tag.ok { background: #F0FDF4; color: #107C10; }
+
+/* 各方向底坞特征 */
+.dock-a {
+  margin: 0 6px 6px; padding: 5px 6px; border: 1px solid #CBD5E1; border-radius: 5px;
+  background: #FFFFFF; box-shadow: 0 -2px 6px rgba(15, 23, 42, .05);
+}
+.dock-a-top { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; color: var(--brand); font-weight: 600; }
+.dock-a-chip { padding: 0 4px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-weight: 500; }
+.dock-a-inputs { display: grid; grid-template-columns: repeat(7, 1fr) 36px; gap: 3px; }
+.mini-inp { height: 15px; border: 1px solid #CBD5E1; border-radius: 3px; background: #FFFFFF; padding: 0 3px; line-height: 13px; color: #64748B; overflow: hidden; white-space: nowrap; }
+.mini-inp.focus { border-color: var(--brand); color: #18181B; font-weight: 600; }
+.mini-save { height: 15px; border-radius: 3px; background: var(--brand); color: #FFF; text-align: center; line-height: 15px; font-weight: 600; }
+
+.dock-b {
+  border-top: 2px solid var(--brand); background: #F4F6F9; padding: 6px 18px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.dock-b-r1 { display: grid; grid-template-columns: 1.3fr .6fr .6fr .7fr 1.2fr 42px; gap: 4px; }
+.dock-b-r2 { display: grid; grid-template-columns: .9fr .7fr 1.4fr 1.2fr 42px; gap: 4px; }
+.mini-ghost { height: 15px; border: 1px solid #CBD5E1; border-radius: 3px; background: #FFF; color: #3F3F46; text-align: center; line-height: 13px; }
+
+.dock-c-wrap { padding: 0 18px 7px; display: flex; flex-direction: column; gap: 3px; }
+.dock-c-match { align-self: flex-start; padding: 1px 6px; border-radius: 4px; background: var(--brand-soft); border: 1px solid var(--brand-border); color: var(--brand); font-weight: 600; }
+.dock-c {
+  padding: 5px 7px; border: 1px solid #CBD5E1; border-radius: 7px; background: #FFFFFF;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, .08);
+  display: grid; grid-template-columns: 1.3fr .6fr .6fr 1.2fr 46px 40px; gap: 4px; align-items: center;
+}
+
+.dock-d {
+  height: 24px; padding: 0 8px; border-top: 1px solid #CBD5E1; background: #F8FAFC;
+  display: flex; align-items: center; justify-content: space-between; color: #3F3F46;
+}
+.dock-e {
+  margin: 0 6px 6px; border: 1px solid #CBD5E1; border-radius: 5px; background: #FFF;
+  display: grid; grid-template-columns: 1.8fr 1fr; overflow: hidden;
+}
+.dock-e-l { padding: 5px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.dock-e-r { padding: 5px 6px; background: #F8FAFC; border-left: 1px solid #E2E8F0; display: flex; flex-direction: column; justify-content: space-between; }
+.dock-f {
+  border-top: 1.5px solid var(--brand); background: #F5F9FF; padding: 4px 8px;
+  display: grid; grid-template-columns: 44px 54px 1fr 34px 44px 36px; gap: 4px; align-items: center;
+}
+
+.meta { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; }
+.meta-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.meta h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink-1); }
+.badge {
+  padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.badge.full { background: var(--brand-soft); color: var(--brand); }
+.badge.alt { background: #F1F5F9; color: #52525B; }
+.meta p { margin: 0; font-size: 13px; color: var(--ink-2); }
+.meta .from { font-size: 12px; color: var(--ink-3); }
+@media (max-width: 1120px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 740px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header class="head">
+  <div>
+    <h1>进货管理工作台（方案 A：统计条 + 底部固定录入坞）六候选缩略图</h1>
+    <p>前三张为完整可交互 HTML（点击卡片可直接进入），后三张为结构备选，看中任一张可展开做完整版。</p>
+  </div>
+</header>
+
+<section class="grid">
+  <!-- 1 -->
+  <a class="thumb-card" href="dir-1.html">
+    <div class="stage">
+      <div class="mini-app">
+        <div class="mini-topbar"><span>渝北标准仓</span><span>进货管理</span></div>
+        <div class="mini-stats">
+          <span class="mini-stat"><span>本月进货</span><strong>¥128,450</strong></span>
+          <span class="mini-stat"><span>未付</span><strong class="w">¥34,200</strong></span>
+          <span class="mini-stat"><span>待退</span><strong class="d">¥2,860</strong></span>
+          <span class="mini-btn">新建采购单</span>
+        </div>
+        <div class="mini-tabs"><span class="mini-tab on">调货记录</span><span class="mini-tab">采购单</span></div>
+        <div class="mini-filter"><span class="mini-pill">全部</span><span class="mini-pill">待审核</span><span class="mini-pill">待付款</span><span class="mini-pill">供货商</span></div>
+        <div class="mini-table">
+          <div class="mini-row hd"><span>日期</span><span>编号</span><span>供货商</span><span>数量</span><span>小计</span><span>状态</span></div>
+          <div class="mini-row"><span>11-25</span><strong>YM6001</strong><span>宏宇陶瓷仓</span><span>40</span><span>¥1,920</span><span class="mini-tag">待付</span></div>
+          <div class="mini-row"><span>11-25</span><strong>LT8012</strong><span>金舵建材</span><span>30</span><span>¥1,650</span><span class="mini-tag ok">已付</span></div>
+          <div class="mini-row"><span>11-24</span><strong>MD75150</strong><span>冠珠华南仓</span><span>20</span><span>¥2,240</span><span class="mini-tag">待付</span></div>
+        </div>
+        <div class="dock-a">
+          <div class="dock-a-top"><span>新增进货记录</span><span class="dock-a-chip">宏宇陶瓷仓</span><span class="dock-a-chip">600×1200</span><span class="dock-a-chip">20 箱</span></div>
+          <div class="dock-a-inputs">
+            <div class="mini-inp">11-25</div><div class="mini-inp focus">YM6001</div><div class="mini-inp">A1</div>
+            <div class="mini-inp">40</div><div class="mini-inp">48.00</div><div class="mini-inp">¥1,920</div>
+            <div class="mini-inp">城东3号楼</div><div class="mini-save">F1</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="meta">
+      <div class="meta-top"><h2>方向 A：原生无缝底坞</h2><span class="badge full">完整可交互</span></div>
+      <p>完全沿用 SalesOrderView 双层统计顶栏与 8 列单行录入结构，把录入卡沉底并改为向上弹出下拉。</p>
+      <div class="from">改造成本最低，保留现有横排键盘流肌肉记忆。</div>
+    </div>
+  </a>
+
+  <!-- 2 -->
+  <a class="thumb-card" href="dir-2.html">
+    <div class="stage">
+      <div class="mini-app">
+        <div class="mini-stats" style="background:#F8FAFC">
+          <span class="mini-pill" style="background:#18181B;color:#FFF;font-weight:600">调货记录</span>
+          <span class="mini-pill">采购单</span>
+          <span class="mini-stat"><span>进货</span><strong>¥128,450</strong></span>
+          <span class="mini-stat"><span>未付</span><strong class="w">¥34,200</strong></span>
+          <span class="mini-btn">新建采购单</span>
+        </div>
+        <div class="mini-filter"><span class="mini-pill">全部</span><span class="mini-pill">待审核</span><span class="mini-pill">日期</span><span class="mini-pill">供货商</span></div>
+        <div class="mini-table">
+          <div class="mini-row hd"><span>日期</span><span>编号</span><span>供货商</span><span>数量</span><span>小计</span><span>状态</span></div>
+          <div class="mini-row"><span>11-25</span><strong>YM6001</strong><span>宏宇陶瓷仓</span><span>40</span><span>¥1,920</span><span class="mini-tag">待付</span></div>
+          <div class="mini-row"><span>11-25</span><strong>LT8012</strong><span>金舵建材</span><span>30</span><span>¥1,650</span><span class="mini-tag ok">已付</span></div>
+          <div class="mini-row"><span>11-24</span><strong>MD75150</strong><span>冠珠华南仓</span><span>20</span><span>¥2,240</span><span class="mini-tag">待付</span></div>
+          <div class="mini-row"><span>11-24</span><strong>QC3006</strong><span>顺辉瓷砖</span><span>-12</span><span>-¥216</span><span class="mini-tag">待退</span></div>
+        </div>
+        <div class="dock-b">
+          <div class="dock-b-r1">
+            <div class="mini-inp focus">YM6001</div><div class="mini-inp">40 片</div><div class="mini-inp">48.00</div><div class="mini-inp">¥1,920</div>
+            <div class="mini-inp" style="background:#EBF3FC;border-color:#B4D6FA;color:#0F6CBD">宏宇 600×1200</div><div class="mini-save">保存</div>
+          </div>
+          <div class="dock-b-r2">
+            <div class="mini-inp">2026-11-25</div><div class="mini-inp">色号 A1</div><div class="mini-inp">城东 3 号楼</div><div class="mini-inp">备注说明</div><div class="mini-ghost">清空</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="meta">
+      <div class="meta-top"><h2>方向 B：沉底交易控制台</h2><span class="badge full">完整可交互</span></div>
+      <p>单层融合顶栏释放高度；底栏通栏浅灰＋居中控宽双排（主干在上、辅助在下），消除宽屏左右摇头。</p>
+      <div class="from">纵横双省力，适合大屏高强度连录几十笔调货。</div>
+    </div>
+  </a>
+
+  <!-- 3 -->
+  <a class="thumb-card" href="dir-3.html">
+    <div class="stage">
+      <div class="mini-app" style="background:#F6F7F8">
+        <div class="mini-stats">
+          <span class="mini-stat"><span>本月进货</span><strong>¥128,450</strong></span>
+          <span class="mini-stat"><span>未付</span><strong class="w">¥34,200</strong></span>
+          <span class="mini-stat"><span>待退</span><strong class="d">¥2,860</strong></span>
+          <span class="mini-btn">新建采购单</span>
+        </div>
+        <div class="mini-tabs"><span class="mini-tab on">调货记录</span><span class="mini-tab">采购单</span></div>
+        <div class="mini-table" style="margin:6px 8px;background:#FFF;border:1px solid #E2E8F0;border-radius:5px">
+          <div class="mini-row hd"><span>日期</span><span>编号</span><span>供货商</span><span>数量</span><span>小计</span><span>状态</span></div>
+          <div class="mini-row"><span>11-25</span><strong>YM6001</strong><span>宏宇陶瓷仓</span><span>40</span><span>¥1,920</span><span class="mini-tag">待付</span></div>
+          <div class="mini-row"><span>11-25</span><strong>LT8012</strong><span>金舵建材</span><span>30</span><span>¥1,650</span><span class="mini-tag ok">已付</span></div>
+          <div class="mini-row"><span>11-24</span><strong>MD75150</strong><span>冠珠华南仓</span><span>20</span><span>¥2,240</span><span class="mini-tag">待付</span></div>
+          <div class="mini-row"><span>11-24</span><strong>QC3006</strong><span>顺辉瓷砖</span><span>-12</span><span>-¥216</span><span class="mini-tag">待退</span></div>
+        </div>
+        <div class="dock-c-wrap">
+          <span class="dock-c-match">宏宇陶瓷仓 / 600×1200 / 20 箱 / 小计 ¥1,920</span>
+          <div class="dock-c">
+            <div class="mini-inp focus">YM6001</div><div class="mini-inp">40</div><div class="mini-inp">48.00</div><div class="mini-inp">城东3号楼</div>
+            <div class="mini-ghost">+ 色号</div><div class="mini-save">F1</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="meta">
+      <div class="meta-top"><h2>方向 C：极简聚焦底条</h2><span class="badge full">完整可交互</span></div>
+      <p>默认仅留 68px 悬浮高频 5 键录入条，低频日期/色号/备注按需上滑展开，列表一屏视野最大化。</p>
+      <div class="from">支持「精简 5 栏 / 完整 8 栏」一键切换。</div>
+    </div>
+  </a>
+
+  <!-- 4 备选 -->
+  <div class="thumb-card is-backup">
+    <div class="stage">
+      <div class="mini-app">
+        <div class="mini-stats">
+          <span class="mini-stat"><span>本月进货</span><strong>¥128,450</strong></span>
+          <span class="mini-stat"><span>未付</span><strong class="w">¥34,200</strong></span>
+          <span class="mini-btn">新建采购单</span>
+        </div>
+        <div class="mini-tabs"><span class="mini-tab on">调货记录</span><span class="mini-tab">采购单</span></div>
+        <div class="mini-table">
+          <div class="mini-row hd"><span>日期</span><span>编号</span><span>供货商</span><span>数量</span><span>小计</span><span>状态</span></div>
+          <div class="mini-row"><span>11-25</span><strong>YM6001</strong><span>宏宇陶瓷仓</span><span>40</span><span>¥1,920</span><span class="mini-tag">待付</span></div>
+          <div class="mini-row"><span>11-25</span><strong>LT8012</strong><span>金舵建材</span><span>30</span><span>¥1,650</span><span class="mini-tag ok">已付</span></div>
+          <div class="mini-row"><span>11-24</span><strong>MD75150</strong><span>冠珠华南仓</span><span>20</span><span>¥2,240</span><span class="mini-tag">待付</span></div>
+          <div class="mini-row"><span>11-24</span><strong>QC3006</strong><span>顺辉瓷砖</span><span>-12</span><span>-¥216</span><span class="mini-tag">待退</span></div>
+          <div class="mini-row"><span>11-23</span><strong>NB12024</strong><span>诺贝尔仓</span><span>16</span><span>¥3,040</span><span class="mini-tag ok">已付</span></div>
+        </div>
+        <div class="dock-d">
+          <span style="color:#0F6CBD;font-weight:600">+ 展开底部调货录入坞 (F1)</span>
+          <span style="color:#64748B">本页合计 ¥7,984</span>
+        </div>
+      </div>
+    </div>
+    <div class="meta">
+      <div class="meta-top"><h2>备选 D：按需展开底边抽屉</h2><span class="badge alt">备选方向</span></div>
+      <p>默认只占底边 40px 快捷栏，查账时给表格 90% 空间；按 F1 或点击整条向上滑出录入表单。</p>
+      <div class="from">看中此方向可直接展开制作完整交互版。</div>
+    </div>
+  </div>
+
+  <!-- 5 备选 -->
+  <div class="thumb-card is-backup">
+    <div class="stage">
+      <div class="mini-app">
+        <div class="mini-stats">
+          <span class="mini-stat"><span>本月进货</span><strong>¥128,450</strong></span>
+          <span class="mini-stat"><span>未付</span><strong class="w">¥34,200</strong></span>
+          <span class="mini-btn">新建采购单</span>
+        </div>
+        <div class="mini-tabs"><span class="mini-tab on">调货记录</span><span class="mini-tab">采购单</span></div>
+        <div class="mini-table">
+          <div class="mini-row hd"><span>日期</span><span>编号</span><span>供货商</span><span>数量</span><span>小计</span><span>状态</span></div>
+          <div class="mini-row"><span>11-25</span><strong>YM6001</strong><span>宏宇陶瓷仓</span><span>40</span><span>¥1,920</span><span class="mini-tag">待付</span></div>
+          <div class="mini-row"><span>11-25</span><strong>LT8012</strong><span>金舵建材</span><span>30</span><span>¥1,650</span><span class="mini-tag ok">已付</span></div>
+        </div>
+        <div class="dock-e">
+          <div class="dock-e-l">
+            <div class="mini-inp focus">YM6001</div><div class="mini-inp">40</div><div class="mini-inp">48.00</div>
+            <div class="mini-inp">11-25</div><div class="mini-inp">A1</div><div class="mini-inp">城东3号楼</div>
+          </div>
+          <div class="dock-e-r">
+            <div style="color:#18181B;font-weight:600">宏宇陶瓷仓 600×1200</div>
+            <div style="color:#0F6CBD">20 箱 / 288 kg</div>
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong>¥1,920.00</strong><span class="mini-save" style="padding:0 6px">保存</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="meta">
+      <div class="meta-top"><h2>备选 E：底部双区对照坞</h2><span class="badge alt">备选方向</span></div>
+      <p>底坞左 65% 输入网格、右 35% 独立商品核对与箱重小计卡，适合高频率核对整箱换算的场景。</p>
+      <div class="from">看中此方向可直接展开制作完整交互版。</div>
+    </div>
+  </div>
+
+  <!-- 6 备选 -->
+  <div class="thumb-card is-backup">
+    <div class="stage">
+      <div class="mini-app">
+        <div class="mini-stats">
+          <span class="mini-stat"><span>本月进货</span><strong>¥128,450</strong></span>
+          <span class="mini-stat"><span>未付</span><strong class="w">¥34,200</strong></span>
+          <span class="mini-btn">新建采购单</span>
+        </div>
+        <div class="mini-tabs"><span class="mini-tab on">调货记录</span><span class="mini-tab">采购单</span></div>
+        <div class="mini-table">
+          <div class="mini-row hd"><span>日期</span><span>编号</span><span>供货商</span><span>数量</span><span>小计</span><span>状态</span></div>
+          <div class="mini-row"><span>11-25</span><strong>YM6001</strong><span>宏宇陶瓷仓</span><span>40</span><span>¥1,920</span><span class="mini-tag">待付</span></div>
+          <div class="mini-row"><span>11-25</span><strong>LT8012</strong><span>金舵建材</span><span>30</span><span>¥1,650</span><span class="mini-tag ok">已付</span></div>
+          <div class="mini-row"><span>11-24</span><strong>MD75150</strong><span>冠珠华南仓</span><span>20</span><span>¥2,240</span><span class="mini-tag">待付</span></div>
+          <div class="mini-row"><span>11-24</span><strong>QC3006</strong><span>顺辉瓷砖</span><span>-12</span><span>-¥216</span><span class="mini-tag">待退</span></div>
+        </div>
+        <div class="dock-f">
+          <div class="mini-inp">11-25</div><div class="mini-inp focus">输入编号</div><div class="mini-inp">自动带出供货商</div>
+          <div class="mini-inp">数量</div><div class="mini-inp">单价</div><div class="mini-save">保存</div>
+        </div>
+      </div>
+    </div>
+    <div class="meta">
+      <div class="meta-top"><h2>备选 F：表尾吸底行内录入</h2><span class="badge alt">备选方向</span></div>
+      <p>取消独立表单面板，直接在表格最末行吸底与各列一一对齐录单，风格接近每日流水表。</p>
+      <div class="from">看中此方向可直接展开制作完整交互版。</div>
+    </div>
+  </div>
+</section>
+</body>
+</html>

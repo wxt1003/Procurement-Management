@@ -1559,7 +1559,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   <!-- 按内容定宽（单元格左右各留 12px），只有最后的「备注」不定宽、吸收剩余宽度：
                        编号 144 ≈ 14 个字符（13px 粗体约 8.5px/字），更长的省略、悬停看全；规格 / 品牌 180（现有规格最长约 11 个字）；库位 96（多库位截断悬停看全）；
                        出库量 104 = 4 位数 + 单位 + 换算图标；单价 100 =「¥9,999.00」；金额 110 =「¥99,999.00」 -->
-                  <col style="width: 40px"><col style="width: 144px"><col style="width: 180px"><col style="width: 64px"><col style="width: 96px">
+                  <col style="width: 40px"><col style="width: 144px"><col style="width: 180px"><col style="width: 84px"><col style="width: 96px">
                   <col style="width: 104px"><col style="width: 100px"><col style="width: 110px"><col>
                 </colgroup>
                 <thead>
@@ -1570,7 +1570,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     <td class="num muted">{{ index + 1 }}</td>
                     <td class="strong tnum ellipsis" :title="item.code">{{ item.code }}</td>
                     <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
-                    <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
+                    <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }" :title="colorLabel(item.colorCode)">{{ colorLabel(item.colorCode) }}</span></td>
                     <td class="sd-loc-cell" :title="item.pickedLocation || item.location || item.locationSummary || undefined">
                       <span v-if="item.pickedLocation || item.location || item.locationSummary" class="sd-loc">{{ item.pickedLocation || item.location || item.locationSummary }}</span>
                       <span v-else class="sd-loc-none">未记库位</span>
@@ -1599,7 +1599,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <div class="sd-table-scroll sd-rows-scroll"><table class="sd-table">
                 <colgroup>
                   <!-- 同出库单：按内容定宽，最后的「备注」吸收剩余宽度。退款 120 =「−¥99,999.00」 -->
-                  <col style="width: 36px"><col style="width: 40px"><col style="width: 144px"><col style="width: 180px"><col style="width: 64px">
+                  <col style="width: 36px"><col style="width: 40px"><col style="width: 144px"><col style="width: 180px"><col style="width: 84px">
                   <col style="width: 104px"><col style="width: 100px"><col style="width: 120px"><col>
                 </colgroup>
                 <thead>
@@ -1616,7 +1616,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                       <td class="num muted">{{ index + 1 }}</td>
                       <td class="strong tnum ellipsis" :title="item.code">{{ item.code }}</td>
                       <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
-                      <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
+                      <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }" :title="colorLabel(item.colorCode)">{{ colorLabel(item.colorCode) }}</span></td>
                       <td class="num is-back">
                         +{{ item.qty }} <span class="muted">{{ item.unit }}</span>
                         <FluentIcon
@@ -1655,7 +1655,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <div class="sd-table-scroll sd-rows-scroll"><table class="sd-table">
                 <colgroup>
                   <!-- 同出库单：按内容定宽，最后的「备注」吸收剩余宽度 -->
-                  <col style="width: 40px"><col style="width: 144px"><col style="width: 180px"><col style="width: 64px">
+                  <col style="width: 40px"><col style="width: 144px"><col style="width: 180px"><col style="width: 84px">
                   <col style="width: 104px"><col style="width: 100px"><col style="width: 110px"><col>
                 </colgroup>
                 <thead>
@@ -1666,7 +1666,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                     <td class="num muted">{{ index + 1 }}</td>
                     <td class="strong tnum ellipsis" :title="item.code">{{ item.code }}</td>
                     <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
-                    <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span></td>
+                    <td><span class="sd-batch" :class="{ 'is-df': item.colorCode === 'DF' }" :title="colorLabel(item.colorCode)">{{ colorLabel(item.colorCode) }}</span></td>
                     <td class="num" :class="{ 'is-back': !reversesReturn }">
                       {{ reversesReturn ? '−' : '+' }}{{ item.qty }} <span class="muted">{{ item.unit }}</span>
                       <FluentIcon

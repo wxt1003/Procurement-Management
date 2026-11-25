@@ -384,7 +384,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         <div class="sk-actions">
           <Button size="small" severity="secondary" outlined @click="trackVisible = true">
             <FluentIcon name="clipboard-list" :size="14" />
-            <span>调货开单追踪</span>
+            <span>调货追踪助手</span>
           </Button>
           <SplitButton
             size="small" :model="createMenuItems"

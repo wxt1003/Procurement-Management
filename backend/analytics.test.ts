@@ -174,13 +174,16 @@ try {
   assert.equal(overview.topGoods[0].code, 'YM6001')
   assert.ok(overview.topGoods.some(row => row.code === '18579'), 'lk361 的编号也进排行')
 
-  /* ── 5. 客户只看停用日之后；沉睡需要累计 6 单 ── */
+  /* ── 5. 客户只看停用日之后；沉睡需要累计 6 单；带地址与毛利润 ── */
   const sales = getAnalyticsSales(database, { from: shift(today, -6), to: today }, warehouseId)
   assert.equal(sales.customersSince, shift(legacyDay, 1))
   const row = sales.customers.find(item => item.id === company.id)
   assert.ok(row)
   assert.equal(row.type, 'COMPANY')
+  assert.deepEqual(row.addresses, ['城东 3 号楼'], '客户排行带上本期下单地址')
   assert.equal(row.orders, 1, '停用日当天的测试单不算客户单数')
+  assert.equal(row.profitCents, (40 - 4) * (5000 - 3000), '客户毛利润只算有成本的货款，不含运费')
+  assert.equal(row.marginRate, (36 * 2000) / (36 * 5000))
   assert.equal(row.sleeping, false)
 
   /* ── 6. 库存：零头不算缺货，库龄按编号取最近一次出库 ── */
@@ -229,6 +232,29 @@ try {
   assert.equal(customerNet() - beforeCustomer, 100000, '客户排行不扣定金')
   const afterYoy = getAnalyticsYoy(database, warehouseId).years[0].monthlyNetCents[thisMonth] ?? 0
   assert.equal(afterYoy - beforeYoy, 100000, '往年同期不扣定金')
+
+  /* ── 9. 客户排行：多地址按本期净销售额降序；全部缺成本时毛利润为 null ── */
+  const ledger2 = createDebtLedger(database, { customerId: company.id, address: '滨江壹号 1201' })
+  const bigOrder = createSalesOrder(database, {
+    date: today, ledgerId: ledger2.id,
+    items: [{ goodsId: tile.id, colorCode: 'A1', qty: 80, priceCents: 5000 }], // 4000 元，高于城东 3 号楼（2950 元）
+  })
+  postSalesOrder(database, bigOrder.id)
+  const noCostCust = createDebtCustomer(database, { name: '无成本测试客', type: 'RETAIL' })
+  const noCostLedger = createDebtLedger(database, { customerId: noCostCust.id, address: '西苑 5 号' })
+  const noCostOrder = createSalesOrder(database, {
+    date: today, ledgerId: noCostLedger.id,
+    items: [{ goodsId: noCost.id, colorCode: 'DF', qty: 5, priceCents: 1000 }],
+  })
+  postSalesOrder(database, noCostOrder.id)
+  const multiSales = getAnalyticsSales(database, todayOnly, warehouseId)
+  const multiCompany = multiSales.customers.find(item => item.id === company.id)
+  assert.deepEqual(multiCompany?.addresses, ['滨江壹号 1201', '城东 3 号楼'], '多地址按本期净销售额从高到低排')
+  assert.equal(multiCompany?.profitCents, (36 + 20 + 80) * 2000)
+  const noCostRow = multiSales.customers.find(item => item.id === noCostCust.id)
+  assert.deepEqual(noCostRow?.addresses, ['西苑 5 号'])
+  assert.equal(noCostRow?.profitCents, null, '全部行缺成本快照时毛利润为 null')
+  assert.equal(noCostRow?.marginRate, null)
 
   console.log('✅ analytics tests passed')
 } finally {

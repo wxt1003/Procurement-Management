@@ -1262,7 +1262,7 @@ onBeforeUnmount(() => {
                 :class="{ 'is-done': line.returnableQty <= 0, 'is-hl': i === highlight }" @click="pickCandidate(line)"
               >
                 <span class="rp-main">
-                  <span class="sd-batch" :class="{ 'is-df': line.colorCode === 'DF' }">{{ colorLabel(line.colorCode) }}</span>
+                  <span class="sd-batch" :class="{ 'is-df': line.colorCode === 'DF' }" :title="colorLabel(line.colorCode)">{{ colorLabel(line.colorCode) }}</span>
                   <span class="strong tnum">{{ line.code }}</span>
                   <span class="muted rp-spec" :title="specBrand(line)">{{ specBrand(line) }}</span>
                 </span>
@@ -1300,7 +1300,7 @@ onBeforeUnmount(() => {
                   <span class="muted">{{ option.spec }}</span>
                   <span class="entry-opt-cell muted" :title="brandSupplier(option)">{{ brandSupplier(option) }}</span>
                 </span>
-                <span><span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span></span>
+                <span class="entry-opt-cell" :title="colorLabel(option.colorCode)"><span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span></span>
                 <span class="num tnum">{{ option.availableQty }}</span>
                 <span class="entry-opt-cell" :title="option.location || undefined">
                   <span v-if="option.location" class="sd-loc">{{ option.location }}</span>
@@ -1318,9 +1318,9 @@ onBeforeUnmount(() => {
             <div ref="tableRef" class="sd-table-scroll"><table class="sd-table">
               <colgroup>
                 <!-- 按内容定宽（单元格左右各留 12px），省下的宽度都给「规格 / 品牌」（不定宽的那列），规格显示不完的悬停看全：
-                     编号 150 ≈ 11 个字符；色号 88 = 徽标 + 下拉箭头；库位 120 = 下拉框 + 「再退一处」按钮；累计已售 76 / 已退 60 / 可退 64 = 表头字数与 4 位数；
+                     编号 150 ≈ 11 个字符；色号 96（左右内边距收到 6px）= 徽标 + 下拉箭头，更长的省略、悬停看全；库位 120 = 下拉框 + 「再退一处」按钮；累计已售 76 / 已退 60 / 可退 64 = 表头字数与 4 位数；
                      本次退货 128 = 输入框 56 + 单位约 30 + 换算图标 18；单价 96 = 输入框 72（9999.00）；小计 112 =「−¥99,999.00」 -->
-                <col style="width: 40px"><col style="width: 28px"><col style="width: 150px"><col><col style="width: 88px"><col style="width: 120px">
+                <col style="width: 40px"><col style="width: 28px"><col style="width: 150px"><col><col style="width: 96px"><col style="width: 120px">
                 <col style="width: 76px"><col style="width: 60px"><col style="width: 64px"><col style="width: 128px"><col style="width: 96px">
                 <col style="width: 112px"><col style="width: 44px">
               </colgroup>
@@ -1352,7 +1352,7 @@ onBeforeUnmount(() => {
                     </span>
                   </td>
                   <td class="ellipsis" :title="specBrand(line)">{{ specBrand(line) || '—' }}</td>
-                  <td>
+                  <td class="color-cell">
                     <SalesColorSelect :color-code="line.colorCode" :load="() => loadColors(line)" @pick="pickColor(line, $event)" />
                   </td>
                   <td>
@@ -1453,7 +1453,7 @@ onBeforeUnmount(() => {
                     </span>
                   </td>
                   <td />
-                  <td><SalesColorSelect color-code="" disabled :load="async () => []" /></td>
+                  <td class="color-cell"><SalesColorSelect color-code="" disabled :load="async () => []" /></td>
                   <td colspan="8" />
                 </tr>
               </tbody>
@@ -1541,7 +1541,7 @@ onBeforeUnmount(() => {
 
 .items-section { border-top: 1px solid var(--fui-stroke-subtle); }
 .items-section .sd-sec-head { border-bottom: none; }
-/* 固定列之和为 1006px，提高最小宽度保证「规格 / 品牌」列在常见笔记本屏宽下至少保留约 174px */
+/* 固定列之和为 1014px，提高最小宽度保证「规格 / 品牌」列在常见笔记本屏宽下至少保留约 166px */
 .items-section .sd-table { min-width: 1180px; }
 .rp-pop {
   position: fixed;
@@ -1571,7 +1571,7 @@ onBeforeUnmount(() => {
 }
 .entry-pop-head, .entry-opt {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px 64px 64px 76px;
+  grid-template-columns: minmax(0, 1fr) 76px 64px 64px 76px;
   align-items: center;
   column-gap: 12px;
 }

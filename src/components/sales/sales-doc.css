@@ -317,9 +317,9 @@
 .is-warn-text { color: var(--fui-warning-fg); }
 
 .sd-batch {
-  display: inline-flex;
-  white-space: nowrap;
-  align-items: center;
+  display: inline-block;
+  max-width: 100%;
+  min-width: 0;
   height: 19px;
   padding: 0 6px;
   border: 1px solid var(--fui-brand-border);
@@ -329,6 +329,11 @@
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
+  line-height: 17px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .sd-batch.is-df { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
 .sd-loc {
@@ -410,7 +415,15 @@
   text-align: left;
   outline: none;
 }
-.sd-code-select > button { display: flex; align-items: center; overflow: hidden; white-space: nowrap; cursor: pointer; }
+.sd-code-select > button {
+  display: block;
+  line-height: 26px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sd-table td.color-cell { padding: 0 6px; }
 .sd-code-select > button:disabled { color: var(--fui-text-disabled); cursor: default; }
 .sd-code-select > input:hover,
 .sd-code-select > button:hover:not(:disabled) { border-color: var(--fui-stroke-2); }

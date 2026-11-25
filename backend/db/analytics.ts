@@ -90,10 +90,14 @@ export interface AnalyticsOverview {
 export interface CustomerSalesRow {
   id: number
   name: string
+  /** 本期下单涉及的送货地址（按本期净销售额降序；本期无单的沉睡客户按历史最近下单排序） */
+  addresses: string[]
   /** debt_customers.type：COMPANY / RETAIL / INDIVIDUAL */
   type: string
   orders: number
   netCents: number
+  /** 毛利润（整数分，不含单据费用）；没有看成本权限或本期没有带成本的明细时为 null */
+  profitCents: number | null
   marginRate: number | null
   lastDate: string
   totalOrders: number
@@ -410,29 +414,75 @@ export function customerSales(db: AppDatabase, range: DateRange, warehouseId: nu
     WHERE ${COUNTED} AND c.is_walk_in = 0${wh.sql}${sinceSql}
     GROUP BY c.id
   `).all(from, to, from, to, ...wh.params, ...sinceParams) as Array<Record<string, number | string | null>>
-  const margins = new Map<number, number>()
+  const addrRows = db.prepare(`
+    SELECT o.customer_id AS id,
+      COALESCE(NULLIF(TRIM(l.address), ''), TRIM(o.address)) AS addr,
+      COALESCE(SUM(CASE WHEN o.date BETWEEN ? AND ? THEN 1 ELSE 0 END), 0) AS in_period,
+      COALESCE(SUM(CASE WHEN o.date BETWEEN ? AND ? THEN ${SIGN} * ${SALES_CENTS} ELSE 0 END), 0) AS period_net,
+      MAX(o.date) AS last_date,
+      COUNT(*) AS total_cnt
+    FROM sales_orders o
+    JOIN debt_customers c ON c.id = o.customer_id
+    LEFT JOIN debt_ledgers l ON l.id = o.ledger_id
+    WHERE ${COUNTED} AND c.is_walk_in = 0${wh.sql}${sinceSql}
+    GROUP BY o.customer_id, addr
+  `).all(from, to, from, to, ...wh.params, ...sinceParams) as Array<{
+    id: number; addr: string; in_period: number; period_net: number; last_date: string; total_cnt: number
+  }>
+  const addrsByCustomer = new Map<number, typeof addrRows>()
+  for (const row of addrRows) {
+    if (!row.addr) continue
+    const list = addrsByCustomer.get(row.id)
+    if (list) list.push(row)
+    else addrsByCustomer.set(row.id, [row])
+  }
+  const addressesOf = (customerId: number): string[] => {
+    const list = addrsByCustomer.get(customerId)
+    if (!list?.length) return []
+    const inPeriod = list.filter(item => item.in_period > 0)
+    const pool = inPeriod.length ? inPeriod : list
+    return pool
+      .slice()
+      .sort((a, b) => (inPeriod.length ? b.period_net - a.period_net : 0)
+        || b.last_date.localeCompare(a.last_date)
+        || b.total_cnt - a.total_cnt)
+      .map(item => item.addr)
+  }
+
+  const profits = new Map<number, { profitCents: number; marginRate: number | null }>()
   if (showCost && current) {
     const lines = db.prepare(`
       SELECT o.customer_id AS id,
         SUM(CASE WHEN i.cost_amount_cents IS NULL THEN 0 ELSE ${SIGN} * (i.amount_cents - i.cost_amount_cents) END) AS profit,
-        SUM(CASE WHEN i.cost_amount_cents IS NULL THEN 0 ELSE ${SIGN} * i.amount_cents END) AS costed
+        SUM(CASE WHEN i.cost_amount_cents IS NULL THEN 0 ELSE ${SIGN} * i.amount_cents END) AS costed,
+        SUM(i.cost_amount_cents IS NOT NULL) AS costed_lines
       FROM sales_order_items i JOIN sales_orders o ON o.id = i.order_id
       WHERE ${COUNTED} AND o.date BETWEEN ? AND ?${wh.sql}
       GROUP BY o.customer_id
-    `).all(current.from, current.to, ...wh.params) as Array<{ id: number; profit: number; costed: number }>
-    for (const row of lines) if (row.costed) margins.set(row.id, row.profit / row.costed)
+    `).all(current.from, current.to, ...wh.params) as Array<{ id: number; profit: number; costed: number; costed_lines: number }>
+    for (const row of lines) {
+      if (!row.costed_lines) continue
+      profits.set(row.id, {
+        profitCents: Math.round(row.profit),
+        marginRate: row.costed ? row.profit / row.costed : null,
+      })
+    }
   }
   const sleepBefore = shiftIsoDate(todayLocal(), -SLEEP_DAYS)
   const customers: CustomerSalesRow[] = rows.map(row => {
+    const id = Number(row.id)
     const lastDate = String(row.last_date ?? '')
     const totalOrders = Number(row.total_orders ?? 0)
+    const profit = profits.get(id)
     return {
-      id: Number(row.id),
+      id,
       name: String(row.name ?? ''),
+      addresses: addressesOf(id),
       type: String(row.type ?? ''),
       orders: Number(row.orders ?? 0),
       netCents: Number(row.net ?? 0),
-      marginRate: margins.get(Number(row.id)) ?? null,
+      profitCents: profit?.profitCents ?? null,
+      marginRate: profit?.marginRate ?? null,
       lastDate,
       totalOrders,
       sleeping: totalOrders >= SLEEP_MIN_ORDERS && lastDate !== '' && lastDate < sleepBefore,

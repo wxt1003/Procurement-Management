@@ -55,9 +55,11 @@ export interface AnalyticsOverview {
 export interface CustomerSalesRow {
   id: number
   name: string
+  addresses: string[]
   type: string
   orders: number
   netCents: number
+  profitCents: number | null
   marginRate: number | null
   lastDate: string
   totalOrders: number

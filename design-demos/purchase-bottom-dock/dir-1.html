@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方向 A 原生无缝底坞 — 进货管理工作台</title>
+<style>
+/* ═══════════════════════════════════════════════════════════════════════════
+   方向 A · 原生无缝底坞（SalesOrderView 统计条 + 底部固定 8 列单行录入坞）
+   严格复用 DESIGN/DESIGN.md 与 fluent-tokens.css 语义色板；全屏锁高，
+   列表在中间内部滚动，高频录入沉到底部自然俯视区，零学习成本。
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root {
+  --fui-brand: #0F6CBD;
+  --fui-brand-hover: #115EA3;
+  --fui-brand-subtle: #EBF3FC;
+  --fui-brand-border: #B4D6FA;
+  --fui-page-bg: #FFFFFF;
+  --fui-neutral-bg-1: #FFFFFF;
+  --fui-neutral-bg-2: #F8FAFC;
+  --fui-neutral-bg-3: #F1F5F9;
+  --fui-neutral-hover: rgba(0, 0, 0, .035);
+  --fui-text-1: #18181B;
+  --fui-text-2: #3F3F46;
+  --fui-text-3: #52525B;
+  --fui-stroke-1: #CBD5E1;
+  --fui-stroke-2: #E2E8F0;
+  --fui-stroke-subtle: #F1F5F9;
+  --fui-danger-fg: #DC2626;
+  --fui-danger-bg: #FEF2F2;
+  --fui-danger-stroke: #FECACA;
+  --fui-success-fg: #107C10;
+  --fui-success-bg: #F0FDF4;
+  --fui-success-stroke: #BBF7D0;
+  --fui-warning-fg: #B45309;
+  --fui-warning-bg: #FEFCE8;
+  --fui-warning-stroke: #FDE68A;
+  --fui-info-fg: #0F6CBD;
+  --fui-info-bg: #EFF6FF;
+  --fui-info-stroke: #BFDBFE;
+  --fui-radius-sm: 2px;
+  --fui-radius-md: 4px;
+  --fui-radius-lg: 8px;
+  --fui-radius-full: 9999px;
+  --fui-shadow-flyout: 0 6px 20px rgba(15, 23, 42, .10), 0 0 1px rgba(15, 23, 42, .08);
+  --fui-shadow-dock: 0 -4px 16px rgba(15, 23, 42, .05), 0 1px 2px rgba(15, 23, 42, .04);
+  --fui-font-base: "HarmonyOS Sans SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%; overflow: hidden;
+  background: var(--fui-page-bg); color: var(--fui-text-2);
+  font-family: var(--fui-font-base); font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+.tnum { font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; }
+
+/* 模拟桌面端一屏工作区 */
+.sk-page {
+  height: 100vh; display: flex; flex-direction: column; gap: 10px;
+  padding: 0 20px 12px; overflow: hidden; background: var(--fui-page-bg);
+}
+
+/* ── 1. SalesOrderView 同款双层通栏（统计条 + 动作 / 页签） ── */
+.sk-bar {
+  margin: 0 -20px; padding: 6px 20px 0;
+  background: var(--fui-neutral-bg-1); border-bottom: 1px solid var(--fui-stroke-2);
+  display: flex; flex-direction: column; flex: 0 0 auto;
+}
+.sk-bar-row {
+  display: flex; align-items: center; gap: 16px; min-height: 44px;
+}
+.sk-chips {
+  flex: 1 1 auto; display: flex; align-items: center; gap: 12px; min-width: 0;
+  font-size: 12px; flex-wrap: wrap;
+}
+.sk-chip {
+  position: relative; display: inline-flex; align-items: baseline; gap: 5px;
+  white-space: nowrap; background: none; border: none; padding: 4px 0;
+  color: inherit;
+}
+.sk-chip + .sk-chip { margin-left: 14px; }
+.sk-chip + .sk-chip::before {
+  content: ""; position: absolute; left: -13px; top: 50%; transform: translateY(-50%);
+  width: 1px; height: 14px; background: var(--fui-stroke-1);
+}
+.sk-chip.is-link {
+  cursor: pointer; border-bottom: 1px dashed var(--fui-stroke-1); padding-bottom: 2px;
+}
+.sk-chip.is-link:hover .sk-chip-label { color: var(--fui-brand); }
+.sk-chip-label { font-size: 12px; font-weight: 500; color: var(--fui-text-3); }
+.sk-chip-value { font-size: 14px; font-weight: 600; color: var(--fui-text-1); font-variant-numeric: tabular-nums; }
+.sk-chip-value.is-warn { color: var(--fui-warning-fg); }
+.sk-chip-value.is-danger { color: var(--fui-danger-fg); }
+.sk-chip-sub { font-size: 12px; color: var(--fui-text-3); }
+
+/* 供货商 Top3 悬停卡片 */
+.rank-anchor { position: relative; }
+.rank-pop {
+  display: none; position: absolute; left: 0; top: calc(100% + 6px); z-index: 40;
+  width: 280px; padding: 10px 12px; background: var(--fui-neutral-bg-1);
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
+  box-shadow: var(--fui-shadow-flyout);
+}
+.rank-anchor:hover .rank-pop, .rank-anchor:focus-within .rank-pop { display: block; }
+.rank-pop-title { font-size: 12px; font-weight: 600; color: var(--fui-text-1); margin-bottom: 8px; }
+.rank-line { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; align-items: center; padding: 4px 0; font-size: 12px; }
+.rank-no { color: var(--fui-text-3); font-weight: 600; }
+.rank-bar { grid-column: 2 / 4; height: 4px; border-radius: 99px; background: var(--fui-neutral-bg-3); overflow: hidden; }
+.rank-bar i { display: block; height: 100%; background: var(--fui-brand); }
+
+.sk-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 30px; padding: 0 12px; border-radius: var(--fui-radius-md);
+  border: 1px solid var(--fui-stroke-1); background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1); font-size: 13px; font-weight: 500; cursor: pointer;
+  white-space: nowrap; transition: background .12s ease, border-color .12s ease;
+}
+.btn:hover { background: var(--fui-neutral-hover); }
+.btn-primary { background: var(--fui-brand); border-color: var(--fui-brand); color: #FFFFFF; }
+.btn-primary:hover { background: var(--fui-brand-hover); border-color: var(--fui-brand-hover); }
+.btn-ghost { border-color: transparent; background: transparent; color: var(--fui-text-2); height: 28px; padding: 0 8px; font-size: 12px; }
+.btn-ghost:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+
+/* 页签 */
+.page-tabs { display: flex; align-items: center; gap: 20px; }
+.page-tab {
+  position: relative; height: 34px; padding: 0 2px; border: none; background: transparent;
+  color: var(--fui-text-3); font-size: 13px; font-weight: 500; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.page-tab:hover { color: var(--fui-text-1); }
+.page-tab.is-active { color: var(--fui-text-1); font-weight: 600; }
+.page-tab.is-active::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--fui-brand);
+}
+.tab-badge {
+  padding: 0 6px; height: 18px; line-height: 18px; border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3); color: var(--fui-text-3); font-size: 12px; font-weight: 500;
+}
+.page-tab.is-active .tab-badge { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+
+/* ── 2. 过滤栏 ── */
+.filter-bar {
+  flex: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.seg {
+  display: inline-flex; padding: 2px; border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-3); border: 1px solid var(--fui-stroke-2);
+}
+.seg button {
+  height: 24px; padding: 0 10px; border: none; border-radius: 3px; background: transparent;
+  color: var(--fui-text-2); font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.seg button.is-on {
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+}
+.f-select, .f-search {
+  height: 28px; padding: 0 10px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-size: 12px; outline: none;
+}
+.f-search { margin-left: auto; width: 240px; }
+.f-search:focus, .f-select:focus { border-color: var(--fui-brand); }
+
+/* ── 3. 中间列表卡片（弹性占满剩余空间，内部滚动） ── */
+.sk-card {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1);
+}
+.sk-card-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 16px; border-bottom: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1);
+}
+.sk-card-title { font-size: 13px; font-weight: 600; color: var(--fui-text-1); display: flex; align-items: center; gap: 8px; }
+.sk-count { font-size: 12px; color: var(--fui-text-3); }
+.sk-count strong { color: var(--fui-text-1); }
+.sk-scroll { flex: 1; min-height: 0; overflow: auto; }
+.sk-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sk-table thead th {
+  position: sticky; top: 0; z-index: 2; padding: 8px 12px;
+  background: var(--fui-neutral-bg-1); border-bottom: 1px solid var(--fui-stroke-2);
+  color: var(--fui-text-3); font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap;
+}
+.sk-table tbody td {
+  padding: 8px 12px; border-bottom: 1px solid var(--fui-stroke-subtle);
+  vertical-align: middle; white-space: nowrap;
+}
+.sk-table tbody tr:hover { background: var(--fui-neutral-hover); }
+.sk-table tbody tr.is-new { animation: flashRow 1.4s ease; }
+@keyframes flashRow { 0% { background: #DCFCE7; } 100% { background: transparent; } }
+.sk-table tbody tr.is-editing-row { background: var(--fui-brand-subtle); }
+.sk-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.sk-table .ctr { text-align: center; }
+.strong { font-weight: 600; color: var(--fui-text-1); }
+.muted { color: var(--fui-text-3); }
+.is-danger { color: var(--fui-danger-fg); }
+
+.sup-tag {
+  display: inline-block; padding: 1px 5px; margin-right: 6px; border-radius: var(--fui-radius-sm);
+  background: var(--fui-neutral-bg-3); color: var(--fui-text-3); font-size: 12px;
+}
+.batch {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--fui-radius-md);
+  font-size: 12px; font-weight: 600; border: 1px solid var(--fui-brand-border);
+  background: var(--fui-brand-subtle); color: var(--fui-brand);
+}
+.batch--df { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+.pill {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px;
+  border-radius: var(--fui-radius-full); font-size: 12px; font-weight: 600;
+  border: 1px solid transparent; background: transparent;
+}
+.pill--done { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.pill--info { background: var(--fui-info-bg); color: var(--fui-info-fg); border-color: var(--fui-info-stroke); }
+.pill--pending { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.pill-btn { cursor: pointer; }
+.pill-btn:hover { filter: brightness(.96); }
+.row-act {
+  border: none; background: transparent; color: var(--fui-brand); font-size: 12px; font-weight: 500;
+  cursor: pointer; padding: 2px 6px; border-radius: var(--fui-radius-md);
+}
+.row-act:hover { background: var(--fui-brand-subtle); }
+.row-act:disabled { color: var(--fui-text-3); opacity: .5; cursor: not-allowed; background: transparent; }
+
+.sk-foot {
+  flex: none; padding: 6px 16px; border-top: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-1); display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; color: var(--fui-text-3);
+}
+.sk-foot strong { color: var(--fui-text-1); font-size: 13px; }
+
+/* ── 4. 底部固定录入坞（原生 8 列结构沉底） ── */
+.pe-dock {
+  flex: none; position: relative;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-lg);
+  background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-dock);
+  transition: border-color .15s ease;
+}
+.pe-dock.is-editing { border-color: var(--fui-brand); }
+.pe-dock.is-return { border-color: var(--fui-danger-fg); }
+
+.pe-dock-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 7px 14px; border-bottom: 1px solid var(--fui-stroke-subtle);
+  background: var(--fui-neutral-bg-2); border-radius: var(--fui-radius-lg) var(--fui-radius-lg) 0 0;
+  min-height: 36px; flex-wrap: wrap;
+}
+.pe-dock.is-editing .pe-dock-bar { background: var(--fui-info-bg); border-bottom-color: var(--fui-info-stroke); }
+.pe-dock.is-return .pe-dock-bar { background: var(--fui-danger-bg); border-bottom-color: var(--fui-danger-stroke); }
+.pe-dock.is-collapsed .pe-dock-bar { border-bottom: none; border-radius: var(--fui-radius-lg); }
+
+.pe-dock-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.pe-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--fui-text-1); white-space: nowrap; }
+.pe-title-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fui-brand); }
+.pe-dock.is-return .pe-title-dot { background: var(--fui-danger-fg); }
+
+.pe-chips { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pe-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; height: 22px;
+  border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-full);
+  background: var(--fui-brand-subtle); color: var(--fui-brand); font-size: 12px; font-weight: 500;
+}
+.pe-chip strong { color: var(--fui-text-1); font-weight: 600; }
+.pe-hint { font-size: 12px; color: var(--fui-text-3); }
+.pe-dock-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+.pe-body { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 10px; }
+.pe-dock.is-collapsed .pe-body { display: none; }
+
+.pe-grid {
+  display: grid;
+  grid-template-columns: 126px minmax(200px, 1.35fr) 82px 76px 84px 96px minmax(150px, 1.15fr) minmax(110px, 1fr) auto;
+  gap: 8px; align-items: end;
+}
+.pe-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; position: relative; }
+.pe-label { font-size: 12px; font-weight: 500; color: var(--fui-text-2); white-space: nowrap; }
+.pe-label.req::after { content: " *"; color: var(--fui-danger-fg); }
+
+.pe-input {
+  width: 100%; height: 32px; padding: 0 8px;
+  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-size: 13px; outline: none;
+}
+.pe-input:focus { border-color: var(--fui-brand); box-shadow: 0 0 0 2px rgba(15, 108, 189, .14); }
+.pe-code {
+  display: flex; height: 32px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1); overflow: hidden;
+}
+.pe-code:focus-within { border-color: var(--fui-brand); box-shadow: 0 0 0 2px rgba(15, 108, 189, .14); }
+.pe-code input {
+  flex: 1; min-width: 0; border: none; outline: none; padding: 0 8px; font-size: 13px; font-weight: 600; color: var(--fui-text-1);
+}
+.pe-code-btn {
+  border: none; border-left: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2); padding: 0 8px; font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.pe-code-btn:hover { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
+.pe-subtotal {
+  height: 32px; line-height: 30px; padding: 0 8px; text-align: right;
+  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2); color: var(--fui-text-1); font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.pe-subtotal.is-return { color: var(--fui-danger-fg); background: var(--fui-danger-bg); border-color: var(--fui-danger-stroke); }
+.pe-btns { display: flex; align-items: center; gap: 6px; }
+.pe-btns .btn { height: 32px; }
+
+/* 向上弹出的下拉面板（底坞核心交互验证） */
+.up-pop {
+  display: none; position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 50;
+  min-width: 100%; max-height: 210px; overflow-y: auto;
+  background: var(--fui-neutral-bg-1); border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md); box-shadow: var(--fui-shadow-flyout);
+}
+.up-pop.is-open { display: block; }
+.up-pop-head {
+  padding: 6px 10px; font-size: 12px; font-weight: 600; color: var(--fui-text-3);
+  background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-subtle);
+}
+.up-opt {
+  width: 100%; padding: 7px 10px; border: none; background: transparent; text-align: left;
+  font-size: 13px; color: var(--fui-text-1); cursor: pointer; display: flex; justify-content: space-between; gap: 10px;
+}
+.up-opt:hover { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.up-opt span.sub { font-size: 12px; color: var(--fui-text-3); }
+
+/* 采购单进度条 */
+.pick-wrap { display: inline-flex; align-items: center; gap: 8px; }
+.pick-bar { width: 64px; height: 6px; border-radius: 99px; background: var(--fui-neutral-bg-3); overflow: hidden; }
+.pick-bar i { display: block; height: 100%; background: var(--fui-brand); }
+.pick-bar i.done { background: var(--fui-success-fg); }
+
+/* Toast */
+.toast {
+  position: fixed; right: 20px; top: 14px; z-index: 90;
+  padding: 9px 14px; border-radius: var(--fui-radius-md); background: #18181B; color: #FFFFFF;
+  font-size: 13px; box-shadow: var(--fui-shadow-flyout); opacity: 0; pointer-events: none;
+  transform: translateY(-6px); transition: opacity .15s ease, transform .15s ease;
+}
+.toast.is-show { opacity: 1; transform: translateY(0); }
+
+@media (max-width: 1320px) {
+  .pe-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pe-btns { grid-column: 1 / -1; justify-content: flex-end; }
+}
+</style>
+</head>
+<body>
+<div class="sk-page" role="main" aria-label="进货管理工作台">
+  <!-- 1. 顶部统计条 + 动作 + 页签（对齐 SalesOrderView） -->
+  <header class="sk-bar">
+    <div class="sk-bar-row">
+      <div class="sk-chips" id="stats-chips"></div>
+      <div class="sk-actions">
+        <button type="button" class="btn" id="btn-export">导出 Excel</button>
+        <button type="button" class="btn btn-primary" id="btn-new-po">+ 新建采购单</button>
+      </div>
+    </div>
+    <nav class="page-tabs" aria-label="进货业务类型">
+      <button type="button" class="page-tab is-active" data-tab="direct">
+        <span>调货记录</span>
+        <span class="tab-badge tnum" id="tab-direct-count">10</span>
+      </button>
+      <button type="button" class="page-tab" data-tab="orders">
+        <span>采购单</span>
+        <span class="tab-badge tnum">4</span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- 2. 过滤栏 -->
+  <section class="filter-bar" id="filter-bar" aria-label="筛选条件">
+    <div class="seg" role="group" aria-label="进货退货">
+      <button type="button" class="is-on" data-f="dir" data-v="">全部</button>
+      <button type="button" data-f="dir" data-v="in">进货</button>
+      <button type="button" data-f="dir" data-v="out">退货</button>
+    </div>
+    <div class="seg" role="group" aria-label="入库状态">
+      <button type="button" class="is-on" data-f="inbound" data-v="">全部</button>
+      <button type="button" data-f="inbound" data-v="1">待审核</button>
+      <button type="button" data-f="inbound" data-v="2">已入库</button>
+    </div>
+    <div class="seg" role="group" aria-label="付款状态">
+      <button type="button" class="is-on" data-f="pay" data-v="">全部</button>
+      <button type="button" data-f="pay" data-v="0">待付款</button>
+      <button type="button" data-f="pay" data-v="1">已付款</button>
+    </div>
+    <select class="f-select" id="f-supplier" aria-label="按供货商筛选">
+      <option value="">全部供货商</option>
+      <option value="宏宇陶瓷仓">宏宇陶瓷仓</option>
+      <option value="金舵建材批发">金舵建材批发</option>
+      <option value="冠珠华南仓">冠珠华南仓</option>
+      <option value="顺辉瓷砖">顺辉瓷砖</option>
+      <option value="诺贝尔物流仓">诺贝尔物流仓</option>
+    </select>
+    <input type="search" class="f-search" id="f-search" placeholder="搜索编号、规格、地址或备注">
+  </section>
+
+  <!-- 3. 中间主表格（弹性撑满并内部滚动） -->
+  <section class="sk-card" aria-label="业务记录列表">
+    <header class="sk-card-head">
+      <h2 class="sk-card-title" id="table-title">调货记录</h2>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span class="sk-count" id="table-count">共 <strong>10</strong> 笔</span>
+        <button type="button" class="btn-ghost" id="btn-reset-filters">重置筛选</button>
+      </div>
+    </header>
+    <div class="sk-scroll" tabindex="0">
+      <table class="sk-table" id="main-table"></table>
+    </div>
+    <footer class="sk-foot" id="table-foot"></footer>
+  </section>
+
+  <!-- 4. 底部固定录入坞（原生 8 列单行沉底） -->
+  <section class="pe-dock" id="entry-dock" aria-label="底部进货录入坞">
+    <div class="pe-dock-bar">
+      <div class="pe-dock-left">
+        <span class="pe-title"><i class="pe-title-dot"></i><span id="dock-title">新增进货记录</span></span>
+        <div class="pe-chips" id="match-chips">
+          <span class="pe-hint">输入编号回车自动匹配（试试 YM6001、LT8012、MD75150）；数量填负数记退货</span>
+        </div>
+      </div>
+      <div class="pe-dock-right">
+        <button type="button" class="btn-ghost" id="btn-cancel-edit" style="display:none">放弃修改 (Esc)</button>
+        <button type="button" class="btn-ghost" id="btn-toggle-dock">收起底坞</button>
+      </div>
+    </div>
+
+    <div class="pe-body">
+      <div class="pe-grid">
+        <div class="pe-field">
+          <label class="pe-label" for="inp-date">进货时间</label>
+          <input id="inp-date" type="date" class="pe-input tnum" value="2026-11-25">
+        </div>
+
+        <div class="pe-field">
+          <label class="pe-label req" for="inp-code">商品编号</label>
+          <div class="pe-code">
+            <input id="inp-code" type="text" class="tnum" placeholder="编号回车识别" autocomplete="off">
+            <button type="button" class="pe-code-btn" id="btn-lookup">查找</button>
+          </div>
+          <div class="up-pop" id="pop-goods" style="width:360px">
+            <div class="up-pop-head">商品档案快选（向上展开不裁切）</div>
+            <div id="pop-goods-list"></div>
+          </div>
+        </div>
+
+        <div class="pe-field">
+          <label class="pe-label" for="inp-color">色号</label>
+          <input id="inp-color" type="text" class="pe-input tnum" placeholder="选填">
+        </div>
+
+        <div class="pe-field">
+          <label class="pe-label req" for="inp-qty">数量</label>
+          <input id="inp-qty" type="number" step="1" class="pe-input tnum" placeholder="0">
+        </div>
+
+        <div class="pe-field">
+          <label class="pe-label req" for="inp-price">单价 (¥)</label>
+          <input id="inp-price" type="number" step="0.01" class="pe-input tnum" placeholder="0.00">
+        </div>
+
+        <div class="pe-field">
+          <span class="pe-label">小计金额</span>
+          <div class="pe-subtotal" id="out-subtotal">¥0.00</div>
+        </div>
+
+        <div class="pe-field">
+          <label class="pe-label" for="inp-addr">收货地址</label>
+          <input id="inp-addr" type="text" class="pe-input" placeholder="输入或点选历史地址" autocomplete="off">
+          <div class="up-pop" id="pop-addr">
+            <div class="up-pop-head">常用工地地址（向上弹出）</div>
+            <div id="pop-addr-list"></div>
+          </div>
+        </div>
+
+        <div class="pe-field">
+          <label class="pe-label" for="inp-remark">备注说明</label>
+          <input id="inp-remark" type="text" class="pe-input" placeholder="加急、自提等">
+        </div>
+
+        <div class="pe-btns">
+          <button type="button" class="btn" id="btn-reset" title="F2">清空 (F2)</button>
+          <button type="button" class="btn btn-primary" id="btn-save" title="F1">保存 (F1)</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const GOODS = [
+  { code: 'YM6001', supplier: '宏宇陶瓷仓', type: '直营仓', spec: '600×1200mm', unit: '片', price: 48.00, perBox: 2, boxKg: 28.8 },
+  { code: 'LT8012', supplier: '金舵建材批发', type: '调货商', spec: '800×800mm', unit: '片', price: 55.00, perBox: 3, boxKg: 36.0 },
+  { code: 'MD75150', supplier: '冠珠华南仓', type: '厂家仓', spec: '750×1500mm', unit: '片', price: 112.00, perBox: 2, boxKg: 44.0 },
+  { code: 'QC3006', supplier: '顺辉瓷砖', type: '调货商', spec: '300×600mm', unit: '片', price: 18.00, perBox: 8, boxKg: 24.0 },
+  { code: 'NB12024', supplier: '诺贝尔物流仓', type: '厂家仓', spec: '1200×2400mm', unit: '片', price: 190.00, perBox: 1, boxKg: 56.0 },
+  { code: 'DJ4008', supplier: '宏宇陶瓷仓', type: '直营仓', spec: '400×800mm', unit: '片', price: 22.50, perBox: 6, boxKg: 26.0 },
+];
+const ADDRESSES = ['城东 3 号楼', '滨江壹号 1201', '龙湖紫宸 8 栋', '中央公园北门工地', '礼嘉云溪别院 16 栋', '渝北汽博中心展厅'];
+
+let nextId = 1011;
+let records = [
+  { id: 1010, date: '2026-11-25', code: 'YM6001', supplier: '宏宇陶瓷仓', supplierType: '直营仓', spec: '600×1200mm', color: 'A1', unit: '片', qty: 40, price: 48.00, inbound: 1, pay: 0, addr: '城东 3 号楼', remark: '下午送工地' },
+  { id: 1009, date: '2026-11-25', code: 'LT8012', supplier: '金舵建材批发', supplierType: '调货商', spec: '800×800mm', color: '2025B2', unit: '片', qty: 30, price: 55.00, inbound: 1, pay: 1, addr: '滨江壹号 1201', remark: '' },
+  { id: 1008, date: '2026-11-25', code: 'MD75150', supplier: '冠珠华南仓', supplierType: '厂家仓', spec: '750×1500mm', color: 'K09', unit: '片', qty: 20, price: 112.00, inbound: 2, pay: 0, addr: '龙湖紫宸 8 栋', remark: '客用主砖' },
+  { id: 1007, date: '2026-11-24', code: 'QC3006', supplier: '顺辉瓷砖', supplierType: '调货商', spec: '300×600mm', color: '', unit: '片', qty: -12, price: 18.00, inbound: 1, pay: 0, addr: '城东 3 号楼', remark: '多退回厂' },
+  { id: 1006, date: '2026-11-24', code: 'NB12024', supplier: '诺贝尔物流仓', supplierType: '厂家仓', spec: '1200×2400mm', color: 'M03', unit: '片', qty: 16, price: 190.00, inbound: 2, pay: 1, addr: '中央公园北门工地', remark: '背景墙大板' },
+  { id: 1005, date: '2026-11-24', code: 'YM6001', supplier: '宏宇陶瓷仓', supplierType: '直营仓', spec: '600×1200mm', color: 'A1', unit: '片', qty: 60, price: 48.00, inbound: 2, pay: 0, addr: '礼嘉云溪别院 16 栋', remark: '' },
+  { id: 1004, date: '2026-11-23', code: 'DJ4008', supplier: '宏宇陶瓷仓', supplierType: '直营仓', spec: '400×800mm', color: 'C2', unit: '片', qty: 72, price: 22.50, inbound: 2, pay: 1, addr: '渝北汽博中心展厅', remark: '厨卫墙砖' },
+  { id: 1003, date: '2026-11-23', code: 'LT8012', supplier: '金舵建材批发', supplierType: '调货商', spec: '800×800mm', color: '2025B2', unit: '片', qty: 45, price: 55.00, inbound: 2, pay: 0, addr: '滨江壹号 1201', remark: '' },
+  { id: 1002, date: '2026-11-22', code: 'MD75150', supplier: '冠珠华南仓', supplierType: '厂家仓', spec: '750×1500mm', color: 'K09', unit: '片', qty: 24, price: 112.00, inbound: 2, pay: 1, addr: '龙湖紫宸 8 栋', remark: '' },
+  { id: 1001, date: '2026-11-22', code: 'QC3006', supplier: '顺辉瓷砖', supplierType: '调货商', spec: '300×600mm', color: '', unit: '片', qty: 96, price: 18.00, inbound: 2, pay: 1, addr: '城东 3 号楼', remark: '补货' },
+];
+
+const ORDERS = [
+  { no: 'CG20261124001', date: '2026-11-24', supplier: '宏宇陶瓷仓', lines: 4, totalQty: 320, pickedQty: 180, payable: 18400, paid: 10000 },
+  { no: 'CG20261121003', date: '2026-11-21', supplier: '冠珠华南仓', lines: 2, totalQty: 140, pickedQty: 140, payable: 15680, paid: 15680 },
+  { no: 'CG20261118002', date: '2026-11-18', supplier: '诺贝尔物流仓', lines: 3, totalQty: 60, pickedQty: 20, payable: 11400, paid: 0 },
+  { no: 'CG20261115001', date: '2026-11-15', supplier: '金舵建材批发', lines: 5, totalQty: 210, pickedQty: 0, payable: 11550, paid: 5000 },
+];
+
+const state = { tab: 'direct', dir: '', inbound: '', pay: '', supplier: '', search: '', editingId: null, matched: null, flashId: null };
+const fmt = n => '¥' + Math.abs(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtSigned = n => (n < 0 ? '(' + fmt(n) + ')' : fmt(n));
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('is-show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('is-show'), 2200);
+}
+
+function filteredRecords() {
+  return records.filter(r => {
+    if (state.dir === 'in' && r.qty <= 0) return false;
+    if (state.dir === 'out' && r.qty >= 0) return false;
+    if (state.inbound && String(r.inbound) !== state.inbound) return false;
+    if (state.pay && String(r.pay) !== state.pay) return false;
+    if (state.supplier && r.supplier !== state.supplier) return false;
+    if (state.search) {
+      const q = state.search.toLowerCase();
+      const hay = [r.code, r.supplier, r.spec, r.color, r.addr, r.remark].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderStats() {
+  const el = document.getElementById('stats-chips');
+  if (state.tab === 'direct') {
+    const inAmount = records.filter(r => r.qty > 0).reduce((s, r) => s + r.qty * r.price, 0);
+    const unpaid = records.filter(r => r.qty > 0 && r.pay === 0);
+    const unpaidAmt = unpaid.reduce((s, r) => s + r.qty * r.price, 0);
+    const unpaidSups = new Set(unpaid.map(r => r.supplier)).size;
+    const unref = records.filter(r => r.qty < 0 && r.pay === 0);
+    const unrefAmt = unref.reduce((s, r) => s + Math.abs(r.qty * r.price), 0);
+    const bySup = {};
+    records.filter(r => r.qty > 0).forEach(r => { bySup[r.supplier] = (bySup[r.supplier] || 0) + r.qty * r.price; });
+    const rank = Object.entries(bySup).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const maxAmt = rank[0]?.[1] || 1;
+    el.innerHTML = `
+      <div class="sk-chip" title="本月调货进货合计 ${records.length} 笔">
+        <span class="sk-chip-label">本月进货金额</span>
+        <span class="sk-chip-value">${fmt(inAmount)}</span>
+        <span class="sk-chip-sub tnum">${records.length} 笔</span>
+      </div>
+      <button type="button" class="sk-chip is-link" id="chip-unpaid" title="点击筛选全部待付款记录">
+        <span class="sk-chip-label">未付款</span>
+        <span class="sk-chip-value ${unpaidAmt > 0 ? 'is-warn' : ''}">${fmt(unpaidAmt)}</span>
+        <span class="sk-chip-sub">${unpaidSups} 家供货商</span>
+      </button>
+      <button type="button" class="sk-chip is-link" id="chip-unref" title="点击筛选退货待退款记录">
+        <span class="sk-chip-label">退货待退款</span>
+        <span class="sk-chip-value ${unrefAmt > 0 ? 'is-danger' : ''}">${fmt(unrefAmt)}</span>
+        <span class="sk-chip-sub tnum">${unref.length} 笔</span>
+      </button>
+      <div class="sk-chip rank-anchor" tabindex="0">
+        <span class="sk-chip-label">供货商排行</span>
+        <span class="sk-chip-value" style="font-size:13px">${rank[0]?.[0] || '暂无'}</span>
+        <div class="rank-pop">
+          <div class="rank-pop-title">本月供货商进货额 Top 3</div>
+          ${rank.map(([name, amt], i) => `
+            <div class="rank-line">
+              <span class="rank-no">${i + 1}</span>
+              <span>${name}</span>
+              <strong class="tnum">${fmt(amt)}</strong>
+              <span class="rank-bar"><i style="width:${Math.round(amt / maxAmt * 100)}%"></i></span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    document.getElementById('chip-unpaid').onclick = () => {
+      state.dir = 'in'; state.pay = '0'; state.inbound = ''; syncFilterUi(); render();
+    };
+    document.getElementById('chip-unref').onclick = () => {
+      state.dir = 'out'; state.pay = '0'; state.inbound = ''; syncFilterUi(); render();
+    };
+  } else {
+    const pendQty = ORDERS.reduce((s, o) => s + (o.totalQty - o.pickedQty), 0);
+    const pendOrders = ORDERS.filter(o => o.pickedQty < o.totalQty).length;
+    const unpaidAmt = ORDERS.reduce((s, o) => s + (o.payable - o.paid), 0);
+    el.innerHTML = `
+      <div class="sk-chip"><span class="sk-chip-label">未提货量</span><span class="sk-chip-value">${pendQty}</span><span class="sk-chip-sub">片</span></div>
+      <div class="sk-chip"><span class="sk-chip-label">待提完单据</span><span class="sk-chip-value">${pendOrders}</span><span class="sk-chip-sub">共 ${ORDERS.length} 张</span></div>
+      <div class="sk-chip"><span class="sk-chip-label">未结清金额</span><span class="sk-chip-value is-danger">${fmt(unpaidAmt)}</span></div>
+    `;
+  }
+}
+
+function renderTable() {
+  const table = document.getElementById('main-table');
+  const foot = document.getElementById('table-foot');
+  document.getElementById('tab-direct-count').textContent = records.length;
+
+  if (state.tab === 'direct') {
+    const list = filteredRecords();
+    document.getElementById('table-title').textContent = '调货记录';
+    document.getElementById('table-count').innerHTML = `共 <strong>${list.length}</strong> 笔`;
+    table.innerHTML = `
+      <thead><tr>
+        <th>调货日期</th><th>商品编号</th><th>供货商</th><th>色号</th>
+        <th class="num">进货数量</th><th class="num">单价</th><th class="num">小计金额</th>
+        <th class="ctr">入库状态</th><th class="ctr">付款状态</th><th>收货地址</th><th class="ctr">操作</th>
+      </tr></thead>
+      <tbody>
+        ${list.length ? list.map(r => {
+          const sub = r.qty * r.price;
+          const ret = r.qty < 0;
+          return `<tr class="${r.id === state.flashId ? 'is-new' : ''} ${r.id === state.editingId ? 'is-editing-row' : ''}">
+            <td class="tnum muted">${r.date}</td>
+            <td class="tnum strong">${r.code}</td>
+            <td><span class="sup-tag">${r.supplierType}</span>${r.supplier}</td>
+            <td><span class="batch ${r.color ? '' : 'batch--df'}">${r.color || '默认'}</span></td>
+            <td class="num ${ret ? 'is-danger' : ''}">${r.qty > 0 ? r.qty : r.qty} ${r.unit}</td>
+            <td class="num muted">${fmt(r.price)}</td>
+            <td class="num strong ${ret ? 'is-danger' : ''}">${fmtSigned(sub)}</td>
+            <td class="ctr"><span class="pill ${r.inbound === 2 ? 'pill--done' : 'pill--info'}">${r.inbound === 2 ? (ret ? '已退货' : '已入库') : '待审核'}</span></td>
+            <td class="ctr"><button type="button" class="pill pill-btn ${r.pay === 1 ? 'pill--done' : 'pill--pending'}" data-pay="${r.id}">${r.pay === 1 ? (ret ? '已退款' : '已付款') : (ret ? '待退款' : '待付款')}</button></td>
+            <td class="muted">${r.addr || '—'}</td>
+            <td class="ctr"><button type="button" class="row-act" data-edit="${r.id}" ${r.inbound === 2 ? 'disabled title="已入库不可编辑"' : ''}>编辑</button></td>
+          </tr>`;
+        }).join('') : `<tr><td colspan="11" class="ctr muted" style="padding:32px">暂无匹配的调货记录</td></tr>`}
+      </tbody>
+    `;
+    const sumQty = list.reduce((s, r) => s + r.qty, 0);
+    const sumAmt = list.reduce((s, r) => s + r.qty * r.price, 0);
+    foot.innerHTML = `
+      <span>提示：点击「待付款」胶囊可直接切换状态；点击「待审核」行「编辑」可在底部底坞修改</span>
+      <span>本页合计 <strong class="tnum">${sumQty}</strong> 片　金额 <strong class="tnum">${fmtSigned(sumAmt)}</strong></span>
+    `;
+    table.querySelectorAll('[data-pay]').forEach(btn => {
+      btn.onclick = () => {
+        const rec = records.find(x => x.id === Number(btn.dataset.pay));
+        if (!rec) return;
+        rec.pay = rec.pay === 1 ? 0 : 1;
+        toast(`${rec.code} 已标记为${rec.pay === 1 ? (rec.qty < 0 ? '已退款' : '已付款') : (rec.qty < 0 ? '待退款' : '待付款')}`);
+        render();
+      };
+    });
+    table.querySelectorAll('[data-edit]').forEach(btn => {
+      btn.onclick = () => startEdit(Number(btn.dataset.edit));
+    });
+  } else {
+    document.getElementById('table-title').textContent = '全部采购单';
+    document.getElementById('table-count').innerHTML = `共 <strong>${ORDERS.length}</strong> 张`;
+    table.innerHTML = `
+      <thead><tr>
+        <th>采购单号</th><th>开单日期</th><th>供货商</th><th class="num">明细行</th>
+        <th>提货进度</th><th class="num">应付金额</th><th class="num">已付金额</th><th class="ctr">结算</th>
+      </tr></thead>
+      <tbody>
+        ${ORDERS.map(o => {
+          const pct = Math.round(o.pickedQty / o.totalQty * 100);
+          return `<tr>
+            <td class="tnum strong">${o.no}</td>
+            <td class="tnum muted">${o.date}</td>
+            <td>${o.supplier}</td>
+            <td class="num">${o.lines}</td>
+            <td><span class="pick-wrap"><span class="pick-bar"><i class="${pct === 100 ? 'done' : ''}" style="width:${pct}%"></i></span><span class="tnum muted">${o.pickedQty}/${o.totalQty}</span></span></td>
+            <td class="num strong">${fmt(o.payable)}</td>
+            <td class="num muted">${fmt(o.paid)}</td>
+            <td class="ctr"><span class="pill ${o.paid >= o.payable ? 'pill--done' : 'pill--pending'}">${o.paid >= o.payable ? '已结清' : '未结清'}</span></td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    `;
+    foot.innerHTML = `<span>切换回「调货记录」页签时底部录入坞会自动展开</span><span>共 <strong>${ORDERS.length}</strong> 张采购单</span>`;
+  }
+}
+
+/* ── 底部录入坞逻辑 ── */
+const dock = document.getElementById('entry-dock');
+const inpDate = document.getElementById('inp-date');
+const inpCode = document.getElementById('inp-code');
+const inpColor = document.getElementById('inp-color');
+const inpQty = document.getElementById('inp-qty');
+const inpPrice = document.getElementById('inp-price');
+const inpAddr = document.getElementById('inp-addr');
+const inpRemark = document.getElementById('inp-remark');
+const outSubtotal = document.getElementById('out-subtotal');
+
+function updateMatchAndSubtotal() {
+  const qty = Number(inpQty.value || 0);
+  const price = Number(inpPrice.value || 0);
+  const sub = qty * price;
+  const isRet = qty < 0;
+  outSubtotal.textContent = (!inpQty.value && !inpPrice.value) ? '¥0.00' : fmtSigned(sub);
+  outSubtotal.classList.toggle('is-return', isRet);
+  dock.classList.toggle('is-return', isRet && !state.editingId);
+
+  const box = document.getElementById('match-chips');
+  if (state.matched) {
+    const g = state.matched;
+    const absQty = Math.abs(qty);
+    const conv = absQty > 0 ? `<span class="pe-chip">换算 <strong>${(absQty / g.perBox).toFixed(absQty % g.perBox === 0 ? 0 : 1)} 箱</strong> (${Math.round(absQty / g.perBox * g.boxKg)} kg)</span>` : '';
+    box.innerHTML = `
+      <span class="pe-chip">供货商 <strong>${g.supplier}</strong></span>
+      <span class="pe-chip">规格 <strong>${g.spec}</strong></span>
+      <span class="pe-chip">单位 <strong>${g.unit}</strong></span>
+      ${conv}
+    `;
+  } else {
+    box.innerHTML = '<span class="pe-hint">输入编号回车自动匹配（试试 YM6001、LT8012、MD75150）；数量填负数记退货</span>';
+  }
+}
+
+function matchCode(jump) {
+  const code = inpCode.value.trim().toUpperCase();
+  const hit = GOODS.find(g => g.code.toUpperCase() === code) || GOODS.find(g => g.code.toUpperCase().startsWith(code) && code.length >= 2);
+  if (hit) {
+    inpCode.value = hit.code;
+    state.matched = hit;
+    if (!inpPrice.value) inpPrice.value = hit.price.toFixed(2);
+    updateMatchAndSubtotal();
+    if (jump) { inpQty.focus(); inpQty.select(); }
+  } else if (code) {
+    state.matched = { code, supplier: '自定义供货商', type: '调货商', spec: '800×800mm', unit: '片', price: Number(inpPrice.value) || 0, perBox: 3, boxKg: 36 };
+    updateMatchAndSubtotal();
+    if (jump) { inpQty.focus(); inpQty.select(); }
+  }
+}
+
+function startEdit(id) {
+  const rec = records.find(r => r.id === id);
+  if (!rec) return;
+  state.editingId = id;
+  dock.classList.remove('is-collapsed');
+  dock.classList.add('is-editing');
+  document.getElementById('dock-title').textContent = `正在编辑记录 #${id}`;
+  document.getElementById('btn-cancel-edit').style.display = 'inline-flex';
+  document.getElementById('btn-save').textContent = '更新记录 (F1)';
+  inpDate.value = rec.date;
+  inpCode.value = rec.code;
+  inpColor.value = rec.color;
+  inpQty.value = rec.qty;
+  inpPrice.value = rec.price.toFixed(2);
+  inpAddr.value = rec.addr;
+  inpRemark.value = rec.remark;
+  state.matched = GOODS.find(g => g.code === rec.code) || { supplier: rec.supplier, type: rec.supplierType, spec: rec.spec, unit: rec.unit, perBox: 2, boxKg: 30 };
+  updateMatchAndSubtotal();
+  renderTable();
+  inpQty.focus(); inpQty.select();
+}
+
+function resetForm(keepFocus = true) {
+  state.editingId = null;
+  state.matched = null;
+  dock.classList.remove('is-editing', 'is-return');
+  document.getElementById('dock-title').textContent = '新增进货记录';
+  document.getElementById('btn-cancel-edit').style.display = 'none';
+  document.getElementById('btn-save').textContent = '保存 (F1)';
+  inpCode.value = ''; inpColor.value = ''; inpQty.value = ''; inpPrice.value = ''; inpAddr.value = ''; inpRemark.value = '';
+  updateMatchAndSubtotal();
+  renderTable();
+  if (keepFocus) inpCode.focus();
+}
+
+function saveEntry() {
+  const code = inpCode.value.trim().toUpperCase();
+  const qty = Number(inpQty.value);
+  const price = Number(inpPrice.value);
+  if (!code) { toast('请先输入商品编号'); inpCode.focus(); return; }
+  if (!qty) { toast('请填写非零数量（负数记退货）'); inpQty.focus(); return; }
+  if (!(price >= 0) || inpPrice.value === '') { toast('请填写有效单价'); inpPrice.focus(); return; }
+  if (!state.matched) matchCode(false);
+  const g = state.matched || { supplier: '宏宇陶瓷仓', type: '直营仓', spec: '600×1200mm', unit: '片' };
+  if (state.editingId) {
+    const rec = records.find(r => r.id === state.editingId);
+    if (rec) {
+      Object.assign(rec, { date: inpDate.value, code, color: inpColor.value.trim(), qty, price, addr: inpAddr.value.trim(), remark: inpRemark.value.trim(), supplier: g.supplier, supplierType: g.type || '调货商', spec: g.spec, unit: g.unit });
+      state.flashId = rec.id;
+      toast(`已更新记录 #${rec.id}`);
+    }
+  } else {
+    const rec = { id: nextId++, date: inpDate.value, code, supplier: g.supplier, supplierType: g.type || '调货商', spec: g.spec, color: inpColor.value.trim(), unit: g.unit, qty, price, inbound: 1, pay: 0, addr: inpAddr.value.trim(), remark: inpRemark.value.trim() };
+    records.unshift(rec);
+    state.flashId = rec.id;
+    toast(`已保存 ${code}（${qty} ${g.unit}），顶部统计条已同步更新`);
+  }
+  resetForm(true);
+  render();
+  setTimeout(() => { state.flashId = null; }, 1500);
+}
+
+/* 向上弹出地址与商品菜单 */
+const popAddr = document.getElementById('pop-addr');
+const popGoods = document.getElementById('pop-goods');
+function openAddrPop() {
+  const q = inpAddr.value.trim().toLowerCase();
+  const list = ADDRESSES.filter(a => !q || a.toLowerCase().includes(q));
+  document.getElementById('pop-addr-list').innerHTML = list.map(a => `<button type="button" class="up-opt" data-addr="${a}"><span>${a}</span></button>`).join('') || '<div style="padding:8px 10px;font-size:12px;color:#52525B">按回车直接使用新地址</div>';
+  popAddr.querySelectorAll('[data-addr]').forEach(b => {
+    b.onmousedown = e => { e.preventDefault(); inpAddr.value = b.dataset.addr; popAddr.classList.remove('is-open'); inpRemark.focus(); };
+  });
+  popAddr.classList.add('is-open');
+}
+inpAddr.onfocus = openAddrPop;
+inpAddr.oninput = openAddrPop;
+inpAddr.onblur = () => setTimeout(() => popAddr.classList.remove('is-open'), 120);
+
+document.getElementById('btn-lookup').onclick = () => {
+  document.getElementById('pop-goods-list').innerHTML = GOODS.map(g => `
+    <button type="button" class="up-opt" data-g="${g.code}">
+      <span><strong class="tnum">${g.code}</strong> ${g.supplier}</span>
+      <span class="sub tnum">${g.spec} ¥${g.price.toFixed(2)}</span>
+    </button>
+  `).join('');
+  popGoods.querySelectorAll('[data-g]').forEach(b => {
+    b.onmousedown = e => { e.preventDefault(); inpCode.value = b.dataset.g; popGoods.classList.remove('is-open'); matchCode(true); };
+  });
+  popGoods.classList.toggle('is-open');
+};
+document.addEventListener('click', e => {
+  if (!e.target.closest('.pe-field')) popGoods.classList.remove('is-open');
+});
+
+/* 键盘焦点链 */
+inpCode.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); matchCode(true); } });
+inpQty.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inpPrice.focus(); inpPrice.select(); } });
+inpPrice.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inpAddr.focus(); } });
+inpAddr.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); popAddr.classList.remove('is-open'); inpRemark.focus(); } });
+inpRemark.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveEntry(); } });
+[inpQty, inpPrice].forEach(el => el.addEventListener('input', updateMatchAndSubtotal));
+document.addEventListener('keydown', e => {
+  if (e.key === 'F1') { e.preventDefault(); saveEntry(); }
+  if (e.key === 'F2') { e.preventDefault(); resetForm(true); }
+  if (e.key === 'Escape') { popAddr.classList.remove('is-open'); popGoods.classList.remove('is-open'); if (state.editingId) resetForm(true); }
+});
+
+document.getElementById('btn-save').onclick = saveEntry;
+document.getElementById('btn-reset').onclick = () => resetForm(true);
+document.getElementById('btn-cancel-edit').onclick = () => resetForm(true);
+document.getElementById('btn-toggle-dock').onclick = () => {
+  const c = dock.classList.toggle('is-collapsed');
+  document.getElementById('btn-toggle-dock').textContent = c ? '展开底坞' : '收起底坞';
+};
+document.getElementById('btn-export').onclick = () => toast('已按当前筛选条件导出 Excel（演示）');
+document.getElementById('btn-new-po').onclick = () => toast('将跳转新建采购单单据页（演示）');
+
+/* 页签与筛选 */
+function syncFilterUi() {
+  document.querySelectorAll('.seg button').forEach(b => {
+    b.classList.toggle('is-on', state[b.dataset.f] === b.dataset.v);
+  });
+  document.getElementById('f-supplier').value = state.supplier;
+  document.getElementById('f-search').value = state.search;
+}
+document.querySelectorAll('.page-tab').forEach(btn => {
+  btn.onclick = () => {
+    state.tab = btn.dataset.tab;
+    document.querySelectorAll('.page-tab').forEach(b => b.classList.toggle('is-active', b === btn));
+    document.getElementById('filter-bar').style.display = state.tab === 'direct' ? 'flex' : 'none';
+    dock.style.display = state.tab === 'direct' ? 'block' : 'none';
+    render();
+  };
+});
+document.querySelectorAll('.seg button').forEach(btn => {
+  btn.onclick = () => { state[btn.dataset.f] = btn.dataset.v; syncFilterUi(); renderTable(); };
+});
+document.getElementById('f-supplier').onchange = e => { state.supplier = e.target.value; renderTable(); };
+document.getElementById('f-search').oninput = e => { state.search = e.target.value.trim(); renderTable(); };
+document.getElementById('btn-reset-filters').onclick = () => {
+  state.dir = ''; state.inbound = ''; state.pay = ''; state.supplier = ''; state.search = '';
+  syncFilterUi(); renderTable();
+};
+
+function render() { renderStats(); renderTable(); }
+render();
+inpCode.focus();
+</script>
+</body>
+</html>

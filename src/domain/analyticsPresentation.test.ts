@@ -41,6 +41,8 @@ assert.equal(deltaOf(0.05, 0.03, { upIsGood: false, isRate: true }).tone, 'bad',
 assert.equal(deltaOf(100, 0).text, '无可比数据')
 assert.equal(yuan(987600), '¥9,876')
 assert.equal(yuan(42700000), '¥427,000', '金额写全，不折成「万」')
+assert.equal(yuan(-8000), '−¥80', '负号放在 ¥ 前面')
+assert.equal(yuan(-20), '¥0', '四舍五入为 0 时不出负号')
 assert.equal(axisYuan(123456700), '1,234,567')
 
 // 采购趋势按周汇总（周一开头）

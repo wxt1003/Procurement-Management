@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方向 C 极简聚焦底条 — 进货管理工作台</title>
+<style>
+/* ═══════════════════════════════════════════════════════════════════════════
+   方向 C · 极简聚焦底条（超高视野列表 + 底部 68px 悬浮高频录入胶囊）
+   把低频字段（日期、色号、备注）收进一键上滑展开层，平时聚焦「编号 / 数量 /
+   单价 / 地址 / 保存」5 键极速连录，同时支持一键切到完整 8 栏模式。
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root {
+  --brand: #0F6CBD;
+  --brand-hover: #115EA3;
+  --brand-soft: #EBF3FC;
+  --brand-border: #B4D6FA;
+  --canvas: #F6F7F8;
+  --surface: #FFFFFF;
+  --subtle: #F8FAFC;
+  --border: #E2E8F0;
+  --border-strong: #CBD5E1;
+  --ink-1: #18181B;
+  --ink-2: #3F3F46;
+  --ink-3: #52525B;
+  --green: #107C10;
+  --green-bg: #F0FDF4;
+  --green-bd: #BBF7D0;
+  --warn: #B45309;
+  --warn-bg: #FEFCE8;
+  --warn-bd: #FDE68A;
+  --danger: #DC2626;
+  --danger-bg: #FEF2F2;
+  --danger-bd: #FECACA;
+  --info-bg: #EFF6FF;
+  --info-bd: #BFDBFE;
+  --font: "HarmonyOS Sans SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%; overflow: hidden; background: var(--canvas); color: var(--ink-2);
+  font-family: var(--font); font-size: 13px; -webkit-font-smoothing: antialiased;
+}
+.tnum { font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; }
+
+.page { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+/* ── 1. 顶部 SalesOrderView 风格统计条与页签 ── */
+.head-bar {
+  flex: none; padding: 6px 20px 0; background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.head-top { display: flex; align-items: center; gap: 16px; min-height: 42px; flex-wrap: wrap; }
+.chips { flex: 1; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.chip {
+  display: inline-flex; align-items: baseline; gap: 6px; border: none; background: transparent;
+  padding: 2px 0; color: inherit; white-space: nowrap;
+}
+.chip.click { cursor: pointer; border-bottom: 1px dashed var(--border-strong); }
+.chip.click:hover .chip-l { color: var(--brand); }
+.chip-l { font-size: 12px; color: var(--ink-3); font-weight: 500; }
+.chip-v { font-size: 14px; font-weight: 600; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.chip-v.w { color: var(--warn); }
+.chip-v.d { color: var(--danger); }
+
+.head-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 30px; padding: 0 12px; border-radius: 4px; border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--ink-1); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.btn:hover { background: #F8FAFC; }
+.btn-brand { background: var(--brand); border-color: var(--brand); color: #FFFFFF; }
+.btn-brand:hover { background: var(--brand-hover); }
+
+.tabs-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tabs { display: flex; gap: 20px; }
+.tab {
+  position: relative; height: 34px; border: none; background: transparent; color: var(--ink-3);
+  font-size: 13px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+}
+.tab.is-on { color: var(--ink-1); font-weight: 600; }
+.tab.is-on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--brand); }
+.tab-n { padding: 0 6px; height: 18px; line-height: 18px; border-radius: 999px; background: #F1F5F9; font-size: 12px; color: var(--ink-3); }
+.tab.is-on .tab-n { background: var(--brand-soft); color: var(--brand); }
+
+/* 筛选条收进页签右侧，进一步省出一行垂直空间 */
+.inline-filters { display: flex; align-items: center; gap: 6px; padding-bottom: 4px; flex-wrap: wrap; }
+.seg { display: inline-flex; padding: 2px; border-radius: 4px; background: #F1F5F9; border: 1px solid var(--border); }
+.seg button { height: 22px; padding: 0 8px; border: none; border-radius: 3px; background: transparent; color: var(--ink-2); font-size: 12px; cursor: pointer; }
+.seg button.is-on { background: var(--surface); color: var(--ink-1); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.mini-search {
+  height: 26px; width: 190px; padding: 0 9px; border: 1px solid var(--border-strong); border-radius: 4px;
+  background: var(--surface); color: var(--ink-1); font-size: 12px; outline: none;
+}
+.mini-search:focus { border-color: var(--brand); }
+
+/* ── 2. 超高视野列表区（近 78% 视口高度） ── */
+.main-area {
+  flex: 1; min-height: 0; padding: 10px 20px 8px; display: flex; flex-direction: column;
+}
+.table-box {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+}
+.table-scroll { flex: 1; min-height: 0; overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th {
+  position: sticky; top: 0; z-index: 2; padding: 8px 12px; background: var(--surface);
+  border-bottom: 1px solid var(--border); color: var(--ink-3); font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap;
+}
+tbody td { padding: 8px 12px; border-bottom: 1px solid #F1F5F9; white-space: nowrap; vertical-align: middle; }
+tbody tr:hover { background: rgba(15, 23, 42, .025); }
+tbody tr.is-new { animation: flashRow 1.3s ease; }
+@keyframes flashRow { 0% { background: #DCFCE7; } 100% { background: transparent; } }
+tbody tr.is-editing-row { background: var(--brand-soft); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.ctr { text-align: center; }
+.strong { font-weight: 600; color: var(--ink-1); }
+.muted { color: var(--ink-3); }
+.is-danger { color: var(--danger); }
+
+.batch { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 4px; font-size: 12px; font-weight: 600; background: var(--brand-soft); color: var(--brand); border: 1px solid var(--brand-border); }
+.batch.df { background: #F1F5F9; color: var(--ink-3); border-color: var(--border); }
+.pill { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid transparent; }
+.pill.done { background: var(--green-bg); color: var(--green); border-color: var(--green-bd); }
+.pill.info { background: var(--info-bg); color: var(--brand); border-color: var(--info-bd); }
+.pill.pend { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-bd); cursor: pointer; }
+.pill.done.click { cursor: pointer; }
+.row-act { border: none; background: transparent; color: var(--brand); font-size: 12px; font-weight: 500; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+.row-act:hover { background: var(--brand-soft); }
+.row-act:disabled { color: var(--ink-3); opacity: .45; cursor: not-allowed; background: transparent; }
+
+.table-foot {
+  flex: none; padding: 6px 14px; border-top: 1px solid var(--border); background: var(--subtle);
+  display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--ink-3);
+}
+.table-foot strong { color: var(--ink-1); }
+
+/* ── 3. 底部悬浮极简聚焦坞（居中，默认仅 ~66px，向上滑出匹配条与低频扩展层） ── */
+.dock-stage {
+  flex: none; padding: 2px 20px 14px; display: flex; flex-direction: column; align-items: center;
+}
+.dock-shell {
+  width: 100%; max-width: 1120px; position: relative;
+}
+
+/* 命中编号后向上滑出的轻量确认条 */
+.match-ribbon {
+  display: none; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 6px 14px; margin-bottom: -1px;
+  background: var(--brand-soft); border: 1px solid var(--brand-border); border-bottom: none;
+  border-radius: 8px 8px 0 0; font-size: 12px; color: var(--brand);
+}
+.match-ribbon.is-show { display: flex; }
+.match-ribbon.is-return { background: var(--danger-bg); border-color: var(--danger-bd); color: var(--danger); }
+.match-ribbon strong { color: var(--ink-1); font-weight: 600; }
+.match-ribbon-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.match-ribbon-sub { font-size: 13px; font-weight: 600; color: var(--ink-1); }
+.match-ribbon.is-return .match-ribbon-sub { color: var(--danger); }
+
+/* 主悬浮胶囊 */
+.capsule {
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px;
+  box-shadow: 0 8px 26px rgba(15, 23, 42, .09), 0 1px 2px rgba(15, 23, 42, .05);
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+  transition: border-color .15s ease;
+}
+.match-ribbon.is-show + .capsule { border-radius: 0 0 10px 10px; }
+.capsule.is-editing { border-color: var(--brand); }
+.capsule.is-return { border-color: var(--danger); }
+
+/* 扩展抽屉（日期、色号、备注）——向上展开在主行上方 */
+.extra-drawer {
+  display: none; grid-template-columns: 156px 128px minmax(200px, 1fr) auto; gap: 8px; align-items: center;
+  padding-bottom: 8px; border-bottom: 1px solid var(--border);
+}
+.capsule.is-expanded .extra-drawer { display: grid; }
+
+.core-row {
+  display: grid;
+  grid-template-columns: minmax(210px, 1.3fr) 108px 120px minmax(180px, 1.15fr) auto auto;
+  gap: 8px; align-items: center;
+}
+.fld {
+  position: relative; display: flex; align-items: center; height: 36px;
+  border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface);
+}
+.fld.sm { height: 30px; }
+.fld:focus-within { border-color: var(--brand); box-shadow: 0 0 0 2px rgba(15, 108, 189, .14); }
+.fld-tag {
+  flex: none; padding: 0 8px; font-size: 12px; font-weight: 500; color: var(--ink-3); white-space: nowrap;
+}
+.fld input {
+  flex: 1; min-width: 0; height: 100%; border: none; outline: none; background: transparent;
+  padding: 0 8px 0 2px; font-size: 13px; color: var(--ink-1);
+}
+.fld input.code-main { font-size: 14px; font-weight: 600; }
+.fld-btn {
+  height: 100%; padding: 0 8px; border: none; border-left: 1px solid var(--border);
+  background: var(--subtle); color: var(--ink-2); font-size: 12px; cursor: pointer; border-radius: 0 5px 5px 0;
+}
+.fld-btn:hover { background: #EEF2F6; color: var(--ink-1); }
+
+.meta-pill {
+  height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--subtle); color: var(--ink-2); font-size: 12px; font-weight: 500;
+  cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px;
+}
+.meta-pill:hover { border-color: var(--brand-border); color: var(--brand); background: var(--brand-soft); }
+.meta-pill.is-on { border-color: var(--brand-border); background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+
+.save-group { display: flex; align-items: center; gap: 6px; }
+.save-group .btn { height: 36px; border-radius: 6px; }
+
+.up-pop {
+  display: none; position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 60;
+  min-width: 100%; max-height: 200px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .12);
+}
+.up-pop.is-open { display: block; }
+.up-opt {
+  width: 100%; padding: 7px 10px; border: none; background: transparent; text-align: left;
+  font-size: 13px; color: var(--ink-1); cursor: pointer; display: flex; justify-content: space-between; gap: 10px;
+}
+.up-opt:hover { background: var(--brand-soft); color: var(--brand); }
+
+.toast {
+  position: fixed; right: 20px; top: 12px; z-index: 90;
+  padding: 9px 14px; border-radius: 5px; background: #18181B; color: #FFFFFF; font-size: 13px;
+  opacity: 0; pointer-events: none; transform: translateY(-6px); transition: all .15s ease;
+}
+.toast.is-show { opacity: 1; transform: translateY(0); }
+
+@media (max-width: 1080px) {
+  .core-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .extra-drawer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <!-- 1. 顶部统计条 + 页签（右侧内嵌筛选省空间） -->
+  <header class="head-bar">
+    <div class="head-top">
+      <div class="chips" id="top-chips"></div>
+      <div class="head-acts">
+        <button type="button" class="btn" id="btn-export">导出 Excel</button>
+        <button type="button" class="btn btn-brand" id="btn-po">+ 新建采购单</button>
+      </div>
+    </div>
+    <div class="tabs-row">
+      <nav class="tabs" aria-label="进货业务类型">
+        <button type="button" class="tab is-on" data-tab="direct">调货记录 <span class="tab-n tnum" id="tab-cnt">10</span></button>
+        <button type="button" class="tab" data-tab="orders">采购单 <span class="tab-n tnum">4</span></button>
+      </nav>
+      <div class="inline-filters" id="inline-filters">
+        <div class="seg">
+          <button type="button" class="is-on" data-f="dir" data-v="">全部</button>
+          <button type="button" data-f="dir" data-v="in">进货</button>
+          <button type="button" data-f="dir" data-v="out">退货</button>
+        </div>
+        <div class="seg">
+          <button type="button" class="is-on" data-f="pay" data-v="">全部</button>
+          <button type="button" data-f="pay" data-v="0">待付款</button>
+          <button type="button" data-f="pay" data-v="1">已付款</button>
+        </div>
+        <input type="search" class="mini-search" id="f-search" placeholder="搜索编号、供货商或地址">
+      </div>
+    </div>
+  </header>
+
+  <!-- 2. 最大化列表视野 -->
+  <div class="main-area">
+    <section class="table-box">
+      <div class="table-scroll" tabindex="0">
+        <table id="main-table"></table>
+      </div>
+      <footer class="table-foot" id="table-foot"></footer>
+    </section>
+  </div>
+
+  <!-- 3. 底部悬浮极简聚焦条 -->
+  <div class="dock-stage" id="dock-stage">
+    <div class="dock-shell">
+      <div class="match-ribbon" id="match-ribbon">
+        <div class="match-ribbon-left" id="match-ribbon-left"></div>
+        <div class="match-ribbon-sub tnum" id="match-ribbon-sub">小计 ¥0.00</div>
+      </div>
+
+      <section class="capsule" id="capsule" aria-label="底部极简聚焦录入条">
+        <!-- 按需向上展开的低频字段抽屉 -->
+        <div class="extra-drawer">
+          <div class="fld sm">
+            <span class="fld-tag">日期</span>
+            <input id="inp-date" type="date" class="tnum" value="2026-11-25">
+          </div>
+          <div class="fld sm">
+            <span class="fld-tag">色号</span>
+            <input id="inp-color" type="text" class="tnum" placeholder="选填批次">
+          </div>
+          <div class="fld sm">
+            <span class="fld-tag">备注</span>
+            <input id="inp-remark" type="text" placeholder="加急、自提等说明">
+          </div>
+          <button type="button" class="btn" style="height:30px;font-size:12px" id="btn-reset">清空 (F2)</button>
+        </div>
+
+        <!-- 默认高频 5 键主行 -->
+        <div class="core-row">
+          <div class="fld">
+            <span class="fld-tag">编号</span>
+            <input id="inp-code" type="text" class="code-main tnum" placeholder="输入编号回车识别" autocomplete="off">
+            <button type="button" class="fld-btn" id="btn-lookup">查找</button>
+            <div class="up-pop" id="pop-goods" style="width:340px"></div>
+          </div>
+
+          <div class="fld">
+            <span class="fld-tag">数量</span>
+            <input id="inp-qty" type="number" step="1" class="tnum" placeholder="0">
+          </div>
+
+          <div class="fld">
+            <span class="fld-tag">单价</span>
+            <input id="inp-price" type="number" step="0.01" class="tnum" placeholder="0.00">
+          </div>
+
+          <div class="fld">
+            <span class="fld-tag">地址</span>
+            <input id="inp-addr" type="text" placeholder="收货地址（向上弹）" autocomplete="off">
+            <div class="up-pop" id="pop-addr"></div>
+          </div>
+
+          <button type="button" class="meta-pill" id="btn-more" title="展开或收起日期、色号、备注">
+            <span id="more-label">11-25 + 更多</span>
+          </button>
+
+          <div class="save-group">
+            <button type="button" class="btn" id="btn-cancel-edit" style="display:none">取消</button>
+            <button type="button" class="btn btn-brand" id="btn-save">保存 (F1)</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const GOODS = [
+  { code: 'YM6001', supplier: '宏宇陶瓷仓', spec: '600×1200mm', unit: '片', price: 48.00, perBox: 2, boxKg: 28.8 },
+  { code: 'LT8012', supplier: '金舵建材批发', spec: '800×800mm', unit: '片', price: 55.00, perBox: 3, boxKg: 36.0 },
+  { code: 'MD75150', supplier: '冠珠华南仓', spec: '750×1500mm', unit: '片', price: 112.00, perBox: 2, boxKg: 44.0 },
+  { code: 'QC3006', supplier: '顺辉瓷砖', spec: '300×600mm', unit: '片', price: 18.00, perBox: 8, boxKg: 24.0 },
+  { code: 'NB12024', supplier: '诺贝尔物流仓', spec: '1200×2400mm', unit: '片', price: 190.00, perBox: 1, boxKg: 56.0 },
+  { code: 'DJ4008', supplier: '宏宇陶瓷仓', spec: '400×800mm', unit: '片', price: 22.50, perBox: 6, boxKg: 26.0 },
+];
+const ADDRESSES = ['城东 3 号楼', '滨江壹号 1201', '龙湖紫宸 8 栋', '中央公园北门工地', '礼嘉云溪别院 16 栋', '渝北汽博中心展厅'];
+
+let nextId = 1013;
+let records = [
+  { id: 1012, date: '2026-11-25', code: 'YM6001', supplier: '宏宇陶瓷仓', spec: '600×1200mm', color: 'A1', unit: '片', qty: 40, price: 48.00, inbound: 1, pay: 0, addr: '城东 3 号楼', remark: '下午送工地' },
+  { id: 1011, date: '2026-11-25', code: 'LT8012', supplier: '金舵建材批发', spec: '800×800mm', color: '2025B2', unit: '片', qty: 30, price: 55.00, inbound: 1, pay: 1, addr: '滨江壹号 1201', remark: '' },
+  { id: 1010, date: '2026-11-25', code: 'MD75150', supplier: '冠珠华南仓', spec: '750×1500mm', color: 'K09', unit: '片', qty: 20, price: 112.00, inbound: 2, pay: 0, addr: '龙湖紫宸 8 栋', remark: '客用主砖' },
+  { id: 1009, date: '2026-11-24', code: 'QC3006', supplier: '顺辉瓷砖', spec: '300×600mm', color: '', unit: '片', qty: -12, price: 18.00, inbound: 1, pay: 0, addr: '城东 3 号楼', remark: '多退回厂' },
+  { id: 1008, date: '2026-11-24', code: 'NB12024', supplier: '诺贝尔物流仓', spec: '1200×2400mm', color: 'M03', unit: '片', qty: 16, price: 190.00, inbound: 2, pay: 1, addr: '中央公园北门工地', remark: '背景墙大板' },
+  { id: 1007, date: '2026-11-24', code: 'YM6001', supplier: '宏宇陶瓷仓', spec: '600×1200mm', color: 'A1', unit: '片', qty: 60, price: 48.00, inbound: 2, pay: 0, addr: '礼嘉云溪别院 16 栋', remark: '' },
+  { id: 1006, date: '2026-11-23', code: 'DJ4008', supplier: '宏宇陶瓷仓', spec: '400×800mm', color: 'C2', unit: '片', qty: 72, price: 22.50, inbound: 2, pay: 1, addr: '渝北汽博中心展厅', remark: '厨卫墙砖' },
+  { id: 1005, date: '2026-11-23', code: 'LT8012', supplier: '金舵建材批发', spec: '800×800mm', color: '2025B2', unit: '片', qty: 45, price: 55.00, inbound: 2, pay: 0, addr: '滨江壹号 1201', remark: '' },
+  { id: 1004, date: '2026-11-22', code: 'MD75150', supplier: '冠珠华南仓', spec: '750×1500mm', color: 'K09', unit: '片', qty: 24, price: 112.00, inbound: 2, pay: 1, addr: '龙湖紫宸 8 栋', remark: '' },
+  { id: 1003, date: '2026-11-22', code: 'QC3006', supplier: '顺辉瓷砖', spec: '300×600mm', color: '', unit: '片', qty: 96, price: 18.00, inbound: 2, pay: 1, addr: '城东 3 号楼', remark: '补货' },
+  { id: 1002, date: '2026-11-21', code: 'YM6001', supplier: '宏宇陶瓷仓', spec: '600×1200mm', color: 'A2', unit: '片', qty: 50, price: 48.00, inbound: 2, pay: 1, addr: '礼嘉云溪别院 16 栋', remark: '' },
+  { id: 1001, date: '2026-11-21', code: 'DJ4008', supplier: '宏宇陶瓷仓', spec: '400×800mm', color: 'C2', unit: '片', qty: 48, price: 22.50, inbound: 2, pay: 1, addr: '城东 3 号楼', remark: '' },
+];
+const ORDERS = [
+  { no: 'CG20261124001', date: '2026-11-24', supplier: '宏宇陶瓷仓', lines: 4, totalQty: 320, pickedQty: 180, payable: 18400, paid: 10000 },
+  { no: 'CG20261121003', date: '2026-11-21', supplier: '冠珠华南仓', lines: 2, totalQty: 140, pickedQty: 140, payable: 15680, paid: 15680 },
+  { no: 'CG20261118002', date: '2026-11-18', supplier: '诺贝尔物流仓', lines: 3, totalQty: 60, pickedQty: 20, payable: 11400, paid: 0 },
+  { no: 'CG20261115001', date: '2026-11-15', supplier: '金舵建材批发', lines: 5, totalQty: 210, pickedQty: 0, payable: 11550, paid: 5000 },
+];
+
+const state = { tab: 'direct', dir: '', pay: '', search: '', editingId: null, matched: null, flashId: null };
+const fmt = n => '¥' + Math.abs(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtSigned = n => (n < 0 ? '(' + fmt(n) + ')' : fmt(n));
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('is-show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('is-show'), 2200);
+}
+
+function filtered() {
+  return records.filter(r => {
+    if (state.dir === 'in' && r.qty <= 0) return false;
+    if (state.dir === 'out' && r.qty >= 0) return false;
+    if (state.pay && String(r.pay) !== state.pay) return false;
+    if (state.search && ![r.code, r.supplier, r.spec, r.color, r.addr, r.remark].join(' ').toLowerCase().includes(state.search.toLowerCase())) return false;
+    return true;
+  });
+}
+
+function renderTop() {
+  const el = document.getElementById('top-chips');
+  if (state.tab === 'direct') {
+    const inAmt = records.filter(r => r.qty > 0).reduce((s, r) => s + r.qty * r.price, 0);
+    const unpaid = records.filter(r => r.qty > 0 && r.pay === 0).reduce((s, r) => s + r.qty * r.price, 0);
+    const unref = records.filter(r => r.qty < 0 && r.pay === 0).reduce((s, r) => s + Math.abs(r.qty * r.price), 0);
+    el.innerHTML = `
+      <div class="chip"><span class="chip-l">本月进货金额</span><span class="chip-v">${fmt(inAmt)}</span></div>
+      <button type="button" class="chip click" id="c-unpaid"><span class="chip-l">未付款</span><span class="chip-v ${unpaid > 0 ? 'w' : ''}">${fmt(unpaid)}</span></button>
+      <button type="button" class="chip click" id="c-unref"><span class="chip-l">退货待退款</span><span class="chip-v ${unref > 0 ? 'd' : ''}">${fmt(unref)}</span></button>
+    `;
+    document.getElementById('c-unpaid').onclick = () => { state.dir = 'in'; state.pay = '0'; syncFilters(); renderTable(); };
+    document.getElementById('c-unref').onclick = () => { state.dir = 'out'; state.pay = '0'; syncFilters(); renderTable(); };
+  } else {
+    const pendQty = ORDERS.reduce((s, o) => s + (o.totalQty - o.pickedQty), 0);
+    const unpaid = ORDERS.reduce((s, o) => s + (o.payable - o.paid), 0);
+    el.innerHTML = `
+      <div class="chip"><span class="chip-l">未提货量</span><span class="chip-v">${pendQty} 片</span></div>
+      <div class="chip"><span class="chip-l">未结清应付</span><span class="chip-v d">${fmt(unpaid)}</span></div>
+    `;
+  }
+}
+
+function renderTable() {
+  document.getElementById('tab-cnt').textContent = records.length;
+  const tbl = document.getElementById('main-table');
+  const foot = document.getElementById('table-foot');
+  if (state.tab === 'direct') {
+    const list = filtered();
+    tbl.innerHTML = `
+      <thead><tr>
+        <th>日期</th><th>商品编号</th><th>供货商</th><th>色号</th>
+        <th class="num">数量</th><th class="num">单价</th><th class="num">小计</th>
+        <th class="ctr">入库状态</th><th class="ctr">付款状态</th><th>收货地址</th><th class="ctr">操作</th>
+      </tr></thead>
+      <tbody>
+        ${list.map(r => {
+          const ret = r.qty < 0;
+          return `<tr class="${r.id === state.flashId ? 'is-new' : ''} ${r.id === state.editingId ? 'is-editing-row' : ''}">
+            <td class="tnum muted">${r.date}</td>
+            <td class="tnum strong">${r.code}</td>
+            <td>${r.supplier}</td>
+            <td><span class="batch ${r.color ? '' : 'df'}">${r.color || '默认'}</span></td>
+            <td class="num ${ret ? 'is-danger' : ''}">${r.qty} ${r.unit}</td>
+            <td class="num muted">${fmt(r.price)}</td>
+            <td class="num strong ${ret ? 'is-danger' : ''}">${fmtSigned(r.qty * r.price)}</td>
+            <td class="ctr"><span class="pill ${r.inbound === 2 ? 'done' : 'info'}">${r.inbound === 2 ? (ret ? '已退货' : '已入库') : '待审核'}</span></td>
+            <td class="ctr"><button type="button" class="pill ${r.pay === 1 ? 'done click' : 'pend'}" data-pay="${r.id}">${r.pay === 1 ? (ret ? '已退款' : '已付款') : (ret ? '待退款' : '待付款')}</button></td>
+            <td class="muted">${r.addr || '—'}</td>
+            <td class="ctr"><button type="button" class="row-act" data-edit="${r.id}" ${r.inbound === 2 ? 'disabled' : ''}>编辑</button></td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    `;
+    const sumQty = list.reduce((s, r) => s + r.qty, 0);
+    const sumAmt = list.reduce((s, r) => s + r.qty * r.price, 0);
+    foot.innerHTML = `
+      <span>底部默认收拢低频字段，当前视野可展示更多记录；点「+ 更多」可切为完整 8 栏</span>
+      <span>共 <strong>${list.length}</strong> 笔　合计 <strong class="tnum">${sumQty}</strong> 片　<strong class="tnum">${fmtSigned(sumAmt)}</strong></span>
+    `;
+    tbl.querySelectorAll('[data-pay]').forEach(b => {
+      b.onclick = () => {
+        const r = records.find(x => x.id === Number(b.dataset.pay));
+        r.pay = r.pay === 1 ? 0 : 1; toast(`${r.code} 状态已更新`); render();
+      };
+    });
+    tbl.querySelectorAll('[data-edit]').forEach(b => { b.onclick = () => startEdit(Number(b.dataset.edit)); });
+  } else {
+    tbl.innerHTML = `
+      <thead><tr><th>采购单号</th><th>日期</th><th>供货商</th><th class="num">明细行</th><th class="num">已提 / 总量</th><th class="num">应付金额</th><th class="num">已付金额</th><th class="ctr">结算</th></tr></thead>
+      <tbody>${ORDERS.map(o => `<tr>
+        <td class="tnum strong">${o.no}</td><td class="tnum muted">${o.date}</td><td>${o.supplier}</td>
+        <td class="num">${o.lines}</td><td class="num tnum">${o.pickedQty} / ${o.totalQty}</td>
+        <td class="num strong">${fmt(o.payable)}</td><td class="num muted">${fmt(o.paid)}</td>
+        <td class="ctr"><span class="pill ${o.paid >= o.payable ? 'done' : 'pend'}">${o.paid >= o.payable ? '已结清' : '未结清'}</span></td>
+      </tr>`).join('')}</tbody>
+    `;
+    foot.innerHTML = `<span>采购单页签自动隐藏底部调货聚焦条</span><span>共 <strong>${ORDERS.length}</strong> 张采购单</span>`;
+  }
+}
+
+/* 底部极简聚焦条 */
+const capsule = document.getElementById('capsule');
+const ribbon = document.getElementById('match-ribbon');
+const inpCode = document.getElementById('inp-code');
+const inpQty = document.getElementById('inp-qty');
+const inpPrice = document.getElementById('inp-price');
+const inpAddr = document.getElementById('inp-addr');
+const inpDate = document.getElementById('inp-date');
+const inpColor = document.getElementById('inp-color');
+const inpRemark = document.getElementById('inp-remark');
+
+function syncRibbon() {
+  const qty = Number(inpQty.value || 0);
+  const price = Number(inpPrice.value || 0);
+  const sub = qty * price;
+  const ret = qty < 0;
+  const show = Boolean(state.matched || state.editingId || qty !== 0);
+  ribbon.classList.toggle('is-show', show);
+  ribbon.classList.toggle('is-return', ret);
+  capsule.classList.toggle('is-return', ret && !state.editingId);
+  const left = document.getElementById('match-ribbon-left');
+  if (state.matched) {
+    const g = state.matched;
+    const abs = Math.abs(qty);
+    const conv = abs > 0 ? `<span>换算 <strong>${(abs / g.perBox).toFixed(abs % g.perBox === 0 ? 0 : 1)} 箱</strong> (${Math.round(abs / g.perBox * g.boxKg)}kg)</span>` : '';
+    const editTxt = state.editingId ? `<strong>编辑 #${state.editingId}</strong>` : '';
+    left.innerHTML = `${editTxt}<span>供货商 <strong>${g.supplier}</strong></span><span>规格 <strong>${g.spec}</strong></span>${conv}`;
+  } else if (ret) {
+    left.innerHTML = '<strong>退货模式（负数冲减）</strong>';
+  }
+  document.getElementById('match-ribbon-sub').textContent = `小计 ${fmtSigned(sub)}`;
+  const d = (inpDate.value || '2026-11-25').slice(5);
+  const extraCount = (inpColor.value.trim() ? 1 : 0) + (inpRemark.value.trim() ? 1 : 0);
+  document.getElementById('more-label').textContent = capsule.classList.contains('is-expanded')
+    ? '收起完整 8 栏'
+    : (extraCount ? `${d} 已填 ${extraCount} 项` : `${d} + 更多`);
+}
+
+function matchCode(jump) {
+  const code = inpCode.value.trim().toUpperCase();
+  const hit = GOODS.find(g => g.code.toUpperCase() === code) || GOODS.find(g => g.code.toUpperCase().startsWith(code) && code.length >= 2);
+  if (hit) {
+    inpCode.value = hit.code; state.matched = hit;
+    if (!inpPrice.value) inpPrice.value = hit.price.toFixed(2);
+  } else if (code) {
+    state.matched = { code, supplier: '自定义供货商', spec: '800×800mm', unit: '片', perBox: 3, boxKg: 36 };
+  }
+  syncRibbon();
+  if (jump && code) { inpQty.focus(); inpQty.select(); }
+}
+
+function startEdit(id) {
+  const r = records.find(x => x.id === id);
+  if (!r) return;
+  state.editingId = id;
+  capsule.classList.add('is-editing', 'is-expanded');
+  document.getElementById('btn-more').classList.add('is-on');
+  document.getElementById('btn-cancel-edit').style.display = 'inline-flex';
+  document.getElementById('btn-save').textContent = '更新 (F1)';
+  inpDate.value = r.date; inpCode.value = r.code; inpColor.value = r.color;
+  inpQty.value = r.qty; inpPrice.value = r.price.toFixed(2); inpAddr.value = r.addr; inpRemark.value = r.remark;
+  state.matched = GOODS.find(g => g.code === r.code) || { supplier: r.supplier, spec: r.spec, unit: r.unit, perBox: 2, boxKg: 30 };
+  syncRibbon(); renderTable(); inpQty.focus(); inpQty.select();
+}
+
+function resetForm(focus = true) {
+  state.editingId = null; state.matched = null;
+  capsule.classList.remove('is-editing', 'is-return');
+  document.getElementById('btn-cancel-edit').style.display = 'none';
+  document.getElementById('btn-save').textContent = '保存 (F1)';
+  inpCode.value = ''; inpQty.value = ''; inpPrice.value = ''; inpAddr.value = ''; inpColor.value = ''; inpRemark.value = '';
+  syncRibbon(); renderTable();
+  if (focus) inpCode.focus();
+}
+
+function saveEntry() {
+  const code = inpCode.value.trim().toUpperCase();
+  const qty = Number(inpQty.value);
+  const price = Number(inpPrice.value);
+  if (!code) { toast('请输入商品编号'); inpCode.focus(); return; }
+  if (!qty) { toast('请填写非零数量'); inpQty.focus(); return; }
+  if (inpPrice.value === '' || !(price >= 0)) { toast('请填写有效单价'); inpPrice.focus(); return; }
+  if (!state.matched) matchCode(false);
+  const g = state.matched || { supplier: '宏宇陶瓷仓', spec: '600×1200mm', unit: '片' };
+  if (state.editingId) {
+    const r = records.find(x => x.id === state.editingId);
+    Object.assign(r, { date: inpDate.value, code, color: inpColor.value.trim(), qty, price, addr: inpAddr.value.trim(), remark: inpRemark.value.trim(), supplier: g.supplier, spec: g.spec, unit: g.unit });
+    state.flashId = r.id; toast(`已更新记录 #${r.id}`);
+  } else {
+    const r = { id: nextId++, date: inpDate.value, code, supplier: g.supplier, spec: g.spec, color: inpColor.value.trim(), unit: g.unit, qty, price, inbound: 1, pay: 0, addr: inpAddr.value.trim(), remark: inpRemark.value.trim() };
+    records.unshift(r); state.flashId = r.id; toast(`已保存 ${code}（${qty} ${g.unit}）`);
+  }
+  resetForm(true); render();
+  setTimeout(() => { state.flashId = null; }, 1400);
+}
+
+const popAddr = document.getElementById('pop-addr');
+const popGoods = document.getElementById('pop-goods');
+function openAddr() {
+  const q = inpAddr.value.trim().toLowerCase();
+  const list = ADDRESSES.filter(a => !q || a.toLowerCase().includes(q));
+  popAddr.innerHTML = list.map(a => `<button type="button" class="up-opt" data-a="${a}"><span>${a}</span></button>`).join('');
+  popAddr.querySelectorAll('[data-a]').forEach(b => {
+    b.onmousedown = e => { e.preventDefault(); inpAddr.value = b.dataset.a; popAddr.classList.remove('is-open'); };
+  });
+  popAddr.classList.toggle('is-open', list.length > 0);
+}
+inpAddr.onfocus = openAddr; inpAddr.oninput = openAddr;
+inpAddr.onblur = () => setTimeout(() => popAddr.classList.remove('is-open'), 120);
+
+document.getElementById('btn-lookup').onclick = () => {
+  popGoods.innerHTML = GOODS.map(g => `<button type="button" class="up-opt" data-g="${g.code}"><span><strong class="tnum">${g.code}</strong> ${g.supplier}</span><span class="muted tnum">¥${g.price.toFixed(2)}</span></button>`).join('');
+  popGoods.querySelectorAll('[data-g]').forEach(b => {
+    b.onmousedown = e => { e.preventDefault(); inpCode.value = b.dataset.g; popGoods.classList.remove('is-open'); matchCode(true); };
+  });
+  popGoods.classList.toggle('is-open');
+};
+document.addEventListener('click', e => { if (!e.target.closest('.fld')) popGoods.classList.remove('is-open'); });
+
+document.getElementById('btn-more').onclick = () => {
+  const exp = capsule.classList.toggle('is-expanded');
+  document.getElementById('btn-more').classList.toggle('is-on', exp);
+  syncRibbon();
+  if (exp) inpColor.focus();
+};
+
+inpCode.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); matchCode(true); } });
+inpQty.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inpPrice.focus(); inpPrice.select(); } });
+inpPrice.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inpAddr.focus(); } });
+inpAddr.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    e.preventDefault(); popAddr.classList.remove('is-open');
+    if (capsule.classList.contains('is-expanded')) inpRemark.focus();
+    else saveEntry();
+  }
+});
+inpRemark.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveEntry(); } });
+[inpQty, inpPrice, inpDate, inpColor, inpRemark].forEach(el => el.addEventListener('input', syncRibbon));
+document.addEventListener('keydown', e => {
+  if (e.key === 'F1') { e.preventDefault(); saveEntry(); }
+  if (e.key === 'F2') { e.preventDefault(); resetForm(true); }
+  if (e.key === 'Escape') { popAddr.classList.remove('is-open'); popGoods.classList.remove('is-open'); if (state.editingId) resetForm(true); }
+});
+
+document.getElementById('btn-save').onclick = saveEntry;
+document.getElementById('btn-reset').onclick = () => resetForm(true);
+document.getElementById('btn-cancel-edit').onclick = () => resetForm(true);
+document.getElementById('btn-export').onclick = () => toast('已导出 Excel（演示）');
+document.getElementById('btn-po').onclick = () => toast('将跳转新建采购单（演示）');
+
+function syncFilters() {
+  document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('is-on', state[b.dataset.f] === b.dataset.v));
+  document.getElementById('f-search').value = state.search;
+}
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.onclick = () => {
+    state.tab = btn.dataset.tab;
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('is-on', b === btn));
+    document.getElementById('inline-filters').style.display = state.tab === 'direct' ? 'flex' : 'none';
+    document.getElementById('dock-stage').style.display = state.tab === 'direct' ? 'flex' : 'none';
+    render();
+  };
+});
+document.querySelectorAll('.seg button').forEach(b => { b.onclick = () => { state[b.dataset.f] = b.dataset.v; syncFilters(); renderTable(); }; });
+document.getElementById('f-search').oninput = e => { state.search = e.target.value.trim(); renderTable(); };
+
+function render() { renderTop(); renderTable(); }
+render();
+syncRibbon();
+inpCode.focus();
+</script>
+</body>
+</html>

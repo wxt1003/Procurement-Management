@@ -129,21 +129,22 @@ onBeforeUnmount(() => listen(false))
   <span class="sd-code-select" :class="{ 'is-open': open }">
     <button
       ref="btnRef" type="button" class="color-trigger" :disabled="disabled"
-      :title="disabled ? undefined : '点击切换色号'"
+      :title="disabled ? (colorCode ? colorLabel(colorCode) : undefined) : (colorCode ? `${colorLabel(colorCode)} · 点击切换色号` : '点击切换色号')"
       @click="toggle" @blur="onBlur"
       @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)"
       @keydown.enter.prevent="onEnter" @keydown.esc.prevent="close"
     >
       <span v-if="colorCode" class="sd-batch" :class="{ 'is-df': colorCode === 'DF' }">{{ colorLabel(colorCode) }}</span>
-      <span v-else>—</span>
+      <span v-else class="color-placeholder">—</span>
+      <FluentIcon name="chevron-down" :size="12" class="color-chevron" />
     </button>
-    <FluentIcon name="chevron-down" :size="12" class="sd-code-chevron" />
     <div v-if="open" ref="popRef" class="color-pop" :style="popStyle" tabindex="-1" @mousedown.prevent>
       <div v-if="loading" class="color-empty">正在读取色号…</div>
       <div v-else-if="!choices.length" class="color-empty">没有可选的色号</div>
       <button
         v-for="(choice, i) in choices" :key="choice.key ?? choice.colorCode" type="button" class="color-opt"
         :class="{ 'is-hl': i === highlight, 'is-current': isCurrent(choice), 'is-done': choice.disabled }"
+        :title="`${colorLabel(choice.colorCode)} · ${choice.side}`"
         @click="choose(choice)"
       >
         <span class="sd-batch" :class="{ 'is-df': choice.colorCode === 'DF' }">{{ colorLabel(choice.colorCode) }}</span>
@@ -155,6 +156,21 @@ onBeforeUnmount(() => listen(false))
 
 <style scoped src="./sales-doc.css"></style>
 <style scoped>
+/* 箭头放在按钮 flex 布局里并禁止压缩，色号再长也只会截断省略，不会和箭头重叠 */
+.sd-code-select > .color-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 0 6px;
+  line-height: normal;
+}
+.color-placeholder { min-width: 0; }
+.sd-code-select .color-chevron {
+  flex-shrink: 0;
+  color: var(--fui-text-3);
+}
+.sd-code-select.is-open .color-chevron { transform: rotate(180deg); }
 .color-pop {
   position: fixed;
   z-index: 20;
@@ -185,6 +201,13 @@ onBeforeUnmount(() => listen(false))
 .color-opt:hover, .color-opt.is-hl { background: var(--fui-neutral-hover); }
 .color-opt.is-current { font-weight: 600; color: var(--fui-text-1); }
 .color-opt.is-done { color: var(--fui-text-disabled); cursor: not-allowed; }
-.color-side { margin-left: auto; }
+.color-side {
+  margin-left: auto;
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .color-empty { padding: 12px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 </style>

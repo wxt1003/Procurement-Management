@@ -6,7 +6,7 @@
 import { computed, ref, watch } from 'vue'
 import EChart from './EChart.vue'
 import { baseOption, categoryAxis, readChartPalette, tipRow, tipTitle, valueAxis } from './chartTheme'
-import { getAnalyticsSales, type AnalyticsSales } from '../../services/analyticsService'
+import { getAnalyticsSales, type AnalyticsSales, type CustomerSalesRow } from '../../services/analyticsService'
 import {
   axisYuan,
   bucketDaily,
@@ -178,6 +178,10 @@ const customerSub = computed(() => {
   const all = allCustomers.value.reduce((sum, row) => sum + row.netCents, 0)
   return `${since}${customerTypeLabel(customerType.value)} ${customers.value.length} 位，净销售额 ${yuan(net)}，占有名客户的 ${all ? percent(net / all, 0) : '—'}`
 })
+function customerTitle(row: CustomerSalesRow) {
+  if (!row.addresses.length) return row.name
+  return row.addresses.length === 1 ? `${row.name} · ${row.addresses[0]}` : `${row.name}\n${row.addresses.join('\n')}`
+}
 </script>
 
 <template>
@@ -242,7 +246,7 @@ const customerSub = computed(() => {
     <section class="an-card an-s12" aria-label="客户排行">
       <header class="an-card-head">
         <div>
-          <h3 class="an-card-title">客户排行</h3>
+          <h3 id="an-customer-rank-title" class="an-card-title">客户排行</h3>
           <p class="an-card-sub">{{ customerSub }}</p>
         </div>
         <div class="an-card-right">
@@ -254,23 +258,35 @@ const customerSub = computed(() => {
           </div>
         </div>
       </header>
-      <div class="an-scroll">
+      <div class="an-scroll" tabindex="0" role="region" aria-labelledby="an-customer-rank-title">
         <table class="sk-table">
           <thead>
             <tr>
-              <th>客户</th><th>类型</th><th class="num">单数</th><th>净销售额</th>
-              <th v-if="data?.canViewCost" class="num">毛利率</th>
+              <th>客户 / 地址</th><th>类型</th><th class="num">单数</th><th>净销售额</th>
+              <th v-if="data?.canViewCost" class="num" title="只算有成本快照的货款，不含单据费用；括号内为毛利率">毛利润</th>
               <th class="num">最近下单</th><th class="num">累计单数</th><th />
             </tr>
           </thead>
           <tbody>
             <tr v-for="row in customers" :key="row.id">
-              <td class="strong">{{ row.name }}</td>
-              <td class="muted">{{ customerTypeLabel(row.type as CustomerType) }}</td>
+              <td class="an-customer-cell" :title="customerTitle(row)">
+                <span class="an-customer-wrap">
+                  <span class="strong an-customer-name">{{ row.name }}</span>
+                  <span v-if="row.addresses.length" class="an-customer-addr">{{ row.addresses[0] }}</span>
+                  <span v-if="row.addresses.length > 1" class="an-addr-more tnum">+{{ row.addresses.length - 1 }}</span>
+                </span>
+              </td>
+              <td class="muted nowrap">{{ customerTypeLabel(row.type as CustomerType) }}</td>
               <td class="num">{{ row.orders }}</td>
               <td class="tnum nowrap"><span class="an-bar"><i :style="{ width: `${Math.max(0, row.netCents / maxCustomerNet * 100)}%` }" /></span>{{ yuan(row.netCents) }}</td>
-              <td v-if="data?.canViewCost" class="num">{{ row.marginRate === null ? '—' : percent(row.marginRate) }}</td>
-              <td class="num muted">{{ row.lastDate || '—' }}</td>
+              <td v-if="data?.canViewCost" class="num nowrap">
+                <template v-if="row.profitCents !== null">
+                  <span>{{ yuan(row.profitCents) }}</span>
+                  <span v-if="row.marginRate !== null" class="an-margin-rate">({{ percent(row.marginRate) }})</span>
+                </template>
+                <span v-else class="muted">—</span>
+              </td>
+              <td class="num muted nowrap">{{ row.lastDate || '—' }}</td>
               <td class="num muted">{{ row.totalOrders }}</td>
               <td><span v-if="row.sleeping" class="pill pill--pending pill--plain">沉睡</span></td>
             </tr>
@@ -286,3 +302,26 @@ const customerSub = computed(() => {
 
 <style scoped src="../stock/stock-page.css"></style>
 <style scoped src="./analytics.css"></style>
+<style scoped>
+.an-customer-cell { max-width: 340px; }
+.an-customer-wrap { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.an-customer-name { flex-shrink: 0; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-customer-addr {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+.an-addr-more {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border-radius: var(--fui-radius-sm);
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+  line-height: 16px;
+}
+.an-margin-rate { margin-left: 4px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+</style>

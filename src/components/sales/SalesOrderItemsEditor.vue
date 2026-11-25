@@ -424,9 +424,9 @@ defineExpose({ focusCode })
           <span class="muted">{{ option.spec }}</span>
           <span class="entry-opt-cell muted" :title="brandSupplier(option)">{{ brandSupplier(option) }}</span>
         </span>
-        <span><span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span></span>
+        <span class="entry-opt-cell" :title="colorLabel(option.colorCode)"><span class="sd-batch" :class="{ 'is-df': option.colorCode === 'DF' }">{{ colorLabel(option.colorCode) }}</span></span>
         <span class="num tnum entry-opt-qty" :class="option.availableQty > 0 ? 'strong' : 'is-err-text'">{{ option.availableQty }} {{ option.unit }}</span>
-        <span>
+        <span class="entry-opt-cell" :title="option.location || undefined">
           <span v-if="option.location" class="sd-loc">{{ option.location }}</span>
           <span v-else class="sd-loc-none">未记库位</span>
         </span>
@@ -448,9 +448,10 @@ defineExpose({ focusCode })
         <!-- 数量、单价、可用量一般不超过 4 位数，列收窄，省下的宽度都给「规格 / 品牌」（不定宽的那列）。
              数量列多留一个换算规则图标的位置。
              编号 180：13px 粗体约 8.5px/字，放得下 14 个字符（现有编号 99% 不超过 12 个），更长的省略、悬停看全。
+             色号 104：单元格左右收到 6px，徽标和下拉箭头留足间距，更长的省略、悬停看全。
              库位 / 可用量 104：表头「库位 / 可用量」和单元格同用左右 6px 内边距，避免表头拥挤、多库位徽标挤掉可用量 -->
-        <col style="width: 40px"><col style="width: 180px"><col><col style="width: 88px"><col style="width: 104px">
-        <col style="width: 128px"><col style="width: 100px"><col style="width: 100px"><col style="width: 180px"><col style="width: 40px">
+        <col style="width: 40px"><col style="width: 180px"><col><col style="width: 104px"><col style="width: 104px">
+        <col style="width: 128px"><col style="width: 100px"><col style="width: 100px"><col style="width: 164px"><col style="width: 40px">
       </colgroup>
       <thead>
         <tr>
@@ -474,7 +475,7 @@ defineExpose({ focusCode })
             </span>
           </td>
           <td class="ellipsis" :title="item.spec">{{ item.spec || '—' }}</td>
-          <td>
+          <td class="color-cell">
             <SalesColorSelect :color-code="item.colorCode" :load="() => loadColors(item)" @pick="pickColor(index, $event)" />
           </td>
           <td class="loc-qty" :title="`${item.location || item.locationSummary || '未记库位'} · 可用 ${item.availableQty} ${item.unit}`">
@@ -537,7 +538,7 @@ defineExpose({ focusCode })
             </span>
           </td>
           <td />
-          <td><SalesColorSelect color-code="" disabled :load="async () => []" /></td>
+          <td class="color-cell"><SalesColorSelect color-code="" disabled :load="async () => []" /></td>
           <td colspan="6" />
         </tr>
       </tbody>
@@ -579,7 +580,7 @@ defineExpose({ focusCode })
  */
 .entry-pop-head, .entry-opt {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px 76px 64px 76px;
+  grid-template-columns: minmax(0, 1fr) 76px 76px 64px 76px;
   align-items: center;
   column-gap: 12px;
 }
