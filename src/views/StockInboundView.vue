@@ -41,6 +41,8 @@ import { computed, nextTick, onDeactivated, onMounted, reactive, ref, watch } fr
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import FilterBar from '../components/common/FilterBar.vue'
+import PageStatBar from '../components/common/PageStatBar.vue'
+import StatBarItem from '../components/common/StatBarItem.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
 import FilterTag from '../components/common/FilterTag.vue'
@@ -613,65 +615,60 @@ watch(warehouseId, () => { void load(true) })
 <template>
   <div class="sk-page fui-inbound-review" :style="{ '--ir-cols': columns }">
     <!-- ── 1. 指标、动作，下面是页签 ── -->
-    <header class="sk-bar has-tabs" role="region" aria-label="采购入库">
-      <div class="sk-bar-row">
-        <div class="sk-chips">
-          <div class="sk-chip">
-            <span class="sk-chip-label">待审核</span>
-            <span class="sk-chip-value">{{ groups.length }}</span>
-            <span class="sk-chip-label">单 ({{ allLines.length }} 行)</span>
-            <span v-if="oldestAge > 0" class="sk-chip-note is-warn">积压 {{ oldestAge }} 天</span>
-            <span v-else-if="groups.length > 0" class="sk-chip-note is-ok">今日到货</span>
-          </div>
-          <div class="sk-chip">
-            <span class="sk-chip-label">待入库量</span>
-            <span class="sk-chip-value">{{ pendingQty.toLocaleString() }}</span>
-            <span class="sk-chip-label">片<template v-if="canViewCost"> · 入库成本 ¥{{ formatMoney(pendingCost) }}</template><template v-else> · {{ codeCount }} 个编号</template></span>
-          </div>
-          <button
-            v-if="newBatchLines > 0"
-            type="button" class="sk-chip is-link"
-            title="点击快速定位到新批次输入框"
-            @click="focusFirstNewBatch"
-          >
-            <span class="sk-chip-label">新批次待确认</span>
-            <span class="sk-chip-value is-warn">{{ newBatchLines }}</span>
-            <span class="sk-chip-label">行</span>
-          </button>
-          <div v-else class="sk-chip">
-            <span class="sk-chip-label">新批次待确认</span>
-            <span class="sk-chip-value">0</span>
-            <span class="sk-chip-label">行</span>
-          </div>
-          <button v-if="tab === 'pending'" type="button" class="sk-chip is-link" title="点击查看入库单历史" @click="showLedger()">
-            <span class="sk-chip-label">今日已过账</span>
-            <span class="sk-chip-value">{{ todayOrders.length }}</span>
-            <span class="sk-chip-label">单 · {{ todayQty.toLocaleString() }} 片</span>
-          </button>
-          <div v-else class="sk-chip">
-            <span class="sk-chip-label">今日已过账</span>
-            <span class="sk-chip-value">{{ todayOrders.length }}</span>
-            <span class="sk-chip-label">单 · {{ todayQty.toLocaleString() }} 片</span>
-          </div>
-        </div>
+    <PageStatBar aria-label="采购入库">
+      <StatBarItem label="待审核" :value="groups.length" unit="单">
+        <template #sub>
+          <span>({{ allLines.length }} 行)</span>
+          <span v-if="oldestAge > 0" class="ir-chip-note is-warn">积压 {{ oldestAge }} 天</span>
+          <span v-else-if="groups.length > 0" class="ir-chip-note is-ok">今日到货</span>
+        </template>
+      </StatBarItem>
 
-        <!-- 待审核页签动作：队列空时仍保留费用分摊入口，便于查分摊历史记录 -->
-        <div v-if="tab === 'pending'" class="sk-actions">
-          <Button
-            v-if="canApproveInbound && canViewCost" size="small" severity="secondary" outlined
-            title="把一车的运费、下车费等分摊到各编号，算好的单价填进入库成本单价；也能查分摊历史记录" @click="freightVisible = true"
-          >
-            <FluentIcon name="vehicle-truck" :size="14" />
-            <span>费用分摊计算器</span>
-          </Button>
-          <Button v-if="visibleGroups.length > 0" size="small" severity="secondary" outlined @click="toggleAll">
-            <FluentIcon :name="allCollapsed ? 'chevron-down' : 'chevron-up'" :size="14" />
-            <span>{{ allCollapsed ? '全部展开' : '全部折叠' }}</span>
-          </Button>
-        </div>
-      </div>
-      <PageTabs v-model="tab" :tabs="tabs" aria-label="采购入库页签" />
-    </header>
+      <StatBarItem
+        label="待入库量"
+        :value="pendingQty.toLocaleString()"
+        unit="片"
+        :sub="canViewCost ? `入库成本 ¥${formatMoney(pendingCost)}` : `${codeCount} 个编号`"
+      />
+
+      <StatBarItem
+        label="新批次待确认"
+        :value="newBatchLines"
+        unit="行"
+        :tone="newBatchLines > 0 ? 'warn' : 'default'"
+        :clickable="newBatchLines > 0"
+        :title="newBatchLines > 0 ? '点击快速定位到新批次输入框' : undefined"
+        @click="focusFirstNewBatch"
+      />
+
+      <StatBarItem
+        label="今日已过账"
+        :value="todayOrders.length"
+        unit="单"
+        :sub="`${todayQty.toLocaleString()} 片`"
+        :clickable="tab === 'pending'"
+        :title="tab === 'pending' ? '点击查看入库单历史' : undefined"
+        @click="showLedger()"
+      />
+
+      <template v-if="tab === 'pending'" #actions>
+        <Button
+          v-if="canApproveInbound && canViewCost" size="small" severity="secondary" outlined
+          title="把一车的运费、下车费等分摊到各编号，算好的单价填进入库成本单价；也能查分摊历史记录" @click="freightVisible = true"
+        >
+          <FluentIcon name="vehicle-truck" :size="14" />
+          <span>费用分摊计算器</span>
+        </Button>
+        <Button v-if="visibleGroups.length > 0" size="small" severity="secondary" outlined @click="toggleAll">
+          <FluentIcon :name="allCollapsed ? 'chevron-down' : 'chevron-up'" :size="14" />
+          <span>{{ allCollapsed ? '全部展开' : '全部折叠' }}</span>
+        </Button>
+      </template>
+
+      <template #tabs>
+        <PageTabs v-model="tab" :tabs="tabs" aria-label="采购入库页签" />
+      </template>
+    </PageStatBar>
 
     <!-- ── 2. 过滤栏：待审核只有搜索；已入库另有单据日期、单据类型。两个页签各管各的 ── -->
     <FilterBar
@@ -799,13 +796,10 @@ watch(warehouseId, () => { void load(true) })
 
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
-/* 抵消 stock-page.css 里 .is-link 底部 padding+border 带来的基线上移 */
-.sk-chip.is-link { margin-bottom: -2px; }
 /* 指标条上的补充说明（积压天数 / 今日到货） */
-.sk-chip-note { font-size: var(--fui-fs-xs); font-weight: 500; }
-.sk-chip-note.is-warn { color: var(--fui-warning-fg); }
-.sk-chip-note.is-ok { color: var(--fui-success-fg); }
-.sk-actions :deep(.p-button) { gap: 6px; }
+.ir-chip-note { font-size: var(--fui-fs-xs); font-weight: 500; }
+.ir-chip-note.is-warn { color: var(--fui-warning-fg); }
+.ir-chip-note.is-ok { color: var(--fui-success-fg); }
 
 /* 待审核：卡片流自己滚动（页头和过滤栏不动），已入库的表格在自己的卡片里滚 */
 .ir-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 4px; }

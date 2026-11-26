@@ -8,7 +8,6 @@ import InputNumber from 'primevue/inputnumber'
 import Select from 'primevue/select'
 import PaymentMethodDropdown from './PaymentMethodDropdown.vue'
 import EntryTypeSplitButton from './EntryTypeSplitButton.vue'
-import AccountSubnav from './AccountSubnav.vue'
 import AccountMissingEntryBar from './AccountMissingEntryBar.vue'
 import AccountMissingEntryPanel from './AccountMissingEntryPanel.vue'
 import { entryTypeIcon, paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountPresentation'
@@ -91,6 +90,8 @@ const {
   restoreAccountRecoveryDraft,
   backupAndReloadAccount,
   retryAccountSave,
+  settingsLoadError,
+  retryAccountSettings,
 } = useAccountWorkspace()
 
 /**
@@ -178,8 +179,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-show="accountSubView === 'entries'" class="account-subview">
-    <div class="ledger-actionbar">
-      <div class="ledger-actionbar-left">
+    <!-- 过滤器 + 账户余额单行白色卡片（保持原顺序，视觉语言对齐 PurchaseFilterPanel） -->
+    <section class="alp-tool-card" aria-label="筛选与账户余额">
+      <div class="alp-left" role="search" aria-label="每日流水筛选">
         <div class="date-picker-wrap">
           <!-- 图标用 PrimeVue 内置的输入框图标，和 LogView 的筛选日期控件保持一致 -->
           <DatePicker
@@ -199,12 +201,12 @@ onBeforeUnmount(() => {
           option-value="value"
           class="group-mode-select"
         />
-        <div class="subject-search-wrap" :class="{ 'has-value': Boolean(localSubjectSearch) }">
+        <div class="subject-search-wrap alp-search-wrap" :class="{ 'has-value': Boolean(localSubjectSearch) }">
           <FluentIcon name="search" :size="14" class="subject-search-icon" />
           <InputText
             :model-value="localSubjectSearch"
             placeholder="搜索科目、金额、备注"
-            class="subject-search-input"
+            class="subject-search-input alp-search-input"
             @input="handleSearchInput"
             @keydown.enter="handleSearchEnter"
           />
@@ -229,8 +231,9 @@ onBeforeUnmount(() => {
           <span>{{ saveStatusText }}</span>
         </div>
       </div>
-      <div class="ledger-actionbar-right">
-        <div class="balance-strip">
+
+      <div class="alp-right" aria-label="账户余额与工具">
+        <div class="balance-strip alp-balance-strip">
           <!-- 放在余额条里、紧挨收款方式：余额条靠右对齐，图标位置不随左侧保存状态文字的长短漂移 -->
           <AccountMissingEntryPanel />
           <div class="balance-pills-wrap">
@@ -296,14 +299,17 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
-    </div>
+    </section>
 
-    <section class="table-card">
-      <!-- Tab 条兼作卡片顶盖，只切换下方的列表 -->
-      <AccountSubnav v-model="accountSubView" />
+    <section class="table-card alp-table-card">
 
     <div v-if="!reconciliation.visible.value && reconciliation.error.value" class="account-state-notice account-state-notice--error" role="alert">
       {{ reconciliation.error.value }}
+    </div>
+
+    <div v-if="settingsLoadError" class="account-state-notice account-state-notice--error" role="alert">
+      <span>加载账户设置失败：{{ settingsLoadError }}</span>
+      <button type="button" class="account-state-notice-action" @click="retryAccountSettings">重试加载</button>
     </div>
 
     <AccountMissingEntryBar />
@@ -667,3 +673,93 @@ onBeforeUnmount(() => {
     </section>
   </div>
 </template>
+
+<style scoped>
+.alp-tool-card {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.alp-left,
+.alp-right {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.alp-left {
+  flex: 0 0 auto;
+}
+
+.alp-right {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+/* 搜索框聚焦平滑加宽，与 PurchaseFilterPanel 保持一致 */
+.alp-search-wrap {
+  width: 210px;
+  max-width: 100%;
+  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.alp-search-wrap:focus-within {
+  width: 280px;
+}
+
+.alp-search-wrap .alp-search-input {
+  width: 100%;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.alp-search-wrap .alp-search-input:focus {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fui-brand) 16%, transparent);
+}
+
+.alp-table-card {
+  flex: 1 1 auto;
+  min-height: 420px;
+}
+
+.alp-table-card > .account-state-notice:first-child {
+  margin-top: 10px;
+}
+
+@media (max-width: 1180px) {
+  .alp-tool-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .alp-left,
+  .alp-right {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .alp-right .alp-balance-strip {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 980px) {
+  .alp-search-wrap,
+  .alp-search-wrap:focus-within {
+    flex: 1 1 200px;
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alp-search-wrap,
+  .alp-search-wrap .alp-search-input {
+    transition: none;
+  }
+}
+</style>

@@ -240,7 +240,6 @@ const {
 } = createBalances({ activeDate, paymentMethods, toast, validRows })
 const incomeRowCount = computed(() => validRows.value.filter(r => Number(r.amount || 0) > 0).length)
 const expenseRowCount = computed(() => validRows.value.filter(r => Number(r.amount || 0) < 0).length)
-const incompleteRowCount = computed(() => rows.value.filter(isIncompleteRow).length)
 const reconciliation = createReconciliation({
   canInteract: () => !expenses.expenseEditorVisible.value,
   activeDate, readOnly, paymentMethods,
@@ -996,22 +995,29 @@ function ensureBlankRow() {
   if (rows.value.length === 0 || validRows.value.length === rows.value.length) rows.value.push(newRow())
 }
 
-async function loadDay(silent = false) {
+let rowRevision = 0
+let restoredDate: Date | null = null
+
+async function loadDay(silent = false, background = false) {
   const requestId = dayLoadGuard.begin()
   const date = dateToIso(selectedDate.value)
-  if (date !== activeDate.value) await flushAutoSave(true)
-  if (!dayLoadGuard.isCurrent(requestId) || dateToIso(selectedDate.value) !== date) return
-
-  const showLoading = !silent || rows.value.length === 0
-  if (showLoading) loading.value = true
+  const isCurrent = () => dayLoadGuard.isCurrent(requestId) && dateToIso(selectedDate.value) === date
   try {
+    if (date !== activeDate.value) await flushAutoSave(true)
+    if (!isCurrent()) return
+    if (!silent || rows.value.length === 0) loading.value = true
+    const revision = rowRevision
     const prevDate = getPreviousDayIso(date)
     const [result, balances, prevSummary] = await Promise.all([
       getAccountEntries(date),
       getPaymentBalancesBeforeDate(date),
       prevDate ? getAccountEntrySummary(prevDate) : Promise.resolve({ income: 0, expense: 0, balance: 0, count: 0 }),
     ])
-    if (!dayLoadGuard.isCurrent(requestId) || dateToIso(selectedDate.value) !== date) return
+    if (!isCurrent()) return
+    if (background && (revision !== rowRevision || hasPendingChanges.value || activeEntryCell.value?.editing)) {
+      // 同步器保留待刷新状态，编辑完成后再读取。
+      throw new Error('流水正在编辑，延后刷新')
+    }
     inheritedBalances.value = balances
     prevDaySummary.value = prevSummary
     if (accountDatabaseGeneration.value && accountDatabaseGeneration.value !== result.databaseGeneration) {
@@ -1024,10 +1030,15 @@ async function loadDay(silent = false) {
     lastSavedAt.value = null
     refreshAccountRecoveryDraft(date)
   } catch (error) {
+    if (!isCurrent()) return
+    if (date !== activeDate.value) {
+      restoredDate = new Date(`${activeDate.value}T00:00:00`)
+      selectedDate.value = restoredDate
+    }
     if (!silent) toast.add({ severity: 'error', summary: '加载流水失败', detail: errMsg(error), life: 3500 })
     if (silent) throw error
   } finally {
-    if (showLoading && dayLoadGuard.isCurrent(requestId)) loading.value = false
+    if (dayLoadGuard.isCurrent(requestId)) loading.value = false
   }
 }
 
@@ -1354,18 +1365,40 @@ function handleBeforeUnload(event: BeforeUnloadEvent) {
   event.returnValue = ''
 }
 
-onMounted(async () => {
+const settingsLoadError = ref('')
+let settingsRequest: Promise<void> | null = null
+
+function loadAccountSettings() {
+  if (!settingsRequest) settingsRequest = fetchAccountSettings().finally(() => { settingsRequest = null })
+  return settingsRequest
+}
+
+async function fetchAccountSettings() {
   const [methods, balanceStatus] = await Promise.all([getPaymentMethods(), getPaymentInitialBalanceStatus()])
   paymentMethods.value = methods
   loadVisibleBalanceMethods(methods)
   initialBalances.value = balanceStatus.balances
   initialBalanceLocked.value = balanceStatus.initialized
+  settingsLoadError.value = ''
+}
+
+async function retryAccountSettings() {
+  try {
+    await loadAccountSettings()
+  } catch (error) {
+    settingsLoadError.value = errMsg(error)
+    syncNeedsSettingsRefresh = true
+  }
+}
+
+onMounted(async () => {
+  window.addEventListener('beforeunload', handleBeforeUnload)
+  document.addEventListener('pointerdown', handleSalesSettlementOutsidePointerDown, true)
+  void loadDeposits()
+  void retryAccountSettings()
   await loadDay()
   accountMounted = true
   followLinkedReceipt(linkedReceiptTarget.value)
-  void loadDeposits()
-  window.addEventListener('beforeunload', handleBeforeUnload)
-  document.addEventListener('pointerdown', handleSalesSettlementOutsidePointerDown, true)
 })
 
 async function refreshAccountData() {
@@ -1389,15 +1422,8 @@ async function refreshAccountData() {
   syncNeedsDebtRefresh = false
   try {
     const tasks: Promise<unknown>[] = []
-    if (refreshSettings) {
-      tasks.push(Promise.all([getPaymentMethods(), getPaymentInitialBalanceStatus()]).then(([methods, balanceStatus]) => {
-        paymentMethods.value = methods
-        loadVisibleBalanceMethods(methods)
-        initialBalances.value = balanceStatus.balances
-        initialBalanceLocked.value = balanceStatus.initialized
-      }))
-    }
-    if (refreshDay) tasks.push(loadDay(true))
+    if (refreshSettings) tasks.push(loadAccountSettings())
+    if (refreshDay) tasks.push(loadDay(true, true))
     else if (refreshOpeningBalance) {
       const date = activeDate.value
       tasks.push(getPaymentBalancesBeforeDate(date).then(balances => {
@@ -1444,7 +1470,7 @@ function handleAccountDataChange(event: DataChangeEvent) {
   }
   if (event.topics.includes('account')) {
     const affectedDates = event.affectedDates ?? []
-    if (affectedDates.length === 0 || affectedDates.includes(activeDate.value)) {
+    if (affectedDates.length === 0 || affectedDates.includes(activeDate.value) || affectedDates.includes(getPreviousDayIso(activeDate.value))) {
       syncNeedsDayRefresh = true
       relevant = true
     } else if (affectedDates.some(date => date < activeDate.value)) {
@@ -1481,7 +1507,7 @@ const accountSync = useDataSyncRefresh(
   ['account', 'purchases', 'deposits', 'settings', 'debt-ledgers'],
   refreshAccountData,
   {
-    canRefresh: () => !expenseEditorVisible.value && !expenseBusy.value && !reconciliation.visible.value && !reconciliation.opening.value && !hasPendingChanges.value
+    canRefresh: () => activeDate.value === dateToIso(selectedDate.value) && !expenseEditorVisible.value && !expenseBusy.value && !reconciliation.visible.value && !reconciliation.opening.value && !hasPendingChanges.value
       && !saving.value
       && !loading.value
       && !depositDialogVisible.value
@@ -1523,15 +1549,20 @@ onBeforeRouteLeave(async () => {
 })
 
 watch(rows, () => {
+  rowRevision++
   if (suppressAutoSave || loading.value || !hasPendingChanges.value) return
   scheduleAutoSave()
 }, { deep: true })
 
-watch(hasPendingChanges, pending => {
-  if (!pending) accountSync.refreshIfNeeded()
+watch([hasPendingChanges, () => activeEntryCell.value?.editing, saving], ([pending, editing, busy]) => {
+  if (!pending && !editing && !busy) accountSync.refreshIfNeeded()
 })
 
-watch(selectedDate, () => {
+watch(selectedDate, date => {
+  if (date === restoredDate) {
+    restoredDate = null
+    return
+  }
   if (expenseEditorVisible.value) { if (dateToIso(selectedDate.value) !== activeDate.value) selectedDate.value = new Date(`${activeDate.value}T00:00:00`); return }
   void loadDay()
 })
@@ -1601,13 +1632,14 @@ watch(accountSubView, (view) => {
     incomeTotal,
     expenseTotal,
     balance,
+    settingsLoadError,
+    retryAccountSettings,
     prevIncomeTotal,
     prevExpenseTotal,
     prevBalance,
     validRows,
     incomeRowCount,
     expenseRowCount,
-    incompleteRowCount,
     isIncompleteRow,
     hasPendingChanges,
     visibleBalanceMethods,

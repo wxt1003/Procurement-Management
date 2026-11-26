@@ -28,6 +28,7 @@ import {
 import {
   getDefaultWarehouseId,
   getStockBalanceQty,
+  getStockNegativePolicy,
   normalizeColorCode,
   postStockMovement,
 } from './stock'
@@ -59,6 +60,7 @@ export interface StockCountItem {
 }
 
 export interface StockCountOrder {
+  reversedAt: string
   id: number
   orderNo: string
   date: string
@@ -397,6 +399,48 @@ export function postStockCountOrder(
   return post(id)
 }
 
+/** 冲回原过账流水；本事务内按最新库存重新计算负库存确认内容。 */
+export function reverseStockCountOrder(db: AppDatabase, id: number, operatorId: number, confirmation?: unknown) {
+  return db.transaction(() => {
+    const order = getStockCountOrder(db, id)
+    if (order.status !== 'POSTED') throw createValidationError('只有已过账的盘点单可以红冲')
+    if (order.reversedAt) return order
+    const moves = db.prepare(`
+      SELECT m.* FROM stock_count_items i JOIN stock_movements m
+        ON m.source_type = 'stock_count_item' AND m.source_line_id = i.id
+      WHERE i.order_id = ? ORDER BY i.id
+    `).all(id) as Array<{source_line_id: number; goods_id: number; warehouse_id: number; code: string;
+      spec: string; unit: string; color_code: string; qty: number; cost_cents: number; type: 'OPENING' | 'COUNT_ADJUST'}>
+    if (!moves.length) throw createValidationError('原单没有库存变动，无需红冲')
+    if (getStockNegativePolicy(db) === 'WARN') {
+      const shortages = moves.filter(m => m.qty > 0).flatMap(m => {
+        const before = getStockBalanceQty(db, m.goods_id, m.color_code, m.warehouse_id)
+        const after = roundQty(before - m.qty)
+        return after < 0 ? [{ id: m.source_line_id, code: m.code, color: m.color_code, before, after }] : []
+      })
+      const token = JSON.stringify(shortages)
+      if (shortages.length && confirmation !== token) {
+        const message = shortages.map(s => `${s.code} / ${s.color}：${s.before} → ${s.after}`).join('；')
+        throw Object.assign(createValidationError(message, { confirmation: token }), {
+          statusCode: 409, code: 'COUNT_REVERSAL_NEGATIVE',
+        })
+      }
+    }
+    const now = nowLocal()
+    for (const m of moves) {
+      postStockMovement(db, {
+        date: now.slice(0, 10), type: m.type, goodsId: m.goods_id, warehouseId: m.warehouse_id,
+        code: m.code, spec: m.spec, unit: m.unit, colorCode: m.color_code, qty: -m.qty,
+        costCents: m.cost_cents, sourceType: 'stock_count_reversal', sourceLineId: m.source_line_id,
+        operatorId, remark: `红冲盘点单 ${order.orderNo}`,
+      })
+    }
+    db.prepare('UPDATE stock_count_orders SET reversed_at = ?, updated_at = ? WHERE id = ?').run(now, now, id)
+    writeLog(db, `红冲盘点单：<strong>${escapeHtml(order.orderNo)}</strong>，${moves.length} 行库存流水`, 'goods')
+    return getStockCountOrder(db, id)
+  }).immediate()
+}
+
 /** 作废草稿。已过账的单不能作废——它已经影响了库存，只能再开一张反向盘点单。 */
 /** 录入后账面（当前结存）变了的行 */
 function findBookDrift(db: AppDatabase, items: Record<string, unknown>[], warehouseId: number): StockCountBookDrift[] {
@@ -692,6 +736,7 @@ function rowToOrder(row: Record<string, unknown>): StockCountOrder {
     countType: String(row.count_type ?? 'ROUTINE') as StockCountType,
     warehouseId: Number(row.warehouse_id ?? 0),
     warehouseName: String(row.warehouse_name ?? ''),
+    reversedAt: String(row.reversed_at ?? ''),
     status: String(row.status ?? 'DRAFT') as StockCountStatus,
     remark: String(row.remark ?? ''),
     createdBy: Number(row.created_by ?? 0),

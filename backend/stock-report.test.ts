@@ -198,6 +198,19 @@ try {
   assert.equal(tileBatch.closingQty, 250)
   assertIdentity(tileBatch, '含红冲')
 
+  const batchFilters = { dateFrom: periodFrom, dateTo: today, groupBy: 'batch', warehouseId }
+  const fullWarehouse = getStockSummaryReport(database, batchFilters)
+  const firstPage = getStockSummaryReport(database, { ...batchFilters, pageSize: 1 })
+  const lastPage = getStockSummaryReport(database, { ...batchFilters, page: 999, pageSize: 1 })
+  assert.deepEqual(fullWarehouse.rows, withToday.rows, '指定仓库时保持汇总口径')
+  assert.deepEqual(firstPage.rows, withToday.rows.slice(0, 1))
+  assert.equal(firstPage.rows[0].reversalQty, 0, '红冲行在另一页')
+  assert.equal(firstPage.columns.reversal, true, '红冲列的显隐取决于全部结果')
+  assert.deepEqual(firstPage.totals, withToday.totals, '翻页不改变整表合计')
+  assert.equal(firstPage.total, withToday.rows.length)
+  assert.equal(lastPage.page, firstPage.total, '结果变少时回到最后一页')
+  assert.deepEqual(lastPage.rows, withToday.rows.slice(-1))
+
   const later = getStockSummaryReport(database, { dateFrom: d(-4), dateTo: d(-2) })
   assert.equal(later.rows.length, 2, '期间内没动过、但有结存的编号照样列出')
   assert.ok(later.rows.every(row => row.openingQty === row.closingQty))

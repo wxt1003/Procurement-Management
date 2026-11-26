@@ -11,6 +11,8 @@
   --fui-stroke-subtle: #ededed;
   --fui-neutral-bg-1: #fff;
   --fui-neutral-bg-3: #f1f1f1;
+  --fui-warning-fg: #ca8a04;
+  --fui-warning-bg: #fefce8;
   color: #242424;
   background: #fff;
   /* 表格行线是用背景色画的细线（见 daily-report-sheet.css 打印样式），要强制打出背景 */

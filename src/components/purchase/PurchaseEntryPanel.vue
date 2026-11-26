@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import DatePicker from 'primevue/datepicker'
 import FbComboboxInput from '../frappe/FbComboboxInput.vue'
+import { useColorLabel } from '../../composables/useColorLabel'
 import type { PurchaseRecord } from '../../types'
 import type { PurchaseEntryForm } from '../../domain/purchasePresentation'
 import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
@@ -10,6 +11,8 @@ import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConvers
 export type PurchaseEntryPanelExpose = {
   focusCodeInput: () => void
   focusNextEntryInput: (current: 'code' | 'qty' | 'price' | 'address' | 'remark') => void
+  expand?: () => void
+  isCollapsed?: () => boolean
 }
 
 const props = defineProps<{
@@ -29,6 +32,20 @@ const props = defineProps<{
   /** 阶段 4a：只读换算展示。返回 null 表示这一行算不出来，直接不显示 */
   describeConversion: (row: ConvertibleRow) => ConversionDisplay | null
 }>()
+
+const { dfLabel } = useColorLabel()
+
+// 默认展开，展开与收起由用户手动点击控制；进入编辑态时自动展开
+const expanded = ref(true)
+
+watch(() => props.editingRecord, (next) => {
+  if (next) expanded.value = true
+})
+
+function toggleExpand() {
+  expanded.value = !expanded.value
+  if (expanded.value) focusCodeInput()
+}
 
 /**
  * 录入中的这一行换算成多少个整包装。**纯展示**，录入口径一点没变：
@@ -69,22 +86,32 @@ const dateModel = computed<Date | null>({
   },
 })
 
-// Subtotal display string
 const displaySubtotal = computed(() => {
   const q = Number(props.form.qty || 0)
   const p = Number(props.form.price || 0)
   const sub = q * p
-  if (isNaN(sub) || (!props.form.qty && !props.form.price)) return '¥0.00'
-  if (q < 0 || sub < 0) {
-    return `(¥${Math.abs(sub).toFixed(2)})`
-  }
-  return `¥${sub.toFixed(2)}`
+  if (Number.isNaN(sub) || (!props.form.qty && !props.form.price)) return '¥0.00'
+  const formatted = Math.abs(sub).toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  if (q < 0 || sub < 0) return `(¥${formatted})`
+  return `¥${formatted}`
 })
 
 const isReturn = computed(() => Number(props.form.qty || 0) < 0)
 
+function expand() {
+  expanded.value = true
+}
+
+function isCollapsed() {
+  return !expanded.value
+}
+
 function focusCodeInput() {
   nextTick(() => {
+    if (!expanded.value) return
     codeInputRef.value?.focus()
     codeInputRef.value?.select()
   })
@@ -108,55 +135,92 @@ function focusNextEntryInput(current: 'code' | 'qty' | 'price' | 'address' | 're
   }
 }
 
-defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
+defineExpose<PurchaseEntryPanelExpose>({
+  focusCodeInput,
+  focusNextEntryInput,
+  expand,
+  isCollapsed,
+})
 </script>
 
 <template>
   <section
     class="sk-card pe-panel"
-    :class="{ 'is-editing': !!editingRecord }"
+    :class="{ 'is-editing': !!editingRecord, 'is-expanded': expanded, 'is-collapsed': !expanded }"
     role="region"
     aria-label="进货快速录入面板"
   >
-    <header class="sk-card-head pe-head">
-      <div class="pe-title">
-        <FluentIcon :name="editingRecord ? 'edit' : 'add'" :size="16" class="pe-title-icon" />
+    <header class="pe-head">
+      <div class="pe-head-l">
+        <h2 class="pe-title">
+          <span class="pe-title-ico">
+            <FluentIcon :name="editingRecord ? 'edit' : 'add'" :size="13" />
+          </span>
+          <span v-if="editingRecord">正在编辑记录 <strong class="pe-record-id">#{{ editingRecord.id }}</strong></span>
+          <span v-else>新增进货记录</span>
+        </h2>
+
         <template v-if="editingRecord">
-          <span>正在编辑记录 <strong class="pe-record-id">#{{ editingRecord.id }}</strong></span>
-          <span class="pe-badge">编辑模式</span>
+          <span class="pe-edit-ind">编辑模式</span>
+          <span class="pe-edit-origin">{{ editingRecord.date }} · {{ editingRecord.code }}</span>
+          <button
+            type="button"
+            class="pe-link-btn"
+            title="放弃本次修改并返回新增录入"
+            @click="emit('reset')"
+          >
+            放弃修改 (Esc)
+          </button>
         </template>
-        <span v-else>新增进货记录</span>
+      </div>
+
+      <div class="pe-head-r">
+        <span v-if="expanded" class="pe-kbd-hint">
+          <kbd>Enter</kbd><span>匹配并跳格</span>
+          <kbd>F1</kbd><span>保存</span>
+          <kbd>F2</kbd><span>清空</span>
+        </span>
+        <button
+          type="button"
+          class="pe-toggle-btn"
+          :aria-expanded="expanded"
+          aria-controls="purchase-entry-body"
+          @click="toggleExpand"
+        >
+          <FluentIcon
+            name="chevron-up"
+            :size="12"
+            class="pe-toggle-ico"
+            :class="{ 'is-flipped': !expanded }"
+          />
+          <span>{{ expanded ? '收起' : '展开录入' }}</span>
+        </button>
       </div>
     </header>
 
-    <div v-if="editingRecord" class="pe-banner" role="status" aria-live="polite">
-      <FluentIcon name="info" :size="14" class="pe-banner-icon" />
-      <span class="pe-banner-text">
-        原记录：{{ editingRecord.date }} · {{ editingRecord.supplierName || '未知供货商' }} · <strong class="tnum">{{ editingRecord.code }}</strong>
-      </span>
-      <button type="button" class="pe-banner-cancel" title="放弃本次修改并返回新增录入" @click="emit('reset')">
-        放弃修改 (Esc)
-      </button>
-    </div>
-
-    <div class="pe-body">
-      <div class="pe-grid">
-        <div class="pe-field">
-          <label class="pe-label" for="purchase-entry-date">进货时间</label>
-          <DatePicker
-            v-model="dateModel"
-            input-id="purchase-entry-date"
-            date-format="yy-mm-dd"
-            show-icon
-            icon-display="input"
-            fluid
-            class="pe-datepicker"
-            aria-label="进货时间"
-          />
-        </div>
+    <div id="purchase-entry-body" class="pe-collapse" :inert="!expanded">
+      <div class="pe-collapse-inner">
+        <div class="pe-body">
+          <div class="pe-grid">
+            <div class="pe-field">
+              <label class="pe-label" for="purchase-entry-date">进货时间</label>
+              <DatePicker
+                v-model="dateModel"
+                input-id="purchase-entry-date"
+                date-format="yy-mm-dd"
+                show-icon
+                icon-display="input"
+                fluid
+                class="pe-datepicker"
+                aria-label="进货时间"
+              />
+            </div>
 
         <div class="pe-field">
-          <label class="pe-label is-required" for="purchase-entry-code">商品编号</label>
+          <label class="pe-label" for="purchase-entry-code">
+            <span>商品编号<span class="pe-req">*</span></span>
+            <span class="pe-hint-tag">回车匹配</span>
+          </label>
           <div class="pe-code" :class="{ 'is-invalid': codeError }">
             <input
               id="purchase-entry-code"
@@ -165,59 +229,74 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
               type="text"
               class="tnum"
               :aria-invalid="codeError"
-              placeholder="输入编号回车识别"
+              placeholder="输入编号按 Enter 匹配"
+              autocomplete="off"
               @keydown.enter.prevent="emit('codeEnter')"
             />
-            <button type="button" class="pe-code-btn" title="查找已有商品档案" aria-label="查找已有商品档案" @click="emit('lookupCode')">
-              <FluentIcon name="search" :size="14" />
-              <span>查找</span>
+            <button
+              type="button"
+              class="pe-code-btn"
+              title="从商品资料库查找匹配"
+              aria-label="查找已有商品档案"
+              @click="emit('lookupCode')"
+            >
+              查找
             </button>
-            <button type="button" class="pe-code-btn is-add" title="快速新增商品档案" aria-label="快速新增商品档案" @click="emit('quickAddGoods')">
-              <FluentIcon name="add" :size="14" />
-              <span>新增</span>
+            <button
+              type="button"
+              class="pe-code-btn is-add"
+              title="快速新增商品资料"
+              aria-label="快速新增商品档案"
+              @click="emit('quickAddGoods')"
+            >
+              新增
             </button>
           </div>
         </div>
 
         <!-- 色号（批次号，选填）
-             放在编号后面：色号是限定某个编号的批次，两者一起看才有意义。
-             **不进 Enter 跳转链**（code → 数量 → 单价 → 地址 → 备注）——
-             它是选填的，把高频录入流程多卡一次 Enter 不划算；Tab 可以到达。 -->
+             不进 Enter 跳转链（code → 数量 → 单价 → 地址 → 备注），Tab 可达。 -->
         <div class="pe-field">
           <label class="pe-label" for="purchase-entry-color">色号 (批次)</label>
           <input
             id="purchase-entry-color"
             v-model="form.colorCode"
             type="text"
-            class="pe-input"
-            placeholder="选填"
+            class="pe-ctl"
+            :placeholder="`默认 ${dfLabel}`"
             title="同一编号色号不同会有色差，用来分辨批次"
+            autocomplete="off"
           />
         </div>
 
         <div class="pe-field">
-          <label class="pe-label is-required" for="purchase-entry-qty">数量</label>
+          <label class="pe-label" for="purchase-entry-qty">
+            <span>数量<span class="pe-req">*</span></span>
+            <span class="pe-hint-tag">负=退货</span>
+          </label>
           <input
             id="purchase-entry-qty"
             ref="qtyInputRef"
             v-model.number="form.qty"
             type="number"
             step="1"
-            class="pe-input tnum"
+            class="pe-ctl is-num tnum"
             placeholder="0"
             @keydown.enter.prevent="focusNextEntryInput('qty')"
           />
         </div>
 
         <div class="pe-field">
-          <label class="pe-label is-required" for="purchase-entry-price">单价 (¥)</label>
+          <label class="pe-label" for="purchase-entry-price">
+            <span>单价 (¥)<span class="pe-req">*</span></span>
+          </label>
           <input
             id="purchase-entry-price"
             ref="priceInputRef"
             v-model.number="form.price"
             type="number"
             step="0.01"
-            class="pe-input tnum"
+            class="pe-ctl is-num tnum"
             placeholder="0.00"
             :class="{ 'is-invalid': priceError }"
             :aria-invalid="priceError"
@@ -227,19 +306,19 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 
         <div class="pe-field">
           <span class="pe-label">小计金额</span>
-          <div class="pe-subtotal" :class="{ 'is-return': isReturn }">{{ displaySubtotal }}</div>
+          <div class="pe-subtotal tnum" :class="{ 'is-return': isReturn }">{{ displaySubtotal }}</div>
         </div>
 
-        <!-- 收货地址：可直接输入，也可下拉选择历史地址 -->
         <div class="pe-field">
           <label class="pe-label" for="purchase-entry-address">收货地址</label>
           <FbComboboxInput
             id="purchase-entry-address"
             ref="addressInputRef"
             v-model="form.address"
+            class="pe-address"
             aria-label="收货地址"
             :options="addressSuggestions"
-            placeholder="输入或下拉选择地址..."
+            placeholder="输入或选择送货地址"
             @change="emit('searchAddresses', { query: $event })"
             @enter="focusNextEntryInput('address')"
           />
@@ -252,86 +331,77 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
             ref="remarkInputRef"
             v-model="form.remark"
             type="text"
-            class="pe-input"
-            placeholder="加急、特殊要求等..."
+            class="pe-ctl"
+            placeholder="车号、补砖说明等"
+            autocomplete="off"
             @keydown.enter.prevent="focusNextEntryInput('remark')"
           />
         </div>
       </div>
 
-      <!-- 底部：识别结果 + 保存 / 清空 -->
+      <!-- 底部：匹配信息芯片 + 清空 / 保存 -->
       <div class="pe-foot">
-        <div class="pe-recognition" role="status" aria-live="polite">
+        <div class="pe-meta" role="status" aria-live="polite">
           <template v-if="hasAutofill && form.supplierName">
-            <span class="pe-recognition-tag">
-              <FluentIcon name="sparkle" :size="14" />
-              <span>匹配信息</span>
+            <span class="pe-meta-chip" :class="{ 'is-invalid': supplierError }" title="识别供货商">
+              <span>供货商</span>
+              <strong>{{ form.supplierName }}</strong>
             </span>
-
-            <div class="pe-chips">
-              <span class="pe-chip" :class="{ 'is-invalid': supplierError }" title="识别供货商">
-                <FluentIcon name="building-shop" :size="14" />
-                <span class="pe-chip-label">供货商:</span>
-                <strong>{{ form.supplierName }}</strong>
-              </span>
-              <span v-if="form.spec" class="pe-chip" :class="{ 'is-invalid': specError }" title="识别规格型号">
-                <FluentIcon name="ruler" :size="14" />
-                <span class="pe-chip-label">规格:</span>
-                <strong>{{ formatSpec(form.spec, form.specUnit) }}</strong>
-              </span>
-              <span v-if="form.unit" class="pe-chip" :class="{ 'is-invalid': unitError }" title="识别单位">
-                <FluentIcon name="box" :size="14" />
-                <span class="pe-chip-label">单位:</span>
-                <strong>{{ form.unit }}</strong>
-              </span>
-              <span
-                v-if="conversion"
-                class="pe-chip"
-                :class="{ 'is-inexact': !conversion.exact }"
-                :title="conversion.exact
-                  ? '按规格换算，仅供核对，不参与金额计算'
-                  : `除不尽：可能是换算录错了，也可能是厂家允许不足一整${conversion.baseUnit}`"
-              >
-                <FluentIcon name="ruler" :size="14" />
-                <span class="pe-chip-label">换算:</span>
-                <strong>{{ conversion.boxText }}</strong>
-                <span v-if="conversion.weightText" class="pe-chip-label">{{ conversion.weightText }}</span>
-              </span>
-            </div>
+            <span v-if="form.spec" class="pe-meta-chip" :class="{ 'is-invalid': specError }" title="识别规格型号">
+              <span>规格</span>
+              <strong>{{ formatSpec(form.spec, form.specUnit) }}</strong>
+            </span>
+            <span v-if="form.unit" class="pe-meta-chip" :class="{ 'is-invalid': unitError }" title="识别单位">
+              <span>单位</span>
+              <strong>{{ form.unit }}</strong>
+            </span>
+            <span
+              v-if="conversion"
+              class="pe-meta-chip is-conv"
+              :class="{ 'is-inexact': !conversion.exact }"
+              :title="conversion.exact
+                ? '按规格换算，仅供核对，不参与金额计算'
+                : `除不尽：可能是换算录错了，也可能是厂家允许不足一整${conversion.baseUnit}`"
+            >
+              <span>换算</span>
+              <strong class="tnum">{{ conversion.boxText }}<template v-if="conversion.weightText"> · {{ conversion.weightText }}</template></strong>
+            </span>
           </template>
 
-          <span v-else-if="goodsLookupMiss" class="pe-miss">
-            <FluentIcon name="warning" :size="14" />
-            <span>未匹配到商品编号「<strong class="tnum">{{ form.code.trim() }}</strong>」，可点击「新增」录入档案</span>
+          <span v-else-if="goodsLookupMiss" class="pe-meta-miss">
+            <FluentIcon name="warning" :size="13" />
+            <span>未在商品资料库找到「<strong class="tnum">{{ form.code.trim() }}</strong>」，可点「查找」选择或点「新增」建档</span>
           </span>
 
-          <span v-else class="pe-hint">
-            <FluentIcon name="info" :size="14" class="pe-hint-icon" />
-            <span>输入商品编号回车自动匹配供货商与规格 · 数量填负数记退货</span>
+          <span v-else class="pe-meta-hint">
+            输入商品编号后按 Enter，自动带出供货商、规格型号、单位与默认进价
           </span>
         </div>
 
         <div class="pe-actions">
           <Button
-            size="small" severity="secondary" outlined
+            size="small"
+            severity="secondary"
+            outlined
             :disabled="saving"
             :title="editingRecord ? '取消编辑并恢复新增 (快捷键 F2 或 Esc)' : '清空录入表单 (快捷键 F2)'"
             @click="emit('reset')"
           >
-            <FluentIcon :name="editingRecord ? 'dismiss' : 'sync'" :size="14" />
             <span>{{ editingRecord ? '取消编辑 (F2)' : '清空 (F2)' }}</span>
           </Button>
           <Button
             size="small"
             :loading="saving"
             :disabled="saving"
-            :title="editingRecord ? '更新进货记录 (快捷键 F1)' : '保存进货记录 (快捷键 F1)'"
+            :title="editingRecord ? '保存修改 (快捷键 F1)' : '保存进货记录 (快捷键 F1)'"
             @click="emit('save')"
           >
-            <FluentIcon :name="editingRecord ? 'checkmark-circle' : 'save'" :size="14" />
-            <span>{{ editingRecord ? '更新进货记录 (F1)' : '保存进货记录 (F1)' }}</span>
+            <FluentIcon name="checkmark" :size="14" />
+            <span>{{ editingRecord ? '保存修改 (F1)' : '保存进货记录 (F1)' }}</span>
           </Button>
         </div>
+      </div>
+      </div>
       </div>
     </div>
   </section>
@@ -339,144 +409,553 @@ defineExpose<PurchaseEntryPanelExpose>({ focusCodeInput, focusNextEntryInput })
 
 <style scoped src="../stock/stock-page.css"></style>
 <style scoped>
-/* 常驻录入卡：外壳与标题栏复用 stock-page.css 的 .sk-card / .sk-card-head（随 --fui-card-head-bg 走）；
-   仅覆写不随列表拉伸、下拉不被 overflow:hidden 裁切及编辑态浅蓝头 */
-.sk-card.pe-panel { flex: none; overflow: visible; transition: border-color 150ms ease; }
-.sk-card.pe-panel.is-editing { border-color: var(--fui-brand); }
-
-.sk-card-head.pe-head { border-radius: var(--fui-radius-lg) var(--fui-radius-lg) 0 0; }
-.sk-card.pe-panel.is-editing .sk-card-head.pe-head {
-  background-color: var(--fui-info-bg);
-  border-bottom-color: var(--fui-info-stroke);
-}
-.pe-title { display: flex; align-items: center; gap: 6px; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
-.pe-title-icon { color: var(--fui-brand); }
-.pe-record-id { font-family: var(--fui-font-number); color: var(--fui-brand); }
-.pe-badge {
-  margin-left: 6px; padding: 0 8px; line-height: 18px;
-  border: 1px solid var(--fui-info-stroke); border-radius: var(--fui-radius-full);
-  background: var(--fui-neutral-bg-1); color: var(--fui-info-fg);
-  font-size: var(--fui-fs-xs); font-weight: 600;
+.sk-card.pe-panel {
+  flex: none;
+  overflow: visible;
+  box-shadow: var(--fui-shadow-subtle);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
-.pe-banner {
-  display: flex; align-items: center; gap: 6px;
-  padding: 6px 16px;
-  border-bottom: 1px solid var(--fui-info-stroke);
-  background: var(--fui-info-bg);
-  font-size: var(--fui-fs-sm); color: var(--fui-info-fg);
+.sk-card.pe-panel.is-editing {
+  border-color: var(--fui-brand-border);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fui-brand) 10%, transparent);
 }
-.pe-banner-icon { flex-shrink: 0; }
-.pe-banner-text { flex: 1; min-width: 0; }
-.pe-banner-cancel {
-  flex-shrink: 0; padding: 0; border: none; background: transparent;
-  color: var(--fui-brand); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer;
+
+.pe-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg) var(--fui-radius-lg) 0 0;
+  background-color: var(--fui-neutral-bg-1);
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
-.pe-banner-cancel:hover { color: var(--fui-danger-fg); }
 
-.pe-body { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; }
+.sk-card.pe-panel.is-editing .pe-head {
+  background-color: var(--fui-brand-subtle);
+  border-bottom-color: var(--fui-brand-border);
+}
 
-/* 日期 / 编号 / 色号 / 数量 / 单价 / 小计 / 地址 / 备注（最小总宽 982px，1320px 以上稳放单行） */
+.sk-card.pe-panel.is-collapsed .pe-head {
+  border-bottom-color: transparent;
+  border-radius: var(--fui-radius-lg);
+}
+
+.pe-head-l {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.pe-title {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.pe-title-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sk-card.pe-panel.is-editing .pe-title {
+  color: var(--fui-brand);
+}
+
+.sk-card.pe-panel.is-editing .pe-title-ico {
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-brand);
+}
+
+.pe-record-id {
+  font-family: var(--fui-font-number);
+  font-weight: 600;
+}
+
+.pe-edit-ind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-brand);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.pe-edit-ind::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.pe-edit-origin {
+  font-family: var(--fui-font-number);
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+}
+
+.pe-link-btn {
+  height: 24px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-brand);
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pe-link-btn:hover {
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-danger-fg);
+}
+
+.pe-head-r {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.pe-kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+}
+
+.pe-kbd-hint kbd {
+  padding: 0 4px;
+  height: 18px;
+  line-height: 16px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-2);
+  font-family: inherit;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-2);
+}
+
+.pe-kbd-hint kbd + span {
+  margin-right: 6px;
+}
+
+.pe-toggle-btn {
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-2);
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.pe-toggle-btn:hover {
+  background-color: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
+}
+
+.pe-toggle-ico {
+  transition: transform 160ms ease;
+}
+
+.pe-toggle-ico.is-flipped {
+  transform: rotate(180deg);
+}
+
+.pe-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms ease-out;
+}
+
+.sk-card.pe-panel.is-expanded .pe-collapse {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.pe-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pe-body {
+  padding: 12px 16px;
+  transform: translateY(-4px);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sk-card.pe-panel.is-expanded .pe-body {
+  transform: translateY(0);
+}
+
 .pe-grid {
   display: grid;
-  grid-template-columns: 132px minmax(210px, 1.35fr) 80px 76px 82px 96px minmax(140px, 1.15fr) minmax(110px, 1fr);
-  gap: 8px;
+  gap: 12px 10px;
   align-items: end;
+  grid-template-columns: 128px minmax(200px, 1.5fr) 92px 84px 96px 112px minmax(150px, 1.25fr) minmax(130px, 1.1fr);
 }
-.pe-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.pe-label { font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-text-2); white-space: nowrap; }
-.pe-label.is-required::after { content: ' *'; color: var(--fui-danger-fg); }
+
+.pe-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  position: relative;
+}
+
+.pe-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+}
+
+.pe-req {
+  color: var(--fui-danger-fg);
+  margin-left: 2px;
+}
+
+.pe-hint-tag {
+  font-size: var(--fui-fs-xs);
+  font-weight: 400;
+  color: var(--fui-text-disabled);
+}
+
+/* 白底带边框录入控件，聚焦蓝色主题描边 */
+.pe-ctl {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-family: inherit;
+  font-size: var(--fui-fs-base);
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.pe-ctl:hover {
+  border-color: var(--fui-text-3);
+}
+
+.pe-ctl:focus {
+  background-color: var(--fui-neutral-bg-1);
+  border-color: var(--fui-stroke-focus-1);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fui-brand) 16%, transparent);
+}
+
+.pe-ctl.is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pe-ctl.is-invalid,
+.pe-code.is-invalid {
+  background-color: var(--fui-danger-bg);
+  border-color: var(--fui-danger-fg);
+}
+
+.pe-ctl::placeholder {
+  color: var(--fui-text-3);
+}
 
 .pe-datepicker :deep(.p-inputtext) {
   height: 32px;
   padding-top: 0;
   padding-bottom: 0;
+  border: 1px solid var(--fui-stroke-1);
   border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-1);
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-base);
+  box-shadow: none;
 }
 
-.pe-input {
-  width: 100%; height: 32px; padding: 0 8px; box-sizing: border-box;
-  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-1); color: var(--fui-text-1);
-  font-family: inherit; font-size: var(--fui-fs-base); outline: none;
-}
-.pe-input.tnum { font-family: var(--fui-font-number); }
-.pe-input:hover { border-color: var(--fui-text-3); }
-.pe-input:focus { border-color: var(--fui-stroke-focus-1); }
-.pe-input.is-invalid { border-color: var(--fui-danger-fg); }
-.pe-input::placeholder { color: var(--fui-text-3); }
-
-/* 编号框：输入 + 「查找」「新增」两个嵌在框里的按钮 */
-.pe-code {
-  display: flex; height: 32px; overflow: hidden; box-sizing: border-box;
-  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
+.pe-datepicker :deep(.p-inputtext:hover) {
   background-color: var(--fui-neutral-bg-1);
+  border-color: var(--fui-text-3);
 }
-.pe-code:hover { border-color: var(--fui-text-3); }
-.pe-code:focus-within { border-color: var(--fui-stroke-focus-1); }
-.pe-code.is-invalid { border-color: var(--fui-danger-fg); }
+
+.pe-datepicker :deep(.p-inputtext:focus) {
+  background-color: var(--fui-neutral-bg-1);
+  border-color: var(--fui-stroke-focus-1);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fui-brand) 16%, transparent);
+}
+
+.pe-address :deep(.fb-combobox-input) {
+  height: 32px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-1);
+  font-size: var(--fui-fs-base);
+  box-shadow: none;
+}
+
+.pe-address :deep(.fb-combobox-input:hover) {
+  background-color: var(--fui-neutral-bg-1);
+  border-color: var(--fui-text-3);
+}
+
+.pe-address :deep(.fb-combobox-input:focus) {
+  background-color: var(--fui-neutral-bg-1);
+  border-color: var(--fui-stroke-focus-1);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fui-brand) 16%, transparent);
+}
+
+.pe-code {
+  display: flex;
+  align-items: stretch;
+  height: 32px;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-1);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.pe-code:hover {
+  border-color: var(--fui-text-3);
+}
+
+.pe-code:focus-within {
+  background-color: var(--fui-neutral-bg-1);
+  border-color: var(--fui-stroke-focus-1);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fui-brand) 16%, transparent);
+}
+
 .pe-code input {
-  flex: 1; min-width: 0; padding: 0 8px;
-  border: 0; outline: 0; background: transparent; color: var(--fui-text-1);
-  font-family: var(--fui-font-number); font-size: var(--fui-fs-base); font-weight: 600;
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fui-text-1);
+  font-family: var(--fui-font-number);
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
 }
-.pe-code input::placeholder { color: var(--fui-text-3); font-family: var(--fui-font-base); font-weight: 400; }
+
+.pe-code input::placeholder {
+  color: var(--fui-text-3);
+  font-family: var(--fui-font-base);
+  font-weight: 400;
+}
+
 .pe-code-btn {
-  display: flex; align-items: center; gap: 2px; padding: 0 8px;
-  border: 0; border-left: 1px solid var(--fui-stroke-2); outline: 0;
-  background: var(--fui-neutral-bg-2); color: var(--fui-text-2);
-  font: inherit; font-size: var(--fui-fs-sm); font-weight: 500; white-space: nowrap; cursor: pointer;
+  padding: 0 8px;
+  border: 0;
+  border-left: 1px solid var(--fui-stroke-2);
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  font: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
 }
+
 .pe-code-btn:hover,
-.pe-code-btn:focus-visible { background: var(--fui-neutral-hover); color: var(--fui-text-1); }
-.pe-code-btn.is-add { color: var(--fui-brand); font-weight: 600; }
+.pe-code-btn:focus-visible {
+  background-color: var(--fui-neutral-hover);
+  color: var(--fui-text-1);
+}
+
+.pe-code-btn.is-add {
+  color: var(--fui-brand);
+  font-weight: 600;
+}
+
 .pe-code-btn.is-add:hover,
-.pe-code-btn.is-add:focus-visible { background: var(--fui-brand-subtle); color: var(--fui-brand-hover); }
+.pe-code-btn.is-add:focus-visible {
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand-hover);
+}
 
 .pe-subtotal {
-  height: 32px; line-height: 30px; padding: 0 8px; box-sizing: border-box; text-align: right;
-  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md);
-  background: var(--fui-neutral-bg-2); color: var(--fui-text-1);
-  font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-size: var(--fui-fs-base); font-weight: 600;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px dashed var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-2);
+  color: var(--fui-text-1);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  white-space: nowrap;
+  font-size: var(--fui-fs-base);
+  font-weight: 600;
 }
-.pe-subtotal.is-return { color: var(--fui-danger-fg); }
+
+.pe-subtotal.is-return {
+  background-color: var(--fui-danger-bg);
+  border-color: var(--fui-danger-stroke);
+  color: var(--fui-danger-fg);
+}
 
 .pe-foot {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  padding-top: 8px; border-top: 1px solid var(--fui-stroke-subtle);
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--fui-stroke-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
-.pe-recognition { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.pe-recognition-tag { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-brand); white-space: nowrap; }
-.pe-chips { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.pe-chip {
-  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
-  border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-full);
-  background-color: var(--fui-brand-subtle); color: var(--fui-brand-foreground);
-  font-size: var(--fui-fs-sm); line-height: 18px; font-weight: 500; white-space: nowrap;
-}
-.pe-chip strong { font-weight: 600; color: var(--fui-text-1); }
-.pe-chip-label { font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
-.pe-chip.is-invalid { border-color: var(--fui-danger-stroke); background-color: var(--fui-danger-bg); color: var(--fui-danger-fg); }
-.pe-chip.is-inexact { border-color: var(--fui-warning-stroke); background-color: var(--fui-warning-bg); color: var(--fui-warning-fg); }
-.pe-miss {
-  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
-  border: 1px solid var(--fui-warning-stroke); border-radius: var(--fui-radius-full);
-  background-color: var(--fui-warning-bg); color: var(--fui-warning-fg);
-  font-size: var(--fui-fs-sm); font-weight: 500;
-}
-.pe-hint {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: var(--fui-fs-sm); color: var(--fui-text-3); line-height: 20px;
-}
-.pe-hint-icon { flex-shrink: 0; opacity: 0.75; }
-.pe-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
 
-@media (max-width: 1320px) {
-  .pe-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pe-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
 }
+
+.pe-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-3);
+  color: var(--fui-text-3);
+  font-size: var(--fui-fs-xs);
+  white-space: nowrap;
+}
+
+.pe-meta-chip strong {
+  font-weight: 600;
+  color: var(--fui-text-1);
+}
+
+.pe-meta-chip.is-conv {
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+.pe-meta-chip.is-conv strong {
+  color: var(--fui-brand);
+}
+
+.pe-meta-chip.is-invalid {
+  background-color: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+}
+
+.pe-meta-chip.is-invalid strong {
+  color: var(--fui-danger-fg);
+}
+
+.pe-meta-chip.is-inexact {
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+}
+
+.pe-meta-chip.is-inexact strong {
+  color: var(--fui-warning-fg);
+}
+
+.pe-meta-miss {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+  font-size: var(--fui-fs-xs);
+}
+
+.pe-meta-hint {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-3);
+}
+
+.pe-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1360px) {
+  .pe-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1024px) {
+  .pe-kbd-hint {
+    display: none;
+  }
+}
+
 @media (max-width: 820px) {
-  .pe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pe-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-card.pe-panel,
+  .pe-head,
+  .pe-collapse,
+  .pe-body,
+  .pe-toggle-ico,
+  .pe-ctl,
+  .pe-code {
+    transition: none;
+  }
 }
 </style>

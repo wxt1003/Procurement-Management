@@ -16,7 +16,7 @@
  *   按「缺成本」数出来，不当成 0。
  * · 毛利与盘盈亏金额都是成本信息，没有「看成本」权限时置 null（后端脱敏，不只是前端隐藏）。
  */
-import { type AppDatabase, createValidationError, nowLocal, readPositiveNumber } from './core'
+import { type AppDatabase, createValidationError, nowLocal, readPositiveInteger, readPositiveNumber } from './core'
 import { canViewCost } from './permission'
 
 export type StockSummaryGroupBy = 'goods' | 'batch'
@@ -31,6 +31,8 @@ export interface StockSummaryFilters {
   search?: unknown
   /** 隐藏本期没有任何变动的行（只有期初结存、原样留到期末的） */
   hideIdle?: unknown
+  page?: unknown
+  pageSize?: unknown
 }
 
 /** 一行的数量与金额。汇总行（totals）也是这个形状 */
@@ -82,6 +84,9 @@ export interface StockSummaryReport {
   groupBy: StockSummaryGroupBy
   rows: StockSummaryRow[]
   totals: StockSummaryFigures
+  total: number
+  page: number
+  columns: { build: boolean; reversal: boolean; merge: boolean }
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -96,18 +101,26 @@ export function getStockSummaryReport(db: AppDatabase, filters: StockSummaryFilt
   const byBatch = groupBy === 'batch'
   const warehouseId = readPositiveNumber(filters.warehouseId) ?? 0
   const search = String(filters.search ?? '').trim()
-  const params = { dateFrom, dateTo, warehouseId, search: `%${search}%` }
+  const params = { dateFrom, dateTo, warehouseId }
 
   const keyCols = byBatch ? 'goods_id, color_code' : 'goods_id'
   const colorSelect = byBatch ? 'color_code' : "'' AS color_code"
+  const movementWarehouse = warehouseId ? 'AND m.warehouse_id = @warehouseId' : ''
+  const salesWarehouse = warehouseId ? 'AND o.warehouse_id = @warehouseId' : ''
 
-  /* 数量与盘盈亏金额：一次扫完截止日之前的全部流水。
-     来源单据是红冲单的流水一律归「红冲」，不管它的流水类型是什么 */
+  /* 期初只加总数量。只有本期流水需要关联来源单据、识别红冲和计算盘盈亏。 */
   const quantities = db.prepare(`
     WITH mv AS (
-      SELECT m.goods_id, m.color_code, m.date, m.qty, m.cost_cents,
+      SELECT m.goods_id, ${colorSelect}, SUM(m.qty) AS qty, 0 AS cost_cents,
+             0 AS reversed_adjust, 'opening' AS cat
+      FROM stock_movements m
+      WHERE m.date < @dateFrom ${movementWarehouse}
+      GROUP BY ${keyCols}
+      UNION ALL
+      SELECT m.goods_id, m.color_code, m.qty, m.cost_cents,
+        (m.source_type = 'stock_count_reversal' AND m.type = 'COUNT_ADJUST') AS reversed_adjust,
         CASE
-          WHEN so.doc_type = 'REVERSAL' OR io.doc_type = 'REVERSAL' THEN 'reversal'
+          WHEN m.source_type = 'stock_count_reversal' OR so.doc_type = 'REVERSAL' OR io.doc_type = 'REVERSAL' THEN 'reversal'
           WHEN m.type = 'OPENING' THEN 'build'
           WHEN m.type = 'PURCHASE_IN' THEN 'purchase_in'
           WHEN m.type = 'PURCHASE_RETURN_OUT' THEN 'purchase_return'
@@ -121,26 +134,23 @@ export function getStockSummaryReport(db: AppDatabase, filters: StockSummaryFilt
       LEFT JOIN sales_orders so ON so.id = si.order_id
       LEFT JOIN stock_inbound_items ii ON m.source_type = 'stock_inbound_item' AND ii.id = m.source_line_id
       LEFT JOIN stock_inbound_orders io ON io.id = ii.order_id
-      WHERE m.date <= @dateTo AND (@warehouseId = 0 OR m.warehouse_id = @warehouseId)
-    ),
-    tagged AS (
-      SELECT *, date >= @dateFrom AS in_period FROM mv
+      WHERE m.date BETWEEN @dateFrom AND @dateTo ${movementWarehouse}
     )
     SELECT goods_id, ${colorSelect},
-      SUM(CASE WHEN NOT in_period THEN qty ELSE 0 END) AS opening,
-      SUM(CASE WHEN in_period AND cat = 'build' THEN qty ELSE 0 END) AS build,
-      SUM(CASE WHEN in_period AND cat = 'purchase_in' THEN qty ELSE 0 END) AS purchase_in,
-      SUM(CASE WHEN in_period AND cat = 'purchase_return' THEN -qty ELSE 0 END) AS purchase_return,
-      SUM(CASE WHEN in_period AND cat = 'sales_out' THEN -qty ELSE 0 END) AS sales_out,
-      SUM(CASE WHEN in_period AND cat = 'sales_return' THEN qty ELSE 0 END) AS sales_return,
-      SUM(CASE WHEN in_period AND cat = 'adjust' THEN qty ELSE 0 END) AS adjust,
-      SUM(CASE WHEN in_period AND cat = 'reversal' THEN qty ELSE 0 END) AS reversal,
-      SUM(CASE WHEN in_period AND cat = 'merge' THEN qty ELSE 0 END) AS merge_qty,
+      SUM(CASE WHEN cat = 'opening' THEN qty ELSE 0 END) AS opening,
+      SUM(CASE WHEN cat = 'build' THEN qty ELSE 0 END) AS build,
+      SUM(CASE WHEN cat = 'purchase_in' THEN qty ELSE 0 END) AS purchase_in,
+      SUM(CASE WHEN cat = 'purchase_return' THEN -qty ELSE 0 END) AS purchase_return,
+      SUM(CASE WHEN cat = 'sales_out' THEN -qty ELSE 0 END) AS sales_out,
+      SUM(CASE WHEN cat = 'sales_return' THEN qty ELSE 0 END) AS sales_return,
+      SUM(CASE WHEN cat = 'adjust' THEN qty ELSE 0 END) AS adjust,
+      SUM(CASE WHEN cat = 'reversal' THEN qty ELSE 0 END) AS reversal,
+      SUM(CASE WHEN cat = 'merge' THEN qty ELSE 0 END) AS merge_qty,
       SUM(qty) AS closing,
-      SUM(in_period) AS period_moves,
-      SUM(CASE WHEN in_period AND cat = 'adjust' THEN qty * cost_cents ELSE 0 END) AS adjust_value,
-      SUM(CASE WHEN in_period AND cat = 'adjust' AND cost_cents = 0 THEN 1 ELSE 0 END) AS adjust_missing
-    FROM tagged
+      SUM(cat <> 'opening') AS period_moves,
+      SUM(CASE WHEN cat = 'adjust' OR reversed_adjust THEN qty * cost_cents ELSE 0 END) AS adjust_value,
+      SUM(CASE WHEN cat = 'adjust' AND cost_cents = 0 THEN 1 ELSE 0 END) AS adjust_missing
+    FROM mv
     GROUP BY ${keyCols}
   `).all(params) as Array<Record<string, number | string>>
 
@@ -155,7 +165,7 @@ export function getStockSummaryReport(db: AppDatabase, filters: StockSummaryFilt
     JOIN sales_orders o ON o.id = i.order_id
     WHERE o.status = 'POSTED' AND o.doc_type IN ('OUT', 'RETURN') AND o.reversed_by_id = 0
       AND o.date BETWEEN @dateFrom AND @dateTo
-      AND (@warehouseId = 0 OR o.warehouse_id = @warehouseId)
+      ${salesWarehouse}
     GROUP BY ${byBatch ? 'i.goods_id, i.color_code' : 'i.goods_id'}
   `).all(params) as Array<Record<string, number | string>>
 
@@ -232,7 +242,23 @@ export function getStockSummaryReport(db: AppDatabase, filters: StockSummaryFilt
   }
 
   rows.sort((a, b) => a.code.localeCompare(b.code, 'zh-CN') || a.goodsId - b.goodsId || a.colorCode.localeCompare(b.colorCode))
-  return { dateFrom, dateTo, groupBy, rows, totals: sumFigures(rows, showCost) }
+  const total = rows.length
+  const pageSize = readPositiveInteger(filters.pageSize)
+  const boundedSize = pageSize ? Math.min(pageSize, 200) : Math.max(1, total)
+  const page = pageSize
+    ? Math.min(readPositiveInteger(filters.page) ?? 1, Math.max(1, Math.ceil(total / boundedSize)))
+    : 1
+  const offset = (page - 1) * boundedSize
+  return {
+    dateFrom, dateTo, groupBy, total, page,
+    rows: pageSize ? rows.slice(offset, offset + boundedSize) : rows,
+    totals: sumFigures(rows, showCost),
+    columns: {
+      build: rows.some(row => row.buildQty !== 0),
+      reversal: rows.some(row => row.reversalQty !== 0),
+      merge: rows.some(row => row.mergeQty !== 0),
+    },
+  }
 }
 
 const QTY_FIELDS = [

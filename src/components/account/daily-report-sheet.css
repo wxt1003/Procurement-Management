@@ -180,6 +180,7 @@
   font-size: var(--fui-fs-base);
   font-weight: 600;
   color: var(--fui-text-1);
+  vertical-align: middle;
 }
 
 .dsr-table .dsr-group:first-child td {
@@ -190,8 +191,36 @@
   border-bottom: 0;
 }
 
+.dsr-group-head {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.dsr-group-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+  font-family: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .dsr-group-chip {
+    border: 1px solid CanvasText;
+  }
+}
+
 .dsr-group-count {
-  margin-left: 8px;
   font-size: var(--fui-fs-sm);
   font-weight: 400;
   color: var(--fui-text-3);
@@ -277,6 +306,7 @@
   .dsr-group { break-after: avoid; }
   .dsr-table .dsr-group td { padding-top: 12px; padding-bottom: 4px; }
   .dsr-table .dsr-group:first-child td { padding-top: 6px; }
+  .dsr-group-chip { height: auto; padding: 2px 6px; }
   .dsr-col-method { width: 56px; }
   .dsr-col-amount { width: 80px; }
   .dsr-foot { margin-top: 20px; }

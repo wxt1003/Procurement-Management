@@ -822,6 +822,7 @@ function getMutationTopics(req: IncomingMessage) {
   // 销售出库单的定金抵扣存草稿时就占用定金，定金列表要跟着刷
   if (pathname.startsWith('/api/sales-orders')) {
     topics.add('deposits')
+    if (method === 'POST' && /\/(post|reverse)$/.test(pathname)) topics.add('stock')
     // 收银台登记付款会写每日流水（money/salesPaymentEntries.ts）
     if (((req as MutationRequest).mutationMetadata?.affectedDates?.length ?? 0) > 0) topics.add('account')
   }

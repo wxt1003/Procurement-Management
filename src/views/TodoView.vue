@@ -11,6 +11,8 @@ import FilterBar from '../components/common/FilterBar.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
 import FilterTag from '../components/common/FilterTag.vue'
 import DateRangeFilter from '../components/common/DateRangeFilter.vue'
+import PageStatBar from '../components/common/PageStatBar.vue'
+import StatBarItem from '../components/common/StatBarItem.vue'
 import draggable from 'vuedraggable'
 import {
   createTodoTask,
@@ -311,28 +313,16 @@ onMounted(() => {
 
 <template>
   <div class="todo-page" role="main" aria-label="待办事项看板">
-    <header class="page-bar">
-      <div class="stat-chips" aria-label="任务概览">
-        <div class="stat-chip" title="尚未完成的任务">
-          <span class="stat-label">待跟进</span>
-          <span class="stat-value tnum">{{ activeCount }}</span>
-        </div>
-
-        <div class="stat-divider"></div>
-
-        <div class="stat-chip" title="已过截止日期且未完成的任务">
-          <span class="stat-label">已逾期</span>
-          <span class="stat-value tnum" :class="{ danger: overdueCount > 0 }">{{ overdueCount }}</span>
-        </div>
-
-        <div class="stat-divider"></div>
-
-        <div class="stat-chip" title="已完成的任务">
-          <span class="stat-label">已完成</span>
-          <span class="stat-value tnum">{{ doneCount }}</span>
-        </div>
-      </div>
-    </header>
+    <PageStatBar class="todo-stat-bar" aria-label="任务概览">
+      <StatBarItem label="待跟进" :value="activeCount" title="尚未完成的任务" />
+      <StatBarItem
+        label="已逾期"
+        :value="overdueCount"
+        :tone="overdueCount > 0 ? 'danger' : 'default'"
+        title="已过截止日期且未完成的任务"
+      />
+      <StatBarItem label="已完成" :value="doneCount" title="已完成的任务" />
+    </PageStatBar>
 
     <FilterBar class="todo-fbar" aria-label="任务筛选" :clearable="hasFilters" @clear="resetFilters">
       <DateRangeFilter
@@ -637,64 +627,11 @@ onMounted(() => {
 }
 
 
-/* ── 顶部操作与极简统计条（无底部分隔线，与画布自然衔接） ── */
-.page-bar {
-  min-height: 44px;
+/* ── 顶部通栏统计条（滚动看板时吸顶） ── */
+.todo-stat-bar {
   position: sticky;
   top: 0;
-  z-index: 5;
-  margin: 0 -20px 4px;
-  padding: 10px 20px 8px;
-  background: var(--fui-page-bg);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex: 0 0 auto;
-}
-
-.stat-chips {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  color: var(--fui-text-2);
-  font-size: var(--fui-fs-sm);
-  overflow: hidden;
-  min-width: 0;
-}
-
-.stat-chip {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-.stat-label {
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  color: var(--fui-text-3);
-  white-space: nowrap;
-}
-
-.stat-value {
-  font-family: var(--fui-font-number);
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  white-space: nowrap;
-}
-
-.stat-value.danger {
-  color: var(--fui-danger-fg);
-}
-
-.stat-divider {
-  width: 1px;
-  height: 14px;
-  background: var(--fui-stroke-1);
-  flex-shrink: 0;
+  margin-bottom: 4px;
 }
 
 .tnum {
@@ -1280,22 +1217,10 @@ onMounted(() => {
   }
 }
 
-@media (max-width: 1180px) {
-  .stat-chips {
-    display: none;
-  }
-}
-
 @media (max-width: 760px) {
   .todo-page {
     padding: 0 12px 16px;
-  }
-  .page-bar {
-    margin: 0 -12px 4px;
-    padding: 8px 12px;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
+    --psb-px: 12px;
   }
   .board-heading > span {
     display: none;

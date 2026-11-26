@@ -14,6 +14,9 @@ import {
   getDefaultWarehouseId,
   getStockBalanceQty,
   getStockCountOrder,
+  getStockAlerts,
+  reverseStockCountOrder,
+  setStockNegativePolicy,
   openAppDatabase,
   postStockCountOrder,
   postStockMovement,
@@ -51,6 +54,42 @@ try {
   })
   postStockCountOrder(db, clean.id, 0)
   assert.equal(getStockBalanceQty(db, goods.id, 'A1', warehouseId), 6)
+  const conn = db
+  const qty = () => getStockBalanceQty(conn, goods.id, 'A1', warehouseId)
+  postStockMovement(db, { type: 'SALES_OUT', goodsId: goods.id, colorCode: 'A1', warehouseId, qty: -6 })
+  setStockNegativePolicy(db, 'FORBID')
+  assert.throws(() => reverseStockCountOrder(conn, clean.id, 0), /库存不足/)
+  assert.equal(qty(), 0)
+  assert.equal(getStockCountOrder(db, clean.id).reversedAt, '')
+
+  setStockNegativePolicy(db, 'WARN')
+  let confirmation = ''
+  assert.throws(() => reverseStockCountOrder(conn, clean.id, 0), (err: any) => {
+    confirmation = err.details.confirmation
+    return err.code === 'COUNT_REVERSAL_NEGATIVE'
+  })
+  assert.equal(qty(), 0)
+  assert.ok(reverseStockCountOrder(db, clean.id, 0, confirmation).reversedAt)
+  assert.equal(qty(), -1)
+  const negative = getStockAlerts(db, warehouseId).negative.find(row => row.goodsId === goods.id)
+  assert.equal(negative?.qty, -1)
+  assert.equal(negative?.lastOutOrderNo, clean.orderNo)
+  reverseStockCountOrder(db, clean.id, 0)
+  assert.equal(qty(), -1, '重试不得重复扣减')
+  setStockNegativePolicy(db, 'FORBID')
+  reverseStockCountOrder(db, order.id, 0)
+  assert.equal(qty(), 1, '仅冲回重算后实际过账的盘亏 2')
+  assert.equal(getStockAlerts(db, warehouseId).negative.length, 0)
+  assert.deepEqual(auditStockBalanceConsistency(db), [])
+  const opening = createStockCountOrder(db, {
+    countType: 'OPENING', warehouseId, items: [{ goodsId: goods.id, colorCode: 'A2', actualQty: 4, costPrice: 10 }],
+  })
+  postStockCountOrder(db, opening.id, 0)
+  postStockMovement(db, { type: 'SALES_OUT', goodsId: goods.id, colorCode: 'A2', qty: -3, warehouseId })
+  setStockNegativePolicy(db, 'OFF')
+  reverseStockCountOrder(db, opening.id, 0)
+  assert.equal(getStockBalanceQty(db, goods.id, 'A2', warehouseId), -3)
+  assert.equal(getStockAlerts(db, warehouseId).negative.find(r => r.colorCode === 'A2')?.qty, -3)
   console.log('✅ stock count drift tests passed')
 } catch (error) {
   console.error('❌ stock count drift tests failed:', error)

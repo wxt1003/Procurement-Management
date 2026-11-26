@@ -988,7 +988,7 @@ async function copyAsDraft(source: SalesOrder) {
         reason: source.reason || undefined,
         // 同色号可能按库位分了几行退：带上库位，不然几行撞成同一行
         lines: (source.items ?? []).map(item => ({
-          goodsId: item.goodsId, colorCode: item.colorCode, qty: item.qty, priceCents: item.priceCents, location: item.location,
+          goodsId: item.goodsId, colorCode: item.colorCode, qty: item.qty, priceCents: item.priceCents, location: item.location, remark: item.remark,
         })),
       })
       : await createSalesOrder({

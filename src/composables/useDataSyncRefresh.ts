@@ -5,6 +5,7 @@ interface DataSyncRefreshOptions {
   staleTime?: number
   debounceMs?: number
   canRefresh?: () => boolean
+  includeOwnWrites?: boolean
   onChange?: (event: DataChangeEvent) => boolean | void
 }
 
@@ -67,7 +68,7 @@ export function useDataSyncRefresh(
     changeVersion += 1
     dirty = true
     refreshIfNeeded(true)
-  })
+  }, options.includeOwnWrites)
 
   function handleVisibilityOrFocus() {
     if (document.visibilityState === 'visible') refreshIfNeeded()

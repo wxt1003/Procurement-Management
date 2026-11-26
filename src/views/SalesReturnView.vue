@@ -128,9 +128,10 @@ const walkInPhoneRef = ref<HTMLInputElement | null>(null)
 const emptyCashier = (): SalesCashierValue => ({ payments: [], roundOffCents: 0 })
 const cashier = ref<SalesCashierValue>(emptyCashier())
 const paymentMethods = ref<string[]>([])
-/** 本次退货量 / 单价（元，原样保存输入）。key = keyOf(line)，即 `${goodsId}|${colorCode}|${location}` */
+/** 本次退货量 / 单价 / 行备注（原样保存输入）。key = keyOf(line) */
 const qtyMap = ref<Record<string, string>>({})
 const priceMap = ref<Record<string, string>>({})
+const remarkMap = ref<Record<string, string>>({})
 const fees = ref<SalesFeeDraft[]>([])
 const expanded = ref<Set<string>>(new Set())
 const search = ref('')
@@ -145,6 +146,7 @@ const popRef = ref<HTMLElement | null>(null)
 const popStyle = ref<Record<string, string>>({})
 const qtyInputs = ref<Record<string, HTMLInputElement | null>>({})
 const priceInputs = ref<Record<string, HTMLInputElement | null>>({})
+const remarkInputs = ref<Record<string, HTMLInputElement | null>>({})
 /**
  * 编号列是「带搜索的下拉框」（原型 sales-workbench.html S2 的 Add Row）：哪一行的编号格正在输入。
  * key = keyOf(line)；BLANK = 末尾的空白行；null = 都没在输入。同一时刻只有一个编号框在搜。
@@ -157,9 +159,15 @@ const blankRow = ref(false)
 const highlight = ref(-1)
 watch(() => [candidates.value, goodsOptions.value], () => { highlight.value = -1 })
 
-/** 回车链：本次退货 → 单价 → 新增一行 */
+/** 回车链：本次退货 → 单价 → 备注 → 新增一行 */
 function focusPrice(line: LedgerReturnableLine) {
   const input = priceInputs.value[keyOf(line)]
+  input?.focus()
+  input?.select()
+}
+
+function focusRemark(line: LedgerReturnableLine) {
+  const input = remarkInputs.value[keyOf(line)]
   input?.focus()
   input?.select()
 }
@@ -224,7 +232,7 @@ const snapshot = ref('')
 function serialize() {
   return JSON.stringify({
     ledgerId: ledgerId.value, warehouseId: warehouseId.value, date: date.value, reason: reason.value,
-    remark: remark.value, address: walkInAddress.value, recipient: walkInRecipient.value, recipientPhone: walkInRecipientPhone.value, moreInfo: moreInfo.value, cashier: cashier.value, qty: qtyMap.value, price: priceMap.value, fees: fees.value,
+    remark: remark.value, address: walkInAddress.value, recipient: walkInRecipient.value, recipientPhone: walkInRecipientPhone.value, moreInfo: moreInfo.value, cashier: cashier.value, qty: qtyMap.value, price: priceMap.value, lineRemark: remarkMap.value, fees: fees.value,
   })
 }
 const dirty = computed(() => snapshot.value !== '' && serialize() !== snapshot.value)
@@ -340,6 +348,7 @@ async function pickLedger(ledger: SalesLedgerOption | null) {
 function resetLines() {
   qtyMap.value = {}
   priceMap.value = {}
+  remarkMap.value = {}
   expanded.value = new Set()
   blankRow.value = false
   stopEdit()
@@ -511,11 +520,13 @@ async function placeLine(line: ReturnLine, target = activeKey.value) {
   if (!old || !sameLine(old, line)) {
     const carried = replacing ? qtyMap.value[replacing] : undefined
     const carriedPrice = old?.goodsId === line.goodsId ? priceMap.value[replacing!] : undefined
+    const carriedRemark = replacing ? remarkMap.value[replacing] : undefined
     if (old) removeLine(old)
     const [added] = mergeLines([line], index >= 0 ? index : lines.value.length)
     key = keyOf(added)
     if (carried !== undefined) qtyMap.value = { ...qtyMap.value, [key]: carried }
     if (carriedPrice !== undefined) priceMap.value = { ...priceMap.value, [key]: carriedPrice }
+    if (carriedRemark !== undefined) remarkMap.value = { ...remarkMap.value, [key]: carriedRemark }
     if (!replacing) blankRow.value = false
   }
   await nextTick()
@@ -670,10 +681,13 @@ function removeLine(line: LedgerReturnableLine) {
   if (prepared.value) prepared.value = { ...prepared.value, lines: prepared.value.lines.filter(l => keyOf(l) !== key) }
   const qty = { ...qtyMap.value }
   const price = { ...priceMap.value }
+  const lineRemarks = { ...remarkMap.value }
   delete qty[key]
   delete price[key]
+  delete lineRemarks[key]
   qtyMap.value = qty
   priceMap.value = price
+  remarkMap.value = lineRemarks
   const open = new Set(expanded.value)
   open.delete(key)
   expanded.value = open
@@ -728,6 +742,10 @@ function setQty(line: LedgerReturnableLine, raw: string) {
   qtyMap.value = { ...qtyMap.value, [keyOf(line)]: raw.trim() }
 }
 
+function setRemark(line: LedgerReturnableLine, raw: string) {
+  remarkMap.value = { ...remarkMap.value, [keyOf(line)]: raw }
+}
+
 /* ── 库位：退回的货放哪。同色号可以分几处放，一处一行 ── */
 const storageLocations = ref<string[]>([])
 
@@ -754,6 +772,29 @@ async function addLocationLine(line: LedgerReturnableLine) {
 
 /** 「规格 / 品牌」一列：规格在前，品牌在后（和出库单一致） */
 const specBrand = (line: LedgerReturnableLine) => [line.spec, line.brand].filter(Boolean).join(' ')
+
+function escapeHtml(text: string) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;')
+}
+
+/** 「可退」列圆形感叹号悬停提示：展示该地址此商品的累计已售与已退数据 */
+function returnableTip(line: LedgerReturnableLine) {
+  if ((line as ReturnLine).free) {
+    return {
+      value: '<div class="tt-card"><div class="tt-title">出退统计</div><div class="tt-row"><span class="tt-label">累计已售</span><span class="tt-val tnum">—</span></div><div class="tt-row"><span class="tt-label">已退</span><span class="tt-val tnum">—</span></div><div class="tt-hint">无本系统出货记录，不限退货数量</div></div>',
+      escape: false,
+      class: 'rich-tooltip',
+      showDelay: 120,
+    }
+  }
+  const unit = line.unit ? ` ${escapeHtml(line.unit)}` : ''
+  const body = [
+    '<div class="tt-title">出退统计</div>',
+    `<div class="tt-row"><span class="tt-label">累计已售</span><span class="tt-val tnum">${escapeHtml(String(line.soldQty))}${unit}</span></div>`,
+    `<div class="tt-row"><span class="tt-label">已退</span><span class="tt-val tnum">${escapeHtml(String(line.returnedQty || 0))}${unit}</span></div>`,
+  ].join('')
+  return { value: `<div class="tt-card">${body}</div>`, escape: false, class: 'rich-tooltip', showDelay: 120 }
+}
 
 function toggleExpand(line: LedgerReturnableLine) {
   const next = new Set(expanded.value)
@@ -878,7 +919,14 @@ async function save(post: boolean, print = false, leaving = false): Promise<bool
       lines: lines.value
         .filter(line => qtyOf(line) > 0)
         // 库位 = 退回的货放哪：散客按选的那一处，普通客户默认这批货最近进货的那一处
-        .map(line => ({ goodsId: line.goodsId, colorCode: line.colorCode, qty: qtyOf(line), priceCents: priceCentsOf(line), location: line.location })),
+        .map(line => ({
+          goodsId: line.goodsId,
+          colorCode: line.colorCode,
+          qty: qtyOf(line),
+          priceCents: priceCentsOf(line),
+          location: line.location,
+          remark: (remarkMap.value[keyOf(line)] ?? '').trim(),
+        })),
       fees: toFeeDtos(fees.value),
     }
     const saved = editing.value
@@ -1002,6 +1050,7 @@ function applyDraftItems(order: SalesOrder) {
   }
   const qty: Record<string, string> = {}
   const price: Record<string, string> = {}
+  const lineRemarks: Record<string, string> = {}
   const seenColor = new Set<string>()
   if (prepared.value) {
     const expandedLines = prepared.value.lines.flatMap(line => {
@@ -1013,6 +1062,7 @@ function applyDraftItems(order: SalesOrder) {
         const row = withRowId({ ...line, location: item.location })
         qty[keyOf(row)] = String(item.qty)
         if (item.priceCents !== row.lastPriceCents) price[keyOf(row)] = (item.priceCents / 100).toFixed(2)
+        if (item.remark) lineRemarks[keyOf(row)] = item.remark
         return row
       })
     })
@@ -1023,6 +1073,7 @@ function applyDraftItems(order: SalesOrder) {
     .map(item => `${item.code}/${colorLabel(item.colorCode)}`)
   qtyMap.value = qty
   priceMap.value = price
+  remarkMap.value = lineRemarks
   if (missing.length) {
     appToast.warn('有几行已经不能退了', `${missing.join('、')}：这个地址的出库单被红冲了，这些行保存时会去掉`, 6000)
   }
@@ -1317,17 +1368,16 @@ onBeforeUnmount(() => {
             </div>
             <div ref="tableRef" class="sd-table-scroll"><table class="sd-table">
               <colgroup>
-                <!-- 按内容定宽（单元格左右各留 12px），省下的宽度都给「规格 / 品牌」（不定宽的那列），规格显示不完的悬停看全：
-                     编号 150 ≈ 11 个字符；色号 96（左右内边距收到 6px）= 徽标 + 下拉箭头，更长的省略、悬停看全；库位 120 = 下拉框 + 「再退一处」按钮；累计已售 76 / 已退 60 / 可退 64 = 表头字数与 4 位数；
-                     本次退货 128 = 输入框 56 + 单位约 30 + 换算图标 18；单价 96 = 输入框 72（9999.00）；小计 112 =「−¥99,999.00」 -->
-                <col style="width: 40px"><col style="width: 28px"><col style="width: 150px"><col><col style="width: 96px"><col style="width: 120px">
-                <col style="width: 76px"><col style="width: 60px"><col style="width: 64px"><col style="width: 128px"><col style="width: 96px">
-                <col style="width: 112px"><col style="width: 44px">
+                <!-- 按内容定宽，省下的宽度都给「规格 / 品牌」（不定宽的那列），规格显示不完的悬停看全：
+                     固定列总宽 980px，在 .sd-sheet 最大内宽 1184px 下不出现横向滚动条且给「规格 / 品牌」留出约 204px -->
+                <col style="width: 40px"><col style="width: 26px"><col style="width: 136px"><col><col style="width: 90px"><col style="width: 112px">
+                <col style="width: 76px"><col style="width: 122px"><col style="width: 92px">
+                <col style="width: 102px"><col style="width: 140px"><col style="width: 44px">
               </colgroup>
               <thead>
                 <tr>
-                  <th class="num">#</th><th class="expand-cell" /><th>编号</th><th>规格 / 品牌</th><th>色号</th><th>库位</th><th class="num">累计已售</th><th class="num">已退</th>
-                  <th class="num">可退</th><th class="num">本次退货</th><th class="num">单价</th><th class="num">小计</th><th />
+                  <th class="num">#</th><th class="expand-cell" /><th>编号</th><th>规格 / 品牌</th><th>色号</th><th>库位</th>
+                  <th class="num">可退</th><th class="num">本次退货</th><th class="num">单价</th><th class="num">小计</th><th>备注</th><th />
                 </tr>
               </thead>
               <tbody>
@@ -1383,9 +1433,15 @@ onBeforeUnmount(() => {
                       </button>
                     </span>
                   </td>
-                  <td class="num" :class="{ muted: (line as ReturnLine).free }">{{ (line as ReturnLine).free ? '—' : line.soldQty }}</td>
-                  <td class="num muted">{{ (line as ReturnLine).free ? '—' : (line.returnedQty || '—') }}</td>
-                  <td class="num strong" :class="{ muted: (line as ReturnLine).free }">{{ (line as ReturnLine).free ? '—' : line.returnableQty }}</td>
+                  <td class="num strong" :class="{ muted: (line as ReturnLine).free }">
+                    <span>{{ (line as ReturnLine).free ? '—' : line.returnableQty }}</span>
+                    <FluentIcon
+                      v-tooltip.top="returnableTip(line)"
+                      name="error-circle"
+                      :size="14"
+                      class="sd-conv-icon"
+                    />
+                  </td>
                   <td class="num">
                     <input
                       :ref="el => { qtyInputs[keyOf(line)] = el as HTMLInputElement | null }"
@@ -1409,11 +1465,21 @@ onBeforeUnmount(() => {
                         :value="priceInputValue(line)"
                         :title="(line as ReturnLine).free ? '清空恢复为客户现在的售价' : '清空恢复为上次出货价'"
                         @change="setPrice(line, ($event.target as HTMLInputElement).value)"
-                        @keydown.enter.prevent="($event.target as HTMLInputElement).blur(); addRow()"
+                        @keydown.enter.prevent="($event.target as HTMLInputElement).blur(); focusRemark(line)"
                       >
                     </span>
                   </td>
                   <td class="num strong">{{ amountOf(line) ? `−¥${formatMoney(amountOf(line) / 100)}` : '—' }}</td>
+                  <td>
+                    <input
+                      :ref="el => { remarkInputs[keyOf(line)] = el as HTMLInputElement | null }"
+                      class="sd-cell-input is-text remark-input"
+                      :value="remarkMap[keyOf(line)] ?? ''"
+                      maxlength="100"
+                      @input="setRemark(line, ($event.target as HTMLInputElement).value)"
+                      @keydown.enter.prevent="($event.target as HTMLInputElement).blur(); addRow()"
+                    >
+                  </td>
                   <td class="ctr">
                     <button type="button" class="row-remove" title="删除这一行" @click="removeLine(line)">
                       <FluentIcon name="dismiss" :size="12" />
@@ -1422,7 +1488,7 @@ onBeforeUnmount(() => {
                 </tr>
                 <tr v-if="expanded.has(keyOf(line))" class="is-sub">
                   <td /><td />
-                  <td colspan="11">
+                  <td colspan="10">
                     <div class="sd-alloc">
                       <div class="sd-alloc-title">来源原单</div>
                       <div v-for="(source, index) in line.sources" :key="source.sourceItemId" class="sd-alloc-line">
@@ -1454,7 +1520,7 @@ onBeforeUnmount(() => {
                   </td>
                   <td />
                   <td class="color-cell"><SalesColorSelect color-code="" disabled :load="async () => []" /></td>
-                  <td colspan="8" />
+                  <td colspan="7" />
                 </tr>
               </tbody>
             </table></div>
@@ -1462,7 +1528,7 @@ onBeforeUnmount(() => {
             <div class="sd-grid-foot">
               <button type="button" class="sd-add-row" :disabled="!ledgerId" :title="ledgerId ? undefined : '先选送货地址'" @click="addRow">
                 <FluentIcon name="add" :size="12" />
-                <span>新增行</span>
+                <span>新增一行</span>
               </button>
             </div>
           </section>
@@ -1541,8 +1607,8 @@ onBeforeUnmount(() => {
 
 .items-section { border-top: 1px solid var(--fui-stroke-subtle); }
 .items-section .sd-sec-head { border-bottom: none; }
-/* 固定列之和为 1014px，提高最小宽度保证「规格 / 品牌」列在常见笔记本屏宽下至少保留约 166px */
-.items-section .sd-table { min-width: 1180px; }
+/* 固定列之和为 980px，低于 .sd-sheet 1184px 内宽不出现横向滚动条，同时保证「规格 / 品牌」列留足宽度 */
+.items-section .sd-table { min-width: 1120px; }
 .rp-pop {
   position: fixed;
   z-index: 20;
@@ -1693,5 +1759,5 @@ onBeforeUnmount(() => {
 .unit { margin-left: 4px; }
 /* 和出库单一致：4 位数 + 小数够用，数量「1234.5」、单价「9999.00」 */
 .qty-input { width: 56px; }
-.price-input { width: 72px; }
+.price-input { width: 68px; }
 </style>

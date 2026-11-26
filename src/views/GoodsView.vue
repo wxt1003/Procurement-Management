@@ -15,6 +15,8 @@ import SearchBox from '../components/common/SearchBox.vue'
 import FilterBar from '../components/common/FilterBar.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
 import FilterTag from '../components/common/FilterTag.vue'
+import PageStatBar from '../components/common/PageStatBar.vue'
+import StatBarItem from '../components/common/StatBarItem.vue'
 import SupplierFilter from '../components/common/SupplierFilter.vue'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
@@ -405,56 +407,51 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 
 <template>
   <main class="fui-goods-workspace" aria-label="商品档案管理工作台">
-    <!-- ── 1. 顶部操作与极简统计条 ── -->
-    <header class="page-bar" role="region" aria-label="商品指标概览">
-      <div class="stat-chips">
-        <div class="stat-chip" title="档案库中商品总数">
-          <span class="stat-label">商品总数</span>
-          <span class="stat-value tnum">{{ goodsStats.totalGoods }}</span>
-          <span class="stat-label">件</span>
-        </div>
-
-        <div class="stat-divider"></div>
-
-        <div class="stat-chip is-hoverable" v-tooltip.bottom="attributeTooltip">
-          <span class="stat-label">规格与单位</span>
-          <span class="stat-value tnum">{{ configuredAttributeCount }}</span>
-          <span class="stat-label">项</span>
-        </div>
-      </div>
-      <!-- 新增 / 导入 / 导出：2026-10-16 从过滤栏右边挪到页头，过滤栏只放筛选和搜索 -->
-      <section class="fui-action-card" aria-label="操作指令栏">
-        <div class="fui-page-actions">
-          <Button
-            size="small"
-            severity="secondary"
-            outlined
-            :disabled="importing"
-            @click="importFile"
-          >
-            <FluentIcon :name="importing ? 'sync' : 'arrow-download'" :size="14" :class="{ spin: importing }" />
-            <span>导入 CSV</span>
-          </Button>
-          <Button
-            size="small"
-            severity="secondary"
-            outlined
-            :disabled="exporting || total === 0"
-            @click="exportExcel"
-          >
-            <FluentIcon :name="exporting ? 'sync' : 'arrow-upload'" :size="14" :class="{ spin: exporting }" />
-            <span>{{ selected.length ? `导出已选 (${selected.length})` : '导出 Excel' }}</span>
-          </Button>
-          <Button
-            size="small"
-            @click="openAdd"
-          >
-            <FluentIcon name="add" :size="14" />
-            <span>新增商品</span>
-          </Button>
-        </div>
-      </section>
-    </header>
+    <!-- ── 1. 顶部通栏统计与操作条（全站统一 PageStatBar） ── -->
+    <PageStatBar aria-label="商品指标概览">
+      <StatBarItem
+        label="商品总数"
+        :value="goodsStats.totalGoods"
+        unit="件"
+        title="档案库中商品总数"
+      />
+      <StatBarItem
+        label="规格与单位"
+        :value="configuredAttributeCount"
+        unit="项"
+        hoverable
+        v-tooltip.bottom="attributeTooltip"
+      />
+      <template #actions>
+        <Button
+          size="small"
+          severity="secondary"
+          outlined
+          :disabled="importing"
+          @click="importFile"
+        >
+          <FluentIcon :name="importing ? 'sync' : 'arrow-download'" :size="14" :class="{ spin: importing }" />
+          <span>导入 CSV</span>
+        </Button>
+        <Button
+          size="small"
+          severity="secondary"
+          outlined
+          :disabled="exporting || total === 0"
+          @click="exportExcel"
+        >
+          <FluentIcon :name="exporting ? 'sync' : 'arrow-upload'" :size="14" :class="{ spin: exporting }" />
+          <span>{{ selected.length ? `导出已选 (${selected.length})` : '导出 Excel' }}</span>
+        </Button>
+        <Button
+          size="small"
+          @click="openAdd"
+        >
+          <FluentIcon name="add" :size="14" />
+          <span>新增商品</span>
+        </Button>
+      </template>
+    </PageStatBar>
 
     <!-- ── 2. 过滤栏 ── -->
     <FilterBar aria-label="商品筛选" :clearable="hasFilters" @clear="resetFilters">
@@ -655,90 +652,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   -webkit-font-smoothing: antialiased;
 }
 
-
-/* ── 1. 顶部操作与极简统计条（无底部分隔线，与画布自然衔接） ── */
-.page-bar {
-  min-height: 42px;
-  margin: 0 -20px;
-  padding: 12px 20px 0;
-  background: var(--fui-page-bg);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex: 0 0 auto;
-}
-
-.stat-chips {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  color: var(--fui-text-2);
-  font-size: var(--fui-fs-sm);
-  overflow: hidden;
-  min-width: 0;
-}
-
-.stat-chip {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-/* 可悬浮查看明细的统计项：负 margin 抵消底部虚线和 padding 带来的基线上移 */
-.stat-chip.is-hoverable {
-  cursor: help;
-  border-bottom: 1px dashed var(--fui-stroke-1);
-  padding-bottom: 2px;
-  margin-bottom: -2px;
-}
-
-.stat-chip.is-hoverable:hover .stat-value,
-.stat-chip.is-hoverable:hover .stat-label {
-  color: var(--fui-brand);
-}
-
-.stat-label {
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  color: var(--fui-text-3);
-  white-space: nowrap;
-}
-
-.stat-value {
-  font-family: var(--fui-font-number);
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  white-space: nowrap;
-}
-
-.stat-divider {
-  width: 1px;
-  height: 14px;
-  background: var(--fui-stroke-1);
-  flex-shrink: 0;
-}
-
-/* ── 页头右侧的新增 / 导入 / 导出（过滤栏在 FilterBar 组件里） ── */
-.fui-action-card {
-  display: flex;
-  align-items: center;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.fui-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.fui-page-actions :deep(.p-button) {
-  gap: 6px;
-}
 
 /* ── 3. Main Goods Table Card ── */
 .fui-goods-table-card {
@@ -1115,9 +1028,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   .fui-goods-workspace {
     overflow-y: auto;
   }
-  .stat-chips {
-    display: none;
-  }
   .fui-goods-table-card {
     min-height: 520px;
   }
@@ -1126,14 +1036,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 @media (max-width: 700px) {
   .fui-goods-workspace {
     padding: 0 10px 10px;
-  }
-  .page-bar {
-    margin: 0 -10px;
-    padding: 0 10px;
-  }
-  .fui-page-actions {
-    width: 100%;
-    flex-wrap: wrap;
+    --psb-px: 10px;
   }
 }
 </style>

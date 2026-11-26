@@ -185,7 +185,7 @@ export { hasReceivedStock, inboundCapOf, syncInboundStatus } from './db/inboundS
 export type { InboundDocType, PendingInboundGroup, PendingInboundLine, PendingInboundStats, StockInboundItem, StockInboundOrder } from './db/stockInbound'
 export { createPurchaseReturn, preparePurchaseReturn, previewInboundReversal, reverseInboundOrder } from './db/purchaseReturn'
 export type { InboundReturnableLine, InboundReturnablePrepared, InboundReversalPreview, PurchaseReturnResult } from './db/purchaseReturn'
-export { STOCK_COUNT_SOURCE_TYPE, createStockCountOrder, deleteStockCountOrder, getNextStockCountNo, getStockCountOrder, getStockCountOrders, postStockCountOrder, previewStockCountImport, updateStockCountOrder, voidStockCountOrder } from './db/stockCount'
+export { STOCK_COUNT_SOURCE_TYPE, createStockCountOrder, deleteStockCountOrder, getNextStockCountNo, getStockCountOrder, getStockCountOrders, postStockCountOrder, reverseStockCountOrder, previewStockCountImport, updateStockCountOrder, voidStockCountOrder } from './db/stockCount'
 export type { StockCountImportPreview, StockCountItem, StockCountOrder, StockCountPostResult, StockCountStatus, StockCountType } from './db/stockCount'
 export { addSupplierType, createSupplier, deleteSupplier, deleteSupplierType, getSupplierTypes, getSuppliers, updateSupplier, updateSupplierType } from './db/supplier'
 export { createTodoTask, deleteTodoTask, getTodoTasks, reorderTodoTasks, updateTodoTask } from './db/todo'

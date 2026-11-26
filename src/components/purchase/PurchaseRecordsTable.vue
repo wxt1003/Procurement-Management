@@ -1,8 +1,6 @@
 <script setup lang="ts">
 /**
- * 调货记录列表（列表页模板 .sk-card / .sk-table，2026-10-15）。
- * 进货 / 退货、入库状态、付款状态的快选挪进了过滤栏的「添加筛选」，这里只管表格本身：
- * 勾选、悬停复制、可选列、行尾「查看 / ···」、付款胶囊（点开登记付款浮层）。
+ * 调货记录列表（还原原型列顺序、默认显示列、柔和状态胶囊、首字供货商头像与卡片头工具条）。
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Button from 'primevue/button'
@@ -23,9 +21,9 @@ import {
 } from '../../domain/purchasePresentation'
 import type { PurchaseRecord } from '../../types'
 import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
-import { useColorLabel } from '../../composables/useColorLabel'
+import { DF_CODE, useColorLabel } from '../../composables/useColorLabel'
 
-const { colorLabel } = useColorLabel()
+const { colorLabel, dfLabel } = useColorLabel()
 
 const props = defineProps<{
   records: PurchaseRecord[]
@@ -36,6 +34,10 @@ const props = defineProps<{
   pageSize: number
   totalQty: number
   totalSub: number
+  editingId?: number | null
+  flashId?: number | null
+  exporting?: boolean
+  exportTitle?: string
   formatSpecDisplay: (spec: string, specUnit?: string | null) => string
   /** 阶段 4a：只读换算展示。返回 null 表示这一行算不出来，直接不显示 */
   describeConversion: (row: ConvertibleRow) => ConversionDisplay | null
@@ -53,16 +55,16 @@ const rowMenu = ref<InstanceType<typeof Menu> | null>(null)
 const rowMenuTarget = ref<PurchaseRecord | null>(null)
 
 type OptionalColumn = 'spec' | 'colorCode' | 'unit' | 'price' | 'address' | 'remark'
-const OPTIONAL_COLUMNS_STORAGE_KEY = 'purchase.optionalColumns'
+// v2 键名启用原型新默认列（色号、进货单价、收货地址默认开启）
+const OPTIONAL_COLUMNS_STORAGE_KEY = 'purchase.optionalColumns.v2'
 
 function loadSavedOptionalColumns(): Record<OptionalColumn, boolean> {
   const defaults: Record<OptionalColumn, boolean> = {
     spec: false,
-    // 色号是分辨批次的依据，默认就显示（其余可选列默认都是关的）
     colorCode: true,
     unit: false,
-    price: false,
-    address: false,
+    price: true,
+    address: true,
     remark: false,
   }
   try {
@@ -72,11 +74,10 @@ function loadSavedOptionalColumns(): Record<OptionalColumn, boolean> {
       if (parsed && typeof parsed === 'object') {
         return {
           spec: Boolean(parsed.spec),
-          // 旧版本存的偏好里没有这一项，缺省要回到 true，不能被 Boolean(undefined) 吹成关
           colorCode: parsed.colorCode ?? true,
           unit: Boolean(parsed.unit),
-          price: Boolean(parsed.price),
-          address: Boolean(parsed.address),
+          price: parsed.price ?? true,
+          address: parsed.address ?? true,
           remark: Boolean(parsed.remark),
         }
       }
@@ -98,20 +99,16 @@ watch(optionalColumns, (val) => {
     // ignore
   }
 }, { deep: true })
+
 const optionalColumnLabels: Record<OptionalColumn, string> = {
   spec: '规格型号',
   colorCode: '色号 (批次)',
   unit: '单位',
   price: '进货单价',
-  address: '地址',
+  address: '收货地址',
   remark: '备注说明',
 }
 
-/**
- * 入库状态只有两个（2026-10-14 用户定）：**待审核 / 已入库**（退货行说「已退货」），按审核状态判断，
- * 见 formatPurchaseInboundStatus。进销存上线前的历史记录（9）算已入库，原来的「未入库 / 已打单」不再区分；
- * 也不能再手工点着切换——入库只有审核过账一条路。
- */
 function inboundHint(r: PurchaseRecord) {
   if (r.submitStatus === 9) return '进销存上线前的历史记录'
   if (isPurchaseRecordReceived(r)) {
@@ -134,12 +131,21 @@ const emit = defineEmits<{
   page: [value: number]
   pageSize: [value: number]
   copySelected: []
+  export: []
   refresh: []
 }>()
 
-const isAllSelected = computed(() => {
-  return props.records.length > 0 && props.selected.length === props.records.length
-})
+const pageSelectedCount = computed(() =>
+  props.records.filter(r => props.selected.some(sel => sel.id === r.id)).length,
+)
+
+const isAllSelected = computed(() =>
+  props.records.length > 0 && pageSelectedCount.value === props.records.length,
+)
+
+const isIndeterminate = computed(() =>
+  pageSelectedCount.value > 0 && pageSelectedCount.value < props.records.length,
+)
 
 function toggleSelectAll(e: Event) {
   const target = e.target as HTMLInputElement
@@ -174,7 +180,12 @@ function closeDetails() {
   detailRecord.value = null
 }
 
-defineExpose({ openDetails })
+function onDrawerEdit(row: PurchaseRecord) {
+  closeDetails()
+  emit('edit', row)
+}
+
+defineExpose({ openDetails, isDetailsOpen: () => detailRecord.value != null })
 
 type PurchaseRowMenuItem = IconMenuItem & { title?: string }
 
@@ -183,10 +194,10 @@ const rowMenuItems = computed<PurchaseRowMenuItem[]>(() => {
   if (!row) return []
   return [
     isRecordEditable(row)
-      ? { label: '编辑', icon: 'edit', command: () => editRow(row) }
+      ? { label: '编辑记录', icon: 'edit', command: () => editRow(row) }
       : { label: `${recordLockReason(row)}不可编辑`, icon: 'lock', disabled: true, title: `${recordLockReason(row)}状态下不可直接编辑` },
     isRecordDeletable(row)
-      ? { label: '删除', icon: 'delete', command: () => removeRow(row) }
+      ? { label: '删除记录', icon: 'delete', command: () => removeRow(row) }
       : {
           label: '已入库不可删除',
           icon: 'lock',
@@ -220,6 +231,26 @@ function handleDocumentClick() {
 
 onMounted(() => document.addEventListener('click', handleDocumentClick))
 onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick))
+
+function supplierAvatarIndex(id: number | undefined | null, name?: string | null) {
+  if (id && id > 0) return (id - 1) % 5
+  const text = (name || '').trim()
+  let hash = 0
+  for (const ch of text) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return hash % 5
+}
+
+function supplierInitial(name?: string | null) {
+  return (name || '供').trim().slice(0, 1) || '供'
+}
+
+function isDfBatch(colorCode?: string | null) {
+  return !colorCode || colorCode === DF_CODE
+}
+
+function displayBatch(colorCode?: string | null) {
+  return colorLabel(colorCode) || dfLabel.value
+}
 
 function getPayLabel(r: PurchaseRecord) {
   return formatPurchasePayStatus(r.payStatus, r.qty)
@@ -300,7 +331,7 @@ function getCodeTooltipConfig(r: PurchaseRecord) {
 
 function getAddressTooltipConfig(r: PurchaseRecord) {
   if (!r.address) return undefined
-  return richTooltip(`<div class="tt-title">送货地址</div><div class="tt-text">${escapeHtml(r.address)}</div>`)
+  return richTooltip(`<div class="tt-title">收货地址</div><div class="tt-text">${escapeHtml(r.address)}</div>`)
 }
 
 function getRemarkTooltipConfig(r: PurchaseRecord) {
@@ -313,84 +344,129 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
   <section class="sk-card" aria-label="调货记录列表">
     <header class="sk-card-head">
       <h2 class="sk-card-title">
-        调货记录
-        <span v-if="selected.length > 0" class="pr-selected">已选 {{ selected.length }} 项</span>
+        <span>调货记录</span>
+        <span v-if="selected.length > 0" class="pr-selected">已选 {{ selected.length }} 笔</span>
       </h2>
+
       <div class="pl-head-tools">
-        <span class="sk-count">共 <strong>{{ total }}</strong> 笔</span>
-        <Button v-if="selected.length > 0" size="small" severity="secondary" text title="复制已选记录 (F3)" @click="emit('copySelected')">
+        <Button
+          v-if="selected.length > 0"
+          size="small"
+          severity="secondary"
+          outlined
+          title="复制已选记录"
+          @click="emit('copySelected')"
+        >
           <FluentIcon name="copy" :size="14" />
           <span>复制已选</span>
         </Button>
+
+        <span class="sk-count pr-count">共 <strong>{{ total }}</strong> 笔</span>
+
         <div class="pr-menu-anchor" @click.stop>
           <Button
-            size="small" severity="secondary" text title="设置列表字段"
-            aria-haspopup="menu" :aria-expanded="showColumnSettings" aria-label="设置列表字段"
+            size="small"
+            severity="secondary"
+            text
+            title="显示列设置"
+            aria-haspopup="menu"
+            :aria-expanded="showColumnSettings"
+            aria-label="设置列表字段"
             @click="showColumnSettings = !showColumnSettings; rowMenu?.hide()"
           >
             <FluentIcon name="grid" :size="14" aria-hidden="true" />
             <span>字段</span>
           </Button>
-          <div v-if="showColumnSettings" class="pr-menu" role="menu" aria-label="列表字段设置">
-            <span class="pr-menu-title">显示字段</span>
-            <label v-for="column in (['spec', 'colorCode', 'unit', 'price', 'address', 'remark'] as OptionalColumn[])" :key="column" class="pr-menu-item">
+          <div v-if="showColumnSettings" class="pr-menu" role="menu" aria-label="显示列设置">
+            <span class="pr-menu-title">显示列设置</span>
+            <label
+              v-for="column in (['spec', 'colorCode', 'unit', 'price', 'address', 'remark'] as OptionalColumn[])"
+              :key="column"
+              class="pr-menu-item"
+            >
               <input v-model="optionalColumns[column]" type="checkbox" />
               <span>{{ optionalColumnLabels[column] }}</span>
             </label>
           </div>
         </div>
+
         <Button size="small" severity="secondary" text title="刷新最新数据" @click="emit('refresh')">
           <FluentIcon name="sync" :size="14" :class="{ spin: loading }" />
           <span>刷新</span>
         </Button>
+
+        <span class="pl-sep" aria-hidden="true" />
+
+        <Button
+          size="small"
+          severity="secondary"
+          outlined
+          :disabled="exporting || total === 0"
+          :aria-busy="exporting"
+          :title="exportTitle"
+          @click="emit('export')"
+        >
+          <FluentIcon :name="exporting ? 'sync' : 'arrow-download'" :size="14" :class="{ spin: exporting }" />
+          <span>导出 Excel</span>
+        </Button>
       </div>
     </header>
 
-    <div class="sk-scroll" tabindex="0" role="region" aria-label="进货明细记录表格">
+    <div class="sk-scroll" tabindex="0" role="region" aria-label="调货记录表格">
       <div v-if="loading && records.length === 0" class="sk-empty">
-        <FluentIcon name="sync" :size="24" class="spin" />
+        <div class="pl-empty-ico">
+          <FluentIcon name="sync" :size="20" class="spin" />
+        </div>
         <span>正在加载记录…</span>
       </div>
       <div v-else-if="records.length === 0" class="sk-empty">
-        <FluentIcon name="box" :size="32" class="pl-empty-icon" />
+        <div class="pl-empty-ico">
+          <FluentIcon name="box" :size="20" />
+        </div>
         <strong>暂无匹配的调货记录</strong>
+        <span class="pl-empty-sub">调整上方筛选条件，或在录入区新增一条进货记录</span>
       </div>
 
-      <table v-else class="sk-table pr-table" aria-label="进货明细记录">
+      <table v-else class="sk-table pr-table" aria-label="调货记录">
         <thead>
           <tr>
-            <th scope="col" class="ctr pr-col-check">
+            <th scope="col" class="pr-col-check">
               <input
                 type="checkbox"
                 :checked="isAllSelected"
-                aria-label="选择本页全部进货记录"
+                :indeterminate="isIndeterminate"
+                aria-label="选择本页全部调货记录"
                 @change="toggleSelectAll"
               />
             </th>
-            <th scope="col" class="pr-col-date">调货日期</th>
-            <th scope="col" class="pr-col-code">商品编号</th>
+            <th scope="col" class="pr-col-date">进货时间</th>
             <th scope="col" class="pr-col-supplier">供货商</th>
-            <th v-if="optionalColumns.spec" scope="col" class="pr-col-wide">规格</th>
+            <th scope="col" class="pr-col-code">商品编号</th>
+            <th v-if="optionalColumns.spec" scope="col" class="pr-col-spec">规格型号</th>
             <th v-if="optionalColumns.colorCode" scope="col" class="pr-col-color" title="色号（批次号）：同一编号色号不同会有色差">色号</th>
             <th v-if="optionalColumns.unit" scope="col" class="ctr pr-col-unit">单位</th>
-            <th scope="col" class="num pr-col-qty">进货数量</th>
+            <th scope="col" class="num pr-col-qty">数量</th>
             <th v-if="optionalColumns.price" scope="col" class="num pr-col-price">进货单价</th>
             <th scope="col" class="num pr-col-sub">小计金额</th>
-            <th scope="col" class="ctr pr-col-status">入库状态</th>
-            <th scope="col" class="ctr pr-col-status">付款状态</th>
-            <th v-if="optionalColumns.address" scope="col" class="pr-col-wide">地址</th>
-            <th v-if="optionalColumns.remark" scope="col" class="pr-col-wide">备注说明</th>
-            <th scope="col" class="ctr pr-col-actions">操作</th>
+            <th scope="col" class="pr-col-status">入库状态</th>
+            <th scope="col" class="pr-col-status">付款状态</th>
+            <th v-if="optionalColumns.address" scope="col" class="pr-col-address">收货地址</th>
+            <th v-if="optionalColumns.remark" scope="col" class="pr-col-remark">备注说明</th>
+            <th scope="col" class="pr-col-actions">操作</th>
           </tr>
         </thead>
         <tbody>
           <tr
             v-for="r in records"
             :key="r.id"
-            :class="{ 'is-selected': isRowSelected(r), 'is-return': r.qty < 0 }"
+            :class="{
+              'is-selected': isRowSelected(r),
+              'is-editing': editingId === r.id,
+              'is-flash': flashId === r.id,
+            }"
             @contextmenu.prevent="emit('rowContextmenu', r, $event)"
           >
-            <td class="ctr">
+            <td class="pr-col-check">
               <input
                 type="checkbox"
                 :checked="isRowSelected(r)"
@@ -401,24 +477,38 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
 
             <td class="tnum muted">{{ r.date }}</td>
 
-            <td v-tooltip.top="getCodeTooltipConfig(r)">
+            <td v-tooltip.top="getSupplierTooltipConfig(r)">
               <div class="pr-copy">
-                <strong class="pr-text tnum strong">{{ r.code }}</strong>
-                <button type="button" class="pr-copy-btn" title="复制编号" :aria-label="`复制商品编号 ${r.code}`" @click.stop="copyPurchaseCell(r.code, '商品编号')">
+                <span class="pl-supplier">
+                  <span class="pl-sup-ava" :class="`pl-sup-ava--${supplierAvatarIndex(r.supplierId, r.supplierName)}`">
+                    {{ supplierInitial(r.supplierName) }}
+                  </span>
+                  <span class="pl-supplier-name">{{ r.supplierName }}</span>
+                  <span v-if="r.supplierType" class="pl-supplier-kind">{{ supplierTypeLabel(r.supplierType) }}</span>
+                </span>
+                <button
+                  type="button"
+                  class="pr-copy-btn"
+                  title="复制供货商"
+                  :aria-label="`复制供货商 ${r.supplierName}`"
+                  @click.stop="copyPurchaseCell(r.supplierName, '供货商')"
+                >
                   <FluentIcon name="copy" :size="12" />
                 </button>
               </div>
             </td>
 
-            <td v-tooltip.top="getSupplierTooltipConfig(r)">
+            <td v-tooltip.top="getCodeTooltipConfig(r)">
               <div class="pr-copy">
-                <span class="pl-supplier">
-                  <span v-if="r.supplierType" class="supplier-kind">
-                    {{ supplierTypeLabel(r.supplierType) }}
-                  </span>
-                  <span class="pl-supplier-name">{{ r.supplierName }}</span>
-                </span>
-                <button type="button" class="pr-copy-btn" title="复制供货商" :aria-label="`复制供货商 ${r.supplierName}`" @click.stop="copyPurchaseCell(r.supplierName, '供货商')">
+                <strong class="pr-text tnum strong">{{ r.code }}</strong>
+                <span v-if="r.qty < 0" class="pr-mini-ret" title="退货记录">退</span>
+                <button
+                  type="button"
+                  class="pr-copy-btn"
+                  title="复制商品编号"
+                  :aria-label="`复制商品编号 ${r.code}`"
+                  @click.stop="copyPurchaseCell(r.code, '商品编号')"
+                >
                   <FluentIcon name="copy" :size="12" />
                 </button>
               </div>
@@ -428,39 +518,62 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
               <div class="pr-copy">
                 <span class="pr-text muted">{{ formatSpecDisplay(r.spec, r.specUnit) || '—' }}</span>
                 <button
-                  v-if="r.spec" type="button" class="pr-copy-btn" title="复制规格" :aria-label="`复制 ${r.code} 的规格`"
+                  v-if="r.spec"
+                  type="button"
+                  class="pr-copy-btn"
+                  title="复制规格"
+                  :aria-label="`复制 ${r.code} 的规格`"
                   @click.stop="copyPurchaseCell(formatSpecDisplay(r.spec, r.specUnit), '规格')"
                 >
                   <FluentIcon name="copy" :size="12" />
                 </button>
               </div>
             </td>
-            <!-- 色号（批次号）：没录的显示占位符，不留空白——空着分不清「没色号」和「漏录了」 -->
-            <td v-if="optionalColumns.colorCode" :title="colorLabel(r.colorCode)">
+
+            <td v-if="optionalColumns.colorCode" :title="displayBatch(r.colorCode)">
               <div class="pr-copy">
-                <span class="pr-text tnum" :class="{ 'pr-placeholder': !r.colorCode }">{{ colorLabel(r.colorCode) || '—' }}</span>
+                <span class="batch" :class="{ 'batch--df': isDfBatch(r.colorCode) }">
+                  {{ displayBatch(r.colorCode) }}
+                </span>
                 <button
-                  v-if="r.colorCode" type="button" class="pr-copy-btn" title="复制色号" :aria-label="`复制 ${r.code} 的色号`"
+                  v-if="!isDfBatch(r.colorCode)"
+                  type="button"
+                  class="pr-copy-btn"
+                  title="复制色号"
+                  :aria-label="`复制 ${r.code} 的色号`"
                   @click.stop="copyPurchaseCell(colorLabel(r.colorCode), '色号')"
                 >
                   <FluentIcon name="copy" :size="12" />
                 </button>
               </div>
             </td>
+
             <td v-if="optionalColumns.unit" class="ctr muted">{{ r.unit || '—' }}</td>
 
-            <td class="num pr-qty" :class="{ 'is-danger': r.qty < 0 }">
+            <td class="num strong" :class="{ 'is-danger': r.qty < 0 }">
               <div class="pr-copy is-end">
-                <button type="button" class="pr-copy-btn" title="复制数量" :aria-label="`复制 ${r.code} 的进货数量`" @click.stop="copyPurchaseCell(r.qty, '进货数量')">
+                <button
+                  type="button"
+                  class="pr-copy-btn"
+                  title="复制数量"
+                  :aria-label="`复制 ${r.code} 的数量`"
+                  @click.stop="copyPurchaseCell(r.qty, '进货数量')"
+                >
                   <FluentIcon name="copy" :size="12" />
                 </button>
                 <span>{{ formatSignedNumber(r.qty) }}</span>
               </div>
             </td>
 
-            <td v-if="optionalColumns.price" class="num">
+            <td v-if="optionalColumns.price" class="num muted">
               <div class="pr-copy is-end">
-                <button type="button" class="pr-copy-btn" title="复制单价" :aria-label="`复制 ${r.code} 的进货单价`" @click.stop="copyPurchaseCell(r.price, '进货单价')">
+                <button
+                  type="button"
+                  class="pr-copy-btn"
+                  title="复制单价"
+                  :aria-label="`复制 ${r.code} 的进货单价`"
+                  @click.stop="copyPurchaseCell(r.price, '进货单价')"
+                >
                   <FluentIcon name="copy" :size="12" />
                 </button>
                 <span>¥{{ Number(r.price).toFixed(2) }}</span>
@@ -469,32 +582,47 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
 
             <td class="num strong" :class="{ 'is-danger': r.qty < 0 }">
               <div class="pr-copy is-end">
-                <button type="button" class="pr-copy-btn" title="复制小计" :aria-label="`复制 ${r.code} 的小计金额`" @click.stop="copyPurchaseCell(r.subtotal, '小计金额')">
+                <button
+                  type="button"
+                  class="pr-copy-btn"
+                  title="复制小计"
+                  :aria-label="`复制 ${r.code} 的小计金额`"
+                  @click.stop="copyPurchaseCell(r.subtotal, '小计金额')"
+                >
                   <FluentIcon name="copy" :size="12" />
                 </button>
                 <span>{{ formatSignedCurrency(r.subtotal) }}</span>
               </div>
             </td>
 
-            <!-- 入库状态：只有待审核 / 已入库（退货叫已退货），只看不点——入库只有审核过账一条路 -->
-            <td class="ctr">
-              <span class="pill" :class="isPurchaseRecordReceived(r) ? 'pill--done' : 'pill--info'" :title="inboundHint(r)">
+            <td>
+              <span
+                class="pl-ind"
+                :class="isPurchaseRecordReceived(r) ? 'pl-ind--green' : 'pl-ind--blue'"
+                :title="inboundHint(r)"
+              >
                 {{ formatPurchaseInboundStatus(r) }}
               </span>
             </td>
 
-            <!-- 付款状态：点开登记付款浮层；已付款的点了是撤销确认 -->
-            <td class="ctr">
-              <PurchasePaymentStatus :payable="r.subtotal" :paid="r.payAmount" :recorded="r.payStatus === 1" :refund="r.qty < 0">
+            <td class="pr-col-pay-cell">
+              <PurchasePaymentStatus
+                :payable="r.subtotal"
+                :paid="r.payAmount"
+                :recorded="r.payStatus === 1"
+                :refund="r.qty < 0"
+              >
                 <span
-                  v-if="readonly || paymentReadonly" class="pill" :class="r.payStatus === 1 ? 'pill--done' : 'pill--pending'"
+                  v-if="readonly || paymentReadonly"
+                  class="pl-ind"
+                  :class="r.payStatus === 1 ? 'pl-ind--green' : 'pl-ind--orange'"
                   v-tooltip.top="getPaymentTooltipConfig(r)"
                 >{{ getPayLabel(r) }}</span>
                 <button
                   v-else
                   type="button"
-                  class="pill pr-pay-btn"
-                  :class="r.payStatus === 1 ? 'pill--done' : 'pill--pending'"
+                  class="pl-ind"
+                  :class="r.payStatus === 1 ? 'pl-ind--green' : 'pl-ind--orange'"
                   v-tooltip.top="getPaymentTooltipConfig(r)"
                   @click.stop="emit('cyclePay', r, $event)"
                 >{{ getPayLabel(r) }}</button>
@@ -505,34 +633,53 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
               <div class="pr-copy">
                 <span class="pr-text muted">{{ r.address || '—' }}</span>
                 <button
-                  v-if="r.address" type="button" class="pr-copy-btn" title="复制地址" :aria-label="`复制 ${r.code} 的送货地址`"
-                  @click.stop="copyPurchaseCell(r.address, '送货地址')"
-                >
-                  <FluentIcon name="copy" :size="12" />
-                </button>
-              </div>
-            </td>
-            <td v-if="optionalColumns.remark" v-tooltip.top="getRemarkTooltipConfig(r)">
-              <div class="pr-copy">
-                <span class="pr-text muted">{{ r.remark || '—' }}</span>
-                <button
-                  v-if="r.remark" type="button" class="pr-copy-btn" title="复制备注" :aria-label="`复制 ${r.code} 的备注信息`"
-                  @click.stop="copyPurchaseCell(r.remark, '备注信息')"
+                  v-if="r.address"
+                  type="button"
+                  class="pr-copy-btn"
+                  title="复制地址"
+                  :aria-label="`复制 ${r.code} 的收货地址`"
+                  @click.stop="copyPurchaseCell(r.address, '收货地址')"
                 >
                   <FluentIcon name="copy" :size="12" />
                 </button>
               </div>
             </td>
 
-            <td class="ctr">
+            <td v-if="optionalColumns.remark" v-tooltip.top="getRemarkTooltipConfig(r)">
+              <div class="pr-copy">
+                <span class="pr-text muted">{{ r.remark || '—' }}</span>
+                <button
+                  v-if="r.remark"
+                  type="button"
+                  class="pr-copy-btn"
+                  title="复制备注"
+                  :aria-label="`复制 ${r.code} 的备注说明`"
+                  @click.stop="copyPurchaseCell(r.remark, '备注说明')"
+                >
+                  <FluentIcon name="copy" :size="12" />
+                </button>
+              </div>
+            </td>
+
+            <td class="pr-col-actions">
               <div class="pr-menu-anchor pr-actions">
-                <button type="button" class="pr-icon-btn" title="查看详情" :aria-label="`查看 ${r.code} 的进货详情`" @click.stop="openDetails(r)">
+                <button
+                  type="button"
+                  class="pr-icon-btn"
+                  title="查看详情"
+                  :aria-label="`查看 ${r.code} 的进货详情`"
+                  @click.stop="openDetails(r)"
+                >
                   <FluentIcon name="eye" :size="14" />
                 </button>
                 <button
                   v-if="!readonly"
-                  type="button" class="pr-icon-btn" title="更多操作"
-                  aria-haspopup="menu" :aria-expanded="rowMenuTarget?.id === r.id" :aria-label="`打开 ${r.code} 的更多操作`"
+                  type="button"
+                  class="pr-icon-btn"
+                  title="更多操作"
+                  aria-haspopup="menu"
+                  :aria-expanded="rowMenuTarget?.id === r.id"
+                  :aria-label="`打开 ${r.code} 的更多操作`"
                   @click.stop="toggleActionMenu(r, $event)"
                 >
                   <FluentIcon name="more-horizontal" :size="14" />
@@ -545,9 +692,9 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
     </div>
 
     <Menu ref="rowMenu" :model="rowMenuItems" popup class="pr-row-menu-pop" @hide="rowMenuTarget = null">
-      <template #item="{ item, props }">
+      <template #item="{ item, props: itemProps }">
         <a
-          v-bind="props.action"
+          v-bind="itemProps.action"
           class="p-menu-item-link pr-row-menu-link"
           :class="{ 'is-danger': item.icon === 'delete' }"
           :title="item.title"
@@ -561,12 +708,14 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
     <PurchaseDetailDrawer
       :visible="detailRecord !== null"
       :record="detailRecord"
+      :readonly="readonly"
       :format-spec-display="formatSpecDisplay"
       :describe-conversion="describeConversion"
       :format-signed-number="formatSignedNumber"
       :copy-purchase-cell="copyPurchaseCell"
       @update:visible="value => { if (!value) closeDetails() }"
       @close="closeDetails"
+      @edit="onDrawerEdit"
     />
 
     <Pagination
@@ -577,11 +726,11 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
       @change="emit('page', $event)"
       @update:page-size="emit('pageSize', $event)"
     >
-      <span class="pl-summary">
-        本页合计
-        · 进货数量 <strong class="tnum">{{ formatSignedNumber(totalQty) }}</strong>
-        · 小计金额 <strong class="tnum">{{ formatSignedCurrency(totalSub) }}</strong>
-      </span>
+      <div class="pl-summary">
+        <span class="pl-sum-label">本页合计</span>
+        <span class="pl-sum-item">进货数量 <strong class="tnum">{{ formatSignedNumber(totalQty) }}</strong></span>
+        <span class="pl-sum-item">小计金额 <strong class="tnum">{{ formatSignedCurrency(totalSub) }}</strong></span>
+      </div>
     </Pagination>
   </section>
 </template>
@@ -590,90 +739,294 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
 <style scoped src="./purchase-list.css"></style>
 <style scoped>
 .pr-selected {
-  padding: 0 8px; border-radius: var(--fui-radius-full);
-  background: var(--fui-brand-subtle); color: var(--fui-brand);
-  font-size: var(--fui-fs-xs); font-weight: 600; line-height: 20px;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-brand);
+  color: var(--fui-on-brand);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
 }
 
-.pr-table { min-width: 1080px; }
-/* 28px 操作按钮 + 上下各 8px 留白 + 边框，与采购单统一行高 */
-.pr-table tbody td { height: 45px; white-space: nowrap; }
-.pr-table input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: var(--fui-brand); cursor: pointer; }
-.pr-col-check { width: 40px; }
-.pr-col-date { width: 108px; }
-.pr-col-code { width: 150px; }
-.pr-col-supplier { min-width: 160px; }
-.pr-col-color { width: 92px; }
-.pr-col-unit { width: 56px; }
-.pr-col-qty { width: 112px; }
-.pr-col-price { width: 100px; }
-.pr-col-sub { width: 128px; }
-.pr-col-status { width: 96px; }
-.pr-col-wide { min-width: 140px; }
-.pr-col-actions { width: 96px; }
+.pr-count {
+  margin-right: 4px;
+}
 
-.pr-table tbody tr.is-return td { background-color: var(--fui-danger-bg); }
-.pr-table tbody tr.is-selected td { background-color: var(--fui-brand-subtle); }
-.pr-table tbody tr.is-return:hover td,
-.pr-table tbody tr.is-selected:hover td { box-shadow: inset 0 0 0 999px var(--fui-neutral-hover); }
+/* 1920×1080 下全列显示不出现横向滚动条、不挤出操作列；收货地址吃剩余弹性宽度 */
+.pr-table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 1460px;
+}
 
-/* 单元格内容 + 悬停才出现的复制按钮 */
-.pr-copy { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; vertical-align: middle; }
-.pr-copy.is-end { display: flex; justify-content: flex-end; width: 100%; }
-.pr-text { min-width: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pr-placeholder { color: var(--fui-text-disabled); }
+.pr-table thead th,
+.pr-table tbody td {
+  padding: 0 8px;
+}
+
+.pr-table thead th:first-child,
+.pr-table tbody td:first-child {
+  padding-left: 16px;
+  padding-right: 4px;
+}
+
+.pr-table thead th:last-child,
+.pr-table tbody td:last-child {
+  padding-left: 6px;
+  padding-right: 12px;
+}
+
+.pr-table tbody td {
+  white-space: nowrap;
+}
+
+.pr-table input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  vertical-align: middle;
+  accent-color: var(--fui-brand);
+  cursor: pointer;
+}
+
+.pr-col-check {
+  width: 38px;
+  overflow: visible;
+}
+
+.pr-col-date { width: 96px; }
+.pr-col-supplier { width: 176px; }
+.pr-col-code { width: 120px; }
+.pr-col-spec { width: 160px; }
+.pr-col-color { width: 76px; }
+.pr-col-unit { width: 48px; }
+.pr-col-qty { width: 72px; }
+.pr-col-price { width: 86px; }
+.pr-col-sub { width: 104px; }
+.pr-col-status { width: 80px; }
+/* 收货地址不设死定宽，在 table-layout: fixed 下吃满剩余空间 */
+.pr-col-remark { width: 104px; }
+.pr-col-actions {
+  width: 74px;
+  text-align: right;
+  overflow: visible;
+}
+
+.pr-col-pay-cell {
+  overflow: visible;
+}
+
+.pr-table .batch {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pr-table tbody tr.is-selected td {
+  background-color: color-mix(in srgb, var(--fui-brand-subtle) 65%, var(--fui-neutral-bg-1));
+}
+
+.pr-table tbody tr.is-editing td {
+  background-color: var(--fui-brand-subtle);
+}
+
+.pr-table tbody tr.is-flash td {
+  animation: prRowFlash 1.6s ease;
+}
+
+@keyframes prRowFlash {
+  0% { background-color: var(--fui-brand-subtle-hover); }
+  100% { background-color: transparent; }
+}
+
+.pr-mini-ret {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* 单元格内容 + 悬停柔和复制按钮（绝对定位浮于边缘，平时不占列宽） */
+.pr-copy {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.pr-copy.is-end {
+  justify-content: flex-end;
+}
+
+.pr-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .pr-copy-btn {
-  flex-shrink: 0; width: 20px; height: 20px; padding: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-sm);
-  background: var(--fui-neutral-bg-1); color: var(--fui-text-3); cursor: pointer;
-  opacity: 0; visibility: hidden;
-  transition: opacity 100ms ease, background-color 100ms ease, color 100ms ease;
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-2);
+  color: var(--fui-text-3);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 100ms ease, background-color 120ms ease, color 120ms ease;
 }
-.pr-table td:hover .pr-copy-btn,
-.pr-copy-btn:focus-visible { opacity: 1; visibility: visible; }
-.pr-copy-btn:hover { background: var(--fui-neutral-hover); border-color: var(--fui-text-3); color: var(--fui-text-1); }
-.pr-copy-btn:focus-visible { outline: 1px solid var(--fui-stroke-focus-1); outline-offset: -1px; }
 
-.pr-qty { font-weight: 500; }
-/* 数量下面一行「≈ N 箱」：只读换算，除不尽标警告色 */
+.pr-copy.is-end .pr-copy-btn {
+  right: auto;
+  left: 0;
+}
 
-.pr-pay-btn { cursor: pointer; font-family: inherit; }
-.pr-pay-btn:hover { border-color: currentColor; }
-.pr-pay-btn:focus-visible { outline: 1px solid var(--fui-stroke-focus-1); outline-offset: 1px; }
+.pr-table tbody tr.is-selected .pr-copy-btn {
+  background-color: color-mix(in srgb, var(--fui-brand-subtle) 65%, var(--fui-neutral-bg-1));
+}
 
-/* 行尾「查看 / ···」：平时不带边框，悬停、聚焦、菜单展开时才露出品牌色边框 */
-.pr-actions { justify-content: center; gap: 4px; }
+.pr-table tbody tr.is-editing .pr-copy-btn {
+  background-color: var(--fui-brand-subtle);
+}
+
+.pr-table tbody tr:hover .pr-copy-btn,
+.pr-copy-btn:focus-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.pr-copy-btn:hover {
+  background-color: var(--fui-neutral-bg-4);
+  color: var(--fui-text-1);
+}
+
+.pr-copy-btn:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: -1px;
+}
+
+/* 行尾操作按钮：无硬描边，悬停浅灰圆角 */
+.pr-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
 .pr-icon-btn {
-  width: 28px; height: 28px; padding: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid transparent; border-radius: var(--fui-radius-md);
-  background: transparent; color: var(--fui-text-2); cursor: pointer;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-3);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
 }
+
 .pr-icon-btn:hover,
 .pr-icon-btn:focus-visible,
-.pr-icon-btn[aria-expanded='true'] { border-color: var(--fui-brand); color: var(--fui-brand); outline: none; }
+.pr-icon-btn[aria-expanded='true'] {
+  background-color: var(--fui-neutral-bg-3);
+  color: var(--fui-brand);
+  outline: none;
+}
 
-/* 字段设置 / 行操作的下拉菜单 */
-.pr-menu-anchor { position: relative; display: inline-flex; align-items: center; }
+/* 字段设置下拉 */
+.pr-menu-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
 .pr-menu {
-  position: absolute; top: calc(100% + 4px); right: 0; z-index: 40;
-  min-width: 140px; padding: 4px;
-  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-lg);
-  background: var(--fui-neutral-bg-1); box-shadow: var(--fui-shadow-flyout);
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-lg);
+  background-color: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-flyout);
   text-align: left;
 }
-.pr-menu-title { display: block; padding: 4px 8px; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3); }
-.pr-menu-item {
-  width: 100%; min-height: 28px; padding: 4px 8px;
-  display: flex; align-items: center; gap: 6px;
-  border: 0; border-radius: var(--fui-radius-md); background: transparent;
-  color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-sm); text-align: left; cursor: pointer;
+
+.pr-menu-title {
+  display: block;
+  padding: 6px 8px;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  color: var(--fui-text-3);
 }
-.pr-menu-item:hover:not(:disabled) { background: var(--fui-neutral-hover); }
-.pr-menu-item:focus-visible { outline: 1px solid var(--fui-stroke-focus-1); outline-offset: -1px; }
-.pr-row-menu-pop { min-width: 140px; }
+
+.pr-menu-item {
+  width: 100%;
+  min-height: 28px;
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-1);
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pr-menu-item:hover {
+  background-color: var(--fui-neutral-bg-3);
+}
+
+.pr-menu-item input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--fui-brand);
+}
+
+.pr-row-menu-pop {
+  min-width: 140px;
+}
+
 .pr-row-menu-link.is-danger,
 .pr-row-menu-link.is-danger .p-menu-item-icon,
-.pr-row-menu-link.is-danger .p-menu-item-label { color: var(--fui-danger-fg); }
+.pr-row-menu-link.is-danger .p-menu-item-label {
+  color: var(--fui-danger-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pr-table tbody tr.is-flash td {
+    animation: none;
+  }
+}
 </style>

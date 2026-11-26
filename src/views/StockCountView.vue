@@ -21,6 +21,7 @@ import {
   deleteStockCountOrder,
   getStockCountOrder,
   postStockCountOrder,
+  reverseStockCountOrder,
   previewStockCountImport,
   updateStockCountOrder,
   voidStockCountOrder,
@@ -53,7 +54,7 @@ const route = useRoute()
 const router = useRouter()
 const appToast = useAppToast()
 const { confirm, confirmDanger } = useConfirmDialog()
-const { canApproveCount } = usePermissions()
+const { canApproveCount, has } = usePermissions()
 const { warehouses, currentWarehouseId, currentWarehouseName, ensureCurrentWarehouse } = useCurrentWarehouse()
 
 interface DraftItem {
@@ -532,6 +533,30 @@ function askBookMode(orderId: number, drift: StockCountBookDrift[]) {
   })
 }
 
+function askReverse() {
+  const current = order.value
+  if (!current) return
+  async function submit(confirmation?: string) {
+    if (!current || order.value?.id !== current.id || warehouseMismatch.value || saving.value) return
+    saving.value = true
+    try {
+      const updated = await reverseStockCountOrder(current.id, confirmation)
+      if (order.value?.id === updated.id) fillFrom(updated)
+      appToast.success('盘点单已红冲', current.orderNo)
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'COUNT_REVERSAL_NEGATIVE') {
+        const details = err.details as { confirmation: string }
+        confirmDanger({ header: '红冲将产生负库存', message: err.message,
+          acceptLabel: '确认产生负库存并红冲', onAccept: () => submit(details.confirmation) })
+      } else appToast.error('红冲失败', err)
+    } finally {
+      saving.value = false
+    }
+  }
+  confirmDanger({ header: '红冲盘点单', message: `确认红冲「${current.orderNo}」？将按原盘点差额反向调整当前库存，保留之后的出入库记录。`,
+    acceptLabel: '确认红冲', onAccept: () => submit() })
+}
+
 function askVoid() {
   if (!order.value) return
   const current = order.value
@@ -586,12 +611,13 @@ function openLineLedger(item: DraftItem) {
 }
 
 const banner = computed(() => {
+  if (order.value?.reversedAt) return { tone: 'is-mute', title: '已红冲', text: `已于 ${order.value.reversedAt} 冲回原盘点差额，原始明细保留备查。` }
   if (status.value === 'POSTED') {
     const s = lineStats.value
     return {
       tone: 'is-done',
       title: '已过账',
-      text: `写入 ${s.gainLines + s.lossLines} 条流水（盘盈 ${s.gainLines} 行、盘亏 ${s.lossLines} 行，${s.sameLines} 行无差异未写）。过账后不能修改或作废；有错请再开一张盘点单调整。点差异可查看该格流水。`,
+      text: `写入 ${s.gainLines + s.lossLines} 条流水（盘盈 ${s.gainLines} 行、盘亏 ${s.lossLines} 行，${s.sameLines} 行无差异未写）。过账后不能修改或作废；红冲会按原差额反向调整当前库存。点差异可查看该格流水。`,
     }
   }
   if (status.value === 'VOID') {
@@ -655,7 +681,7 @@ watch(() => route.params.id, (id) => {
             <h1 class="tnum">{{ order ? order.orderNo : '新建盘点单' }}</h1>
             <span v-if="!order" class="pill pill--draft">未保存</span>
             <span v-else class="pill" :class="`pill--${STOCK_COUNT_STATUS_TONE[order.status]}`">
-              {{ STOCK_COUNT_STATUS_LABEL[order.status] }}
+              {{ order.reversedAt ? '已红冲' : STOCK_COUNT_STATUS_LABEL[order.status] }}
             </span>
             <span class="pill pill--plain" :class="form.countType === 'OPENING' ? 'pill--draft' : 'pill--info'">
               {{ STOCK_COUNT_TYPE_LABEL[form.countType] }}
@@ -670,6 +696,9 @@ watch(() => route.params.id, (id) => {
             <FluentIcon name="chevron-left" :size="14" />
             <span>返回列表</span>
           </Button>
+          <Button v-if="order?.status === 'POSTED' && !order.reversedAt && has('stock.reverse')"
+            size="small" severity="danger" outlined :disabled="saving || loading || warehouseMismatch || (!order.gainQty && !order.lossQty)"
+            @click="askReverse">红冲</Button>
           <template v-if="editable">
             <Button
               v-if="order"

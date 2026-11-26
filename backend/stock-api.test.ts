@@ -16,7 +16,7 @@ async function readResponse(response: Response) {
   return await response.json() as {
     ok?: boolean
     data?: any
-    error?: { code?: string, message?: string }
+    error?: { code?: string, message?: string, details?: { confirmation?: string } }
   }
 }
 
@@ -236,10 +236,12 @@ async function main() {
     assert.equal(typeof adminReport.data.totals.grossProfitCents, 'number')
     assert.equal(typeof adminReport.data.totals.adjustValueCents, 'number')
     const staffReport = await readOk(
-      await fetch(`${base}/api/stock/report/summary?dateFrom=2026-09-01&dateTo=2026-09-30&groupBy=batch`, { headers: staffHeaders }),
+      await fetch(`${base}/api/stock/report/summary?dateFrom=2026-09-01&dateTo=2026-09-30&groupBy=batch&page=1&pageSize=1`, { headers: staffHeaders }),
       '普通用户看进销存汇总',
     )
     assert.equal(staffReport.data.groupBy, 'batch')
+    assert.equal(staffReport.data.rows.length, 1)
+    assert.equal(staffReport.data.page, 1)
     assert.ok(
       staffReport.data.rows.every((row: { grossProfitCents: unknown; adjustValueCents: unknown }) =>
         row.grossProfitCents === null && row.adjustValueCents === null),
@@ -481,6 +483,22 @@ async function main() {
       method: 'DELETE', headers: adminHeaders,
     }))
     assert.match(String(dropBranch.error?.message), /已经有业务数据/, '有库的门店不能删')
+
+    const deniedReverse = await fetch(`${base}/api/stock-counts/${orderId}/reverse`, {
+      method: 'POST', headers: staffHeaders, body: '{}',
+    })
+    assert.equal(deniedReverse.status, 403)
+    await readOk(await fetch(`${base}/api/stock/settings/negative-policy`, {
+      method: 'PUT', headers: adminHeaders, body: JSON.stringify({ policy: 'WARN' }),
+    }), '启用红冲负库存确认')
+    const warning = await readResponse(await fetch(`${base}/api/stock-counts/${orderId}/reverse`, {
+      method: 'POST', headers: adminHeaders, body: '{}',
+    }))
+    assert.equal(warning.error?.code, 'COUNT_REVERSAL_NEGATIVE')
+    const reversed = await readOk(await fetch(`${base}/api/stock-counts/${orderId}/reverse`, {
+      method: 'POST', headers: adminHeaders, body: JSON.stringify({ confirmation: warning.error?.details?.confirmation }),
+    }), '红冲盘点单')
+    assert.ok(reversed.data.reversedAt)
 
     // 手动备份覆盖每个门店和账号库
     await readOk(await fetch(`${base}/api/settings/database-backup`, { method: 'POST', headers: adminHeaders }), '手动备份')

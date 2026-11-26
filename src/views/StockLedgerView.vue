@@ -322,7 +322,7 @@ function signed(value: number) {
 }
 
 function openSource(row: StockLocationMovement) {
-  if (row.sourceType === COUNT_SOURCE_TYPE && row.sourceOrderId > 0) {
+  if ([COUNT_SOURCE_TYPE, 'stock_count_reversal'].includes(row.sourceType) && row.sourceOrderId > 0) {
     void router.push(`/stock/counts/${row.sourceOrderId}`)
   }
 }
@@ -459,7 +459,7 @@ function goBack() {
               </td>
               <td class="nowrap">
                 <button
-                  v-if="row.sourceType === COUNT_SOURCE_TYPE && row.sourceOrderId > 0"
+                  v-if="[COUNT_SOURCE_TYPE, 'stock_count_reversal'].includes(row.sourceType) && row.sourceOrderId > 0"
                   type="button" class="sk-link tnum" title="打开盘点单"
                   @click="openSource(row)"
                 >{{ row.sourceOrderNo }}</button>

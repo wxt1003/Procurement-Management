@@ -7,6 +7,8 @@ import SupplierFormModal from '../components/supplier/SupplierFormModal.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import FilterBar from '../components/common/FilterBar.vue'
+import PageStatBar from '../components/common/PageStatBar.vue'
+import StatBarItem from '../components/common/StatBarItem.vue'
 import SegFilter from '../components/common/SegFilter.vue'
 import { useAppToast } from '../composables/useAppToast'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
@@ -452,49 +454,46 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 
 <template>
   <div class="fui-supplier-workspace">
-    <!-- ── 1. 顶部操作与极简统计条 ── -->
-    <header class="page-bar" role="region" aria-label="供应商指标概览">
-      <div class="stat-chips">
-        <div class="stat-chip is-hoverable" v-tooltip.bottom="totalTooltip">
-          <span class="stat-label">供应商总数</span>
-          <span class="stat-value tnum">{{ allSuppliers.length }}</span>
-          <span class="stat-label">家</span>
-        </div>
-      </div>
-      <!-- 新增 / 导入 / 导出：2026-10-16 从过滤栏右边挪到页头，过滤栏只放筛选和搜索 -->
-      <section class="fui-action-card" aria-label="操作指令栏">
-        <div class="fui-page-actions">
-          <Button
-            size="small"
-            class="fui-btn-primary"
-            @click="openAdd"
-          >
-            <FluentIcon name="add" :size="14" />
-            <span>新增供应商</span>
-          </Button>
-          <Button
-            size="small"
-            severity="secondary"
-            outlined
-            :disabled="importing"
-            @click="importFile"
-          >
-            <FluentIcon :name="importing ? 'sync' : 'arrow-download'" :size="14" :class="{ spin: importing }" />
-            <span>导入 CSV</span>
-          </Button>
-          <Button
-            size="small"
-            severity="secondary"
-            outlined
-            :disabled="exporting || total === 0"
-            @click="exportExcel"
-          >
-            <FluentIcon :name="exporting ? 'sync' : 'arrow-upload'" :size="14" :class="{ spin: exporting }" />
-            <span>{{ selected.length ? `导出已选 (${selected.length})` : '导出 Excel' }}</span>
-          </Button>
-        </div>
-      </section>
-    </header>
+    <!-- ── 1. 顶部通栏统计与操作条（全站统一 PageStatBar） ── -->
+    <PageStatBar aria-label="供应商指标概览">
+      <StatBarItem
+        label="供应商总数"
+        :value="allSuppliers.length"
+        unit="家"
+        hoverable
+        v-tooltip.bottom="totalTooltip"
+      />
+      <template #actions>
+        <Button
+          size="small"
+          class="fui-btn-primary"
+          @click="openAdd"
+        >
+          <FluentIcon name="add" :size="14" />
+          <span>新增供应商</span>
+        </Button>
+        <Button
+          size="small"
+          severity="secondary"
+          outlined
+          :disabled="importing"
+          @click="importFile"
+        >
+          <FluentIcon :name="importing ? 'sync' : 'arrow-download'" :size="14" :class="{ spin: importing }" />
+          <span>导入 CSV</span>
+        </Button>
+        <Button
+          size="small"
+          severity="secondary"
+          outlined
+          :disabled="exporting || total === 0"
+          @click="exportExcel"
+        >
+          <FluentIcon :name="exporting ? 'sync' : 'arrow-upload'" :size="14" :class="{ spin: exporting }" />
+          <span>{{ selected.length ? `导出已选 (${selected.length})` : '导出 Excel' }}</span>
+        </Button>
+      </template>
+    </PageStatBar>
 
     <!-- ── 2. 过滤栏 ── -->
     <FilterBar aria-label="搜索与筛选" :clearable="hasFilters" @clear="resetFilters">
@@ -747,82 +746,10 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 
 /* ── PrimeVue 组件观感 = 全局 Aura token（src/primevue.ts）；此处仅保留布局/宽度 ── */
 
-/* ── 1. 顶部操作与极简统计条（无底部分隔线，与画布自然衔接） ── */
-.page-bar {
-  min-height: 42px;
-  margin: 0 -20px;
-  padding: 12px 20px 0;
-  background-color: var(--fui-page-bg);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex: 0 0 auto;
-}
-
-.stat-chips {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  color: var(--fui-text-2);
-  font-size: var(--fui-fs-sm);
-  overflow: hidden;
-  min-width: 0;
-}
-
-.stat-chip {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-/* 可悬浮查看明细的统计项 */
-.stat-chip.is-hoverable {
-  cursor: default;
-  border-bottom: 1px dashed var(--fui-stroke-1);
-  padding-bottom: 2px;
-}
-
-.stat-chip.is-hoverable:hover .stat-value,
-.stat-chip.is-hoverable:hover .stat-label {
-  color: var(--fui-brand);
-}
-
-.stat-label {
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  color: var(--fui-text-3);
-  white-space: nowrap;
-}
-
-.stat-value {
-  font-family: var(--fui-font-number);
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  white-space: nowrap;
-}
-
 .tnum {
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
-}
-
-/* ── 2. 页头右侧的新增 / 导入 / 导出（过滤栏在 FilterBar 组件里） ── */
-.fui-action-card {
-  display: flex;
-  align-items: center;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.fui-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 /* ── 3. Main List Card Container ── */
@@ -1241,9 +1168,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   .fui-supplier-workspace {
     overflow-y: auto;
   }
-  .stat-chips {
-    display: none;
-  }
   .fui-supplier-list-card {
     min-height: 520px;
   }
@@ -1252,13 +1176,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 @media (max-width: 760px) {
   .fui-supplier-workspace {
     padding: 0 10px 10px;
-  }
-  .page-bar {
-    margin: 0 -10px;
-    padding: 0 10px;
-  }
-  .fui-page-actions {
-    flex-wrap: wrap;
+    --psb-px: 10px;
   }
   .fui-supplier-card-grid {
     grid-template-columns: 1fr;

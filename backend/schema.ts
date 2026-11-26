@@ -1391,6 +1391,7 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'stock_inbound_items', column: 'location_splits', definition: "TEXT NOT NULL DEFAULT ''" },
   // 期初建账的单位成本（元，2026-10-11）：从旧系统迁移库存时带上进价，过账写进 OPENING 流水并参与加权平均。
   // NULL = 没填，过账时照旧取批次均价 / 商品档案进价；日常盘点（ROUTINE）不用这一列
+  { table: 'stock_count_orders', column: 'reversed_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'stock_count_items', column: 'cost_price', definition: 'REAL' },
   // 定金抵扣（2026-10-15）：费用行挂着哪笔定金，见 db/salesDeposit.ts。NULL = 普通费用。
   // 红冲后原单的行仍留着它作历史记录，所以不加唯一索引，占用关系按单据状态判断

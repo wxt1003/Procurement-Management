@@ -255,7 +255,7 @@ export function createDeposits(deps: DepositsDeps) {
       }
       throw error
     } finally {
-      if (showLoading && depositLoadGuard.isCurrent(requestId)) depositLoading.value = false
+      if (depositLoadGuard.isCurrent(requestId)) depositLoading.value = false
     }
   }
   function setDepositStatusFilter(status: DepositStatus | '') {

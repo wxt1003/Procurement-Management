@@ -23,6 +23,8 @@ import FilterBar from '../../components/common/FilterBar.vue'
 import SearchBox from '../../components/common/SearchBox.vue'
 import FilterMenu, { type FilterMenuField } from '../../components/common/FilterMenu.vue'
 import FilterTag from '../../components/common/FilterTag.vue'
+import PageStatBar from '../../components/common/PageStatBar.vue'
+import StatBarItem from '../../components/common/StatBarItem.vue'
 import Pagination from '../../components/layout/Pagination.vue'
 import { copyTextToClipboard } from '../../utils/clipboard'
 import { todayIso } from '../../utils/date'
@@ -634,93 +636,64 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 <template>
   <div class="erp-workspace" role="main" aria-label="客户往来管理">
-    <!-- ── 1. 顶部通栏统计与操作条（贯穿全页，同 SalesOrderView.vue） ── -->
-    <header class="erp-top-bar" role="region" aria-label="客户往来统计指标">
-      <div class="top-chips">
-        <button
-          type="button"
-          class="top-chip is-link"
-          :class="{
-            'is-active': filters.bucket === 'overdue',
-            'is-zero': overdueStats.count === 0 && filters.bucket !== 'overdue',
-          }"
-          :aria-pressed="filters.bucket === 'overdue'"
-          :disabled="overdueStats.count === 0 && filters.bucket !== 'overdue'"
-          v-tooltip.bottom="overdueTooltip"
-          @click="toggleOverdueBucket"
-        >
-          <span class="top-chip-label">&gt;60天逾期</span>
-          <span class="top-chip-value tnum" :class="{ 'is-danger': overdueStats.count > 0 }">
-            {{ fmtAmount(overdueStats.amount) }}
-          </span>
-          <span v-if="overdueStats.count > 0" class="top-chip-note tnum">
-            {{ overdueStats.shareText }} · {{ overdueStats.count }}位
-          </span>
-        </button>
+    <!-- ── 1. 顶部通栏统计与操作条（全站统一 PageStatBar） ── -->
+    <PageStatBar aria-label="客户往来统计指标">
+      <StatBarItem
+        label=">60天逾期"
+        :value="fmtAmount(overdueStats.amount)"
+        :tone="overdueStats.count > 0 ? 'danger' : 'default'"
+        :sub="overdueStats.count > 0 ? `${overdueStats.shareText} · ${overdueStats.count}位` : undefined"
+        clickable
+        :active="filters.bucket === 'overdue'"
+        :disabled="overdueStats.count === 0 && filters.bucket !== 'overdue'"
+        v-tooltip.bottom="overdueTooltip"
+        @click="toggleOverdueBucket"
+      />
 
-        <span class="top-chip-sep" aria-hidden="true"></span>
+      <StatBarItem
+        label="停动欠款"
+        :value="dormantStats.count > 0 ? fmtAmount(dormantStats.amount) : '0 位'"
+        :tone="dormantStats.count > 0 ? 'warn' : 'default'"
+        :sub="dormantStats.count > 0 ? `${dormantStats.count}位` : undefined"
+        clickable
+        :active="filters.dormant"
+        :disabled="dormantStats.count === 0 && !filters.dormant"
+        v-tooltip.bottom="dormantTooltip"
+        @click="toggleDormant"
+      />
 
-        <button
-          type="button"
-          class="top-chip is-link"
-          :class="{
-            'is-active': filters.dormant,
-            'is-zero': dormantStats.count === 0 && !filters.dormant,
-          }"
-          :aria-pressed="filters.dormant"
-          :disabled="dormantStats.count === 0 && !filters.dormant"
-          v-tooltip.bottom="dormantTooltip"
-          @click="toggleDormant"
-        >
-          <span class="top-chip-label">停动欠款</span>
-          <span class="top-chip-value tnum" :class="{ 'is-warn': dormantStats.count > 0 }">
-            <template v-if="dormantStats.count > 0">{{ fmtAmount(dormantStats.amount) }}</template>
-            <template v-else>0 位</template>
-          </span>
-          <span v-if="dormantStats.count > 0" class="top-chip-note tnum">{{ dormantStats.count }}位</span>
-        </button>
+      <StatBarItem
+        :label="`Top ${concentration.topCount || 5} 占比`"
+        :value="concentration.topShareText"
+        hoverable
+        v-tooltip.bottom="concentrationTooltip"
+      >
+        <template v-if="concentration.topCount > 0" #sub>
+          <span class="cv-avg-note">户均 {{ fmtAmount(concentration.avgDebt) }}</span>
+        </template>
+      </StatBarItem>
 
-        <span class="top-chip-sep" aria-hidden="true"></span>
+      <StatBarItem
+        label="预存结余"
+        :value="fmtAmount(creditAndGrowth.creditAmount)"
+        :tone="creditAndGrowth.creditCount > 0 ? 'brand' : 'default'"
+        :sub="creditAndGrowth.creditCount > 0 ? `${creditAndGrowth.creditCount}位` : undefined"
+        clickable
+        :active="filters.status === 'credit'"
+        :disabled="creditAndGrowth.creditCount === 0 && filters.status !== 'credit'"
+        v-tooltip.bottom="creditTooltip"
+        @click="toggleCreditScope"
+      />
 
-        <div class="top-chip is-hoverable" v-tooltip.bottom="concentrationTooltip">
-          <span class="top-chip-label">Top {{ concentration.topCount || 5 }} 占比</span>
-          <span class="top-chip-value tnum">{{ concentration.topShareText }}</span>
-          <span v-if="concentration.topCount > 0" class="top-chip-note is-avg tnum">
-            户均 {{ fmtAmount(concentration.avgDebt) }}
-          </span>
-        </div>
+      <StatBarItem
+        label="本月新增"
+        :value="creditAndGrowth.monthNewCount"
+        unit="位"
+        hoverable
+        v-tooltip.bottom="monthNewTooltip"
+      />
 
-        <span class="top-chip-sep" aria-hidden="true"></span>
-
-        <button
-          type="button"
-          class="top-chip is-link"
-          :class="{
-            'is-active': filters.status === 'credit',
-            'is-zero': creditAndGrowth.creditCount === 0 && filters.status !== 'credit',
-          }"
-          :aria-pressed="filters.status === 'credit'"
-          :disabled="creditAndGrowth.creditCount === 0 && filters.status !== 'credit'"
-          v-tooltip.bottom="creditTooltip"
-          @click="toggleCreditScope"
-        >
-          <span class="top-chip-label">预存结余</span>
-          <span class="top-chip-value tnum" :class="{ 'is-brand': creditAndGrowth.creditCount > 0 }">
-            {{ fmtAmount(creditAndGrowth.creditAmount) }}
-          </span>
-          <span v-if="creditAndGrowth.creditCount > 0" class="top-chip-note tnum">{{ creditAndGrowth.creditCount }}位</span>
-        </button>
-
-        <span class="top-chip-sep" aria-hidden="true"></span>
-
-        <div class="top-chip is-hoverable" v-tooltip.bottom="monthNewTooltip">
-          <span class="top-chip-label">本月新增</span>
-          <span class="top-chip-value tnum">{{ creditAndGrowth.monthNewCount }}</span>
-          <span class="top-chip-label">位</span>
-        </div>
-      </div>
-
-      <div class="top-actions">
+      <template #actions>
         <Button
           size="small"
           class="fui-btn-primary"
@@ -729,8 +702,8 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
           <FluentIcon name="add" :size="14" />
           <span>新建客户</span>
         </Button>
-      </div>
-    </header>
+      </template>
+    </PageStatBar>
 
     <!-- ── 2. 通栏过滤条（左放已选筛选标签与「＋ 添加筛选」，右放搜索框，同全站 FilterBar） ── -->
     <FilterBar
@@ -1122,141 +1095,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
-}
-
-/* ── 1. 顶部通栏统计与操作条（贯穿全页，同 SalesOrderView.vue 的 .sk-bar） ── */
-.erp-top-bar {
-  min-height: 52px;
-  margin: 0 -20px;
-  padding: 6px 20px;
-  background-color: var(--fui-neutral-bg-1);
-  border-bottom: 1px solid var(--fui-stroke-2);
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex: 0 0 auto;
-}
-
-.top-chips {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  min-width: 0;
-  font-size: var(--fui-fs-sm);
-}
-
-.top-chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  padding: 2px 0;
-  border: none;
-  border-bottom: 1px dashed transparent;
-  border-radius: var(--fui-radius-sm);
-  background: transparent;
-  font: inherit;
-  color: var(--fui-text-2);
-  white-space: nowrap;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-}
-
-.top-chip.is-hoverable {
-  cursor: help;
-}
-
-.top-chip.is-hoverable .top-chip-label {
-  text-decoration: underline dotted var(--fui-stroke-1);
-  text-underline-offset: 4px;
-}
-
-.top-chip.is-link:not(:disabled) {
-  cursor: pointer;
-  border-bottom-color: var(--fui-stroke-1);
-}
-
-.top-chip.is-link:not(:disabled):hover {
-  border-bottom-color: var(--fui-brand);
-}
-
-.top-chip.is-link:not(:disabled):hover .top-chip-label {
-  color: var(--fui-brand);
-}
-
-.top-chip.is-link:focus-visible {
-  outline: 1px solid var(--fui-stroke-focus-1);
-  outline-offset: 2px;
-}
-
-.top-chip.is-active {
-  padding: 2px 8px;
-  border-radius: var(--fui-radius-md);
-  border-bottom-color: transparent;
-  background-color: var(--fui-brand-subtle);
-}
-
-.top-chip.is-active .top-chip-label,
-.top-chip.is-active .top-chip-value,
-.top-chip.is-active .top-chip-note {
-  color: var(--fui-brand);
-}
-
-.top-chip.is-zero {
-  cursor: default;
-}
-
-.top-chip.is-zero .top-chip-value {
-  color: var(--fui-text-3);
-}
-
-.top-chip-label {
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  color: var(--fui-text-3);
-}
-
-.top-chip-value {
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  color: var(--fui-text-1);
-}
-
-.top-chip-value.is-danger {
-  color: var(--fui-danger-fg);
-}
-
-.top-chip-value.is-warn {
-  color: var(--fui-warning-fg);
-}
-
-.top-chip-value.is-brand {
-  color: var(--fui-brand);
-}
-
-.top-chip-note {
-  font-size: var(--fui-fs-xs);
-  font-weight: 500;
-  color: var(--fui-text-3);
-}
-
-.top-chip-sep {
-  width: 1px;
-  height: 14px;
-  background-color: var(--fui-stroke-1);
-  flex: none;
-}
-
-.top-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  flex: none;
-}
-
-.top-actions :deep(.p-button) {
-  gap: 6px;
 }
 
 /* ── 3. 双栏工作区 Grid ── */
@@ -1997,7 +1835,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 /* ── 响应式适配（窄屏不丢筛选与 KPI） ── */
 @media (max-width: 1360px) {
-  .top-chip-note.is-avg {
+  .cv-avg-note {
     display: none;
   }
 }
@@ -2005,10 +1843,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 @media (max-width: 1200px) {
   .erp-workspace {
     padding: 0 16px 16px;
-  }
-  .erp-top-bar {
-    margin: 0 -16px;
-    padding: 6px 16px;
+    --psb-px: 16px;
   }
   .erp-body-grid {
     grid-template-columns: 220px minmax(0, 1fr);
@@ -2026,15 +1861,7 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   .erp-workspace {
     overflow-y: auto;
     padding: 0 12px 16px;
-  }
-  .erp-top-bar {
-    margin: 0 -12px;
-    padding: 8px 12px;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .top-chip-sep {
-    display: none;
+    --psb-px: 12px;
   }
   .erp-body-grid {
     flex: none;

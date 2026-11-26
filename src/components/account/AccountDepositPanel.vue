@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useToast } from 'primevue/usetoast'
-import FilterBar from '../common/FilterBar.vue'
 import SearchBox from '../common/SearchBox.vue'
 import SegFilter from '../common/SegFilter.vue'
 import Pagination from '../layout/Pagination.vue'
 import PaymentMethodPill from './PaymentMethodPill.vue'
-import AccountSubnav from './AccountSubnav.vue'
 import {
   DEPOSIT_STATUS_FILTER_OPTIONS,
   depositStatusChangedDate,
@@ -49,6 +47,15 @@ watch([depositSearch, depositStatusFilter], () => {
   currentPage.value = 1
 })
 
+const hasDepositFilters = computed(() => Boolean(depositStatusFilter.value || depositSearch.value.trim()))
+
+function resetDepositFilters() {
+  depositSearch.value = ''
+  depositStatusFilter.value = ''
+  currentPage.value = 1
+  void loadDeposits()
+}
+
 function handleDepositSearchChange() {
   currentPage.value = 1
   void loadDeposits()
@@ -89,32 +96,43 @@ async function copyText(text: string | null | undefined, label: string) {
 
 <template>
   <div v-show="accountSubView === 'deposits'" class="account-subview">
-    <FilterBar class="deposit-actionbar" aria-label="定金筛选">
-      <SegFilter
-        class="deposit-status-filter"
-        :model-value="depositStatusFilter"
-        :options="DEPOSIT_STATUS_FILTER_OPTIONS"
-        label="定金状态过滤"
-        @update:model-value="value => setDepositStatusFilter(value as DepositStatus | '')"
-      />
-      <span class="deposit-toolbar-total">
-        <span>共 <strong class="tnum">{{ formatNumber(activeDeposits.length) }}</strong> 单（待抵扣）</span>
-        <span class="deposit-toolbar-sep" aria-hidden="true">·</span>
-        <span>合计 <strong class="tnum">￥{{ formatMoney(depositTotal) }}</strong></span>
-      </span>
-      <template #search>
+    <section class="adp-filter-card" role="search" aria-label="定金筛选">
+      <div class="adp-filter-left">
+        <SegFilter
+          class="deposit-status-filter"
+          :model-value="depositStatusFilter"
+          :options="DEPOSIT_STATUS_FILTER_OPTIONS"
+          label="定金状态过滤"
+          @update:model-value="value => setDepositStatusFilter(value as DepositStatus | '')"
+        />
+        <span class="adp-div" aria-hidden="true" />
+        <span class="deposit-toolbar-total">
+          <span>共 <strong class="tnum">{{ formatNumber(activeDeposits.length) }}</strong> 单（待抵扣）</span>
+          <span class="deposit-toolbar-sep" aria-hidden="true">·</span>
+          <span>合计 <strong class="tnum">￥{{ formatMoney(depositTotal) }}</strong></span>
+        </span>
+        <button
+          v-if="hasDepositFilters"
+          type="button"
+          class="adp-clear"
+          title="重置定金筛选条件"
+          @click="resetDepositFilters"
+        >
+          清除筛选
+        </button>
+      </div>
+
+      <div class="adp-filter-right">
         <SearchBox
           v-model="depositSearch"
           placeholder="搜索订单号 / 地址 / 联系人 / 电话"
           :debounce="300"
           @search="handleDepositSearchChange"
         />
-      </template>
-    </FilterBar>
+      </div>
+    </section>
 
-    <section class="table-card deposit-page-card">
-      <!-- Tab 条兼作卡片顶盖，只切换下方的列表 -->
-      <AccountSubnav v-model="accountSubView" />
+    <section class="table-card deposit-page-card adp-data-card">
 
       <!-- 左右双引擎分栏双列卡片流 -->
       <div class="deposit-list-wrap">
@@ -383,3 +401,129 @@ async function copyText(text: string | null | undefined, label: string) {
     </section>
   </div>
 </template>
+
+<style scoped>
+.adp-filter-card {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.adp-filter-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.adp-filter-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.adp-div {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background-color: var(--fui-stroke-2);
+  flex-shrink: 0;
+}
+
+.adp-clear {
+  height: 28px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-brand);
+  font: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.adp-clear:hover {
+  background-color: var(--fui-brand-subtle);
+}
+
+.adp-filter-card :deep(.seg) {
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--fui-stroke-2);
+  border-radius: var(--fui-radius-md);
+  background-color: var(--fui-segmented-bg, var(--fui-neutral-bg-3));
+  gap: 2px;
+}
+
+.adp-filter-card :deep(.seg button) {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--fui-radius-md);
+  color: var(--fui-text-3);
+}
+
+.adp-filter-card :deep(.seg button:hover) {
+  color: var(--fui-text-1);
+}
+
+.adp-filter-card :deep(.seg button.is-on) {
+  background-color: var(--fui-neutral-bg-1);
+  color: var(--fui-brand);
+  font-weight: 600;
+  box-shadow: var(--fui-shadow-subtle);
+}
+
+.adp-filter-card :deep(.pm-search-box) {
+  flex: none;
+  width: 240px;
+  max-width: 100%;
+  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adp-filter-card :deep(.pm-search-box:focus-within) {
+  width: 340px;
+}
+
+.adp-filter-card :deep(.pm-search-box .p-inputtext) {
+  height: 30px;
+  font-size: var(--fui-fs-sm);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.adp-filter-card :deep(.pm-search-box .p-inputtext:focus) {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fui-brand) 16%, transparent);
+}
+
+.adp-data-card {
+  flex: 1 1 auto;
+  min-height: 420px;
+}
+
+@media (max-width: 980px) {
+  .adp-filter-right {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .adp-filter-card :deep(.pm-search-box),
+  .adp-filter-card :deep(.pm-search-box:focus-within) {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adp-filter-card :deep(.pm-search-box),
+  .adp-filter-card :deep(.pm-search-box .p-inputtext) {
+    transition: none;
+  }
+}
+</style>

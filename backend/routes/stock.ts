@@ -34,6 +34,7 @@ import {
   previewInboundReversal,
   previewStockCountImport,
   reverseInboundOrder,
+  reverseStockCountOrder,
   setBatchDisabled,
   deleteRegisteredBatch,
   getNewBatchDefaults,
@@ -132,6 +133,8 @@ export const stockRoutes: RouteDef[] = [
       warehouseId: readOptionalNumber(query('warehouseId')),
       search: query('search') || undefined,
       hideIdle: query('hideIdle') ?? undefined,
+      page: query('page'),
+      pageSize: query('pageSize'),
     }),
   },
   {
@@ -265,6 +268,10 @@ export const stockRoutes: RouteDef[] = [
       // bookMode：录入后账面变了时，界面让人选 current（按当前结存重算）或 snapshot（照旧）
       return postStockCountOrder(db, orderId, user.id, { bookMode: (await body())?.bookMode })
     },
+  },
+  {
+    method: 'POST', path: '/api/stock-counts/:id/reverse', auth: REVERSE, versionCheck: false,
+    handler: async ({ db, id, user, body }) => reverseStockCountOrder(db, id(), user.id, (await body())?.confirmation),
   },
   {
     method: 'POST', path: '/api/stock-counts/:id/void', auth: 'user', versionCheck: false,

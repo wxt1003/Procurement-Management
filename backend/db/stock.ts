@@ -637,7 +637,7 @@ export function getStockMovements(db: AppDatabase, filters: StockMovementFilters
     LEFT JOIN sales_orders so ON so.id = si.order_id
     LEFT JOIN stock_inbound_items ii ON m.source_type = '${INBOUND_ITEM_SOURCE}' AND ii.id = m.source_line_id
     LEFT JOIN stock_inbound_orders io ON io.id = ii.order_id
-    LEFT JOIN stock_count_items ci ON m.source_type = '${COUNT_ITEM_SOURCE}' AND ci.id = m.source_line_id
+    LEFT JOIN stock_count_items ci ON m.source_type IN ('${COUNT_ITEM_SOURCE}', 'stock_count_reversal') AND ci.id = m.source_line_id
     LEFT JOIN stock_count_orders co ON co.id = ci.order_id
     LEFT JOIN goods_merge_lines gl ON m.source_type IN ('goods_merge_in', 'goods_merge_out') AND gl.id = m.source_line_id
     LEFT JOIN goods_merges gm ON gm.id = gl.merge_id
@@ -783,7 +783,7 @@ export function getStockLocationMovements(db: AppDatabase, filters: StockMovemen
     LEFT JOIN sales_orders so ON so.id = si.order_id
     LEFT JOIN stock_inbound_items ii ON m.source_type = '${INBOUND_ITEM_SOURCE}' AND ii.id = m.source_line_id
     LEFT JOIN stock_inbound_orders io ON io.id = ii.order_id
-    LEFT JOIN stock_count_items ci ON m.source_type = '${COUNT_ITEM_SOURCE}' AND ci.id = m.source_line_id
+    LEFT JOIN stock_count_items ci ON m.source_type IN ('${COUNT_ITEM_SOURCE}', 'stock_count_reversal') AND ci.id = m.source_line_id
     LEFT JOIN stock_count_orders co ON co.id = ci.order_id
     LEFT JOIN goods_merge_lines gl ON m.source_type IN ('goods_merge_in', 'goods_merge_out') AND gl.id = m.source_line_id
     LEFT JOIN goods_merges gm ON gm.id = gl.merge_id

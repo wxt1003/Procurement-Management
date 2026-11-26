@@ -249,7 +249,7 @@
 
 .dsm-group {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 16px 0 6px;
@@ -267,8 +267,37 @@
   border-bottom: 0;
 }
 
+.dsm-group-head {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.dsm-group-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .dsm-group-chip {
+    border: 1px solid CanvasText;
+  }
+}
+
 .dsm-group-count {
-  margin-left: 8px;
   font-size: var(--fui-fs-sm);
   font-weight: 400;
   color: var(--fui-text-3);

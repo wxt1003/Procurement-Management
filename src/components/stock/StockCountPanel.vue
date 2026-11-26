@@ -116,7 +116,7 @@ function confirmPost(order: StockCountOrder) {
     message:
       `确认过账「${order.orderNo}」？\n\n`
       + `${order.itemCount} 行明细，盘盈 +${order.gainQty}、盘亏 ${order.lossQty}，净变动 ${net > 0 ? '+' : ''}${net}。\n`
-      + '过账后直接影响库存，且不可撤销——如需更正只能再开一张反向盘点单。',
+      + '过账后直接影响库存，如需冲回本次差额，可在已过账单据内红冲。',
     acceptLabel: '确认过账',
     onAccept: async () => {
       busyId.value = order.id
@@ -252,7 +252,7 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
               </td>
               <td class="ctr">
                 <span class="pill" :class="`pill--${STOCK_COUNT_STATUS_TONE[order.status]}`">
-                  {{ STOCK_COUNT_STATUS_LABEL[order.status] }}
+                  {{ order.reversedAt ? '已红冲' : STOCK_COUNT_STATUS_LABEL[order.status] }}
                 </span>
               </td>
               <td class="muted sc-clip" :title="order.createdByName || undefined">{{ order.createdByName || '—' }}</td>

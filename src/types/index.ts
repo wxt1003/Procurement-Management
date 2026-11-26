@@ -1028,6 +1028,8 @@ export interface StockSummaryFilters {
   warehouseId?: number
   search?: string
   hideIdle?: boolean
+  page?: number
+  pageSize?: number
 }
 
 /** 进销存汇总的一行数量与金额。合计行也是这个形状 */
@@ -1076,6 +1078,9 @@ export interface StockSummaryReport {
   groupBy: StockSummaryGroupBy
   rows: StockSummaryRow[]
   totals: StockSummaryFigures
+  total: number
+  page: number
+  columns: { build: boolean; reversal: boolean; merge: boolean }
 }
 
 export interface StockBalanceFilters {
@@ -1155,6 +1160,7 @@ export interface StockCountItem {
 }
 
 export interface StockCountOrder {
+  reversedAt: string
   id: number
   orderNo: string
   date: string
@@ -2013,6 +2019,8 @@ export interface SalesReturnLineDto {
   priceCents?: number
   /** 退回的货放到哪个库位；不传 = 放进这批货最近进货的那一处 */
   location?: string
+  /** 行备注 */
+  remark?: string
 }
 
 export interface SalesReturnDto extends Partial<SalesMoreInfoDto> {

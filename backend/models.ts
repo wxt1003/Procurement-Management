@@ -290,6 +290,9 @@ export interface SalesReturnLineInput {
   colorCode?: unknown
   /** 本次退货量。0 或留空 = 这行不退。分摊到哪几张原单由系统决定 */
   qty?: unknown
+  priceCents?: unknown
+  location?: unknown
+  remark?: unknown
 }
 
 /**

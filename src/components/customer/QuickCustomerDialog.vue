@@ -25,6 +25,7 @@ import { getDeposits } from '../../services/depositService'
 import { useAppToast } from '../../composables/useAppToast'
 import { normalizeText } from '../../utils/text'
 import { formatMoney } from '../../utils/money'
+import { dropdownLayer } from '../frappe/dropdownLayer'
 import type { Customer, CustomerType, DepositRecord, Ledger } from '../../types'
 import type { IconName } from '../common/icons'
 
@@ -53,7 +54,10 @@ const phoneInput = ref<HTMLInputElement | null>(null)
 const addressInput = ref<HTMLInputElement | null>(null)
 const submitBtn = ref<HTMLButtonElement | null>(null)
 
+let loadSeq = 0
+
 watch(() => props.visible, async (open) => {
+  const seq = ++loadSeq
   if (!open) {
     closePicker()
     return
@@ -69,8 +73,10 @@ watch(() => props.visible, async (open) => {
     // 带入只是省事，取不到就不显示入口，不打扰建档
     props.allowDepositFill ? getDeposits('', 'PENDING_DEDUCTION').catch(() => []) : Promise.resolve([]),
   ])
+  if (seq !== loadSeq || !props.visible) return
   customers.value = customerList
   deposits.value = depositList
+  if (!depositList.length) closePicker()
 })
 
 /* ── 从定金带入 ── */
@@ -130,8 +136,11 @@ function togglePicker() {
   placePicker()
   document.addEventListener('mousedown', onOutsideMousedown, true)
   window.addEventListener('resize', placePicker)
-  window.addEventListener('scroll', placePicker, true)
-  void nextTick(() => pickerInput.value?.focus())
+  window.addEventListener('scroll', onWindowScroll, true)
+  void nextTick(() => {
+    placePicker()
+    pickerInput.value?.focus()
+  })
 }
 
 function closePicker() {
@@ -139,10 +148,15 @@ function closePicker() {
   pickerOpen.value = false
   document.removeEventListener('mousedown', onOutsideMousedown, true)
   window.removeEventListener('resize', placePicker)
-  window.removeEventListener('scroll', placePicker, true)
+  window.removeEventListener('scroll', onWindowScroll, true)
 }
 
 onBeforeUnmount(closePicker)
+
+function onWindowScroll(event: Event) {
+  if (pickerPanel.value && event.target instanceof Node && pickerPanel.value.contains(event.target)) return
+  placePicker()
+}
 
 /** 下方放不下就往上开；宽度对齐表单区（入口行就是整行宽） */
 function placePicker() {
@@ -158,8 +172,8 @@ function placePicker() {
     left: `${Math.round(rect.left)}px`,
     width: `${Math.round(rect.width)}px`,
     maxHeight: `${Math.round(maxHeight)}px`,
-    // 要盖在 PrimeVue 弹窗之上，和 FbSearchSelect 的下拉同一层
-    zIndex: '12000',
+    // 跟着所属 PrimeVue 弹窗遮罩的动态 z-index 走（同 FbSearchSelect），避免遮罩升过 12000 后被盖在后面
+    zIndex: dropdownLayer(anchor),
     ...(up ? { bottom: `${Math.round(window.innerHeight - rect.top + 4)}px` } : { top: `${Math.round(rect.bottom + 4)}px` }),
   }
 }

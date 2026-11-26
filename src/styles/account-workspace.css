@@ -6,12 +6,12 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 16px 20px;
+  gap: 0;
+  padding: 0;
   background: var(--fui-page-bg);
   color: var(--fui-text-1);
   font-family: var(--fui-font-base);
-  overflow-y: auto;
+  overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -476,13 +476,13 @@
   color: var(--fui-stroke-1);
 }
 
-/* 子视图外框：上方独立过滤条（落在画布上） + 下方带 Tab 顶盖的主卡片 */
+/* 子视图外框：上方过滤/余额卡片 + 下方表格/列表数据卡片（对齐 PurchaseWorkspace） */
 .account-subview {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .deposit-actionbar {
@@ -3484,8 +3484,8 @@
 ═══════════════════════════════════════════════════ */
 @media (max-width: 980px) {
   .account-page {
-    padding: 16px;
-    gap: 12px;
+    padding: 0;
+    gap: 0;
   }
   .account-subview {
     gap: 12px;
@@ -3834,6 +3834,7 @@
   border-color: var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
+  box-shadow: var(--fui-shadow-subtle);
 }
 
 .table-toolbar {

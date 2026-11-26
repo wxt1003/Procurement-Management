@@ -14,7 +14,7 @@
  * 页头、页签归父页面（StockView），这里只管筛选行 + 表格，合计通过 totals 事件报给页头。
  * 点一行进出入库流水页，带上同一期间。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import FilterToggle from '../common/FilterToggle.vue'
@@ -23,7 +23,9 @@ import SearchBox from '../common/SearchBox.vue'
 import FilterMenu, { type FilterMenuField } from '../common/FilterMenu.vue'
 import FilterTag from '../common/FilterTag.vue'
 import DateRangeFilter from '../common/DateRangeFilter.vue'
+import Pagination from '../layout/Pagination.vue'
 import { getStockSummaryReport } from '../../services/stockService'
+import { dataSyncState } from '../../services/dataSync'
 import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
 import { usePermissions } from '../../composables/usePermissions'
 import { useAppToast } from '../../composables/useAppToast'
@@ -42,6 +44,7 @@ const { colorLabel, toColorCode } = useColorLabel()
 
 /** 只汇总顶栏选定的「当前仓库」，没有仓库筛选 */
 const { currentWarehouseId: warehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
+const props = defineProps<{ active: boolean }>()
 const emit = defineEmits<{ totals: [totals: StockSummaryFigures | null] }>()
 
 const router = useRouter()
@@ -57,40 +60,90 @@ const dateFrom = ref(thisMonth().from)
 const dateTo = ref(thisMonth().to)
 const groupBy = ref<StockSummaryGroupBy>('goods')
 const search = ref('')
+const appliedSearch = ref('')
 const hideIdle = ref(false)
+const page = ref(1)
+const pageSize = ref(50)
 
-const report = ref<StockSummaryReport | null>(null)
+const filters = computed(() => ({
+  dateFrom: dateFrom.value,
+  dateTo: dateTo.value,
+  groupBy: groupBy.value,
+  warehouseId: warehouseId.value,
+  search: appliedSearch.value || undefined,
+  hideIdle: hideIdle.value || undefined,
+}))
+const filterKey = computed(() => JSON.stringify(filters.value))
+const pageKey = computed(() => JSON.stringify([filterKey.value, page.value, pageSize.value]))
+const workspaceActive = ref(false)
+const warehouseReady = ref(false)
+const visible = computed(() => workspaceActive.value && props.active && warehouseReady.value)
+const snapshot = shallowRef<{
+  filterKey: string
+  pageKey: string
+  data: StockSummaryReport
+  revision: number
+  loadedAt: number
+} | null>(null)
+const report = computed(() => snapshot.value?.filterKey === filterKey.value ? snapshot.value.data : null)
 const loading = ref(false)
 const errorText = ref('')
-let requestSeq = 0
+const exporting = ref(false)
+let pendingRequest: { key: string } | null = null
+let dataRevision = 0
+const OFFLINE_STALE_MS = 10_000
 
-async function load(silent = false) {
-  const seq = ++requestSeq
-  if (!silent) loading.value = true
+async function load() {
+  if (!visible.value || pendingRequest?.key === pageKey.value) return
+  const key = pageKey.value
+  const scope = filterKey.value
+  const request = { ...filters.value, page: page.value, pageSize: pageSize.value }
+  const revision = dataRevision
+  const pending = { key }
+  pendingRequest = pending
+  loading.value = true
   errorText.value = ''
   try {
-    const result = await getStockSummaryReport({
-      dateFrom: dateFrom.value,
-      dateTo: dateTo.value,
-      groupBy: groupBy.value,
-      warehouseId: warehouseId.value || undefined,
-      search: toColorCode(search.value) || undefined,
-      hideIdle: hideIdle.value || undefined,
-    })
-    if (seq !== requestSeq) return
-    report.value = result
-    emit('totals', result.totals)
+    if (!request.warehouseId) {
+      await ensureCurrentWarehouse()
+      if (!warehouseId.value) throw new Error('无法获取当前仓库')
+      return
+    }
+    const data = await getStockSummaryReport(request)
+    if (pendingRequest !== pending || pageKey.value !== key) return
+    page.value = data.page
+    snapshot.value = { filterKey: scope, pageKey: pageKey.value, data, revision, loadedAt: Date.now() }
   } catch (err) {
-    if (seq !== requestSeq) return
-    report.value = null
-    errorText.value = err instanceof Error ? err.message : String(err)
-    emit('totals', null)
+    if (pendingRequest === pending && pageKey.value === key) {
+      errorText.value = err instanceof Error ? err.message : String(err)
+    }
   } finally {
-    if (seq === requestSeq) loading.value = false
+    if (pendingRequest === pending) {
+      pendingRequest = null
+      loading.value = false
+      if (revision !== dataRevision) sync.refreshIfNeeded(true)
+    }
   }
 }
 
-watch([dateFrom, dateTo, groupBy, warehouseId, hideIdle], () => { void load() })
+watch(filterKey, () => { page.value = 1 }, { flush: 'sync' })
+watch([visible, pageKey], ([show, key]) => {
+  if (!show) return
+  const cached = snapshot.value
+  if (cached?.pageKey !== key || cached.revision !== dataRevision
+    || (!dataSyncState.connected && Date.now() - cached.loadedAt >= OFFLINE_STALE_MS)) {
+    void load()
+  }
+})
+
+function applySearch(value?: string) {
+  appliedSearch.value = toColorCode(value ?? '')
+}
+
+function changePageSize(size: number) {
+  pageSize.value = size
+  page.value = 1
+}
 
 /* ── 筛选 ── */
 const GROUP_OPTIONS: Array<{ label: string; value: StockSummaryGroupBy }> = [
@@ -134,16 +187,18 @@ function resetFilters() {
   groupBy.value = 'goods'
   hideIdle.value = false
   search.value = ''
-  void load()
+  appliedSearch.value = ''
 }
 
 /* ── 表格 ── */
 const rows = computed(() => report.value?.rows ?? [])
 const totals = computed(() => report.value?.totals ?? null)
+const total = computed(() => report.value?.total ?? 0)
+watch(totals, value => emit('totals', value), { immediate: true })
 /** 建账 / 红冲两列：当前结果里全为 0 就不显示 */
-const showBuild = computed(() => rows.value.some(row => row.buildQty !== 0))
-const showReversal = computed(() => rows.value.some(row => row.reversalQty !== 0))
-const showMerge = computed(() => rows.value.some(row => (row.mergeQty ?? 0) !== 0))
+const showBuild = computed(() => report.value?.columns.build)
+const showReversal = computed(() => report.value?.columns.reversal)
+const showMerge = computed(() => report.value?.columns.merge)
 const showCost = computed(() => canViewCost.value && totals.value?.grossProfitCents != null)
 
 function qty(value: number) {
@@ -195,26 +250,42 @@ const periodText = computed(() => {
 /* ── 导出 ──
  * 按钮在页头（StockView），和库存预警页签的导出一样；过滤栏右边只放搜索框 */
 const hasRows = computed(() => rows.value.length > 0)
-defineExpose({ exportExcel, hasRows })
-function exportExcel() {
-  const data = report.value
-  if (!data || data.rows.length === 0) {
-    appToast.warn('没有可导出的数据', undefined, 2000)
-    return
+defineExpose({ exportExcel, hasRows, exporting })
+async function exportExcel() {
+  if (exporting.value || !hasRows.value) return
+  exporting.value = true
+  try {
+    const data = await getStockSummaryReport(filters.value)
+    if (data.rows.length === 0) {
+      appToast.warn('没有可导出的数据', undefined, 2000)
+      return
+    }
+    downloadReport(data)
+    appToast.success('导出成功', `${data.rows.length} 行`, 2000)
+  } catch (error) {
+    appToast.error('导出进销存汇总失败', error)
+  } finally {
+    exporting.value = false
   }
+}
+
+function downloadReport(data: StockSummaryReport) {
+  const includeColor = data.groupBy === 'batch'
+  const { build, reversal, merge } = data.columns
+  const includeCost = canViewCost.value && data.totals.grossProfitCents != null
   const headers = [
-    '编号', ...(byBatch.value ? ['色号'] : []), '供货商', '品牌', '规格', '单位',
-    '期初', ...(showBuild.value ? ['建账'] : []), '采购入', '采购退', '销售出', '销售退', '盘盈亏',
-    ...(showReversal.value ? ['红冲'] : []), ...(showMerge.value ? ['合并'] : []), '期末', '销售额',
-    ...(showCost.value ? ['毛利', '盘盈亏金额'] : []),
+    '编号', ...(includeColor ? ['色号'] : []), '供货商', '品牌', '规格', '单位',
+    '期初', ...(build ? ['建账'] : []), '采购入', '采购退', '销售出', '销售退', '盘盈亏',
+    ...(reversal ? ['红冲'] : []), ...(merge ? ['合并'] : []), '期末', '销售额',
+    ...(includeCost ? ['毛利', '盘盈亏金额'] : []),
   ]
   const figures = (f: StockSummaryFigures) => [
-    String(f.openingQty), ...(showBuild.value ? [String(f.buildQty)] : []),
+    String(f.openingQty), ...(build ? [String(f.buildQty)] : []),
     String(f.purchaseInQty), String(f.purchaseReturnQty), String(f.salesOutQty), String(f.salesReturnQty),
-    String(f.adjustQty), ...(showReversal.value ? [String(f.reversalQty)] : []),
-    ...(showMerge.value ? [String(f.mergeQty ?? 0)] : []), String(f.closingQty),
+    String(f.adjustQty), ...(reversal ? [String(f.reversalQty)] : []),
+    ...(merge ? [String(f.mergeQty ?? 0)] : []), String(f.closingQty),
     (f.salesCents / 100).toFixed(2),
-    ...(showCost.value ? [((f.grossProfitCents ?? 0) / 100).toFixed(2), ((f.adjustValueCents ?? 0) / 100).toFixed(2)] : []),
+    ...(includeCost ? [((f.grossProfitCents ?? 0) / 100).toFixed(2), ((f.adjustValueCents ?? 0) / 100).toFixed(2)] : []),
   ]
   const totalRow = { ...data.totals, code: '合计', colorCode: '', supplierName: '', brand: '', spec: '', unit: '' }
   downloadExcel({
@@ -222,19 +293,29 @@ function exportExcel() {
     headers,
     rows: [...data.rows, totalRow],
     mapRow: row => [
-      row.code, ...(byBatch.value ? [colorLabel(row.colorCode)] : []), row.supplierName, row.brand, row.spec, row.unit,
+      row.code, ...(includeColor ? [colorLabel(row.colorCode)] : []), row.supplierName, row.brand, row.spec, row.unit,
       ...figures(row),
     ],
   })
-  appToast.success('导出成功', `${data.rows.length} 行`, 2000)
 }
 
 onMounted(async () => {
+  workspaceActive.value = true
   await ensureCurrentWarehouse()
-  void load()
+  warehouseReady.value = true
 })
-// 任何单据过账都会动库存；销售单过账也走 stock 主题
-useDataSyncRefresh(['stock', 'goods'], () => load(true))
+onActivated(() => { workspaceActive.value = true })
+onDeactivated(() => { workspaceActive.value = false })
+onBeforeUnmount(() => { pendingRequest = null })
+
+const sync = useDataSyncRefresh(['stock', 'goods'], load, {
+  staleTime: OFFLINE_STALE_MS,
+  // 同一客户端的出入库也会让报表过期，隐藏时只记录版本。
+  includeOwnWrites: true,
+  canRefresh: () => visible.value && !pendingRequest
+    && (dataRevision !== snapshot.value?.revision || !dataSyncState.connected),
+  onChange: () => { dataRevision += 1 },
+})
 </script>
 
 <template>
@@ -249,7 +330,7 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
           v-model="search"
           :placeholder="byBatch ? '编号 / 供货商 / 品牌 / 规格 / 色号' : '编号 / 供货商 / 品牌 / 规格'"
           :debounce="300"
-          @search="load()"
+          @search="applySearch"
         />
       </template>
     </FilterBar>
@@ -258,20 +339,26 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
       <header class="sk-card-head">
         <h2 class="sk-card-title">进销存汇总</h2>
         <span class="sk-count">
-          <template v-if="periodText">{{ periodText }} · </template>共 <strong>{{ rows.length }}</strong> {{ byBatch ? '个色号' : '个编号' }}
+          <template v-if="periodText">{{ periodText }} · </template>共 <strong>{{ total }}</strong> {{ byBatch ? '个色号' : '个编号' }}
+          <span v-if="loading && report"> · 正在更新</span>
         </span>
       </header>
 
-      <div class="sk-scroll">
-        <div v-if="loading" class="sk-empty">
+      <div v-if="errorText && report" class="sk-foot sr-foot">
+        <span role="status">更新失败，当前显示上次结果。{{ errorText }}</span>
+        <Button size="small" severity="secondary" text @click="load()">重试</Button>
+      </div>
+
+      <div class="sk-scroll" :aria-busy="loading || !warehouseReady">
+        <div v-if="!report && (loading || !warehouseReady)" class="sk-empty">
           <FluentIcon name="sync" :size="24" class="spin" />
           <span>正在汇总...</span>
         </div>
 
-        <div v-else-if="errorText" class="sk-empty">
+        <div v-else-if="!report && errorText" class="sk-empty">
           <FluentIcon name="warning" :size="28" class="sk-empty-icon" />
           <strong>汇总失败</strong>
-          <span>{{ errorText }}</span>
+          <span role="status">{{ errorText }}</span>
           <Button size="small" severity="secondary" outlined class="sk-empty-act" @click="load()">重试</Button>
         </div>
 
@@ -370,6 +457,13 @@ useDataSyncRefresh(['stock', 'goods'], () => load(true))
           </tfoot>
         </table>
       </div>
+
+      <nav v-if="report && total > 0" aria-label="进销存汇总分页">
+        <Pagination
+          :total="total" :page="report.page" :page-size="pageSize"
+          @change="page = $event" @update:page-size="changePageSize"
+        />
+      </nav>
 
       <footer v-if="showCost && totals && (totals.costMissingLines > 0 || totals.adjustCostMissing > 0)" class="sk-foot sr-foot">
         <span>

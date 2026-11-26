@@ -15,6 +15,8 @@ import UserFormModal from '../components/user/UserFormModal.vue'
 import ResetPasswordModal from '../components/user/ResetPasswordModal.vue'
 import UserPermissionsModal from '../components/user/UserPermissionsModal.vue'
 import WarehouseManageModal from '../components/user/WarehouseManageModal.vue'
+import PageStatBar from '../components/common/PageStatBar.vue'
+import StatBarItem from '../components/common/StatBarItem.vue'
 import { getPermissionDefinitions, getUserPermissions } from '../services/stockService'
 import type { PermissionDefinition, PermissionKey } from '../types'
 import type { User } from '../../backend/models'
@@ -175,25 +177,21 @@ onMounted(() => fetchUsers())
 
 <template>
   <main class="fui-user-workspace" aria-label="用户管理工作台">
-    <!-- ── 1. Page Bar ── -->
-    <header class="page-bar">
-      <div class="stat-chips">
-        <div class="stat-chip" title="系统中的用户账号总数">
-          <span class="stat-label">用户总数</span>
-          <span class="stat-value tnum">{{ users.length }}</span>
-          <span class="stat-label">个</span>
-        </div>
-
-        <div class="stat-divider"></div>
-
-        <div class="stat-chip" title="系统管理员账号数">
-          <span class="stat-label">管理员权限</span>
-          <span class="stat-value tnum">{{ adminCount }}</span>
-          <span class="stat-label">人</span>
-        </div>
-      </div>
-
-      <div class="fui-header-actions">
+    <!-- ── 1. 顶部通栏统计与操作条（全站统一 PageStatBar） ── -->
+    <PageStatBar class="user-stat-bar" aria-label="用户管理概览">
+      <StatBarItem
+        label="用户总数"
+        :value="users.length"
+        unit="个"
+        title="系统中的用户账号总数"
+      />
+      <StatBarItem
+        label="管理员权限"
+        :value="adminCount"
+        unit="人"
+        title="系统管理员账号数"
+      />
+      <template #actions>
         <Button size="small" severity="secondary" outlined title="当前门店的仓库：一个门店对应一个仓库，可以改名" @click="showWarehouseModal = true">
           <FluentIcon name="box" :size="14" />
           <span>仓库管理</span>
@@ -202,8 +200,8 @@ onMounted(() => fetchUsers())
           <FluentIcon name="add" :size="14" />
           <span>新建用户</span>
         </Button>
-      </div>
-    </header>
+      </template>
+    </PageStatBar>
 
     <!-- 一个审核人都没有时，待入库队列里的货永远入不了库 -->
     <div v-if="!loading && approverCount === 0" class="fui-approver-warning" role="status">
@@ -392,68 +390,10 @@ onMounted(() => fetchUsers())
 }
 
 
-/* ── 1. 顶部操作与统计栏（吸顶，无底部分隔线，与画布自然衔接） ── */
-.page-bar {
-  min-height: 44px;
+/* ── 1. 顶部通栏统计条（滚动时吸顶） ── */
+.user-stat-bar {
   position: sticky;
   top: 0;
-  z-index: 5;
-  margin: 0 -20px -4px;
-  padding: 12px 20px 4px;
-  background: var(--fui-page-bg);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex: 0 0 auto;
-}
-
-.stat-chips {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  color: var(--fui-text-2);
-  font-size: var(--fui-fs-sm);
-  overflow: hidden;
-  min-width: 0;
-}
-
-.stat-chip {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-.stat-label {
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  color: var(--fui-text-3);
-  white-space: nowrap;
-}
-
-.stat-value {
-  font-family: var(--fui-font-number);
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  white-space: nowrap;
-}
-
-.stat-divider {
-  width: 1px;
-  height: 14px;
-  background: var(--fui-stroke-1);
-  flex-shrink: 0;
-}
-
-.fui-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  flex-shrink: 0;
 }
 
 /* ── 2. Content Card ── */
@@ -756,21 +696,10 @@ onMounted(() => fetchUsers())
 }
 
 /* ── Responsive ── */
-@media (max-width: 900px) {
-  .stat-chips {
-    display: none;
-  }
-}
-
 @media (max-width: 700px) {
   .fui-user-workspace {
     padding: 0 12px 20px;
-  }
-  .page-bar {
-    margin: 0 -12px;
-    padding: 8px 12px;
-    flex-direction: column;
-    align-items: stretch;
+    --psb-px: 12px;
   }
 }
 </style>

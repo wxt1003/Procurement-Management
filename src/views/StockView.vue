@@ -43,6 +43,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Menu from 'primevue/menu'
+import PageStatBar from '../components/common/PageStatBar.vue'
+import StatBarItem from '../components/common/StatBarItem.vue'
 import FilterBar from '../components/common/FilterBar.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
@@ -719,206 +721,185 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 <template>
   <div class="sk-page">
     <!-- ── 1. 指标、动作，下面是页签 ── -->
-    <header class="sk-bar has-tabs" role="region" aria-label="库存管理">
-      <div class="sk-bar-row">
-        <div v-if="tab === 'counts'" class="sk-chips">
-          <div class="sk-chip">
-            <span class="sk-chip-label">草稿</span>
-            <span class="sk-chip-value">{{ draftCount }}</span>
-            <span class="sk-chip-label">张</span>
-          </div>
-          <div class="sk-chip">
-            <span class="sk-chip-label">本页盘亏</span>
-            <span class="sk-chip-value" :class="{ 'is-danger': countLoss < 0 }">{{ countLoss }}</span>
-          </div>
-        </div>
-        <div v-else-if="tab === 'alerts'" class="sk-chips">
-          <template v-if="alerts">
-            <div class="sk-chip">
-              <span class="sk-chip-label">负库存</span>
-              <span class="sk-chip-value" :class="alerts.negative.length ? 'is-danger' : 'is-success'">{{ alerts.negative.length }}</span>
-              <span class="sk-chip-label">项</span>
-            </div>
-            <div v-if="alerts.rules.staleEnabled" class="sk-chip">
-              <span class="sk-chip-label">呆滞</span>
-              <span class="sk-chip-value" :class="alerts.stale.rows.length ? 'is-warn' : 'is-success'">{{ alerts.stale.rows.length }}</span>
-              <span class="sk-chip-label">项<template v-if="alertStaleValueText && alerts.stale.rows.length"> · {{ alertStaleValueText }}</template></span>
-            </div>
-            <div v-if="alerts.rules.dfEnabled" class="sk-chip">
-              <span class="sk-chip-label">{{ dfLabel }} 占比</span>
-              <span class="sk-chip-value" :class="{ 'is-warn': alerts.df.over }">{{ (alerts.df.ratio * 100).toFixed(1) }}%</span>
-              <span class="sk-chip-label">阈值 {{ alerts.rules.dfThresholdPct }}%</span>
-            </div>
-            <div v-if="alerts.rules.lowStockEnabled" class="sk-chip">
-              <span class="sk-chip-label">低库存</span>
-              <span class="sk-chip-value" :class="alerts.lowStock.length ? 'is-warn' : 'is-success'">{{ alerts.lowStock.length }}</span>
-              <span class="sk-chip-label">个编号</span>
-            </div>
+    <PageStatBar aria-label="库存管理">
+      <template v-if="tab === 'counts'">
+        <StatBarItem label="草稿" :value="draftCount" unit="张" />
+        <StatBarItem label="本页盘亏" :value="countLoss" :tone="countLoss < 0 ? 'danger' : 'default'" />
+      </template>
+
+      <template v-else-if="tab === 'alerts' && alerts">
+        <StatBarItem
+          label="负库存"
+          :value="alerts.negative.length"
+          unit="项"
+          :tone="alerts.negative.length ? 'danger' : 'success'"
+        />
+        <StatBarItem
+          v-if="alerts.rules.staleEnabled"
+          label="呆滞"
+          :value="alerts.stale.rows.length"
+          unit="项"
+          :sub="alertStaleValueText && alerts.stale.rows.length ? alertStaleValueText : undefined"
+          :tone="alerts.stale.rows.length ? 'warn' : 'success'"
+        />
+        <StatBarItem
+          v-if="alerts.rules.dfEnabled"
+          :label="`${dfLabel} 占比`"
+          :value="`${(alerts.df.ratio * 100).toFixed(1)}%`"
+          :sub="`阈值 ${alerts.rules.dfThresholdPct}%`"
+          :tone="alerts.df.over ? 'warn' : 'default'"
+        />
+        <StatBarItem
+          v-if="alerts.rules.lowStockEnabled"
+          label="低库存"
+          :value="alerts.lowStock.length"
+          unit="个编号"
+          :tone="alerts.lowStock.length ? 'warn' : 'success'"
+        />
+      </template>
+
+      <template v-else-if="tab === 'report' && reportTotals">
+        <StatBarItem
+          v-tooltip.bottom="'跨编号相加只是个体量感：不同规格的「片」大小不同'"
+          label="期初"
+          :value="formatQty(reportTotals.openingQty)"
+          hoverable
+        />
+        <StatBarItem label="入" :value="`+${formatQty(reportInQty)}`" tone="success" />
+        <StatBarItem label="出" :value="`−${formatQty(reportOutQty)}`" tone="danger" />
+        <StatBarItem label="期末" :value="formatQty(reportTotals.closingQty)" />
+        <StatBarItem
+          v-tooltip.bottom="'出库货款 − 退货货款，不含单据费用；被红冲的单不计'"
+          label="销售额"
+          :value="formatYuan(reportTotals.salesCents)"
+          hoverable
+        />
+        <StatBarItem
+          v-if="reportTotals.grossProfitCents != null"
+          v-tooltip.bottom="'销售毛利 + 盘盈亏金额。盘亏的损耗计进来，否则会永远藏在账外'"
+          label="毛利（含盘盈亏）"
+          :value="formatYuan(netProfitCents)"
+          :tone="netProfitCents < 0 ? 'danger' : 'default'"
+          hoverable
+        />
+      </template>
+
+      <template v-else-if="tab === 'balances'">
+        <StatBarItem
+          v-if="canViewCost"
+          v-tooltip.bottom="positiveValueTooltip"
+          label="在库货值"
+          hoverable
+        >
+          <template #value>
+            <span>{{ positiveValueText }}</span>
+            <FluentIcon v-if="stats.positiveCostMissingRows > 0" name="error-circle" :size="13" class="sv-chip-icon" />
           </template>
-        </div>
-        <div v-else-if="tab === 'report'" class="sk-chips">
-          <template v-if="reportTotals">
-            <div class="sk-chip" v-tooltip.bottom="'跨编号相加只是个体量感：不同规格的「片」大小不同'">
-              <span class="sk-chip-label">期初</span>
-              <span class="sk-chip-value">{{ formatQty(reportTotals.openingQty) }}</span>
-            </div>
-            <div class="sk-chip">
-              <span class="sk-chip-label">入</span>
-              <span class="sk-chip-value is-success">+{{ formatQty(reportInQty) }}</span>
-            </div>
-            <div class="sk-chip">
-              <span class="sk-chip-label">出</span>
-              <span class="sk-chip-value is-danger">−{{ formatQty(reportOutQty) }}</span>
-            </div>
-            <div class="sk-chip">
-              <span class="sk-chip-label">期末</span>
-              <span class="sk-chip-value">{{ formatQty(reportTotals.closingQty) }}</span>
-            </div>
-            <div class="sk-chip" v-tooltip.bottom="'出库货款 − 退货货款，不含单据费用；被红冲的单不计'">
-              <span class="sk-chip-label">销售额</span>
-              <span class="sk-chip-value">{{ formatYuan(reportTotals.salesCents) }}</span>
-            </div>
-            <div
-              v-if="reportTotals.grossProfitCents != null"
-              v-tooltip.bottom="'销售毛利 + 盘盈亏金额。盘亏的损耗计进来，否则会永远藏在账外'"
-              class="sk-chip"
-            >
-              <span class="sk-chip-label">毛利（含盘盈亏）</span>
-              <span class="sk-chip-value" :class="{ 'is-danger': netProfitCents < 0 }">{{ formatYuan(netProfitCents) }}</span>
-            </div>
-          </template>
-        </div>
-        <div v-else-if="tab === 'balances'" class="sk-chips">
-          <div
-            v-if="canViewCost"
-            v-tooltip.bottom="positiveValueTooltip"
-            class="sk-chip is-hoverable"
-          >
-            <span class="sk-chip-label">在库货值</span>
-            <span class="sk-chip-value">{{ positiveValueText }}</span>
-            <FluentIcon v-if="stats.positiveCostMissingRows > 0" name="error-circle" :size="13" class="sk-chip-icon" />
-          </div>
-          <button
-            v-tooltip.bottom="todayMovementTooltip"
-            type="button"
-            class="sk-chip is-link"
-            @click="openTodayLedger"
-          >
-            <span class="sk-chip-label">今日变动</span>
+        </StatBarItem>
+
+        <StatBarItem
+          v-tooltip.bottom="todayMovementTooltip"
+          label="今日变动"
+          clickable
+          @click="openTodayLedger"
+        >
+          <template #value>
             <template v-if="todayMovementTotal > 0">
-              <span class="sk-chip-value" :class="{ 'is-success': stats.todayInCount > 0 }">入 {{ stats.todayInCount }}</span>
-              <span class="sk-chip-label">·</span>
-              <span class="sk-chip-value">出 {{ stats.todayOutCount }}</span>
+              <span :class="{ 'sv-in': stats.todayInCount > 0 }">入 {{ stats.todayInCount }}</span>
+              <span class="sv-dot">·</span>
+              <span>出 {{ stats.todayOutCount }}</span>
             </template>
             <template v-else>
-              <span class="sk-chip-value">0</span>
-              <span class="sk-chip-label">笔</span>
+              <span>0</span><small class="sv-unit">笔</small>
             </template>
-          </button>
-          <button
-            v-tooltip.bottom="lowCoverTooltip"
-            type="button"
-            class="sk-chip is-link"
-            :class="{
-              'is-active': stockScope === 'lowCover',
-              'is-zero': stats.lowCoverRows === 0 && stockScope !== 'lowCover',
-            }"
-            :aria-pressed="stockScope === 'lowCover'"
-            :disabled="stats.lowCoverRows === 0 && stockScope !== 'lowCover'"
-            @click="toggleLowCover"
-          >
-            <span class="sk-chip-label">快断货</span>
-            <span class="sk-chip-value" :class="{ 'is-warn': stats.lowCoverRows > 0 }">{{ stats.lowCoverRows }}</span>
-            <span class="sk-chip-label">格</span>
-          </button>
-          <button
-            v-tooltip.bottom="remnantTooltip"
-            type="button"
-            class="sk-chip is-link"
-            :class="{
-              'is-active': stockScope === 'remnant',
-              'is-zero': stats.remnantRows === 0 && stockScope !== 'remnant',
-            }"
-            :aria-pressed="stockScope === 'remnant'"
-            :disabled="stats.remnantRows === 0 && stockScope !== 'remnant'"
-            @click="toggleRemnant"
-          >
-            <span class="sk-chip-label">零头色号</span>
-            <span class="sk-chip-value" :class="{ 'is-warn': stats.remnantRows > 0 }">{{ stats.remnantRows }}</span>
-            <span class="sk-chip-label">格</span>
-          </button>
-          <button
-            v-if="stats.negativeRows > 0 || stockScope === 'negative'"
-            type="button"
-            class="sk-chip is-link"
-            :class="{ 'is-active': stockScope === 'negative' }"
-            :aria-pressed="stockScope === 'negative'"
-            title="只看负库存"
-            @click="toggleNegative"
-          >
-            <span class="sk-chip-label">负库存</span>
-            <span class="sk-chip-value is-danger">{{ stats.negativeRows }}</span>
-            <span class="sk-chip-label">项</span>
-          </button>
-        </div>
-        <div v-else-if="tab === 'merges'" class="sk-chips">
-          <div class="sk-chip" title="累计被合并掉的重复商品编号数">
-            <span class="sk-chip-label">已合并编号数</span>
-            <span class="sk-chip-value">{{ mergeSummary.mergedGoodsCount }}</span>
-            <span class="sk-chip-label">个</span>
-          </div>
-          <div class="sk-chip" title="参与合并的不重复编号总数（含保留编号与被合并编号）">
-            <span class="sk-chip-label">影响编号</span>
-            <span class="sk-chip-value">{{ mergeSummary.affectedGoodsCount }}</span>
-            <span class="sk-chip-label">个</span>
-          </div>
-          <div class="sk-chip" title="合并过程中转移的库存批次总数（色号 × 仓库）">
-            <span class="sk-chip-label">共转移批次</span>
-            <span class="sk-chip-value">{{ mergeSummary.movedBatchCount }}</span>
-            <span class="sk-chip-label">个</span>
-          </div>
-        </div>
-
-        <div class="sk-actions">
-          <template v-if="tab === 'balances'">
-            <Button size="small" severity="secondary" outlined :disabled="exporting || total === 0" @click="exportExcel">
-              <FluentIcon :name="exporting ? 'sync' : 'arrow-upload'" :size="14" :class="{ spin: exporting }" />
-              <span>导出 Excel</span>
-            </Button>
-            <Button size="small" severity="secondary" outlined @click="router.push('/stock/ledger')">
-              <FluentIcon name="history" :size="14" />
-              <span>全部流水</span>
-            </Button>
-            <Button
-              v-if="isAdmin" size="small" severity="secondary" outlined
-              title="同一个货录成了几个编号时，合并成一个（仅管理员）" @click="mergeVisible = true"
-            >
-              <FluentIcon name="arrow-swap" :size="14" />
-              <span>编号合并工具</span>
-            </Button>
           </template>
-          <Button
-            v-if="tab === 'alerts'" size="small" severity="secondary" outlined
-            :disabled="!alerts" @click="alertPanel?.exportExcel()"
-          >
-            <FluentIcon name="arrow-upload" :size="14" />
+        </StatBarItem>
+
+        <StatBarItem
+          v-tooltip.bottom="lowCoverTooltip"
+          label="快断货"
+          :value="stats.lowCoverRows"
+          unit="格"
+          :tone="stats.lowCoverRows > 0 ? 'warn' : 'default'"
+          clickable
+          :active="stockScope === 'lowCover'"
+          :disabled="stats.lowCoverRows === 0 && stockScope !== 'lowCover'"
+          @click="toggleLowCover"
+        />
+
+        <StatBarItem
+          v-tooltip.bottom="remnantTooltip"
+          label="零头色号"
+          :value="stats.remnantRows"
+          unit="格"
+          :tone="stats.remnantRows > 0 ? 'warn' : 'default'"
+          clickable
+          :active="stockScope === 'remnant'"
+          :disabled="stats.remnantRows === 0 && stockScope !== 'remnant'"
+          @click="toggleRemnant"
+        />
+
+        <StatBarItem
+          v-if="stats.negativeRows > 0 || stockScope === 'negative'"
+          label="负库存"
+          :value="stats.negativeRows"
+          unit="项"
+          tone="danger"
+          clickable
+          :active="stockScope === 'negative'"
+          title="只看负库存"
+          @click="toggleNegative"
+        />
+      </template>
+
+      <template v-else-if="tab === 'merges'">
+        <StatBarItem label="已合并编号数" :value="mergeSummary.mergedGoodsCount" unit="个" title="累计被合并掉的重复商品编号数" />
+        <StatBarItem label="影响编号" :value="mergeSummary.affectedGoodsCount" unit="个" title="参与合并的不重复编号总数（含保留编号与被合并编号）" />
+        <StatBarItem label="共转移批次" :value="mergeSummary.movedBatchCount" unit="个" title="合并过程中转移的库存批次总数（色号 × 仓库）" />
+      </template>
+
+      <template #actions>
+        <template v-if="tab === 'balances'">
+          <Button size="small" severity="secondary" outlined :disabled="exporting || total === 0" @click="exportExcel">
+            <FluentIcon :name="exporting ? 'sync' : 'arrow-upload'" :size="14" :class="{ spin: exporting }" />
             <span>导出 Excel</span>
           </Button>
+          <Button size="small" severity="secondary" outlined @click="router.push('/stock/ledger')">
+            <FluentIcon name="history" :size="14" />
+            <span>全部流水</span>
+          </Button>
           <Button
-            v-if="tab === 'report'" size="small" severity="secondary" outlined
-            :disabled="!reportPanel?.hasRows" @click="reportPanel?.exportExcel()"
+            v-if="isAdmin" size="small" severity="secondary" outlined
+            title="同一个货录成了几个编号时，合并成一个（仅管理员）" @click="mergeVisible = true"
           >
-            <FluentIcon name="arrow-upload" :size="14" />
-            <span>导出 Excel</span>
+            <FluentIcon name="arrow-swap" :size="14" />
+            <span>编号合并工具</span>
           </Button>
-          <Button v-if="tab === 'balances' || tab === 'counts'" size="small" @click="newCount">
-            <FluentIcon name="add" :size="14" />
-            <span>新建盘点单</span>
-          </Button>
-        </div>
-      </div>
-      <PageTabs v-model="tab" :tabs="tabs" aria-label="库存管理页签" />
-    </header>
+        </template>
+        <Button
+          v-if="tab === 'alerts'" size="small" severity="secondary" outlined
+          :disabled="!alerts" @click="alertPanel?.exportExcel()"
+        >
+          <FluentIcon name="arrow-upload" :size="14" />
+          <span>导出 Excel</span>
+        </Button>
+        <Button
+          v-if="tab === 'report'" size="small" severity="secondary" outlined
+          :disabled="!reportPanel?.hasRows" :loading="reportPanel?.exporting" @click="reportPanel?.exportExcel()"
+        >
+          <FluentIcon name="arrow-upload" :size="14" />
+          <span>导出 Excel</span>
+        </Button>
+        <Button v-if="tab === 'balances' || tab === 'counts'" size="small" @click="newCount">
+          <FluentIcon name="add" :size="14" />
+          <span>新建盘点单</span>
+        </Button>
+      </template>
+
+      <template #tabs>
+        <PageTabs v-model="tab" :tabs="tabs" aria-label="库存管理页签" />
+      </template>
+    </PageStatBar>
 
     <!-- ── 库存台账 ── -->
     <div v-show="tab === 'balances'" class="sk-pane">
@@ -1217,6 +1198,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
     <!-- ── 进销存汇总 ── -->
     <StockReportPanel
       v-if="reportMounted" ref="reportPanel" v-show="tab === 'report'"
+      :active="tab === 'report'"
       @totals="reportTotals = $event"
     />
 
@@ -1258,24 +1240,10 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
-/* 抵消 stock-page.css 里 .is-link 底部 padding+border 带来的基线上移 */
-.sk-chip.is-hoverable { cursor: help; }
-.sk-chip.is-hoverable .sk-chip-label { text-decoration: underline dotted var(--fui-stroke-1); text-underline-offset: 4px; }
-.sk-chip-icon { align-self: center; color: var(--fui-warning-fg); }
-.sk-chip.is-link { margin-bottom: -2px; }
-.sk-chip.is-link.is-zero { cursor: default; border-bottom-color: transparent; }
-.sk-chip.is-link.is-zero:hover .sk-chip-label { color: var(--fui-text-3); }
-.sk-chip.is-link.is-zero .sk-chip-value { color: var(--fui-text-3); }
-.sk-chip.is-link.is-active {
-  padding: 2px 8px;
-  margin-bottom: 0;
-  border-radius: var(--fui-radius-md);
-  border-bottom-color: transparent;
-  background-color: var(--fui-brand-subtle);
-}
-.sk-chip.is-link.is-active .sk-chip-label,
-.sk-chip.is-link.is-active .sk-chip-value { color: var(--fui-brand); }
-.sk-actions :deep(.p-button) { gap: 6px; }
+.sv-chip-icon { align-self: center; color: var(--fui-warning-fg); }
+.sv-in { color: var(--fui-success-fg); }
+.sv-dot { color: var(--fui-text-3); font-size: var(--fui-fs-sm); font-weight: 400; }
+.sv-unit { margin-left: 2px; font-family: var(--fui-font-base); font-size: var(--fui-fs-xs); font-weight: 500; color: var(--fui-text-3); }
 .sk-empty-icon { color: var(--fui-text-disabled); }
 .sk-empty-act { margin-top: 8px; gap: 6px; }
 

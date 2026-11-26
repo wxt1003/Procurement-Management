@@ -58,7 +58,10 @@ export function usePurchaseList({ formatDate, showToast, loadSuppliers: fetchSup
     return clean
   }
 
+  let listVersion = 0
+
   async function loadRecords(silent = false) {
+    const version = ++listVersion
     const showLoading = !silent || !recordsLoaded.value
     if (showLoading) loading.value = true
     try {
@@ -67,14 +70,16 @@ export function usePurchaseList({ formatDate, showToast, loadSuppliers: fetchSup
         getPurchaseRecords(filterPayload),
         getDashboardStats(filterPayload),
       ])
+      if (version !== listVersion) return
       records.value = result.rows
       total.value = result.total
       stats.value = nextStats
       recordsLoaded.value = true
     } catch (error) {
+      if (version !== listVersion) return
       showToast({ severity: 'error', summary: 'Node API 连接异常', detail: error instanceof Error ? error.message : String(error), life: 4000 })
     } finally {
-      if (showLoading) loading.value = false
+      if (version === listVersion) loading.value = false
     }
   }
 

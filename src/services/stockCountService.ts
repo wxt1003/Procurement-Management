@@ -1,3 +1,4 @@
+import { notifyLocalStockChange } from './dataSync'
 /**
  * 盘点单前端接口层。
  *
@@ -63,6 +64,12 @@ export interface StockCountBookDrift {
 
 export async function postStockCountOrder(id: number, bookMode?: StockCountBookMode): Promise<StockCountPostResult> {
   return apiPost<StockCountPostResult>(`/api/stock-counts/${id}/post`, bookMode ? { bookMode } : undefined)
+}
+
+export async function reverseStockCountOrder(id: number, confirmation?: string) {
+  const order = await apiPost<StockCountOrder>(`/api/stock-counts/${id}/reverse`, { confirmation })
+  notifyLocalStockChange()
+  return order
 }
 
 export async function voidStockCountOrder(id: number): Promise<StockCountOrder> {

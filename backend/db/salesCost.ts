@@ -35,6 +35,10 @@ export function batchAverageCostSql(goodsIdExpr: string, colorCodeExpr: string):
     FROM stock_movements avg_m
     WHERE avg_m.goods_id = ${goodsIdExpr} AND avg_m.color_code = ${colorCodeExpr}
       AND avg_m.type IN ('PURCHASE_IN', 'OPENING', 'MERGE_IN') AND avg_m.qty > 0 AND avg_m.cost_cents > 0
+      AND avg_m.source_type <> 'stock_count_reversal'
+      AND (avg_m.source_type <> 'stock_count_item' OR NOT EXISTS (
+        SELECT 1 FROM stock_movements rev WHERE rev.source_type = 'stock_count_reversal' AND rev.source_line_id = avg_m.source_line_id
+      ))
   ), (
     SELECT MAX(avg_r.ref_cost_cents) FROM stock_batch_registry avg_r
     WHERE avg_r.goods_id = ${goodsIdExpr} AND avg_r.color_code = ${colorCodeExpr} AND avg_r.ref_cost_cents > 0

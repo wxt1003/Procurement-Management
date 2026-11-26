@@ -354,6 +354,7 @@ type ResolvedReturnLine = {
   priceCents: number
   priceSource: PriceSource
   priceSourceNote: string
+  remark: string
 }
 
 /**
@@ -423,7 +424,8 @@ function resolveReturnLines(db: AppDatabase, ledgerId: number, lines: unknown): 
       priceSource = current.source
       priceSourceNote = current.note
     }
-    rows.push({ line, location, qty, untrackedQty, priceCents, priceSource, priceSourceNote })
+    const remark = String(raw?.remark ?? '').trim()
+    rows.push({ line, location, qty, untrackedQty, priceCents, priceSource, priceSourceNote, remark })
   }
   if (rows.length === 0) throw createValidationError('没有填任何退货量')
   return rows
@@ -438,17 +440,17 @@ function writeReturnItems(db: AppDatabase, orderId: number, rows: ResolvedReturn
     INSERT INTO sales_order_items
       (order_id, goods_id, code, spec, color_code, unit, qty,
        price_cents, amount_cents, price_source, price_source_note, remark, source_item_id, location, untracked_qty)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 0, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
   `)
   const insertSource = db.prepare(`
     INSERT OR IGNORE INTO sales_return_sources (return_item_id, source_order_id, seq) VALUES (?, ?, ?)
   `)
 
-  for (const { line, location, qty, untrackedQty, priceCents, priceSource, priceSourceNote } of rows) {
+  for (const { line, location, qty, untrackedQty, priceCents, priceSource, priceSourceNote, remark } of rows) {
     const amountCents = Math.round(priceCents * qty)
     const itemId = Number(insertItem.run(
       orderId, line.goodsId, line.code, line.spec, line.colorCode, line.unit, qty,
-      priceCents, amountCents, priceSource, priceSourceNote, location, untrackedQty,
+      priceCents, amountCents, priceSource, priceSourceNote, remark, location, untrackedQty,
     ).lastInsertRowid)
     const orderIds = [...new Set(line.sources.map(source => source.orderId))]
     orderIds.forEach((sourceOrderId, seq) => insertSource.run(itemId, sourceOrderId, seq))

@@ -122,7 +122,7 @@ export function getStockAlerts(db: AppDatabase, warehouseId?: number): StockAler
     LEFT JOIN sales_orders so ON so.id = si.order_id
     LEFT JOIN stock_inbound_items ii ON lm.source_type = 'stock_inbound_item' AND ii.id = lm.source_line_id
     LEFT JOIN stock_inbound_orders io ON io.id = ii.order_id
-    LEFT JOIN stock_count_items ci ON lm.source_type = 'stock_count_item' AND ci.id = lm.source_line_id
+    LEFT JOIN stock_count_items ci ON lm.source_type IN ('stock_count_item', 'stock_count_reversal') AND ci.id = lm.source_line_id
     LEFT JOIN stock_count_orders co ON co.id = ci.order_id
     WHERE b.qty < 0${wh ? ' AND b.warehouse_id = ?' : ''}
     ORDER BY b.qty, g.code, b.color_code

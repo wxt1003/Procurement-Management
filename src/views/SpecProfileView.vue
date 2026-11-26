@@ -26,6 +26,8 @@ import FbComboboxInput from '../components/frappe/FbComboboxInput.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import FilterBar from '../components/common/FilterBar.vue'
 import FilterToggle from '../components/common/FilterToggle.vue'
+import PageStatBar from '../components/common/PageStatBar.vue'
+import StatBarItem from '../components/common/StatBarItem.vue'
 import {
   createSpecProfile,
   deleteGoodsSpec,
@@ -493,40 +495,35 @@ function conversionText(profile: SpecProfile) {
 
 <template>
   <div class="fui-spec-workspace">
-    <!-- ── 顶部操作与极简统计条（骨架与 GoodsView / SupplierView 一致：通栏、不做成卡片） ── -->
-    <header class="page-bar" role="region" aria-label="规格换算概览">
-      <div class="stat-chips">
-        <div class="stat-chip" title="已经配了换算资料的尺寸数 / 全部尺寸">
-          <span class="stat-label">已配置尺寸</span>
-          <span class="stat-value tnum">{{ configuredSizeCount }}</span>
-          <span class="stat-label">/ {{ sizeRows.length }}</span>
-        </div>
-
-        <div class="stat-divider"></div>
-
-        <div class="stat-chip" title="这些编号已经能算出包装数">
-          <span class="stat-label">已覆盖编号</span>
-          <span class="stat-value tnum">{{ coveredGoodsCount }}</span>
-          <span class="stat-label">/ {{ totalGoodsCount }}</span>
-        </div>
-
-        <template v-if="ambiguousSizeCount > 0">
-          <div class="stat-divider"></div>
-          <div class="stat-chip is-warn" title="这些尺寸有多条换算规则，跟随默认的编号可能需要人工确认">
-            <span class="stat-label">多种换算</span>
-            <span class="stat-value tnum">{{ ambiguousSizeCount }}</span>
-            <span class="stat-label">个尺寸</span>
-          </div>
-        </template>
-      </div>
-      <!-- 新增规格：2026-10-16 从过滤栏右边挪到页头 -->
-      <section class="fui-action-card" aria-label="操作">
+    <!-- ── 顶部通栏统计与操作条（全站统一 PageStatBar） ── -->
+    <PageStatBar aria-label="规格换算概览">
+      <StatBarItem
+        label="已配置尺寸"
+        :value="configuredSizeCount"
+        :sub="`/ ${sizeRows.length}`"
+        title="已经配了换算资料的尺寸数 / 全部尺寸"
+      />
+      <StatBarItem
+        label="已覆盖编号"
+        :value="coveredGoodsCount"
+        :sub="`/ ${totalGoodsCount}`"
+        title="这些编号已经能算出包装数"
+      />
+      <StatBarItem
+        v-if="ambiguousSizeCount > 0"
+        label="多种换算"
+        :value="ambiguousSizeCount"
+        unit="个尺寸"
+        tone="warn"
+        title="这些尺寸有多条换算规则，跟随默认的编号可能需要人工确认"
+      />
+      <template #actions>
         <Button size="small" @click="openCreate()">
           <FluentIcon name="add" :size="14" />
           <span>新增规格</span>
         </Button>
-      </section>
-    </header>
+      </template>
+    </PageStatBar>
 
     <FilterBar aria-label="搜索与筛选" :clearable="Boolean(search.trim()) || onlyPending" @clear="search = ''; onlyPending = false">
       <!-- 未配置的尺寸就在表里（按覆盖编号数排在前面），这里只是把视野收窄成工作队列 -->
@@ -920,74 +917,6 @@ function conversionText(profile: SpecProfile) {
   color: var(--fui-text-1);
   font-family: var(--fui-font-base);
   -webkit-font-smoothing: antialiased;
-}
-
-/* ── 页头（无底部分隔线，与画布自然衔接） ── */
-.page-bar {
-  min-height: 42px;
-  margin: 0 -20px;
-  padding: 12px 20px 0;
-  background-color: var(--fui-page-bg);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex: 0 0 auto;
-}
-
-.stat-chips {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  color: var(--fui-text-2);
-  font-size: var(--fui-fs-sm);
-  overflow: hidden;
-  min-width: 0;
-}
-
-.stat-chip {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-.stat-label {
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  color: var(--fui-text-3);
-  white-space: nowrap;
-}
-
-.stat-value {
-  font-family: var(--fui-font-number);
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  white-space: nowrap;
-}
-
-/* 多箱规是要人工确认的信号，留一点警示色；没有底色框，跟其他统计项同一密度 */
-.stat-chip.is-warn .stat-value { color: var(--fui-warning-fg); }
-
-.stat-divider {
-  width: 1px;
-  height: 14px;
-  background-color: var(--fui-stroke-1);
-  flex-shrink: 0;
-}
-
-/* ── 页头右侧的新增规格（过滤栏在 FilterBar 组件里） ── */
-.fui-action-card {
-  display: flex;
-  align-items: center;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.fui-action-card :deep(.p-button) {
-  gap: 6px;
 }
 
 .tnum {

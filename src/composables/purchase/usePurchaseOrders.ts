@@ -66,7 +66,12 @@ export function usePurchaseOrders({ formatDate, showToast }: Options) {
     return clean
   }
 
+  let listVersion = 0
+  let statsVersion = 0
+
   async function loadOrders(silent = false) {
+    const version = ++listVersion
+    const statsRequest = ++statsVersion
     const showLoading = !silent || !ordersLoaded.value
     if (showLoading) loading.value = true
     try {
@@ -75,20 +80,28 @@ export function usePurchaseOrders({ formatDate, showToast }: Options) {
         getPurchaseOrders(payload),
         getPurchaseOrderStats(payload),
       ])
+      if (version !== listVersion) return
       orders.value = result.rows
       total.value = result.total
-      stats.value = nextStats
+      if (statsRequest === statsVersion) stats.value = nextStats
       ordersLoaded.value = true
     } catch (error) {
+      if (version !== listVersion) return
       showToast({ severity: 'error', summary: '采购单加载失败', detail: errMsg(error), life: 4000 })
     } finally {
-      if (showLoading) loading.value = false
+      if (version === listVersion) loading.value = false
     }
   }
 
   /** 只刷指标，不拉列表。直发 Tab 下也要用它把「未提 N」角标算出来。 */
   async function loadStats() {
-    stats.value = await getPurchaseOrderStats(buildFilters())
+    const version = ++statsVersion
+    try {
+      const nextStats = await getPurchaseOrderStats(buildFilters())
+      if (version === statsVersion) stats.value = nextStats
+    } catch (error) {
+      if (version === statsVersion) showToast({ severity: 'error', summary: '采购统计加载失败', detail: errMsg(error) })
+    }
   }
 
   function applyFilters() {

@@ -44,6 +44,7 @@ export const dataSyncState = reactive({
 })
 
 const listeners = new Map<DataSyncTopic, Set<DataChangeListener>>()
+const ownWriteListeners = new WeakSet<DataChangeListener>()
 let eventSource: EventSource | null = null
 /*
  * 同步序号、库版本都是「某个库」的状态：多门店后每个门店一个库，本地键按门店分开（storeScopedKey），
@@ -113,8 +114,7 @@ export function startDataSync() {
       })
       return
     }
-    if (payload.sourceClientId && payload.sourceClientId === API_CLIENT_ID) return
-    notifyListeners(payload)
+    notifyListeners(payload, payload.sourceClientId === API_CLIENT_ID)
   })
   source.onopen = () => { dataSyncState.connected = true }
   source.onerror = () => { dataSyncState.connected = false }
@@ -132,18 +132,22 @@ export function restartDataSync() {
   startDataSync()
 }
 
-function notifyListeners(payload: DataChangeEvent) {
+function notifyListeners(payload: DataChangeEvent, ownWrite = false) {
   const notified = new Set<DataChangeListener>()
   const topicSets = payload.topics.includes('all')
     ? Array.from(listeners.values())
     : [...payload.topics, 'all' as const].map(topic => listeners.get(topic) ?? new Set<DataChangeListener>())
   for (const topicListeners of topicSets) {
     for (const listener of topicListeners) {
-      if (notified.has(listener)) continue
+      if (notified.has(listener) || (ownWrite && !ownWriteListeners.has(listener))) continue
       notified.add(listener)
       listener(payload)
     }
   }
+}
+
+export function notifyLocalStockChange() {
+  notifyListeners({ revision: dataSyncState.revision, topics: ['stock'], changedAt: new Date().toISOString() })
 }
 
 subscribeLocalReceiptChanges(change => notifyListeners({
@@ -155,14 +159,16 @@ subscribeLocalReceiptChanges(change => notifyListeners({
   changedAt: new Date().toISOString(),
 }))
 
-export function subscribeDataChanges(topics: DataSyncTopic[], listener: DataChangeListener) {
+export function subscribeDataChanges(topics: DataSyncTopic[], listener: DataChangeListener, includeOwnWrites = false) {
   startDataSync()
+  if (includeOwnWrites) ownWriteListeners.add(listener)
   for (const topic of topics) {
     const topicListeners = listeners.get(topic) ?? new Set<DataChangeListener>()
     topicListeners.add(listener)
     listeners.set(topic, topicListeners)
   }
   return () => {
+    ownWriteListeners.delete(listener)
     for (const topic of topics) {
       const topicListeners = listeners.get(topic)
       topicListeners?.delete(listener)

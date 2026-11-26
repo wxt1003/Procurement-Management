@@ -882,6 +882,19 @@ try {
   expectError(() => reverseSalesOrder(database, rvReturn3.id, { reason: '重复开单' }, 9), '库存不足')
   assert.equal(getStockBalanceQty(database, tileA.id, '5501', warehouseId), 4, '被拒的红冲整单回滚，第一行也没扣')
 
+  /* ── 18b. 退货明细行备注：新建与编辑草稿都能落库 ─────────── */
+  const remarkDraft = createSalesReturn(database, {
+    date: '2026-09-29',
+    ledgerId: rvLedger.id,
+    lines: [{ goodsId: tileA.id, colorCode: '5501', qty: 1, remark: '  破损两片  ' }],
+  })
+  assert.equal(remarkDraft.items?.[0]?.remark, '破损两片', '新建退货草稿保存行备注并去首尾空格')
+  const remarkEdited = updateSalesReturn(database, remarkDraft.id, {
+    lines: [{ goodsId: tileA.id, colorCode: '5501', qty: 1, remark: '外箱潮湿' }],
+  })
+  assert.equal(remarkEdited.items?.[0]?.remark, '外箱潮湿', '修改退货草稿可更新行备注')
+  deleteSalesOrder(database, remarkDraft.id)
+
   /* ── 19. 结存恒等于流水 SUM（退货与红冲都不例外）─────────── */
   assert.deepEqual(
     auditStockBalanceConsistency(database), [],

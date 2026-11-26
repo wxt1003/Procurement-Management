@@ -15,6 +15,8 @@ import FilterBar from '../components/common/FilterBar.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
 import FilterTag from '../components/common/FilterTag.vue'
 import DateRangeFilter from '../components/common/DateRangeFilter.vue'
+import PageStatBar from '../components/common/PageStatBar.vue'
+import StatBarItem from '../components/common/StatBarItem.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import { dateToIso } from '../utils/date'
 import QuotePrintSheet from '../components/quote/QuotePrintSheet.vue'
@@ -108,38 +110,37 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 
 <template>
   <main class="quote-workspace" role="main" aria-label="客户报价管理工作台">
-    <header class="page-bar">
-      <div class="stat-chips">
-        <div class="stat-chip is-hoverable" v-tooltip.bottom="statusTooltip">
-          <span class="stat-label">报价单</span>
-          <span class="stat-value tnum">{{ stats.total }}</span>
-          <span class="stat-label">张</span>
-        </div>
-
-        <div class="stat-divider"></div>
-
-        <div class="stat-chip" title="本月创建的报价单">
-          <span class="stat-label">本月新增</span>
-          <span class="stat-value tnum">{{ stats.monthNew }}</span>
-        </div>
-      </div>
-
-      <div class="page-actions">
-        <Button size="small"
+    <PageStatBar class="quote-stat-bar" aria-label="客户报价统计">
+      <StatBarItem
+        label="报价单"
+        :value="stats.total"
+        unit="张"
+        hoverable
+        v-tooltip.bottom="statusTooltip"
+      />
+      <StatBarItem
+        label="本月新增"
+        :value="stats.monthNew"
+        title="本月创建的报价单"
+      />
+      <template #actions>
+        <Button
+          size="small"
           severity="secondary"
           @click="openCompanyInfoDialog"
         >
           <FluentIcon name="settings" :size="14" />
           <span>公司信息</span>
         </Button>
-        <Button size="small"
+        <Button
+          size="small"
           @click="router.push('/quote/new')"
         >
           <FluentIcon name="add" :size="14" />
           <span>新建报价单</span>
         </Button>
-      </div>
-    </header>
+      </template>
+    </PageStatBar>
 
     <FilterBar class="quote-fbar" aria-label="报价单筛选" :clearable="hasFilters" @clear="resetFilters">
       <DateRangeFilter label="报价日期" :from="dateRange.from" :to="dateRange.to" @change="setDateRange" />
@@ -402,82 +403,14 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   font-family: var(--fui-font-base);
 }
 
-/* ── 顶部操作与极简统计条（无底部分隔线，与画布自然衔接） ── */
-.page-bar {
-  min-height: 44px;
-  margin: 0 -20px 4px;
-  padding: 10px 20px 8px;
-  background: var(--fui-page-bg);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex: 0 0 auto;
-}
-
-.stat-chips {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  color: var(--fui-text-2);
-  font-size: var(--fui-fs-sm);
-  overflow: hidden;
-  min-width: 0;
-}
-
-.stat-chip {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-/* 可悬浮查看明细的统计项 */
-.stat-chip.is-hoverable {
-  cursor: default;
-  border-bottom: 1px dashed var(--fui-stroke-1);
-  padding-bottom: 2px;
-}
-
-.stat-chip.is-hoverable:hover .stat-value,
-.stat-chip.is-hoverable:hover .stat-label {
-  color: var(--fui-brand);
-}
-
-.stat-label {
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  color: var(--fui-text-3);
-  white-space: nowrap;
-}
-
-.stat-value {
-  font-family: var(--fui-font-number);
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  white-space: nowrap;
-}
-
-.stat-divider {
-  width: 1px;
-  height: 14px;
-  background: var(--fui-stroke-1);
-  flex-shrink: 0;
+/* ── 顶部通栏统计条 ── */
+.quote-stat-bar {
+  margin-bottom: 4px;
 }
 
 .tnum {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
-}
-
-.page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  flex-shrink: 0;
 }
 
 /* ── Primary & Secondary Buttons ── */
@@ -753,20 +686,7 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   .quote-workspace {
     /* 顶部不留白：标题栏要贴住内容区上沿，否则通栏上方会露出一条画布灰 */
     padding: 0 12px 12px;
-  }
-  .page-bar {
-    margin: 0 -12px 4px;
-    padding: 8px 12px;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-  .stat-chips {
-    display: none;
-  }
-  .page-actions {
-    width: 100%;
-    justify-content: flex-start;
+    --psb-px: 12px;
   }
   .company-settings-fields {
     grid-template-columns: 1fr;

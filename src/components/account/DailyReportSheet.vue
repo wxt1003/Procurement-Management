@@ -176,7 +176,13 @@ const repaymentNote = computed(() => noteOfRepayment(props.report))
           <tbody>
             <template v-for="group in feeGroups" :key="group.title">
               <tr class="dsr-group">
-                <td><span class="dsr-group-title">{{ group.title }}</span><span class="dsr-group-count">{{ group.rows.length }} 笔</span></td>
+                <td>
+                  <span class="dsr-group-head">
+                    <span class="dsr-group-title">{{ group.title }}</span>
+                    <span v-if="group.isCost" class="dsr-group-chip">成本项</span>
+                    <span class="dsr-group-count">{{ group.rows.length }} 笔</span>
+                  </span>
+                </td>
                 <td />
                 <td class="r dsr-num">{{ money(sumMoney(group.rows.map(row => row.amount))) }}</td>
               </tr>

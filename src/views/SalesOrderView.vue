@@ -28,6 +28,8 @@ import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import SplitButton from 'primevue/splitbutton'
 import FilterBar from '../components/common/FilterBar.vue'
+import PageStatBar from '../components/common/PageStatBar.vue'
+import StatBarItem from '../components/common/StatBarItem.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
 import FilterTag from '../components/common/FilterTag.vue'
@@ -354,50 +356,52 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 <template>
   <div class="sk-page">
     <!-- ── 1. 指标、动作，下面是页签 ── -->
-    <header class="sk-bar has-tabs" role="region" aria-label="销售业务">
-      <div class="sk-bar-row">
-        <div class="sk-chips">
-          <div v-tooltip.bottom="orderTooltip" class="sk-chip is-hoverable">
-            <span class="sk-chip-label">本月单量</span><span class="sk-chip-value">{{ monthOrderTotal }}</span>
-          </div>
-          <div v-tooltip.bottom="salesAmountTooltip" class="sk-chip">
-            <span class="sk-chip-label">本月销售金额</span><span class="sk-chip-value">{{ yuan(stats.monthSalesCents) }}</span>
-          </div>
-          <div v-tooltip.bottom="refundAmountTooltip" class="sk-chip">
-            <span class="sk-chip-label">本月退款金额</span><span class="sk-chip-value">{{ yuan(stats.monthRefundCents) }}</span>
-          </div>
-          <div v-if="showProfit" v-tooltip.bottom="profitTooltip" class="sk-chip">
-            <span class="sk-chip-label">本月毛利</span>
-            <span class="sk-chip-value" :class="{ 'is-danger': (stats.monthGrossProfitCents ?? 0) < 0 }">{{ yuan(stats.monthGrossProfitCents ?? 0) }}</span>
-            <FluentIcon v-if="stats.monthCostMissingLines" name="error-circle" :size="13" class="sk-chip-icon" />
-          </div>
-          <button
-            v-if="stats.debtAttentionCount > 0"
-            v-tooltip.bottom="attentionTooltip"
-            type="button" class="sk-chip is-link"
-            @click="jumpAttention"
-          >
-            <span class="sk-chip-label">欠款需人工处理</span><span class="sk-chip-value is-danger">{{ stats.debtAttentionCount }}</span><span class="sk-chip-label">张</span>
-          </button>
-        </div>
+    <PageStatBar aria-label="销售业务">
+      <StatBarItem v-tooltip.bottom="orderTooltip" label="本月单量" :value="monthOrderTotal" hoverable />
+      <StatBarItem v-tooltip.bottom="salesAmountTooltip" label="本月销售金额" :value="yuan(stats.monthSalesCents)" tone="brand" hoverable />
+      <StatBarItem v-tooltip.bottom="refundAmountTooltip" label="本月退款金额" :value="yuan(stats.monthRefundCents)" tone="warn" hoverable />
+      <StatBarItem
+        v-if="showProfit"
+        v-tooltip.bottom="profitTooltip"
+        label="本月毛利"
+        :tone="(stats.monthGrossProfitCents ?? 0) < 0 ? 'danger' : 'success'"
+        hoverable
+      >
+        <template #value>
+          <span>{{ yuan(stats.monthGrossProfitCents ?? 0) }}</span>
+          <FluentIcon v-if="stats.monthCostMissingLines" name="error-circle" :size="13" class="sd-chip-icon" />
+        </template>
+      </StatBarItem>
+      <StatBarItem
+        v-if="stats.debtAttentionCount > 0"
+        v-tooltip.bottom="attentionTooltip"
+        label="欠款需人工处理"
+        :value="stats.debtAttentionCount"
+        unit="张"
+        tone="danger"
+        clickable
+        @click="jumpAttention"
+      />
 
-        <div class="sk-actions">
-          <Button size="small" severity="secondary" outlined @click="trackVisible = true">
-            <FluentIcon name="clipboard-list" :size="14" />
-            <span>调货追踪助手</span>
-          </Button>
-          <SplitButton
-            size="small" :model="createMenuItems"
-            :menu-button-props="{ 'aria-label': '新建其他单据', title: '新建销售退货单' }"
-            @click="router.push('/sales-orders/new')"
-          >
-            <FluentIcon name="add" :size="14" />
-            <span>新建销售单</span>
-          </SplitButton>
-        </div>
-      </div>
-      <PageTabs v-model="tab" :tabs="docTabs" aria-label="销售单据类型" />
-    </header>
+      <template #actions>
+        <Button size="small" severity="secondary" outlined @click="trackVisible = true">
+          <FluentIcon name="clipboard-list" :size="14" />
+          <span>调货追踪助手</span>
+        </Button>
+        <SplitButton
+          size="small" :model="createMenuItems"
+          :menu-button-props="{ 'aria-label': '新建其他单据', title: '新建销售退货单' }"
+          @click="router.push('/sales-orders/new')"
+        >
+          <FluentIcon name="add" :size="14" />
+          <span>新建销售单</span>
+        </SplitButton>
+      </template>
+
+      <template #tabs>
+        <PageTabs v-model="tab" :tabs="docTabs" aria-label="销售单据类型" />
+      </template>
+    </PageStatBar>
 
     <!-- 未付款 / 未记账的单不能一直挂着：处理完才消失，不给关闭 -->
     <div v-if="pendingBanner.length" class="sd-pending" role="alert">
@@ -652,15 +656,10 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
-/* 本页独有的几处：指标条上的悬停提示 / 警告图标，列表行的固定列宽、省略、已红冲降灰 */
-.sk-chip.is-hoverable { cursor: help; }
-.sk-chip.is-hoverable .sk-chip-label { text-decoration: underline dotted var(--fui-stroke-2); text-underline-offset: 3px; }
-/* 抵消 stock-page.css 里 .is-link 底部 padding+border 带来的基线上移 */
-.sk-chip.is-link { margin-bottom: -2px; }
-.sk-chip-icon { align-self: center; color: var(--fui-warning-fg); }
+/* 本页独有的几处：指标条警告图标，列表行的固定列宽、省略、已红冲降灰 */
+.sd-chip-icon { align-self: center; color: var(--fui-warning-fg); }
 .sd-sum-amount { cursor: help; text-decoration: underline dotted var(--fui-stroke-2); text-underline-offset: 3px; }
 /* 图标和文字间距同单据页按钮 */
-.sk-actions :deep(.p-button),
 .sk-empty :deep(.p-button) { gap: 6px; }
 .sd-empty-icon { color: var(--fui-text-disabled); }
 

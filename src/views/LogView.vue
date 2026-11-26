@@ -11,12 +11,14 @@ import FilterBar from '../components/common/FilterBar.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
 import FilterTag from '../components/common/FilterTag.vue'
 import DateRangeFilter from '../components/common/DateRangeFilter.vue'
+import PageStatBar from '../components/common/PageStatBar.vue'
+import StatBarItem from '../components/common/StatBarItem.vue'
 import { useAppToast } from '../composables/useAppToast'
 import { usePagedList } from '../composables/usePagedList'
 import { clearLogs, getLogs } from '../services/logService'
 import { getAttendanceSalaryAccessStatus, setAttendanceSalaryPassword } from '../services/attendanceService'
 import { errMsg } from '../utils/errors'
-import { dateToIso } from '../utils/date'
+import { dateToIso, todayIso } from '../utils/date'
 import { isSystemAdmin } from '../services/authSession'
 import { logHtmlToText, sanitizeLogHtml } from '../utils/logHtml'
 import type { LogAction, LogCategory, LogEntry, LogFilters } from '../types'
@@ -222,36 +224,23 @@ function rowClass(row: AuditRow) {
   return `accent-${row.actionInfo.tone}`
 }
 
-/** 当前页日志按操作类型分组，供顶部「本页操作」悬浮明细使用 */
-const pageActionBreakdown = computed(() => {
-  const counts = new Map<ActionType, number>()
-  for (const row of auditRows.value) counts.set(row.action, (counts.get(row.action) || 0) + 1)
-  return (Object.keys(ACTION_META) as ActionType[])
-    .filter(action => counts.has(action))
-    .map(action => ({ label: ACTION_META[action].label, count: counts.get(action) as number }))
-    .sort((a, b) => b.count - a.count)
-})
+/** 顶部概览指标：全库日志总数与今日新增（不随下方日期/关键词筛选变化，表格底栏展示当前筛选总数） */
+const allLogsTotal = ref(0)
+const todayLogsCount = ref(0)
 
-const pageActorCount = computed(() => new Set(auditRows.value.map(row => row.actor)).size)
-
-function escapeHtml(text: string) {
-  return text.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
+async function loadStats() {
+  const today = todayIso()
+  const [allRes, todayRes] = await Promise.all([
+    getLogs({ page: 1, pageSize: 1 }),
+    getLogs({ dateFrom: today, dateTo: today, page: 1, pageSize: 1 }),
+  ])
+  allLogsTotal.value = allRes.total
+  todayLogsCount.value = todayRes.total
 }
 
-const pageActionTooltip = computed(() => {
-  const rows = pageActionBreakdown.value.length
-    ? pageActionBreakdown.value
-        .map(item => `<div class="stat-tt-row"><span class="stat-tt-label">${escapeHtml(item.label)}</span><span class="stat-tt-count">${item.count}</span></div>`)
-        .join('')
-    : '<div class="stat-tt-empty">本页暂无日志</div>'
-  const actors = `<div class="stat-tt-row"><span class="stat-tt-label">涉及操作人</span><span class="stat-tt-count">${pageActorCount.value}</span></div>`
-  return {
-    value: `<div class="stat-tt-card"><div class="stat-tt-title">本页操作类型分布</div>${rows}${actors}</div>`,
-    escape: false,
-    class: 'stat-detail-tooltip',
-    showDelay: 120,
-  }
-})
+async function refreshAll() {
+  await Promise.all([load(), loadStats()])
+}
 
 function exportCsv() {
   if (visibleRows.value.length === 0) {
@@ -331,7 +320,7 @@ async function handleConfirmClear() {
     const result = await clearLogs(pwd)
     clearDialogVisible.value = false
     page.value = 1
-    await load()
+    await refreshAll()
     appToast.success('已清空', `成功清空 ${result.cleared} 条操作日志`, 2500)
   } catch (error) {
     clearError.value = errMsg(error, '清空失败，密码错误')
@@ -340,31 +329,28 @@ async function handleConfirmClear() {
   }
 }
 
-onMounted(load)
+onMounted(() => { void refreshAll() })
 </script>
 
 <template>
   <main class="fui-log-workspace" aria-label="操作日志工作台">
-    <!-- ── 1. Page Bar & Actions ── -->
-    <header class="page-bar">
-      <div class="stat-chips">
-        <div class="stat-chip" title="符合当前筛选条件的日志总数">
-          <span class="stat-label">日志总数</span>
-          <span class="stat-value tnum">{{ total }}</span>
-          <span class="stat-label">条</span>
-        </div>
-
-        <div class="stat-divider"></div>
-
-        <div class="stat-chip is-hoverable" v-tooltip.bottom="pageActionTooltip">
-          <span class="stat-label">本页操作</span>
-          <span class="stat-value tnum">{{ visibleRows.length }}</span>
-          <span class="stat-label">条</span>
-        </div>
-      </div>
-
-      <div class="fui-header-actions">
-        <Button size="small" severity="secondary" outlined :disabled="loading" @click="load">
+    <!-- ── 1. 顶部通栏统计与操作条（全站统一 PageStatBar） ── -->
+    <PageStatBar aria-label="操作日志概览">
+      <StatBarItem
+        label="日志总数"
+        :value="allLogsTotal"
+        unit="条"
+        title="系统中全部操作日志总数"
+      />
+      <StatBarItem
+        label="今日新增"
+        :value="todayLogsCount"
+        unit="条"
+        :tone="todayLogsCount > 0 ? 'brand' : 'default'"
+        title="今日新增的操作日志条数"
+      />
+      <template #actions>
+        <Button size="small" severity="secondary" outlined :disabled="loading" @click="refreshAll">
           <FluentIcon :name="loading ? 'sync' : 'arrow-clockwise'" :size="14" :class="{ spin: loading }" />
           <span>刷新</span>
         </Button>
@@ -377,8 +363,8 @@ onMounted(load)
           <FluentIcon name="delete" :size="14" />
           <span>清空日志</span>
         </Button>
-      </div>
-    </header>
+      </template>
+    </PageStatBar>
 
     <!-- ── 3. 过滤栏 ── -->
     <FilterBar aria-label="日志筛选" :clearable="hasFilters" @clear="clearFilters">
@@ -636,80 +622,6 @@ onMounted(load)
 }
 
 
-/* ── 1. 顶部操作与统计栏（无底部分隔线，与画布自然衔接） ── */
-.page-bar {
-  min-height: 42px;
-  margin: 0 -20px;
-  padding: 12px 20px 0;
-  background: var(--fui-page-bg);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex: 0 0 auto;
-}
-
-.fui-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-/* ── 2. 顶部极简统计条 ── */
-.stat-chips {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  color: var(--fui-text-2);
-  font-size: var(--fui-fs-sm);
-  overflow: hidden;
-  min-width: 0;
-}
-
-.stat-chip {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-/* 可悬浮查看明细的统计项 */
-.stat-chip.is-hoverable {
-  cursor: default;
-  border-bottom: 1px dashed var(--fui-stroke-1);
-  padding-bottom: 2px;
-}
-
-.stat-chip.is-hoverable:hover .stat-value,
-.stat-chip.is-hoverable:hover .stat-label {
-  color: var(--fui-brand);
-}
-
-.stat-label {
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  color: var(--fui-text-3);
-  white-space: nowrap;
-}
-
-.stat-value {
-  font-family: var(--fui-font-number);
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  color: var(--fui-text-1);
-  white-space: nowrap;
-}
-
-.stat-divider {
-  width: 1px;
-  height: 14px;
-  background: var(--fui-stroke-1);
-  flex-shrink: 0;
-}
-
 /* ── 4. Audit DataGrid Table Card ── */
 .fui-audit-card {
   flex: 1;
@@ -936,28 +848,14 @@ onMounted(load)
 }
 
 /* ── Responsive ── */
-@media (max-width: 1200px) {
-  .stat-chips {
-    display: none;
-  }
-}
-
 @media (max-width: 760px) {
   .fui-log-workspace {
     padding: 0 10px 20px;
+    --psb-px: 10px;
     overflow-y: auto;
   }
   .fui-audit-card {
     min-height: 360px;
-  }
-  .page-bar {
-    margin: 0 -10px;
-    padding: 8px 10px;
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .fui-header-actions {
-    flex-wrap: wrap;
   }
   .fui-audit-footer {
     width: 100%;

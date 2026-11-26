@@ -139,7 +139,11 @@ const feeNet = computed(() => sumMoney(feeGroups.value.flatMap(group => group.ro
       <div class="dsm-sec-h"><h2>费用收支</h2><span class="dsm-meta">{{ feeMeta }}</span></div>
       <template v-for="group in feeGroups" :key="group.title">
         <div class="dsm-group">
-          <span><span class="dsm-group-title">{{ group.title }}</span><span class="dsm-group-count">{{ group.rows.length }} 笔</span></span>
+          <span class="dsm-group-head">
+            <span class="dsm-group-title">{{ group.title }}</span>
+            <span v-if="group.isCost" class="dsm-group-chip">成本项</span>
+            <span class="dsm-group-count">{{ group.rows.length }} 笔</span>
+          </span>
           <span class="dsm-num">{{ money(sumMoney(group.rows.map(row => row.amount))) }}</span>
         </div>
         <div v-for="(row, index) in group.rows" :key="`${group.title}-${index}`" class="dsm-row">

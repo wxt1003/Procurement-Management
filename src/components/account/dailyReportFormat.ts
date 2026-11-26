@@ -54,11 +54,17 @@ export function otherGroups(report: DailyReport) {
   ]
 }
 
-const FEE_SUBTYPE_GROUPS: Array<{ subtype: ExpenseSubtype; title: string }> = [
-  { subtype: 'DAILY', title: '日常开支' },
-  { subtype: 'PURCHASE', title: '货款' },
-  { subtype: 'LOGISTICS', title: '物流费' },
-  { subtype: 'COST', title: '成本' },
+export interface DailyReportFeeGroup {
+  title: string
+  rows: DailyReport['fees']
+  isCost: boolean
+}
+
+const FEE_SUBTYPE_GROUPS: Array<{ subtype: ExpenseSubtype; title: string; isCost: boolean }> = [
+  { subtype: 'DAILY', title: '日常开支', isCost: false },
+  { subtype: 'PURCHASE', title: '货款', isCost: true },
+  { subtype: 'LOGISTICS', title: '物流费', isCost: true },
+  { subtype: 'COST', title: '成本', isCost: true },
 ]
 
 function hasFeeSubtypes(report: Pick<DailyReport, 'fees'>) {
@@ -82,17 +88,17 @@ function feeBuckets(report: Pick<DailyReport, 'fees' | 'costs'>) {
   return rowsBySubtype
 }
 
-export function feeGroups(report: Pick<DailyReport, 'fees' | 'costs'>) {
+export function feeGroups(report: Pick<DailyReport, 'fees' | 'costs'>): DailyReportFeeGroup[] {
   if (!hasFeeSubtypes(report)) {
     return [
-      { title: '支出', rows: report.fees.filter(row => row.amount < 0) },
-      { title: '收入', rows: report.fees.filter(row => row.amount > 0) },
-      { title: '成本', rows: report.costs ?? [] },
+      { title: '支出', rows: report.fees.filter(row => row.amount < 0), isCost: false },
+      { title: '收入', rows: report.fees.filter(row => row.amount > 0), isCost: false },
+      { title: '成本', rows: report.costs ?? [], isCost: true },
     ].filter(group => group.rows.length)
   }
   const rowsBySubtype = feeBuckets(report)
   return FEE_SUBTYPE_GROUPS
-    .map(({ subtype, title }) => ({ title, rows: rowsBySubtype[subtype] }))
+    .map(({ subtype, title, isCost }) => ({ title, rows: rowsBySubtype[subtype], isCost }))
     .filter(group => group.rows.length)
 }
 

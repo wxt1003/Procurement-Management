@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import LedgerKpiRow from './debt/LedgerKpiRow.vue'
+import PageStatBar from './common/PageStatBar.vue'
 import LedgerToolbar from './debt/LedgerToolbar.vue'
 import LedgerReminderBar from './debt/LedgerReminderBar.vue'
 import LedgerListPanel from './debt/LedgerListPanel.vue'
@@ -23,7 +24,7 @@ const {
 
 <template>
   <main class="ledger-workspace" aria-label="客户欠款台账工作台">
-    <section aria-label="台账概览">
+    <PageStatBar aria-label="台账概览">
       <LedgerKpiRow
         :total-receivable="totalReceivable"
         :month-debt="monthDebt"
@@ -36,7 +37,7 @@ const {
         :active-ledger-count="activeLedgerCount"
         :credit-ledger-count="creditLedgerCount"
       />
-    </section>
+    </PageStatBar>
 
     <LedgerToolbar />
 
@@ -74,7 +75,7 @@ const {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 16px 20px;
+  padding: 0 20px 16px;
   overflow: hidden;
   position: relative;
   background: var(--fui-neutral-bg-3);
@@ -113,7 +114,11 @@ const {
 }
 
 @media (max-width: 1180px) {
-  .ledger-workspace { overflow-y: auto; padding: 16px; }
+  .ledger-workspace {
+    overflow-y: auto;
+    padding: 0 16px 16px;
+    --psb-px: 16px;
+  }
   .ledger-body {
     flex-direction: column;
     overflow: visible;
