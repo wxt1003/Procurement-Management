@@ -445,7 +445,7 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand); opaci
   flex: 0 0 auto;
   height: 20px;
   padding: 0 8px;
-  border: 1px solid var(--fui-danger-stroke);
+  border: none;
   border-radius: var(--fui-radius-full);
   background: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
@@ -469,9 +469,9 @@ button.ledger-meta-chip:hover .ledger-copy-icon { color: var(--fui-brand); opaci
   flex: 0 0 auto;
   height: 20px;
   padding: 0 8px;
-  border: 1px solid var(--fui-stroke-2);
+  border: none;
   border-radius: var(--fui-radius-full);
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-neutral-bg-3);
   color: var(--fui-text-3);
   font-size: var(--fui-fs-xs);
   font-weight: 500;

@@ -4,12 +4,15 @@ import { computed } from 'vue'
 import { salesStatusView } from '../../domain/salesPresentation'
 import type { SalesOrder } from '../../types'
 
-const props = defineProps<{ order: Pick<SalesOrder, 'status' | 'docType' | 'reversedById'> }>()
+const props = defineProps<{
+  order: Pick<SalesOrder, 'status' | 'docType' | 'reversedById'>
+  chip?: boolean
+}>()
 const view = computed(() => salesStatusView(props.order))
 </script>
 
 <template>
-  <span class="status-dot" :class="`is-${view.tone}`">{{ view.label }}</span>
+  <span class="status-dot" :class="[`is-${view.tone}`, { 'is-chip': chip }]">{{ view.label }}</span>
 </template>
 
 <style scoped>
@@ -34,4 +37,19 @@ const view = computed(() => salesStatusView(props.order))
 .is-posted { color: var(--fui-success-fg); }
 .is-danger { color: var(--fui-danger-fg); }
 .is-void { color: var(--fui-text-disabled); text-decoration: line-through; }
+
+.status-dot.is-chip {
+  height: 20px;
+  padding: 0 8px;
+  gap: 4px;
+  border: none;
+  border-radius: var(--fui-radius-full);
+  font-size: var(--fui-fs-xs);
+  line-height: 1;
+  vertical-align: middle;
+}
+.status-dot.is-chip.is-draft { background-color: var(--fui-neutral-bg-3); }
+.status-dot.is-chip.is-posted { background-color: var(--fui-success-bg); }
+.status-dot.is-chip.is-danger { background-color: var(--fui-danger-bg); }
+.status-dot.is-chip.is-void { background-color: var(--fui-neutral-bg-3); }
 </style>

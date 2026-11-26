@@ -199,7 +199,7 @@ onBeforeUnmount(() => listen(false))
 }
 .color-opt:last-child { border-bottom: none; }
 .color-opt:hover, .color-opt.is-hl { background: var(--fui-neutral-hover); }
-.color-opt.is-current { font-weight: 600; color: var(--fui-text-1); }
+.color-opt.is-current { font-weight: 500; color: var(--fui-text-1); }
 .color-opt.is-done { color: var(--fui-text-disabled); cursor: not-allowed; }
 .color-side {
   margin-left: auto;

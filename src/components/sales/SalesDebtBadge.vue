@@ -9,13 +9,14 @@ import type { SalesOrder } from '../../types'
 
 const props = defineProps<{
   order: Pick<SalesOrder, 'debtState' | 'docType'> & Partial<Pick<SalesOrder, 'paymentMethod' | 'paymentMethods' | 'ledgerSettled'>>
+  chip?: boolean
 }>()
 const view = computed(() => salesDebtView(props.order))
 </script>
 
 <template>
   <span v-if="view.tone === 'na'" class="debt-na">—</span>
-  <span v-else class="debt-badge" :class="`is-${view.tone}`" :title="view.title || undefined">{{ view.label }}</span>
+  <span v-else class="debt-badge" :class="[`is-${view.tone}`, { 'is-chip': chip }]" :title="view.title || undefined">{{ view.label }}</span>
 </template>
 
 <style scoped>
@@ -42,4 +43,19 @@ const view = computed(() => salesDebtView(props.order))
 .is-none { color: var(--fui-text-3); }
 .is-none::before { background: transparent; border: 1px solid currentColor; }
 .is-wrong { color: var(--fui-danger-fg); font-weight: 600; }
+
+.debt-badge.is-chip {
+  height: 20px;
+  padding: 0 8px;
+  gap: 4px;
+  border: none;
+  border-radius: var(--fui-radius-full);
+  font-size: var(--fui-fs-xs);
+  line-height: 1;
+  vertical-align: middle;
+}
+.debt-badge.is-chip.is-done { background-color: var(--fui-success-bg); }
+.debt-badge.is-chip.is-booked { background-color: var(--fui-info-bg); }
+.debt-badge.is-chip.is-none { background-color: var(--fui-neutral-bg-3); }
+.debt-badge.is-chip.is-wrong { background-color: var(--fui-danger-bg); }
 </style>

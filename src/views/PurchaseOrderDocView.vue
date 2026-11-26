@@ -642,7 +642,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <span>修改付款</span>
             </Button>
             <Button
-              v-if="order.payAmount > 0" size="small" severity="danger" text
+              v-if="order.payAmount > 0" size="small" severity="danger" outlined
               :loading="paymentSaving" :disabled="warehouseMismatch"
               title="退回未付款：已付金额、付款日期、付款方式清空" @click="confirmUndoPayment"
             >
@@ -893,7 +893,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .po-dot.is-brand::before { background: var(--fui-brand); }
 .po-dot.is-done::before { background: var(--fui-success-fg); }
 .po-dot.is-void::before { background: var(--fui-danger-fg); }
-.po-void-chip { background: var(--fui-danger-bg); border-color: var(--fui-danger-stroke); color: var(--fui-danger-fg); }
+.sd-head .sd-title .sd-pay-chip { border: none; }
+.po-void-chip { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 
 /* 侧栏：提货进度、付款数字 */
 .po-bar { height: 6px; overflow: hidden; border-radius: var(--fui-radius-full); background: var(--fui-neutral-bg-3); }

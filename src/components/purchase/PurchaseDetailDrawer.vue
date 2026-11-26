@@ -511,6 +511,10 @@ onBeforeUnmount(() => {
   word-break: break-word;
 }
 
+.pd-kv .batch {
+  border: none;
+}
+
 .pd-v-inline {
   display: flex;
   align-items: center;

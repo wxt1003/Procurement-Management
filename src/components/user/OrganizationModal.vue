@@ -397,7 +397,7 @@ function onUpdateVisible(v: boolean) {
   font-size: var(--fui-fs-xs);
   color: var(--fui-text-3, #616161);
   background: var(--fui-neutral-bg-3, #F5F5F5);
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border: none;
   border-radius: var(--fui-radius-sm, 3px);
   padding: 2px 6px;
 }

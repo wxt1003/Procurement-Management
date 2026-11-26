@@ -154,6 +154,7 @@ function groupWeight(group: (typeof groups.value)[number]) {
 .pr-empty { padding: 32px 24px; text-align: center; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .sd-table tr.pr-group td { height: 36px; background: var(--fui-neutral-bg-2); font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .sd-table tr.pr-group:hover td { background: var(--fui-neutral-bg-2); }
+.sd-table .sd-batch { border: none; }
 .pr-group-row {
   width: 100%;
   height: 36px;

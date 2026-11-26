@@ -209,12 +209,12 @@ const who = (row: { contact: string; partner: string }) => row.contact || row.pa
 .lgp { padding: 12px; overflow: auto; flex: 1; min-height: 0; }
 .lgp-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .lgp-gcode {
-  height: 20px; padding: 0 6px; border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-sm);
-  background: var(--fui-neutral-bg-1); color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-xs);
-  font-family: var(--fui-font-number); cursor: pointer;
+  height: 20px; padding: 0 8px; border: none; border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3); color: var(--fui-text-2); font: inherit; font-size: var(--fui-fs-xs);
+  font-family: var(--fui-font-number); line-height: 1; cursor: pointer;
 }
-.lgp-gcode:hover { background: var(--fui-neutral-hover); }
-.lgp-gcode.is-on { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.lgp-gcode:hover { background: var(--fui-neutral-bg-4); }
+.lgp-gcode.is-on { background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 500; }
 .lgp-search { position: relative; flex: 1; min-width: 0; display: flex; }
 /* 搜索框占满整行（SearchBox 默认最宽 430px） */
 .lgp-search :deep(.pm-search-box) { max-width: none; }

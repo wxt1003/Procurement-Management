@@ -153,8 +153,8 @@ defineExpose<PurchaseEntryPanelExpose>({
     <header class="pe-head">
       <div class="pe-head-l">
         <h2 class="pe-title">
-          <span class="pe-title-ico">
-            <FluentIcon :name="editingRecord ? 'edit' : 'add'" :size="13" />
+          <span v-if="editingRecord" class="pe-title-ico">
+            <FluentIcon name="edit" :size="13" />
           </span>
           <span v-if="editingRecord">正在编辑记录 <strong class="pe-record-id">#{{ editingRecord.id }}</strong></span>
           <span v-else>新增进货记录</span>

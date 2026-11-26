@@ -255,7 +255,7 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
   font-weight: 600;
   background: var(--fui-brand-subtle, #EBF3FC);
   border-radius: var(--fui-radius-full, 9999px);
-  border: 1px solid var(--fui-brand-border, #B4D6FA);
+  border: none;
 }
 
 .ledger-header .pdf-export-btn {
@@ -530,6 +530,7 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
   justify-content: center;
   height: 18px;
   padding: 0 6px;
+  border: none;
   border-radius: var(--fui-radius-full, 9999px);
   font-family: inherit;
   font-size: var(--fui-fs-xs);
@@ -542,20 +543,17 @@ button.tx-review-mark:hover { background: var(--fui-warning-bg); }
 .tx-debt .tx-type {
   color: var(--fui-danger-fg, #BC1010);
   background: var(--fui-danger-bg, #FDF3F4);
-  border: 1px solid var(--fui-danger-stroke, #F8B6BC);
 }
 
 .tx-paid .tx-type {
   color: var(--fui-success-fg, #0E700E);
   background: var(--fui-success-bg, #DFF6DD);
-  border: 1px solid var(--fui-success-stroke, #B1E5AF);
 }
 
 /* 减免不是钱：琥珀色，和收款的绿区分开 */
 .tx-paid .tx-type.tx-type--writeoff {
   color: var(--fui-warning-fg);
   background: var(--fui-warning-bg);
-  border-color: var(--fui-warning-stroke);
 }
 
 .tx-sub {

@@ -492,9 +492,9 @@ onMounted(() => fetchUsers())
   align-items: center;
   height: 19px;
   padding: 0 8px;
+  border: none;
   border-radius: var(--fui-radius-circular, 9999px);
   background: var(--fui-brand-subtle);
-  border: 1px solid var(--fui-brand-border);
   color: var(--fui-brand);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
@@ -579,19 +579,18 @@ onMounted(() => fetchUsers())
   gap: 4px;
   height: 22px;
   padding: 0 8px;
+  border: none;
   border-radius: var(--fui-radius-circular);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
   white-space: nowrap;
   background-color: var(--fui-neutral-bg-4);
   color: var(--fui-text-3);
-  border: 1px solid var(--fui-stroke-2);
 }
 
 .role-pill.admin {
   background-color: var(--fui-brand-subtle);
   color: var(--fui-brand);
-  border-color: var(--fui-brand-border);
 }
 
 /* Status pill */
@@ -602,11 +601,11 @@ onMounted(() => fetchUsers())
   gap: 6px;
   height: 22px;
   padding: 0 8px;
+  border: none;
   border-radius: var(--fui-radius-circular);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
   white-space: nowrap;
-  border: 1px solid transparent;
 }
 
 .status-dot {
@@ -620,7 +619,6 @@ onMounted(() => fetchUsers())
 .status-pill.active {
   background-color: var(--fui-success-bg);
   color: var(--fui-success-fg);
-  border-color: var(--fui-success-stroke);
 }
 .status-pill.active .status-dot {
   background-color: var(--fui-success-fg);
@@ -629,7 +627,6 @@ onMounted(() => fetchUsers())
 .status-pill.disabled {
   background-color: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
-  border-color: var(--fui-danger-stroke);
 }
 .status-pill.disabled .status-dot {
   background-color: var(--fui-danger-fg);

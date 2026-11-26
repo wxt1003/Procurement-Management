@@ -291,10 +291,10 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   font-size: var(--fui-fs-xs);
   font-weight: 600;
   padding: 2px 8px;
+  border: none;
   border-radius: var(--fui-radius-full, 9999px);
   background-color: var(--fui-brand-subtle, #EBF3FC);
   color: var(--fui-brand, #0F6CBD);
-  border: 1px solid var(--fui-brand-border, #B4D6FA);
   line-height: 1;
 }
 
@@ -514,14 +514,14 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
   width: fit-content;
   align-items: center;
   padding: 2px 6px;
+  border: none;
   border-radius: var(--fui-radius-sm, 2px);
   background-color: var(--fui-brand-subtle, #EBF3FC);
   color: var(--fui-brand, #0F6CBD);
-  border: 1px solid var(--fui-brand-border, #B4D6FA);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1.2;
-  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .deposit-tags { display: inline-flex; gap: 4px; }
@@ -529,7 +529,6 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 .deposit-tag.is-match {
   background-color: var(--fui-success-bg);
   color: var(--fui-success-fg);
-  border-color: var(--fui-success-stroke);
 }
 
 /* 不能选的行（比如定金超过本单金额）：整行变淡，原因写在单号下面 */
@@ -543,7 +542,6 @@ function onRowKeydown(e: KeyboardEvent, row: DepositRecord) {
 .deposit-picker-row.selected .deposit-tag {
   background-color: var(--fui-brand, #0F6CBD);
   color: var(--fui-on-brand);
-  border-color: var(--fui-brand, #0F6CBD);
 }
 
 .deposit-picker-main {

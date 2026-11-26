@@ -695,7 +695,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   gap: 6px;
   height: 24px;
   padding: 0 8px;
-  border: 1px solid var(--fui-brand-border);
+  border: none;
   border-radius: var(--fui-radius-md);
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
@@ -871,7 +871,7 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   min-width: 38px;
   height: 20px;
   padding: 0 6px;
-  border: 1px solid var(--fui-stroke-2);
+  border: none;
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-3);
   color: var(--fui-text-2);

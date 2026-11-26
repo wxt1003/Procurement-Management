@@ -827,21 +827,27 @@ const STEP_NAMES = ['选择编号', '调整数据', '确认合并'] as const
 
 .gm-tag {
   display: inline-flex; align-items: center; height: 18px; padding: 0 6px; vertical-align: middle;
-  border: 1px solid transparent; border-radius: var(--fui-radius-full);
+  border: none; border-radius: var(--fui-radius-full);
   font-family: var(--fui-font-base); font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
 }
-.gm-tag.is-ok { background: var(--fui-success-bg); color: var(--fui-success-fg); border-color: var(--fui-success-stroke); }
+.gm-tag.is-ok { background: var(--fui-success-bg); color: var(--fui-success-fg); }
 .gm-tag.is-off { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
-.gm-tag.is-brand { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
-.gm-tag.is-warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
+.gm-tag.is-brand { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.gm-tag.is-warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.gm-pick.is-sel .gm-tag.is-brand,
+.gm-opt.on .gm-tag.is-brand { background: var(--fui-brand-subtle-hover); }
+.gm-grp.has-conflict .gm-grp-head .gm-tag.is-warn {
+  background: color-mix(in srgb, var(--fui-warning-fg) 16%, var(--fui-warning-bg));
+}
 
 .gm-badge {
   display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
-  border: 1px solid var(--fui-brand-border); border-radius: var(--fui-radius-md);
+  border: none; border-radius: var(--fui-radius-md);
   background: var(--fui-brand-subtle); color: var(--fui-brand);
   font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); font-weight: 600;
 }
-.gm-badge.is-df { border-color: var(--fui-stroke-1); background: var(--fui-neutral-bg-3); color: var(--fui-text-2); }
+.gm-badge.is-df { background: var(--fui-neutral-bg-3); color: var(--fui-text-2); }
+.gm-flow-card.is-final .gm-badge:not(.is-df) { background: var(--fui-brand-subtle-hover); }
 .gm-cell { display: inline-flex; align-items: center; gap: 4px; }
 .gm-multi { display: inline-flex; align-items: center; gap: 4px; color: var(--fui-text-1); cursor: help; }
 .gm-multi-ic { color: var(--fui-warning-fg); }

@@ -506,6 +506,7 @@ onBeforeUnmount(() => {
   align-items: center;
   height: 18px;
   padding: 0 6px;
+  border: none;
   border-radius: var(--fui-radius-sm, 2px);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
@@ -513,13 +514,11 @@ onBeforeUnmount(() => {
 }
 
 .lrt-tag--brand {
-  border: 1px solid var(--fui-brand-border, #B4D6FA);
   background: var(--fui-brand-subtle, #EBF3FC);
   color: var(--fui-brand, #0F6CBD);
 }
 
 .lrt-tag--danger {
-  border: 1px solid var(--fui-danger-stroke, #F8B6BC);
   background: var(--fui-danger-bg, #FDF3F4);
   color: var(--fui-danger-fg, #BC1010);
 }

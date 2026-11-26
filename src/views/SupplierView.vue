@@ -800,9 +800,9 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   align-items: center;
   gap: 6px;
   padding: 2px 8px;
+  border: none;
   border-radius: var(--fui-radius-circular);
   background-color: var(--fui-brand-subtle);
-  border: 1px solid var(--fui-brand-border);
   font-size: var(--fui-fs-sm);
 }
 
@@ -950,6 +950,7 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
+  border: none;
   border-radius: var(--fui-radius-circular);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
@@ -957,8 +958,11 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
   white-space: nowrap;
   background-color: var(--pill-bg, #EDF4FD);
   color: var(--pill-color, #1E56A0);
-  border: 1px solid var(--pill-border, #BFD8FA);
-  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.fui-supplier-card.is-selected .fui-type-pill {
+  background-color: color-mix(in srgb, var(--pill-color, #1E56A0) 14%, var(--pill-bg, #EDF4FD));
 }
 
 /* Floating Action Bar on Card */
@@ -1140,7 +1144,10 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
 .dark .fui-type-pill {
   background-color: var(--dark-pill-bg, var(--fui-brand-subtle));
   color: var(--dark-pill-color, var(--fui-brand));
-  border-color: var(--dark-pill-border, var(--fui-brand-border));
+}
+
+.dark .fui-supplier-card.is-selected .fui-type-pill {
+  background-color: color-mix(in srgb, var(--dark-pill-color, var(--fui-brand)) 16%, var(--dark-pill-bg, var(--fui-brand-subtle)));
 }
 
 .dark .fui-card-actions {

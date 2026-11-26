@@ -305,8 +305,8 @@ const profitTooltip = computed(() => ({
 }))
 const yuan = (cents: number) => `${cents < 0 ? '−' : ''}¥${formatMoney(Math.abs(cents) / 100)}`
 const partyTitle = (order: SalesOrder) => {
-  const who = order.isWalkIn ? (order.recipient || '散客') : order.customerName
-  return [who, order.address].filter(Boolean).join(' · ') || undefined
+  const who = order.isWalkIn ? (order.recipient ? `散客 · ${order.recipient}` : '散客') : order.customerName
+  return [order.address, who].filter(Boolean).join(' · ') || undefined
 }
 
 /**
@@ -507,7 +507,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
           </colgroup>
           <thead>
             <tr>
-              <th class="num">序号</th><th>单号</th><th>日期</th><th>客户 / 送货地址</th><th>联系电话</th><th class="num">行数</th><th class="num">出库量</th>
+              <th class="num">序号</th><th>单号</th><th>日期</th><th>送货地址 / 客户</th><th>联系电话</th><th class="num">行数</th><th class="num">出库量</th>
               <th class="num">金额</th><th>付款状态</th><th>单据状态</th><th>经手人</th>
             </tr>
           </thead>
@@ -515,7 +515,11 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
             <tr
               v-for="(order, index) in orders" :key="order.id"
               tabindex="0"
-              class="is-row" :class="{ 'is-muted': order.docType === 'REVERSAL' || order.status === 'VOID' }"
+              class="is-row"
+              :class="{
+                'is-muted': order.docType === 'REVERSAL' || order.status === 'VOID',
+                'is-voided': order.status === 'VOID' || order.reversedById > 0,
+              }"
               :title="order.docType === 'REVERSAL' ? `冲销 ${order.sourceOrderNo} · ${order.reason}` : undefined"
               @click="openOrder(order)"
               @keydown.enter="openOrder(order)"
@@ -527,17 +531,30 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
                 <span v-else class="no-number">—</span>
               </td>
               <td class="tnum muted">{{ order.date }}</td>
-              <!-- 散客是一类客户不是人名：类型标签 + 开单时填的称呼，有地址再跟在后面 -->
-              <td class="ellipsis" :title="partyTitle(order)">
-                <template v-if="order.isWalkIn">
-                  <SalesWalkInTag compact />
-                  <span v-if="order.recipient" class="walkin-name">{{ order.recipient }}</span>
-                  <span v-else class="walkin-name no-number">未留称呼</span>
-                  <span v-if="order.address" class="addr">{{ order.address }}</span>
-                </template>
-                <template v-else>
-                  <span class="strong">{{ order.customerName || '—' }}</span><span v-if="order.address" class="addr">{{ order.address }}</span>
-                </template>
+              <!-- 送货地址为主视觉重点居左加粗，客户/散客弱化放右侧；无地址时客户兜底 -->
+              <td :title="partyTitle(order)">
+                <span class="party-cell">
+                  <template v-if="order.address">
+                    <span class="party-addr">{{ order.address }}</span>
+                    <span v-if="order.isWalkIn || order.customerName" class="party-who">
+                      <template v-if="order.isWalkIn">
+                        <SalesWalkInTag compact />
+                        <span class="party-who-name" :class="{ 'is-empty': !order.recipient }">{{ order.recipient || '未留称呼' }}</span>
+                      </template>
+                      <span v-else class="party-who-name">{{ order.customerName }}</span>
+                    </span>
+                  </template>
+                  <template v-else-if="order.isWalkIn">
+                    <SalesWalkInTag compact />
+                    <span class="party-addr" :class="{ 'no-number': !order.recipient }">{{ order.recipient || '未留称呼' }}</span>
+                    <span class="party-who is-empty">未填地址</span>
+                  </template>
+                  <template v-else-if="order.customerName">
+                    <span class="party-addr">{{ order.customerName }}</span>
+                    <span class="party-who is-empty">未填地址</span>
+                  </template>
+                  <span v-else class="no-number">—</span>
+                </span>
               </td>
               <td class="tnum ellipsis" :title="order.recipientPhone || undefined">{{ order.recipientPhone || '—' }}</td>
               <td class="num">{{ order.itemCount }}</td>
@@ -553,8 +570,8 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
                 <td class="num">{{ order.totalQty }}</td>
                 <td class="num strong" :title="depositTitle(order)"><SalesFeeIndicator :order="order" />¥{{ formatMoney(saleCents(order) / 100) }}</td>
               </template>
-              <td class="ellipsis"><SalesDebtBadge :order="order" /></td>
-              <td class="ellipsis"><SalesStatusDot :order="order" /></td>
+              <td class="ellipsis"><SalesDebtBadge :order="order" chip /></td>
+              <td class="ellipsis"><SalesStatusDot :order="order" chip /></td>
               <td class="muted ellipsis" :title="order.createdByName || undefined">{{ order.createdByName || '—' }}</td>
             </tr>
           </tbody>
@@ -569,7 +586,7 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
           </colgroup>
           <thead>
             <tr>
-              <th class="num">序号</th><th>单号</th><th>日期</th><th>客户 / 送货地址</th><th>联系电话</th><th>原因</th><th>来源原单</th><th class="num">行数</th>
+              <th class="num">序号</th><th>单号</th><th>日期</th><th>送货地址 / 客户</th><th>联系电话</th><th>原因</th><th>来源原单</th><th class="num">行数</th>
               <th class="num">退货数</th><th class="num">退款金额</th><th>退款状态</th><th>单据状态</th><th>经手人</th>
             </tr>
           </thead>
@@ -577,7 +594,11 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
             <tr
               v-for="(order, index) in orders" :key="order.id"
               tabindex="0"
-              class="is-row" :class="{ 'is-muted': order.docType === 'REVERSAL' || order.status === 'VOID' }"
+              class="is-row"
+              :class="{
+                'is-muted': order.docType === 'REVERSAL' || order.status === 'VOID',
+                'is-voided': order.status === 'VOID' || order.reversedById > 0,
+              }"
               :title="order.docType === 'REVERSAL' ? `冲销 ${order.sourceOrderNo} · ${order.reason}` : undefined"
               @click="openOrder(order)"
               @keydown.enter="openOrder(order)"
@@ -589,17 +610,30 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
                 <span v-else class="no-number">—</span>
               </td>
               <td class="tnum muted">{{ order.date }}</td>
-              <!-- 散客是一类客户不是人名：类型标签 + 开单时填的称呼，有地址再跟在后面 -->
-              <td class="ellipsis" :title="partyTitle(order)">
-                <template v-if="order.isWalkIn">
-                  <SalesWalkInTag compact />
-                  <span v-if="order.recipient" class="walkin-name">{{ order.recipient }}</span>
-                  <span v-else class="walkin-name no-number">未留称呼</span>
-                  <span v-if="order.address" class="addr">{{ order.address }}</span>
-                </template>
-                <template v-else>
-                  <span class="strong">{{ order.customerName || '—' }}</span><span v-if="order.address" class="addr">{{ order.address }}</span>
-                </template>
+              <!-- 送货地址为主视觉重点居左加粗，客户/散客弱化放右侧；无地址时客户兜底 -->
+              <td :title="partyTitle(order)">
+                <span class="party-cell">
+                  <template v-if="order.address">
+                    <span class="party-addr">{{ order.address }}</span>
+                    <span v-if="order.isWalkIn || order.customerName" class="party-who">
+                      <template v-if="order.isWalkIn">
+                        <SalesWalkInTag compact />
+                        <span class="party-who-name" :class="{ 'is-empty': !order.recipient }">{{ order.recipient || '未留称呼' }}</span>
+                      </template>
+                      <span v-else class="party-who-name">{{ order.customerName }}</span>
+                    </span>
+                  </template>
+                  <template v-else-if="order.isWalkIn">
+                    <SalesWalkInTag compact />
+                    <span class="party-addr" :class="{ 'no-number': !order.recipient }">{{ order.recipient || '未留称呼' }}</span>
+                    <span class="party-who is-empty">未填地址</span>
+                  </template>
+                  <template v-else-if="order.customerName">
+                    <span class="party-addr">{{ order.customerName }}</span>
+                    <span class="party-who is-empty">未填地址</span>
+                  </template>
+                  <span v-else class="no-number">—</span>
+                </span>
               </td>
               <td class="tnum ellipsis" :title="order.recipientPhone || undefined">{{ order.recipientPhone || '—' }}</td>
               <td class="ellipsis" :title="order.reason || undefined">{{ order.reason || '—' }}</td>
@@ -622,8 +656,8 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
                 <td class="num is-back">+{{ order.totalQty }}</td>
                 <td class="num strong"><SalesFeeIndicator :order="order" />−¥{{ formatMoney(order.totalCents / 100) }}</td>
               </template>
-              <td class="ellipsis"><SalesDebtBadge :order="order" /></td>
-              <td class="ellipsis"><SalesStatusDot :order="order" /></td>
+              <td class="ellipsis"><SalesDebtBadge :order="order" chip /></td>
+              <td class="ellipsis"><SalesStatusDot :order="order" chip /></td>
               <td class="muted ellipsis" :title="order.createdByName || undefined">{{ order.createdByName || '—' }}</td>
             </tr>
           </tbody>
@@ -675,9 +709,10 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 .sd-table.is-return { min-width: 1568px; }
 .sd-table tbody td { height: 40px; overflow: hidden; white-space: nowrap; }
 .sd-table tbody tr:last-child td { border-bottom: none; }
-.sd-table tbody tr.is-muted td,
-.sd-table tbody tr.is-muted .walkin-name { color: var(--fui-text-3); }
+.sd-table tbody tr.is-muted td { color: var(--fui-text-3); }
 .sd-table tbody tr.is-muted .strong { color: var(--fui-text-2); font-weight: 500; }
+.sd-table tbody tr.is-muted .party-addr { color: var(--fui-text-3); font-weight: 400; }
+.sd-table tbody tr.is-voided .party-addr { color: var(--fui-text-3); font-weight: 400; text-decoration: line-through; }
 /* 本页合计条：在滚动区和分页栏之间，flex-shrink: 0 让它始终贴在卡片底部 */
 .sd-sum {
   flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 16px;
@@ -706,7 +741,19 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 .sd-pending-link:hover { color: var(--fui-text-1); }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; }
 .is-back { color: var(--fui-success-fg); }
-.addr { margin-left: 6px; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
-.walkin-name { margin-left: 6px; color: var(--fui-text-1); }
+.party-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.party-addr {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: 500; color: var(--fui-text-1);
+}
+.party-addr.no-number { font-weight: 400; color: var(--fui-text-3); }
+.party-who {
+  flex: 0 0 auto; max-width: 38%; min-width: 0;
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: var(--fui-fs-sm); color: var(--fui-text-3);
+}
+.party-who-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.party-who.is-empty,
+.party-who-name.is-empty { color: var(--fui-text-disabled); }
 .no-number { color: var(--fui-text-3); font-weight: 400; }
 </style>

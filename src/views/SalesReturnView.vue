@@ -1603,7 +1603,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .reason:hover { background: var(--fui-neutral-hover); }
-.reason.is-on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 600; }
+.reason.is-on { border-color: var(--fui-brand); background: var(--fui-brand-subtle); color: var(--fui-brand); font-weight: 500; }
 
 .items-section { border-top: 1px solid var(--fui-stroke-subtle); }
 .items-section .sd-sec-head { border-bottom: none; }

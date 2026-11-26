@@ -617,9 +617,9 @@ onMounted(() => { void loadSalaryAccessStatus() })
   justify-content: center;
   height: 20px;
   padding: 0 8px;
-  border: 1px solid var(--fui-stroke-2);
+  border: none;
   border-radius: var(--fui-radius-full);
-  background: var(--fui-neutral-bg-1);
+  background: var(--fui-neutral-bg-3);
   color: var(--fui-text-3);
   font-size: var(--fui-fs-xs);
   font-weight: 500;
@@ -628,14 +628,12 @@ onMounted(() => { void loadSalaryAccessStatus() })
 }
 
 .salary-balance-pill.supplement {
-  border-color: var(--fui-success-stroke);
   background: var(--fui-success-bg);
   color: var(--fui-success-fg);
   font-weight: 600;
 }
 
 .salary-balance-pill.deduction {
-  border-color: var(--fui-danger-stroke);
   background: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
   font-weight: 600;
@@ -782,7 +780,7 @@ onMounted(() => { void loadSalaryAccessStatus() })
   gap: 4px;
   height: 20px;
   padding: 0 8px;
-  border: 1px solid var(--fui-warning-stroke);
+  border: none;
   border-radius: var(--fui-radius-full);
   background: var(--fui-warning-bg);
   color: var(--fui-warning-fg);

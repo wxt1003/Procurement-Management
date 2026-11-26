@@ -841,10 +841,10 @@ function onUpdateVisible(v: boolean) {
 .f-count-badge {
   font-size: var(--fui-fs-xs);
   padding: 2px 6px;
+  border: none;
   border-radius: 9999px;
   background: var(--fui-neutral-bg-4, #F0F0F0);
   color: var(--fui-text-3, #616161);
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
 }
 
 .f-action-link {

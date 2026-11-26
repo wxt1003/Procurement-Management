@@ -1294,10 +1294,10 @@ function onUpdateVisible(v: boolean) {
   font-size: var(--fui-fs-xs);
   padding: 0 6px;
   height: 18px;
+  border: none;
   border-radius: var(--fui-radius-sm, 2px);
   background: var(--fui-neutral-bg-4, #F0F0F0);
   color: var(--fui-text-2, #424242);
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;

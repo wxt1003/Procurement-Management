@@ -677,7 +677,7 @@ function locationTooltip(item: StockInboundItem) {
 .doc-items-table th {
   height: 34px;
   padding: 0 12px;
-  background: var(--fui-neutral-bg-2);
+  background: var(--fui-table-header-bg);
   border-bottom: 1px solid var(--fui-stroke-2);
   font-size: var(--fui-fs-xs);
   font-weight: 500;
@@ -731,12 +731,11 @@ function locationTooltip(item: StockInboundItem) {
   font-weight: 600;
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
-  border: 1px solid var(--fui-brand-border);
+  border: none;
 }
 .batch-badge.is-df {
   color: var(--fui-text-disabled);
   background: transparent;
-  border-color: transparent;
 }
 
 /* 凭单尾部合计 */

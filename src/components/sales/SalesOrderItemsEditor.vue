@@ -637,7 +637,7 @@ defineExpose({ focusCode })
 }
 .entry-adv:hover { background: var(--fui-neutral-hover); }
 .entry-opt-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.entry-opt-qty { font-weight: 600; }
+.entry-opt-qty { font-weight: 500; }
 .entry-pop-head .num, .entry-opt .num { text-align: right; white-space: nowrap; }
 
 /* 4 位数 + 小数够用：数量「1234.5」、单价「9999.00」 */

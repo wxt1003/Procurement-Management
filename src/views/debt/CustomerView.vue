@@ -1610,14 +1610,14 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
   font-weight: 500;
 }
 
-/* ── 状态胶囊（圆点 + 语义细框，区分逾期与严重） ── */
+/* ── 状态胶囊（圆点 + 柔和底色，严重逾期用加深底色与圆点外环拉开梯度） ── */
 .erp-indicator {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 22px;
   padding: 0 8px;
-  border: 1px solid transparent;
+  border: none;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-sm);
   font-weight: 500;
@@ -1634,25 +1634,21 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .ind-gray {
   background: var(--fui-neutral-bg-3);
-  border-color: var(--fui-stroke-2);
   color: var(--fui-text-2);
 }
 
 .ind-orange {
   background: var(--fui-warning-bg);
-  border-color: var(--fui-warning-stroke);
   color: var(--fui-warning-fg);
 }
 
 .ind-red {
   background: var(--fui-danger-bg);
-  border-color: transparent;
   color: var(--fui-danger-fg);
 }
 
 .ind-severe {
-  background: var(--fui-danger-bg);
-  border-color: var(--fui-danger-stroke);
+  background: color-mix(in srgb, var(--fui-danger-fg) 14%, var(--fui-danger-bg));
   color: var(--fui-danger-fg);
   font-weight: 600;
 }
@@ -1663,13 +1659,11 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
 
 .ind-green {
   background: var(--fui-success-bg);
-  border-color: var(--fui-success-stroke);
   color: var(--fui-success-fg);
 }
 
 .ind-blue {
   background: var(--fui-brand-subtle);
-  border-color: var(--fui-brand-border);
   color: var(--fui-brand);
 }
 

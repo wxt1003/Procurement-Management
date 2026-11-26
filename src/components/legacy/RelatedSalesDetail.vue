@@ -227,13 +227,19 @@ const statusMeta = computed(() => {
   overflow-wrap: anywhere;
 }
 
-/* 极简语义标识：不铺底色块，用细圆点 + 细描边表达 */
+/* 单据类型 & 状态 chip：柔和淡底无边框胶囊，与老系统单据详情（.lg-type / .lg-red）统一 */
 .rsd-doc-type {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3);
   font-size: var(--fui-fs-xs);
   font-weight: 500;
+  line-height: 1;
   color: var(--fui-text-2);
   white-space: nowrap;
 }
@@ -243,25 +249,28 @@ const statusMeta = computed(() => {
   height: 6px;
   border-radius: 50%;
   background: currentColor;
+  opacity: 0.85;
+  flex-shrink: 0;
 }
-.rsd-doc-type.is-out { color: var(--fui-info-fg); }
-.rsd-doc-type.is-ret { color: var(--fui-warning-fg); }
+.rsd-doc-type.is-out { background: var(--fui-info-bg); color: var(--fui-info-fg); }
+.rsd-doc-type.is-ret { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
 
 .rsd-status {
   display: inline-flex;
   align-items: center;
   height: 20px;
-  padding: 0 6px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-sm);
-  background: transparent;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3);
   font-size: var(--fui-fs-xs);
   font-weight: 500;
+  line-height: 1;
   color: var(--fui-text-3);
   white-space: nowrap;
 }
-.rsd-status.is-success { border-color: var(--fui-success-stroke); color: var(--fui-success-fg); }
-.rsd-status.is-danger { border-color: var(--fui-danger-stroke); color: var(--fui-danger-fg); }
+.rsd-status.is-success { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.rsd-status.is-danger { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 
 /* ── 单据抬头信息（ERPNext 网格 + 上下细分割线） ── */
 .rsd-info {

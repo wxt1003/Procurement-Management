@@ -146,9 +146,10 @@ const amountText = computed(() => `¥${Math.abs(props.item?.amount ?? 0).toLocal
 
 .lrv-archived {
   margin-left: 6px;
-  padding: 0 6px;
-  border: 1px solid var(--fui-stroke-2);
+  padding: 2px 6px;
+  border: none;
   border-radius: var(--fui-radius-sm);
+  background: var(--fui-neutral-bg-3);
   font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
 }

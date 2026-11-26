@@ -25,7 +25,7 @@ defineProps<{ compact?: boolean }>()
   gap: 4px;
   height: 20px;
   padding: 0 8px;
-  border: 1px solid var(--fui-stroke-2);
+  border: none;
   border-radius: var(--fui-radius-full);
   background: var(--fui-neutral-bg-3);
   color: var(--fui-text-2);

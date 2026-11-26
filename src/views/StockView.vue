@@ -1269,6 +1269,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 /* 已出完（结存 0）：整行灰显，色号徽标淡化；结存数仍是品牌色链接——它就是回查流水的入口 */
 .sk-table tbody tr.is-soldout td { color: var(--fui-text-3); }
 .sk-table tbody tr.is-soldout .batch { opacity: .6; }
+.sk-balance-table .batch { border: none; }
 .sk-color-count { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .sk-soldout-more { margin-left: 4px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); cursor: default; }
 /* 已禁用：这批不会再到货。灰底小标签，跟在色号徽标后面 */

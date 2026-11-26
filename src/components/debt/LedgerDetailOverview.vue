@@ -250,7 +250,8 @@ function handleArchive() {
   align-items: center;
   gap: 4px;
   align-self: center;
-  padding: 4px 6px;
+  padding: 4px 8px;
+  border: none;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs);
   font-weight: 500;
@@ -258,8 +259,8 @@ function handleArchive() {
   white-space: nowrap;
 }
 .profile-status-pill i { font-size: var(--fui-fs-sm); }
-.profile-status-pill.active { background: var(--fui-success-bg); color: var(--fui-success-fg); border: 1px solid var(--fui-success-stroke); }
-.profile-status-pill.archived { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); border: 1px solid var(--fui-stroke-2); }
+.profile-status-pill.active { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.profile-status-pill.archived { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
 
 .profile-info-list {
   display: grid;

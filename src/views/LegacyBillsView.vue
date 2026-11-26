@@ -492,10 +492,10 @@ const descText = computed(() => {
   font-size: var(--fui-fs-xs);
   padding: 0 8px;
   line-height: 18px;
+  border: none;
   border-radius: var(--fui-radius-full);
-  background: transparent;
+  background: var(--fui-neutral-bg-3);
   color: var(--fui-text-3);
-  border: 1px solid var(--fui-stroke-2);
 }
 .sk-actions :deep(.p-button) { gap: 6px; }
 /* 「单据」页签的内容：过滤栏 + 列表，高度撑满（同库存管理的 .sk-pane） */
@@ -524,14 +524,14 @@ const descText = computed(() => {
 .has-detail .c-wide, .has-detail .c-side { display: none; }
 .lgv-table .c-date { width: 104px; }
 .lgv-table .c-code { width: 180px; }
-.lgv-table .c-type { width: 116px; }
+.lgv-table .c-type { width: 136px; }
 .lgv-table .c-who { width: 140px; }
 .lgv-table .c-phone { width: 140px; }
 .lgv-table .c-qty { width: 80px; }
 .lgv-table .c-amount { width: 112px; }
 .has-detail .lgv-table .c-date { width: 92px; }
 .has-detail .lgv-table .c-code { width: 152px; }
-.has-detail .lgv-table .c-type { width: 96px; }
+.has-detail .lgv-table .c-type { width: 120px; }
 .has-detail .lgv-table .c-who { width: auto; min-width: 96px; }
 .has-detail .lgv-table .c-amount { width: 96px; }
 
@@ -697,6 +697,7 @@ const descText = computed(() => {
 .lgw-date { color: var(--fui-text-3); white-space: nowrap; }
 .lgw-code { font-weight: 500; color: var(--fui-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lgw-sub { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 2px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
+.lgw-sub .lg-red { margin-left: 0; }
 .lgw-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 联系人、电话、地址、备注各占一行，前面用图标标明是哪项 */
 .lgw-line { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }

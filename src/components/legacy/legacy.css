@@ -3,13 +3,19 @@
  * 原型：specs/002-inventory/prototypes/legacy-bills.html
  */
 
-/* 单据类型：极简圆点 + 文字，不铺大面积底色 */
+/* 单据类型：柔和无边框胶囊（圆点 + 淡底色，与全站状态 chip 统一） */
 .lg-type {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3);
   font-size: var(--fui-fs-xs);
   font-weight: 500;
+  line-height: 1;
   color: var(--fui-text-2);
   white-space: nowrap;
 }
@@ -19,42 +25,44 @@
   height: 6px;
   border-radius: 50%;
   background: currentColor;
+  opacity: 0.85;
   flex-shrink: 0;
 }
-.lg-type.is-out { color: var(--fui-info-fg); }
-.lg-type.is-ret { color: var(--fui-warning-fg); }
-.lg-type.is-in { color: var(--fui-success-fg); }
-.lg-type.is-other { color: var(--fui-text-2); }
+.lg-type.is-out { background: var(--fui-info-bg); color: var(--fui-info-fg); }
+.lg-type.is-ret { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.lg-type.is-in { background: var(--fui-success-bg); color: var(--fui-success-fg); }
+.lg-type.is-other { background: var(--fui-neutral-bg-3); color: var(--fui-text-2); }
 .lg-type.is-other::before { background: var(--fui-text-3); }
 
 .lg-red {
   display: inline-flex;
   align-items: center;
-  height: 18px;
-  padding: 0 6px;
+  height: 20px;
+  padding: 0 8px;
   margin-left: 4px;
-  border-radius: var(--fui-radius-sm);
-  border: 1px solid var(--fui-danger-stroke);
-  background: transparent;
+  border: none;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
   font-size: var(--fui-fs-xs);
   font-weight: 500;
-  line-height: 16px;
+  line-height: 1;
   white-space: nowrap;
 }
 
-/* 命中了哪一项匹配（电话 / 地址 / 客户） */
+/* 命中了哪一项匹配（电话 / 地址 / 客户）；位于 .is-mine 浅蓝行上，用深一档浅蓝保持层次 */
 .lg-hit {
   display: inline-flex;
   align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: var(--fui-radius-sm);
-  border: 1px solid var(--fui-brand-border);
-  background: transparent;
+  height: 20px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-brand-subtle-hover);
   color: var(--fui-brand);
   font-size: var(--fui-fs-xs);
-  line-height: 16px;
+  font-weight: 500;
+  line-height: 1;
   white-space: nowrap;
 }
 

@@ -744,6 +744,7 @@ onMounted(load)
 .type-pill {
   flex: 0 0 auto;
   padding: 2px 8px;
+  border: none;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
@@ -753,19 +754,16 @@ onMounted(load)
 .type-pill.type-company {
   color: var(--fui-info-fg);
   background-color: var(--fui-info-bg);
-  border: 1px solid var(--fui-info-stroke);
 }
 
 .type-pill.type-individual {
   color: var(--fui-success-fg);
   background-color: var(--fui-success-bg);
-  border: 1px solid var(--fui-success-stroke);
 }
 
 .type-pill.type-retail {
   color: var(--fui-warning-fg);
   background-color: var(--fui-warning-bg);
-  border: 1px solid var(--fui-warning-stroke);
 }
 
 .customer-status {
@@ -1211,6 +1209,7 @@ onMounted(load)
   gap: 4px;
   height: 22px;
   padding: 0 8px;
+  border: none;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
@@ -1228,13 +1227,11 @@ onMounted(load)
 .fui-status-pill--success {
   background-color: var(--fui-success-bg);
   color: var(--fui-success-fg);
-  border: 1px solid var(--fui-success-stroke);
 }
 
 .fui-status-pill--neutral {
   background-color: var(--fui-neutral-bg-4);
   color: var(--fui-text-3);
-  border: 1px solid var(--fui-stroke-2);
 }
 
 .transaction-cell {

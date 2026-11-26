@@ -171,15 +171,15 @@ function confirm() {
 .pk-pill {
   height: 22px;
   padding: 0 8px;
-  border: 1px solid var(--fui-stroke-2);
+  border: none;
   border-radius: var(--fui-radius-full);
-  background: transparent;
+  background: var(--fui-neutral-bg-3);
   color: var(--fui-text-2);
   font: inherit;
   font-size: var(--fui-fs-xs);
   cursor: pointer;
 }
-.pk-pill:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
+.pk-pill:hover { background: var(--fui-brand-subtle); color: var(--fui-brand); }
 .pk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pk-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 .pk-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

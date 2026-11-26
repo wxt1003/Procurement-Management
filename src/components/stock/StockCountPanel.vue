@@ -310,6 +310,7 @@ useDataSyncRefresh(['stock'], async () => { await reload({ silent: true }) })
 .sc-table tbody tr.is-muted .strong,
 .sc-table tbody tr.is-muted .is-in { color: var(--fui-text-3); font-weight: 400; }
 .sc-table tbody tr.is-muted .sk-link { color: var(--fui-text-2); font-weight: 500; }
+.sc-table .pill { border: none; }
 .sc-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-remark { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-row-actions { display: flex; align-items: center; gap: 2px; }

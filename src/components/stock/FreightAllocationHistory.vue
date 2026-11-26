@@ -421,12 +421,13 @@ const basisText = (item: FreightAllocationSummary) => item.pool > 0 ? `按${FREI
 .fh-item.on .fh-item-note { border-color: var(--fui-brand-border); background: var(--fui-neutral-bg-1); }
 
 .fh-chip {
-  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: 1px solid; border-radius: var(--fui-radius-full);
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: none; border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs); font-weight: 600; white-space: nowrap;
 }
-.fh-chip.pending { background: var(--fui-warning-bg); border-color: var(--fui-warning-stroke); color: var(--fui-warning-fg); }
-.fh-chip.partial { background: var(--fui-brand-subtle); border-color: var(--fui-brand-border); color: var(--fui-brand); }
-.fh-chip.done { background: var(--fui-success-bg); border-color: var(--fui-success-stroke); color: var(--fui-success-fg); }
+.fh-chip.pending { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.fh-chip.partial { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.fh-item.on .fh-chip.partial { background: var(--fui-brand-subtle-hover); }
+.fh-chip.done { background: var(--fui-success-bg); color: var(--fui-success-fg); }
 .fh-empty { padding: 48px 16px; text-align: center; color: var(--fui-text-3); font-size: var(--fui-fs-sm); }
 .fh-empty-main { margin: auto; }
 

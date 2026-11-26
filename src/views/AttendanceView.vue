@@ -859,7 +859,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid transparent;
+  border: none;
   flex: none;
 }
 
@@ -873,31 +873,26 @@ onBeforeUnmount(() => {
 
 .legend-swatch.full {
   background: var(--fui-success-bg);
-  border-color: var(--fui-success-stroke);
   color: var(--fui-success-fg);
 }
 
 .legend-swatch.half {
   background: var(--fui-warning-bg);
-  border-color: var(--fui-warning-stroke);
   color: var(--fui-warning-fg);
 }
 
 .legend-swatch.rest {
   background: var(--fui-neutral-bg-3);
-  border-color: var(--fui-stroke-2);
   color: var(--fui-text-3);
 }
 
 .legend-swatch.payday {
-  background: color-mix(in srgb, var(--fui-chart-2) 12%, transparent);
-  border-color: color-mix(in srgb, var(--fui-chart-2) 40%, transparent);
+  background: color-mix(in srgb, var(--fui-chart-2) 14%, transparent);
   color: var(--fui-chart-2);
 }
 
 .legend-swatch.today {
   background: var(--fui-brand);
-  border-color: var(--fui-brand);
   color: var(--fui-on-brand);
 }
 
@@ -1043,7 +1038,7 @@ onBeforeUnmount(() => {
   align-items: center;
   width: 20px;
   height: 20px;
-  border: 1px solid transparent;
+  border: none;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
@@ -1070,8 +1065,7 @@ onBeforeUnmount(() => {
 }
 
 .day-head.payday .day-num {
-  background: color-mix(in srgb, var(--fui-chart-2) 12%, transparent);
-  border-color: color-mix(in srgb, var(--fui-chart-2) 40%, transparent);
+  background: color-mix(in srgb, var(--fui-chart-2) 14%, transparent);
   color: var(--fui-chart-2);
 }
 
@@ -1087,7 +1081,6 @@ onBeforeUnmount(() => {
 
 .day-head.today .day-num {
   background: var(--fui-brand);
-  border-color: var(--fui-brand);
   color: var(--fui-on-brand);
 }
 
@@ -1119,13 +1112,13 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   margin: 0 auto;
-  border: 1px solid transparent;
+  border: none;
   border-radius: var(--fui-radius-md);
   padding: 0;
   cursor: pointer;
   line-height: 1;
   vertical-align: middle;
-  transition: transform 0.1s ease, border-color 0.12s ease, background-color 0.12s ease;
+  transition: transform 0.1s ease, background-color 0.12s ease;
 }
 
 .status-cell:hover:not(:disabled) {
@@ -1143,7 +1136,6 @@ onBeforeUnmount(() => {
 
 .status-cell.future {
   background: transparent;
-  border-color: transparent;
   cursor: default;
 }
 
@@ -1157,32 +1149,33 @@ onBeforeUnmount(() => {
 
 .status-cell.full {
   background: var(--fui-success-bg);
-  border-color: var(--fui-success-stroke);
   color: var(--fui-success-fg);
 }
 
 .status-cell.full:hover:not(:disabled) {
-  border-color: var(--fui-success-fg);
+  background: color-mix(in srgb, var(--fui-success-fg) 14%, var(--fui-success-bg));
 }
 
 .status-cell.half {
   background: var(--fui-warning-bg);
-  border-color: var(--fui-warning-stroke);
   color: var(--fui-warning-fg);
 }
 
 .status-cell.half:hover:not(:disabled) {
-  border-color: var(--fui-warning-fg);
+  background: color-mix(in srgb, var(--fui-warning-fg) 16%, var(--fui-warning-bg));
 }
 
 .status-cell.rest {
   background: var(--fui-neutral-bg-3);
-  border-color: var(--fui-stroke-2);
   color: var(--fui-text-3);
 }
 
+.day-cell.weekend .status-cell.rest {
+  background: var(--fui-neutral-bg-4);
+}
+
 .status-cell.rest:hover:not(:disabled) {
-  border-color: var(--fui-text-3);
+  background: var(--fui-neutral-bg-4);
 }
 
 /* 月度汇总三列：左侧加强分隔线，区分日历区与汇总区 */

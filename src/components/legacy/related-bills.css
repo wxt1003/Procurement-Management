@@ -440,25 +440,25 @@
   color: var(--fui-text-3);
 }
 
-/* 极简状态标记：去掉大面积色块，用细线描边或小圆点表达语义 */
+/* 状态 / 来源 / 命中原因 chip：柔和淡底无边框胶囊 */
 .source,
-.status,
-.hit {
+.status {
   display: inline-flex;
   align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border: 1px solid var(--fui-stroke-2);
-  border-radius: var(--fui-radius-sm);
-  background: transparent;
+  height: 20px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3);
   font-size: var(--fui-fs-xs);
-  line-height: 16px;
+  font-weight: 500;
+  line-height: 1;
   white-space: nowrap;
 }
-.source.current { border-color: var(--fui-brand-border); color: var(--fui-brand); font-weight: 500; }
-.source.legacy { border-color: var(--fui-stroke-2); color: var(--fui-text-3); }
+.source.current { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.source.legacy { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
 .status { color: var(--fui-text-3); }
-.status.is-danger { border-color: var(--fui-danger-stroke); color: var(--fui-danger-fg); }
+.status.is-danger { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 
 .type {
   display: inline-flex;
@@ -497,8 +497,17 @@
 .rb-card-phone { color: var(--fui-text-2); }
 .rb-card-hits { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .hit {
-  border-color: var(--fui-stroke-subtle);
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3);
+  font-size: var(--fui-fs-xs);
+  line-height: 1;
   color: var(--fui-text-3);
+  white-space: nowrap;
 }
 
 .rb-card-addr,

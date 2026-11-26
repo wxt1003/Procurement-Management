@@ -1235,13 +1235,13 @@ function onKeydown(event: KeyboardEvent) {
 .badges { display: inline-flex; gap: 6px; flex-shrink: 0; }
 .tag {
   display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
-  border-radius: var(--fui-radius-sm); border: 1px solid transparent;
+  border-radius: var(--fui-radius-sm); border: none;
   font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
 }
-.tag--warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
-.tag--brand { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
+.tag--warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.tag--brand { background: var(--fui-brand-subtle); color: var(--fui-brand); }
 /* 退货卡片：红色，和进货卡片一眼分开 */
-.tag--return { flex: none; background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
+.tag--return { flex: none; background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 .why { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-sm); font-weight: 500; color: var(--fui-danger-fg); white-space: nowrap; }
 /* 固定宽度：文字恒为「审核入库」，数量放在按钮左边的 .approve-sum，所以每张卡片的按钮一样宽 */
 .approve-btn { width: 96px; height: 28px; gap: 6px; justify-content: center; white-space: nowrap; flex-shrink: 0; }
@@ -1313,17 +1313,18 @@ function onKeydown(event: KeyboardEvent) {
 .cell-chk { height: 28px; display: flex; align-items: center; }
 .chk { width: 16px; height: 16px; margin: 0; accent-color: var(--fui-brand); cursor: pointer; }
 .code-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-/* 追踪开单开关：开着 = 品牌色浅底；关着只在悬停这一行 / 键盘聚焦时露出虚线框 */
+/* 追踪开单开关：开着 = 品牌色浅底；关着只在悬停这一行 / 键盘聚焦时露出浅灰胶囊 */
 .trk {
   flex: none; height: 20px; padding: 0 6px;
-  border: 1px dashed var(--fui-stroke-1); border-radius: var(--fui-radius-full);
-  background: transparent; color: var(--fui-text-3);
-  font: inherit; font-size: var(--fui-fs-xs); font-weight: 500; line-height: 18px; cursor: pointer;
+  display: inline-flex; align-items: center;
+  border: none; border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3); color: var(--fui-text-3);
+  font: inherit; font-size: var(--fui-fs-xs); font-weight: 500; line-height: 1; cursor: pointer;
   opacity: 0;
 }
 .line:hover .trk, .trk:focus-visible { opacity: 1; }
-.trk:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
-.trk.on { opacity: 1; border-style: solid; border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.trk:hover { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.trk.on { opacity: 1; background: var(--fui-brand-subtle); color: var(--fui-brand); }
 .receipt-track { color: var(--fui-brand); }
 .code {
   height: 28px; line-height: 28px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -1417,12 +1418,12 @@ function onKeydown(event: KeyboardEvent) {
 .reason-label { font-weight: 600; color: var(--fui-warning-fg); }
 .chip {
   height: 22px; padding: 0 10px; border-radius: var(--fui-radius-full);
-  border: 1px solid var(--fui-stroke-2); background: var(--fui-neutral-bg-1);
+  border: none; background: var(--fui-neutral-bg-1);
   font-family: inherit; font-size: var(--fui-fs-sm); color: var(--fui-text-1); cursor: pointer;
-  transition: all .1s ease;
+  transition: background-color .1s ease, color .1s ease;
 }
-.chip:hover { border-color: var(--fui-brand); color: var(--fui-brand); }
-.chip.on { background: var(--fui-brand); border-color: var(--fui-brand); color: var(--fui-on-brand); font-weight: 600; }
+.chip:hover { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.chip.on { background: var(--fui-brand); color: var(--fui-on-brand); font-weight: 600; }
 .reason-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 
 /* ── 分放通栏：位置、节奏同差异原因的黄条，颜色用中性色（这是正常操作，不是警告） ── */

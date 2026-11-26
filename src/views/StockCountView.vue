@@ -1026,6 +1026,9 @@ watch(() => route.params.id, (id) => {
 /* 供货商名可能很长，截断后悬停看全称 */
 .sc-supplier { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-doc-inner { display: flex; align-items: center; gap: 16px; }
+.sk-title .pill { border: none; }
+.sk-card-title .sk-tag { border: none; }
+.sk-table .batch { border: none; }
 .sk-dirty { font-size: var(--fui-fs-sm); color: var(--fui-warning-fg); font-weight: 500; }
 
 .sk-sec {
@@ -1037,7 +1040,7 @@ watch(() => route.params.id, (id) => {
 }
 .sk-sec-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  padding: 8px 16px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
+  padding: 8px 16px; background: var(--fui-card-head-bg); border-bottom: 1px solid var(--fui-stroke-2);
 }
 .sk-sec-body { padding: 16px; }
 .sk-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

@@ -738,8 +738,8 @@ onMounted(() => { void refreshAll() })
   font-size: var(--fui-fs-xs);
   font-weight: 600;
   white-space: nowrap;
+  border: none;
   border-radius: var(--fui-radius-circular);
-  border: 1px solid transparent;
   line-height: 1;
 }
 
@@ -747,35 +747,30 @@ onMounted(() => { void refreshAll() })
 .action-tag.tone-blue {
   background: var(--fui-info-bg);
   color: var(--fui-info-fg);
-  border-color: var(--fui-info-stroke);
 }
 
 .module-tag.tone-green,
 .action-tag.tone-green {
   background: var(--fui-success-bg);
   color: var(--fui-success-fg);
-  border-color: var(--fui-success-stroke);
 }
 
 .module-tag.tone-amber,
 .action-tag.tone-amber {
   background: var(--fui-warning-bg);
   color: var(--fui-warning-fg);
-  border-color: var(--fui-warning-stroke);
 }
 
 .module-tag.tone-red,
 .action-tag.tone-red {
   background: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
-  border-color: var(--fui-danger-stroke);
 }
 
 .module-tag.tone-gray,
 .action-tag.tone-gray {
   background: var(--fui-neutral-bg-4);
   color: var(--fui-text-3);
-  border-color: var(--fui-stroke-1);
 }
 
 .detail-html {

@@ -440,9 +440,9 @@ function goBack() {
               <td class="tnum nowrap">{{ state.dateFrom }} 前</td>
               <td><span class="pill pill--draft pill--plain">期初</span></td>
               <td>—</td>
-              <td>
-                {{ titleCode }}<template v-if="state.colorCode"> · {{ colorLabel(state.colorCode) }}</template>
-                <template v-if="state.location"> · {{ locationLabel(filterLocation) }}</template>
+              <td class="nowrap">
+                {{ titleCode }}<template v-if="state.colorCode"> · <span class="batch" :class="{ 'batch--df': state.colorCode === 'DF' }">{{ colorLabel(state.colorCode) }}</span></template>
+                <template v-if="state.location"> · <span class="loc-chip" :class="{ 'loc-chip--empty': !filterLocation }">{{ locationLabel(filterLocation) }}</span></template>
               </td>
               <td>{{ titleWarehouse || '—' }}</td>
               <td class="num">—</td>
@@ -475,7 +475,7 @@ function goBack() {
               <td class="nowrap">
                 {{ row.code }} ·
                 <span class="batch" :class="{ 'batch--df': row.colorCode === 'DF' }">{{ colorLabel(row.colorCode) }}</span>
-                · <span :class="{ muted: !row.location }">{{ locationLabel(row.location) }}</span>
+                · <span class="loc-chip" :class="{ 'loc-chip--empty': !row.location }">{{ locationLabel(row.location) }}</span>
               </td>
               <td class="muted">{{ row.warehouseName }}</td>
               <td class="num" :class="row.qty > 0 ? 'is-in strong' : 'muted'">{{ row.qty > 0 ? signed(row.qty) : '—' }}</td>
@@ -550,5 +550,15 @@ function goBack() {
 .sk-summary .muted { color: var(--fui-text-3); }
 .sk-ok, .sk-drift { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
 .sk-ok { color: var(--fui-success-fg); }
+.sk-table .pill,
+.sk-table .batch,
+.sk-scope .batch { border: none; }
+.loc-chip {
+  display: inline-flex; align-items: center; white-space: nowrap;
+  height: 19px; padding: 0 6px; border: none; border-radius: var(--fui-radius-md);
+  background-color: var(--fui-neutral-bg-3); color: var(--fui-text-2);
+  font-size: var(--fui-fs-xs); font-weight: 500;
+}
+.loc-chip--empty { color: var(--fui-text-3); font-weight: 400; }
 .sk-remark { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

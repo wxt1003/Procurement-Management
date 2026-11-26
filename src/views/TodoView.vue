@@ -922,30 +922,27 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   height: 20px;
-  padding: 0 6px;
+  padding: 0 8px;
+  border: none;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
-  border: 1px solid transparent;
-  line-height: 18px;
+  line-height: 1;
 }
 
-.priority-high {
-  background: var(--fui-danger-bg);
+.priority-pill.priority-high {
+  background: color-mix(in srgb, var(--fui-danger-fg) 10%, transparent);
   color: var(--fui-danger-fg);
-  border-color: var(--fui-danger-stroke);
 }
 
-.priority-medium {
-  background: var(--fui-warning-bg);
+.priority-pill.priority-medium {
+  background: color-mix(in srgb, var(--fui-warning-fg) 13%, transparent);
   color: var(--fui-warning-fg);
-  border-color: var(--fui-warning-stroke);
 }
 
-.priority-low {
-  background: var(--fui-success-bg);
+.priority-pill.priority-low {
+  background: color-mix(in srgb, var(--fui-success-fg) 10%, transparent);
   color: var(--fui-success-fg);
-  border-color: var(--fui-success-stroke);
 }
 
 .task-card h3 {

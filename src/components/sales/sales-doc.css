@@ -311,7 +311,7 @@
 
 .tnum { font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
 .muted { color: var(--fui-text-3); }
-.strong { font-weight: 600; color: var(--fui-text-1); }
+.strong { font-weight: 500; color: var(--fui-text-1); }
 .is-back { color: var(--fui-success-fg); }
 .is-err-text { color: var(--fui-danger-fg); }
 .is-warn-text { color: var(--fui-warning-fg); }
@@ -328,7 +328,7 @@
   color: var(--fui-brand);
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-xs);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 17px;
   vertical-align: middle;
   overflow: hidden;
@@ -347,7 +347,7 @@
   color: var(--fui-text-2);
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-xs);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 17px;
   vertical-align: middle;
   overflow: hidden;
@@ -514,7 +514,7 @@
   border: 1px solid transparent;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-sm);
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 .sd-pay-chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }

@@ -114,6 +114,16 @@ function reasonTitle(order: StockInboundOrder) {
 function approvedTitle(order: StockInboundOrder) {
   return [order.approvedByName, approvedTime(order)].filter(Boolean).join(' ') || undefined
 }
+function supplierAvatarIndex(id: number | undefined | null, name?: string | null) {
+  if (id && id > 0) return (id - 1) % 5
+  const text = (name || '').trim()
+  let hash = 0
+  for (const ch of text) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return hash % 5
+}
+function supplierInitial(name?: string | null) {
+  return (name || '供').trim().slice(0, 1) || '供'
+}
 
 onMounted(async () => {
   await ensureCurrentWarehouse()
@@ -181,12 +191,14 @@ defineExpose({ reload })
             >
               <td class="tnum muted nowrap">{{ order.date }}</td>
               <td :title="order.supplierName || undefined">
-                <span class="supplier-cell">
-                  <span v-if="order.supplierType" class="supplier-kind">
-                    {{ supplierTypeLabel(order.supplierType) }}
+                <span v-if="order.supplierName" class="supplier-cell">
+                  <span class="supplier-ava" :class="`supplier-ava--${supplierAvatarIndex(order.supplierId, order.supplierName)}`">
+                    {{ supplierInitial(order.supplierName) }}
                   </span>
-                  <span class="supplier-name">{{ order.supplierName || '—' }}</span>
+                  <span class="supplier-name">{{ order.supplierName }}</span>
+                  <span v-if="order.supplierType" class="supplier-kind">{{ supplierTypeLabel(order.supplierType) }}</span>
                 </span>
+                <span v-else class="muted">—</span>
               </td>
               <td class="strong tnum">
                 <span class="order-cell">
@@ -284,16 +296,41 @@ defineExpose({ reload })
 .order-no:hover { text-decoration: underline; }
 .src-po { font-size: var(--fui-fs-sm); font-weight: 500; }
 
-/* 供应商：统一中性灰类型胶囊 + 名称（与进货管理页一致） */
-.supplier-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.supplier-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.supplier-kind {
-  display: inline-flex; align-items: center; justify-content: center; flex: none;
-  height: 20px; padding: 0 6px; box-sizing: border-box;
-  border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-full);
-  background: var(--fui-neutral-bg-3); color: var(--fui-text-2);
-  font-size: var(--fui-fs-xs); font-weight: 600; line-height: 1; white-space: nowrap;
+/* 供货商：彩色首字头像 + 名称 + 柔和类型文字（与进货管理页一致） */
+.supplier-cell {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-width: 0; max-width: 100%; vertical-align: middle;
 }
+.supplier-ava {
+  width: 22px; height: 22px; border-radius: var(--fui-radius-md); flex-shrink: 0;
+  font-size: var(--fui-fs-xs); font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.supplier-ava--0 {
+  background-color: color-mix(in srgb, var(--fui-chart-1) 14%, var(--fui-neutral-bg-1));
+  color: var(--fui-chart-1);
+}
+.supplier-ava--1 {
+  background-color: color-mix(in srgb, var(--fui-chart-3) 14%, var(--fui-neutral-bg-1));
+  color: var(--fui-chart-3);
+}
+.supplier-ava--2 {
+  background-color: color-mix(in srgb, var(--fui-chart-2) 14%, var(--fui-neutral-bg-1));
+  color: var(--fui-chart-2);
+}
+.supplier-ava--3 {
+  background-color: color-mix(in srgb, var(--fui-chart-7) 14%, var(--fui-neutral-bg-1));
+  color: var(--fui-chart-7);
+}
+.supplier-ava--4 {
+  background-color: color-mix(in srgb, var(--fui-chart-5) 14%, var(--fui-neutral-bg-1));
+  color: var(--fui-chart-5);
+}
+.supplier-name {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--fui-text-1); font-weight: 500;
+}
+.supplier-kind { flex-shrink: 0; font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 
 .src-no { font-size: var(--fui-fs-sm); color: var(--fui-text-2); }
 .src-reason {
@@ -303,14 +340,14 @@ defineExpose({ reload })
   font-size: var(--fui-fs-xs); white-space: nowrap;
 }
 
-/* 沿用 stock-page.css 的 .pill（20px 高、--fui-radius-full），这里只配间距与单据语义色 */
+/* 沿用 stock-page.css 的 .pill（20px 高、--fui-radius-full），去掉外边框，只配间距与单据语义色 */
 .pill--type,
-.pill--reject { flex: none; padding: 0 6px; }
-.pill--reject { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
+.pill--reject { flex: none; padding: 0 6px; border: none; }
+.pill--reject { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 /* 类型标签放在单号前面：入库蓝、退货橙、红冲红 */
-.pill--in { background: var(--fui-brand-subtle); color: var(--fui-brand); border-color: var(--fui-brand-border); }
-.pill--return { background: var(--fui-warning-bg); color: var(--fui-warning-fg); border-color: var(--fui-warning-stroke); }
-.pill--reversal { background: var(--fui-danger-bg); color: var(--fui-danger-fg); border-color: var(--fui-danger-stroke); }
+.pill--in { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.pill--return { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.pill--reversal { background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 
 .spin { animation: ledger-spin 1s linear infinite; }
 @keyframes ledger-spin { to { transform: rotate(360deg); } }

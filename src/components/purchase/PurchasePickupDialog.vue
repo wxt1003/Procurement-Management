@@ -243,7 +243,7 @@ function confirm() {
   padding: 0 6px;
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--fui-brand-border);
+  border: none;
   border-radius: var(--fui-radius-sm);
   background: var(--fui-brand-subtle);
   color: var(--fui-brand);
@@ -251,7 +251,8 @@ function confirm() {
   font-size: var(--fui-fs-xs);
   font-weight: 600;
 }
-.pd-batch.is-df { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
+.pd-line.on .pd-batch:not(.is-df) { background: var(--fui-brand-subtle-hover); }
+.pd-batch.is-df { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
 .pd-rem { text-align: right; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .pd-rem b { display: block; font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1); }
 .pd-q { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }

@@ -820,6 +820,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
 
 .pr-table .batch {
   max-width: 100%;
+  border: none;
   overflow: hidden;
   text-overflow: ellipsis;
 }

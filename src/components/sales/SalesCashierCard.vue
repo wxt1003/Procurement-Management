@@ -194,7 +194,7 @@ function markUnpaid() {
 }
 .sc-seg button:hover:not(.on):not(:disabled) { color: var(--fui-text-1); }
 .sc-seg button:focus-visible { outline: 2px solid var(--fui-stroke-focus-1); outline-offset: -2px; }
-.sc-seg button.on { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-weight: 600; }
+.sc-seg button.on { border-color: var(--fui-stroke-2); background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font-weight: 500; }
 .sc-seg button.on.k-unpaid :deep(svg) { color: var(--fui-warning-fg); }
 .sc-seg button.on.k-paid :deep(svg) { color: var(--fui-success-fg); }
 .sc-seg button:disabled { color: var(--fui-text-disabled); cursor: not-allowed; }
@@ -211,7 +211,7 @@ function markUnpaid() {
 .is-paid .sc-note { background: var(--fui-success-bg); }
 .is-idle .sc-note { background: var(--fui-neutral-bg-2); color: var(--fui-text-3); }
 .sc-note.is-warn { background: var(--fui-warning-bg); }
-.sc-note :deep(b) { font-weight: 600; }
+.sc-note :deep(b) { font-weight: 500; }
 
 /* 已付款：逐笔小票 */
 .sc-paid { display: flex; flex-direction: column; gap: 4px; }

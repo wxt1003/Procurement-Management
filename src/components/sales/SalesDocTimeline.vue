@@ -210,7 +210,7 @@ const rows = computed(() => shown.value.map((event, index) => ({
 .sdt-main { min-width: 0; padding-top: 2px; }
 /* 时间紧跟在标题后面，不右对齐（10-10 用户定） */
 .sdt-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; }
-.sdt-title { font-size: var(--fui-fs-base); font-weight: 600; line-height: 1.6; color: var(--fui-text-1); }
+.sdt-title { font-size: var(--fui-fs-base); font-weight: 500; line-height: 1.6; color: var(--fui-text-1); }
 .sdt-self { padding: 0 6px; border-radius: var(--fui-radius-sm); background: var(--fui-brand-subtle); color: var(--fui-brand); font-size: var(--fui-fs-xs); font-weight: 500; }
 .sdt-time { font-family: var(--fui-font-number); font-size: var(--fui-fs-sm); color: var(--fui-text-3); white-space: nowrap; }
 .sdt-struck { font-weight: 400; color: var(--fui-text-3); }

@@ -411,7 +411,7 @@ function onUpdateVisible(v: boolean) {
   display: inline-flex; align-items: center;
   height: 18px;
   padding: 0 6px;
-  border: 1px solid var(--fui-stroke-2);
+  border: none;
   border-radius: var(--fui-radius-sm);
   background: var(--fui-neutral-bg-3);
   color: var(--fui-text-3);
@@ -419,8 +419,8 @@ function onUpdateVisible(v: boolean) {
   font-weight: 400;
   white-space: nowrap;
 }
-.up-tag--warn { background: var(--fui-warning-bg); border-color: var(--fui-warning-stroke); color: var(--fui-warning-fg); }
-.up-tag--brand { background: var(--fui-brand-subtle); border-color: var(--fui-brand-border); color: var(--fui-brand); }
+.up-tag--warn { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
+.up-tag--brand { background: var(--fui-brand-subtle); color: var(--fui-brand); }
 
 /* ── 底部 ── */
 .up-footer { display: flex; align-items: center; gap: 8px; width: 100%; }
