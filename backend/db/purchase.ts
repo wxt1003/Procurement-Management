@@ -29,7 +29,7 @@ import {
 import {
   writeLog,
 } from './log'
-import { guardLinkedPurchaseUpdate } from './money/accountExpenses'
+import { findLinkedPurchaseAccountEntry, guardLinkedPurchaseUpdate } from './money/accountExpenses'
 import { assertPurchasePaymentPermission } from './permission'
 import { purchasePaymentSourcesSqlForEntry } from './money/purchaseOrderPayments'
 import { isPurchasePaymentDiffReason } from '../../src/domain/accountExpense'
@@ -75,6 +75,12 @@ function sameValue(kind: 'text' | 'number' | 'color', before: unknown, after: un
   return String(before ?? '').trim() === String(after ?? '').trim()
 }
 
+/** 若调货记录是通过每日流水「货款」登记付款/退款的，取对应流水日期（否则为 NULL）。 */
+const LINKED_ACCOUNT_DATE_SQL = `COALESCE(
+  (SELECT ae.date FROM account_entry_purchase_items aepi JOIN account_entries ae ON ae.id = aepi.entry_id WHERE aepi.purchase_record_id = pr.id LIMIT 1),
+  (SELECT ae.date FROM account_entries ae WHERE ae.purchase_record_id = pr.id LIMIT 1)
+)`
+
 export function getPurchases(db: AppDatabase, filters: PurchaseFilters = {}) {
   const pageSize = filters.pageSize ?? 50
   const page = filters.page ?? 1
@@ -83,7 +89,8 @@ export function getPurchases(db: AppDatabase, filters: PurchaseFilters = {}) {
 
   // 备货型明细行（order_id 非空）只在采购单视图里出现，不混进直发进货列表。
   let sql = `
-    SELECT pr.*, s.type AS supplier_type, g.spec_id AS goods_spec_id
+    SELECT pr.*, s.type AS supplier_type, g.spec_id AS goods_spec_id,
+      ${LINKED_ACCOUNT_DATE_SQL} AS linked_account_date
     FROM purchase_records pr
     LEFT JOIN suppliers s ON s.id = pr.supplier_id
     LEFT JOIN goods g ON g.id = pr.goods_id
@@ -566,10 +573,11 @@ export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput)
 
 export function deletePurchase(db: AppDatabase, id: number) {
   const deleteTx = db.transaction((purchaseId: number) => {
-    if (
-      db.prepare('SELECT 1 FROM account_entry_purchase_items WHERE purchase_record_id = ?').get(purchaseId)
-      || db.prepare('SELECT 1 FROM account_entries WHERE purchase_record_id = ?').get(purchaseId)
-    ) throw createValidationError('此调货已关联货款流水，请先撤销付款')
+    const linkedEntry = findLinkedPurchaseAccountEntry(db, purchaseId)
+    if (linkedEntry) {
+      const ledgerRef = linkedEntry.date ? `每日流水（${linkedEntry.date}）` : '每日流水'
+      throw createValidationError(`此调货已关联${ledgerRef}「货款」流水，请先在每日流水中撤销付款`)
+    }
     const row = db.prepare(`
       SELECT date, supplier_name, code, spec, received_qty, submit_status, order_id
       FROM purchase_records WHERE id = ?
@@ -603,7 +611,8 @@ export function deletePurchase(db: AppDatabase, id: number) {
 
 export function getPurchaseRow(db: AppDatabase, id: number) {
   const row = db.prepare(`
-    SELECT pr.*, s.type AS supplier_type, g.spec_id AS goods_spec_id
+    SELECT pr.*, s.type AS supplier_type, g.spec_id AS goods_spec_id,
+      ${LINKED_ACCOUNT_DATE_SQL} AS linked_account_date
     FROM purchase_records pr
     LEFT JOIN suppliers s ON s.id = pr.supplier_id
     LEFT JOIN goods g ON g.id = pr.goods_id
@@ -665,6 +674,7 @@ export function rowToPurchase(row: Record<string, unknown>) {
     payDiffNote: isPurchasePaymentDiffReason(row.pay_diff_reason) && row.pay_diff_reason === 'OTHER'
       ? String(row.pay_diff_note ?? '').trim()
       : '',
+    payLinkedAccountDate: row.linked_account_date ? String(row.linked_account_date) : null,
     ...(row.order_payable_amount == null ? {} : { orderPayableAmount: Number(row.order_payable_amount) }),
     address: String(row.address ?? ''),
     remark: String(row.remark ?? ''),

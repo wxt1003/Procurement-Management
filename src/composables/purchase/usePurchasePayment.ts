@@ -3,6 +3,7 @@ import type { Ref } from 'vue'
 import { useConfirm } from 'primevue/useconfirm'
 import type { ToastMessageOptions } from 'primevue/toast'
 import { updatePurchaseRecord } from '../../services/purchaseService'
+import { errMsg } from '../../utils/errors'
 import type { PurchaseRecord } from '../../types'
 
 type PurchasePaymentOptions = {
@@ -37,6 +38,17 @@ export function usePurchasePayment({ canPay, reloadRecords, formatDate, showToas
     if (!canPay.value) return
     if (record.payStatus === 1) {
       const isReturn = record.qty < 0
+      if (record.payLinkedAccountDate) {
+        showToast({
+          severity: 'warn',
+          summary: isReturn ? '不允许手动改回待退款' : '不允许手动改回未付款',
+          detail: isReturn
+            ? `该退货记录已通过每日流水（${record.payLinkedAccountDate}）「货款」登记退款，请前往每日流水中操作`
+            : `该进货记录已通过每日流水（${record.payLinkedAccountDate}）「货款」登记付款，请前往每日流水中操作`,
+          life: 4000,
+        })
+        return
+      }
       confirm.require({
         message: isReturn
           ? `确认将「${record.code} ${record.spec}」的退款状态撤销为待退款？`
@@ -47,14 +59,24 @@ export function usePurchasePayment({ canPay, reloadRecords, formatDate, showToas
         acceptClass: 'p-button-danger',
         accept: async () => {
           if (!canPay.value) return
-          await updatePurchaseRecord(record.id, { payStatus: 0, payAmount: null, payDate: null, payMethod: null })
-          await reloadRecords()
-          showToast({
-            severity: 'info',
-            summary: isReturn ? '已撤销退款' : '已撤销付款',
-            detail: record.code,
-            life: 2000,
-          })
+          try {
+            await updatePurchaseRecord(record.id, { payStatus: 0, payAmount: null, payDate: null, payMethod: null })
+            await reloadRecords()
+            showToast({
+              severity: 'info',
+              summary: isReturn ? '已撤销退款' : '已撤销付款',
+              detail: record.code,
+              life: 2000,
+            })
+          } catch (error) {
+            showToast({
+              severity: 'error',
+              summary: isReturn ? '撤销退款失败' : '撤销付款失败',
+              detail: errMsg(error),
+              life: 4000,
+            })
+            void reloadRecords()
+          }
         },
       })
       return

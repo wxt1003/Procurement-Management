@@ -73,7 +73,6 @@ import {
   readQuoteFilters,
   readSupplierFilters,
 } from '../requestFilters'
-import { setMutationMetadata } from '../apiContext'
 import type { RouteAuth, RouteDef } from '../router'
 
 /*
@@ -99,17 +98,9 @@ export const catalogRoutes: RouteDef[] = [
   { method: 'POST', path: '/api/purchases', auth: PURCHASE_EDIT, handler: async ({ body, db }) => createPurchase(db, await body()) },
   {
     method: 'PUT', path: '/api/purchases/:id', auth: PURCHASE_EDIT,
-    handler: async ({ body, db, id, req }) => {
+    handler: async ({ body, db, id }) => {
       const purchaseId = id()
-      const linked = (db.prepare(`
-        SELECT e.date, e.sync_key
-        FROM account_entry_purchase_items i
-        JOIN account_entries e ON e.id = i.entry_id
-        WHERE i.purchase_record_id = ?
-      `).get(purchaseId) ?? db.prepare('SELECT date, sync_key FROM account_entries WHERE purchase_record_id = ?').get(purchaseId)) as {date: string, sync_key: string} | undefined
-      const saved = updatePurchase(db, purchaseId, await body())
-      if (linked) setMutationMetadata(req, { affectedDates: [linked.date], accountSyncKeys: [linked.sync_key] })
-      return saved
+      return updatePurchase(db, purchaseId, await body())
     },
   },
   { method: 'DELETE', path: '/api/purchases/:id', auth: PURCHASE_EDIT, handler: ({ db, id }) => { deletePurchase(db, id()) } },

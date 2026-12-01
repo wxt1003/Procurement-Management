@@ -1,7 +1,6 @@
 import type { NormalizedAccountEntry } from './accountEntry'
 import type { PurchasePaymentItem } from '../../../src/types'
-import { type AppDatabase, centsToMoney, createConflictError, createValidationError, escapeHtml, incrementAccountDayRevision, moneyToCents, nowLocal } from '../core'
-import { writeLog } from '../log'
+import { type AppDatabase, centsToMoney, createConflictError, createValidationError, moneyToCents, readOptionalStatus } from '../core'
 import { assertPermission, currentUserId, PERMISSION_KEYS } from '../permission'
 import {
   allowedPurchaseDiffReasons,
@@ -577,59 +576,57 @@ export function syncPurchaseItems(db: AppDatabase, rows: NormalizedAccountEntry[
   }
 }
 
-/** Protect the existing procurement edit/revoke/delete paths as well. */
-export function guardLinkedPurchaseUpdate(db: AppDatabase, before: Record<string, unknown>, input: Record<string, unknown>) {
-  const purchaseId = Number(before.id)
-  const linked = (db.prepare(`
-    SELECT e.id, e.date, e.subject, e.payment_method, e.amount_cents, e.remark
+export function findLinkedPurchaseAccountEntry(
+  db: AppDatabase,
+  purchaseId: number,
+): { id: number; date: string; syncKey: string } | undefined {
+  const row = (db.prepare(`
+    SELECT e.id, e.date, e.sync_key
     FROM account_entry_purchase_items i
     JOIN account_entries e ON e.id = i.entry_id
     WHERE i.purchase_record_id = ?
-  `).get(purchaseId) ?? db.prepare('SELECT id, date, subject, payment_method, amount_cents, remark FROM account_entries WHERE purchase_record_id = ?').get(purchaseId)) as {
-    id: number; date: string; subject: string; payment_method: string; amount_cents: number; remark: string
-  } | undefined
+  `).get(purchaseId) ?? db.prepare(`
+    SELECT id, date, sync_key
+    FROM account_entries
+    WHERE purchase_record_id = ?
+  `).get(purchaseId)) as { id: number; date: string; sync_key: string } | undefined
+  if (!row) return undefined
+  return { id: Number(row.id), date: String(row.date ?? ''), syncKey: String(row.sync_key ?? '') }
+}
+
+/** Protect linked purchase records: ledger-backed payments must be edited or revoked in the daily ledger. */
+export function guardLinkedPurchaseUpdate(db: AppDatabase, before: Record<string, unknown>, input: Record<string, unknown>) {
+  const purchaseId = Number(before.id)
+  const linked = findLinkedPurchaseAccountEntry(db, purchaseId)
   if (!linked) return
-  const keys: Record<string,string> = { qty:'qty', price:'price', subtotal:'subtotal', supplierId:'supplier_id', supplierName:'supplier_name', warehouseId:'warehouse_id', code:'code', spec:'spec', date:'date', payStatus:'pay_status', payAmount:'pay_amount', payDate:'pay_date', payMethod:'pay_method' }
+  const keys: Record<string, string> = {
+    qty: 'qty',
+    price: 'price',
+    subtotal: 'subtotal',
+    supplierId: 'supplier_id',
+    supplierName: 'supplier_name',
+    warehouseId: 'warehouse_id',
+    code: 'code',
+    spec: 'spec',
+    date: 'date',
+    payStatus: 'pay_status',
+    payAmount: 'pay_amount',
+    payDate: 'pay_date',
+    payMethod: 'pay_method',
+  }
   const changes = Object.keys(keys).filter(key => input[key] !== undefined && String(input[key] ?? '') !== String(before[keys[key]] ?? ''))
   if (!changes.length) return
-  if (Number(input.payStatus) === 0 && changes.every(key => ['payStatus','payAmount','payDate','payMethod'].includes(key))
-    && ['payAmount','payDate','payMethod'].every(key => input[key] == null)) {
-    requirePurchaseAccountPermissions(db)
-    Object.assign(input, { payAmount: null, payDate: null, payMethod: null, payDiffReason: '', payDiffNote: '' })
-    const allItems = readPurchaseItems(db, linked.id)
-    const remaining = allItems.filter(item => item.purchaseRecordId !== purchaseId)
-    const fmtSigned = (cents: number) => {
-      const abs = Math.abs(centsToMoney(cents)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      return cents > 0 ? `收入 +¥${abs}` : cents < 0 ? `支出 -¥${abs}` : '¥0.00'
-    }
-    const revokedCode = String(before.code ?? '').trim() || `调货 #${purchaseId}`
-    if (!remaining.length) {
-      db.prepare('DELETE FROM account_entries WHERE id = ?').run(linked.id)
-      writeLog(
-        db,
-        `删除流水：<strong>${escapeHtml(linked.date)}</strong> · <strong>费用（货款）</strong> · <strong>${escapeHtml(fmtSigned(Number(linked.amount_cents ?? 0)))}</strong> · 支付方式：${escapeHtml(String(linked.payment_method ?? '') || '未选')} · 科目：${escapeHtml(String(linked.subject ?? '') || '未填')}（由进货管理撤销「${escapeHtml(revokedCode)}」付款联动）`,
-        'account',
-      )
-    } else {
-      db.prepare('DELETE FROM account_entry_purchase_items WHERE entry_id = ? AND purchase_record_id = ?').run(linked.id, purchaseId)
-      const totalCents = remaining.reduce((sum, item) => sum + moneyToCents(item.amount), 0)
-      const supplierName = String(remaining.find(item => item.supplierName)?.supplierName ?? before.supplier_name ?? '')
-      const subject = formatPurchaseSubject(supplierName, remaining)
-      const direction = totalCents >= 0 ? 'INCOME' : 'EXPENSE'
-      const singleId = remaining.length === 1 ? remaining[0].purchaseRecordId || null : null
-      db.prepare(`
-        UPDATE account_entries
-        SET subject = ?, direction = ?, amount_cents = ?, purchase_record_id = ?, version = version + 1, updated_at = ?
-        WHERE id = ?
-      `).run(subject, direction, totalCents, singleId, nowLocal(), linked.id)
-      writeLog(
-        db,
-        `修改流水：<strong>${escapeHtml(linked.date)}</strong> · <strong>费用（货款）</strong> · ${escapeHtml(subject)}（${escapeHtml(fmtSigned(totalCents))} / ${escapeHtml(String(linked.payment_method ?? '') || '未选支付方式')}）；金额：「${escapeHtml(fmtSigned(Number(linked.amount_cents ?? 0)))}」→「${escapeHtml(fmtSigned(totalCents))}」；科目：「${escapeHtml(String(linked.subject ?? ''))}」→「${escapeHtml(subject)}」（由进货管理撤销「${escapeHtml(revokedCode)}」付款联动）`,
-        'account',
-      )
-    }
-    incrementAccountDayRevision(db, linked.date)
-    return
+  const ledgerRef = linked.date ? `每日流水（${linked.date}）` : '每日流水'
+  const isReturn = Number(before.qty ?? 0) < 0
+  if (changes.includes('payStatus') && (readOptionalStatus(input.payStatus) ?? 0) === 0) {
+    throw createValidationError(
+      isReturn
+        ? `该退货记录已通过${ledgerRef}「货款」登记退款，不允许手动改回待退款，请前往每日流水中操作`
+        : `该进货记录已通过${ledgerRef}「货款」登记付款，不允许手动改回未付款，请前往每日流水中操作`,
+    )
   }
-  throw createValidationError('此调货已关联货款流水，请先撤销付款再修改结算信息')
+  if (changes.some(key => ['payStatus', 'payAmount', 'payDate', 'payMethod'].includes(key))) {
+    throw createValidationError(`此调货已关联${ledgerRef}「货款」流水，不允许在此修改付款信息，请前往每日流水中编辑或撤销`)
+  }
+  throw createValidationError(`此调货已关联${ledgerRef}「货款」流水，请先在每日流水中撤销付款再修改结算信息`)
 }

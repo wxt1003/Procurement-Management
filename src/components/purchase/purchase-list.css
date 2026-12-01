@@ -222,6 +222,18 @@ button.pl-ind:focus-visible {
   outline-offset: 1px;
 }
 
+button.pl-ind.is-ledger-locked {
+  cursor: not-allowed;
+}
+
+button.pl-ind.is-ledger-locked:hover {
+  filter: none;
+}
+
+button.pl-ind.is-ledger-locked:active {
+  transform: none;
+}
+
 .ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;

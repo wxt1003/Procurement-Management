@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { openAppDatabase, getAccountEntriesSnapshot, getDatabaseGeneration, patchAccountEntry, saveAccountEntriesForDate, saveAccountPurchasePayments, getLogisticsPayments, deleteAccountEntry, updatePurchase } from './db'
+import { openAppDatabase, getAccountEntriesSnapshot, getDatabaseGeneration, patchAccountEntry, saveAccountEntriesForDate, saveAccountPurchasePayments, getLogisticsPayments, deleteAccountEntry, updatePurchase, getPurchase, getPurchases } from './db'
 import { migrateAccountExpenses } from './db/money/expenseSchema'
 import { requestContextStore } from './requestContext'
 import { setupInitialAdmin, createUser, getPurchasePaymentCandidates } from './db'
@@ -64,12 +64,34 @@ try {
   assert.throws(()=>saveAccountPurchasePayments(db,date,[purchase('pay-e',e,-50)],id(),generation,{afterReconcile:()=>{throw Error('transaction rollback')}}),/rollback/)
   assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(e) as any).pay_status,0)
   const payA=getAccountEntriesSnapshot(db,date).rows.find(row=>row.syncKey==='pay-a')!
+  const payB=getAccountEntriesSnapshot(db,date).rows.find(row=>row.syncKey==='pay-b')!
+  assert.equal(getPurchase(db, a).payLinkedAccountDate, date, '单条查询返回关联的每日流水日期')
+  assert.equal(getPurchases(db, {}).rows.find(row => row.id === a)?.payLinkedAccountDate, date, '列表查询返回关联的每日流水日期')
   assert.throws(()=>patchAccountEntry(db,'pay-a',date,{...payA,amount:-101},payA.version,id(),generation),/货款合计金额与调货明细不一致/)
-  assert.throws(()=>updatePurchase(db,a,{qty:11}),/先撤销/)
+  assert.throws(()=>updatePurchase(db,a,{qty:11}),/每日流水中撤销付款/)
+  // 每日流水「货款」登记的付款/退款不允许从进货记录页手动改回未付款/待退款，且不得删除或改动每日流水
+  assert.throws(()=>updatePurchase(db,a,{payStatus:0,payAmount:null,payDate:null,payMethod:null}),/不允许手动改回未付款/)
+  assert.throws(()=>updatePurchase(db,a,{payStatus:0}),/不允许手动改回未付款/)
+  assert.throws(()=>updatePurchase(db,a,{payMethod:'微信'}),/不允许在此修改付款信息/)
+  assert.throws(()=>updatePurchase(db,b,{payStatus:0,payAmount:null,payDate:null,payMethod:null}),/不允许手动改回待退款/)
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(a) as any).pay_status,1)
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(b) as any).pay_status,1)
+  assert.equal(getAccountEntriesSnapshot(db,date).rows.some(row=>row.syncKey==='pay-a'),true)
+  assert.equal(getAccountEntriesSnapshot(db,date).rows.some(row=>row.syncKey==='pay-b'),true)
+  // 允许在关联货款后修改非结算备注字段
+  assert.equal(updatePurchase(db, a, { remark: '仅改备注' }).remark, '仅改备注')
+  // 从每日流水侧删除才撤销付款并清空关联日期
   deleteAccountEntry(db,'pay-a',payA.version,id(),generation)
+  deleteAccountEntry(db,'pay-b',payB.version,id(),generation)
   assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(a) as any).pay_status,0)
-  updatePurchase(db,b,{payStatus:0,payAmount:null,payDate:null,payMethod:null})
-  assert.equal(getAccountEntriesSnapshot(db,date).rows.some(row=>row.syncKey==='pay-b'),false)
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(b) as any).pay_status,0)
+  assert.equal(getPurchase(db, a).payLinkedAccountDate, null)
+  // 未经每日流水、在进货记录页手工登记的付款仍可手动改回未付款
+  const manual = source(2, '手工供货商', 1, 0, 'MAN01')
+  updatePurchase(db, manual, { payStatus: 1, payAmount: 20, payDate: date, payMethod: '现金' })
+  assert.equal(getPurchase(db, manual).payLinkedAccountDate, null)
+  updatePurchase(db, manual, { payStatus: 0, payAmount: null, payDate: null, payMethod: null })
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(manual) as any).pay_status, 0)
 
   // N-to-1 merged settlement: create -> edit (replace/resize) -> keep visible in candidates -> partial purchase revoke -> net-zero offset -> revoke all
   const merged = saveAccountPurchasePayments(db, date, [mergedPurchase('pay-merged', [
@@ -115,14 +137,39 @@ try {
   assert.equal((db.prepare('SELECT pay_diff_note FROM purchase_records WHERE id=?').get(a) as any).pay_diff_note, '商家让利十元')
   assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(b) as any).pay_status, 0, '取消勾选的记录恢复待退款')
   assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(g) as any).pay_status, 1)
-  updatePurchase(db, a, { payStatus: 0, payAmount: null, payDate: null, payMethod: null })
-  assert.equal((db.prepare('SELECT pay_diff_reason, pay_diff_note FROM purchase_records WHERE id=?').get(a) as any).pay_diff_reason, '', '撤销付款同步清空差异原因')
-  const afterPartialRevoke = getAccountEntriesSnapshot(db, date).rows.find(row => row.syncKey === 'pay-merged')!
+  // 合并货款流水中的调货记录同样禁止从进货记录页改回未付款，避免悄悄改写每日流水金额
+  assert.throws(
+    () => updatePurchase(db, a, { payStatus: 0, payAmount: null, payDate: null, payMethod: null }),
+    /不允许手动改回未付款/,
+  )
+  assert.equal((db.prepare('SELECT pay_status, pay_diff_reason, pay_diff_note FROM purchase_records WHERE id=?').get(a) as any).pay_status, 1)
+  const untouchedMerged = getAccountEntriesSnapshot(db, date).rows.find(row => row.syncKey === 'pay-merged')!
+  assert.equal(untouchedMerged.amount, -130)
+  assert.equal(untouchedMerged.purchaseItems?.length, 2)
+  // 在每日流水弹窗中取消勾选 a，才会将 a 恢复未付款并同步清空差异原因
+  const trimmedMerged = saveAccountPurchasePayments(db, date, [mergedPurchase('pay-merged', [
+    { purchaseRecordId: g, amount: -40, expectedPaymentVersion: untouchedMerged.purchaseItems![1].expectedPaymentVersion },
+  ], { version: untouchedMerged.version, paymentMethod: '微信' })], id(), generation)
+  assert.equal((db.prepare('SELECT pay_status, pay_diff_reason, pay_diff_note FROM purchase_records WHERE id=?').get(a) as any).pay_status, 0)
+  assert.equal((db.prepare('SELECT pay_diff_reason, pay_diff_note FROM purchase_records WHERE id=?').get(a) as any).pay_diff_reason, '', '每日流水取消勾选同步清空差异原因')
+  const afterPartialRevoke = (trimmedMerged.rows as ReturnType<typeof getAccountEntriesSnapshot>['rows']).find(row => row.syncKey === 'pay-merged')!
   assert.equal(afterPartialRevoke.amount, -40)
   assert.equal(afterPartialRevoke.subject, '供货商 · G103')
   assert.equal(afterPartialRevoke.purchaseItems?.length, 1)
   deleteAccountEntry(db, 'pay-merged', afterPartialRevoke.version, id(), generation)
   assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(g) as any).pay_status, 0)
+  // 历史仅通过 account_entries.purchase_record_id 关联的货款也必须禁止手动改回未付款
+  const legacyOnly = source(3, '供货商', 1, 1, 'LEG00')
+  db.prepare("UPDATE purchase_records SET pay_amount = 30, pay_date = ?, pay_method = '现金' WHERE id = ?").run(date, legacyOnly)
+  db.prepare(`
+    INSERT INTO account_entries(sync_key, date, direction, entry_type, expense_subtype, purchase_record_id, subject, payment_method, amount_cents, remark, created_at, updated_at)
+    VALUES ('legacy-only-purchase', ?, 'EXPENSE', '费用', 'PURCHASE', ?, '供货商 · LEG00', '现金', -3000, '', ?, ?)
+  `).run(date, legacyOnly, date, date)
+  assert.equal(getPurchase(db, legacyOnly).payLinkedAccountDate, date)
+  assert.throws(() => updatePurchase(db, legacyOnly, { payStatus: 0, payAmount: null, payDate: null, payMethod: null }), /不允许手动改回未付款/)
+  const legacyOnlyRow = getAccountEntriesSnapshot(db, date).rows.find(row => row.syncKey === 'legacy-only-purchase')!
+  deleteAccountEntry(db, 'legacy-only-purchase', legacyOnlyRow.version, id(), generation)
+  assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(legacyOnly) as any).pay_status, 0)
   // 历史已保存但无差异原因的差额记录：重编未改该项金额时不强制补选
   const legacyTransfer = source(5, '供货商', 1, 1, 'LEG01')
   db.prepare("UPDATE purchase_records SET pay_amount = 45, pay_date = ?, pay_method = '现金' WHERE id = ?").run(date, legacyTransfer)
@@ -198,5 +245,5 @@ try {
   assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(f) as any).pay_status,1)
   const untouched=getAccountEntriesSnapshot(db,date)
   requestContextStore.run(context,()=>saveAccountEntriesForDate(db,date,[...untouched.rows,ordinary('account-only-expense')],untouched.revision,id(),generation))
-  console.log('费用子类、批量回滚/幂等、双向撤销、结构化物流与最终变更集检查通过')
+  console.log('费用子类、批量回滚/幂等、每日流水货款保护、结构化物流与最终变更集检查通过')
 } finally {db.close();fs.rmSync(dir,{recursive:true,force:true})}

@@ -23,8 +23,9 @@ async function main() {
       const result = await response.json() as any
       assert.equal(response.status, status, `${method} ${route}: ${JSON.stringify(result)}`)
       if (status === 403) assert.equal(result.error.code, 'FORBIDDEN')
+      else if (status >= 400) assert.equal(result.ok, false, JSON.stringify(result))
       else assert.equal(result.ok, true, JSON.stringify(result))
-      return result.data
+      return status >= 400 ? result.error : result.data
     }
     const admin = await request('/api/auth/setup', '', 'POST', { username: 'admin', displayName: 'Admin', password: 'PaymentTest123' })
     const adminToken = admin.token as string
@@ -107,8 +108,16 @@ async function main() {
     assert.equal((await request(`/api/purchases/${ledgerSource.id}`, adminToken)).payStatus, 0)
     await grant(basePermissions)
     const linked = (await patch(staffToken, entry, 0)).row
-    assert.equal((await request(`/api/purchases/${ledgerSource.id}`, adminToken)).payStatus, 1)
+    const linkedRecord = await request(`/api/purchases/${ledgerSource.id}`, adminToken)
+    assert.equal(linkedRecord.payStatus, 1)
+    assert.equal(linkedRecord.payLinkedAccountDate, date)
     await request(`/api/purchases/${ledgerSource.id}`, staffToken, 'PUT', { payStatus: 0, payAmount: null, payDate: null, payMethod: null }, 403)
+    // 即使是系统管理员，也不允许从进货记录接口把每日流水「货款」登记的付款改回未付款
+    const adminBlocked = await request(`/api/purchases/${ledgerSource.id}`, adminToken, 'PUT', { payStatus: 0, payAmount: null, payDate: null, payMethod: null }, 422)
+    assert.equal(adminBlocked.code, 'VALIDATION_ERROR')
+    assert.match(adminBlocked.message, /不允许手动改回未付款/)
+    assert.equal((await request(`/api/purchases/${ledgerSource.id}`, adminToken)).payStatus, 1)
+    assert.ok((await request(`/api/account-entries?date=${date}`, adminToken)).some((r: any) => r.syncKey === 'linked-payment'))
     const noted = (await patch(staffToken, { ...linked, remark: '仅核对备注' }, linked.version)).row
     await grant(['account.edit'])
     const remove = (row: any, status = 200) => request(`/api/account-entries/${row.syncKey}`, staffToken, 'DELETE', {
@@ -128,7 +137,12 @@ async function main() {
     const refunded = await request(`/api/purchases/${returned.id}`, adminToken)
     assert.equal(refunded.payStatus, 1)
     assert.equal(refunded.payAmount, -20)
+    assert.equal(refunded.payLinkedAccountDate, date)
     await request(`/api/purchases/${returned.id}`, staffToken, 'PUT', { payStatus: 0 }, 403)
+    const adminRefundBlocked = await request(`/api/purchases/${returned.id}`, adminToken, 'PUT', { payStatus: 0, payAmount: null, payDate: null, payMethod: null }, 422)
+    assert.equal(adminRefundBlocked.code, 'VALIDATION_ERROR')
+    assert.match(adminRefundBlocked.message, /不允许手动改回待退款/)
+    assert.equal((await request(`/api/purchases/${returned.id}`, adminToken)).payStatus, 1)
     await remove(refundRow)
     assert.equal((await request(`/api/purchases/${returned.id}`, adminToken)).payStatus, 0)
 

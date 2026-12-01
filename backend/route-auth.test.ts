@@ -15,7 +15,6 @@ import { isWriteMethod } from './router'
 
 /** 普通登录用户可调的写接口（草稿级操作、日常记账、档案与字典维护） */
 const USER_WRITE_ROUTES = [
-  'DELETE /api/attendance/employees/:id',
   'DELETE /api/debt/ledgers/:id/transactions/:txId',
   'DELETE /api/goods-specs/*name',
   'DELETE /api/goods-units/*name',
@@ -67,7 +66,6 @@ const USER_WRITE_ROUTES = [
   'POST /api/supplier-types',
   'POST /api/suppliers',
   'POST /api/todos',
-  'PUT /api/attendance/employees/:id',
   'PUT /api/attendance/records',
   'PUT /api/attendance/salary',
   'PUT /api/auth/password',
@@ -114,6 +112,8 @@ const ADMIN_ROUTES = [
   'PUT /api/settings/payment-initial-balances',
   'POST /api/attendance/salary/password',
   'PUT /api/attendance/salary/password',
+  'PUT /api/attendance/employees/:id',
+  'DELETE /api/attendance/employees/:id',
   'POST /api/settings/database-rebuild/password',
   'POST /api/settings/database-rebuild',
   'POST /api/settings/database-backup',
@@ -209,6 +209,8 @@ async function checkHttp() {
       ['DELETE', '/api/logs', { password: 'whatever' }],
       ['PUT', '/api/settings/payment-initial-balances', { balances: { 现金: 100 } }],
       ['POST', '/api/attendance/salary/password', { password: '123456' }],
+      ['PUT', '/api/attendance/employees/1', { name: '无权修改' }],
+      ['DELETE', '/api/attendance/employees/1'],
       ['POST', '/api/settings/database-rebuild/password', { password: '123456' }],
       ['POST', '/api/settings/database-rebuild', { password: '123456' }],
       ['POST', '/api/settings/database-backup'],
@@ -228,6 +230,26 @@ async function checkHttp() {
     // 普通用户的日常读写照常
     assert.equal((await fetch(`${base}/api/logs`, { headers: clerk })).status, 200)
     assert.equal((await fetch(`${base}/api/settings/payment-methods`, { headers: clerk })).status, 200)
+
+    // 考勤员工：普通用户可新增，但编辑与删除仅开放给管理员
+    const empRes = await fetch(`${base}/api/attendance/employees`, {
+      method: 'POST', headers: clerk, body: JSON.stringify({ name: '考勤权限员工' }),
+    })
+    assert.equal(empRes.status, 200)
+    const empId = Number((await readBody(empRes)).data?.id)
+    assert.ok(empId > 0)
+    assert.equal((await fetch(`${base}/api/attendance/employees/${empId}`, {
+      method: 'PUT', headers: clerk, body: JSON.stringify({ name: '店员改名' }),
+    })).status, 403, '普通用户不能编辑考勤员工')
+    assert.equal((await fetch(`${base}/api/attendance/employees/${empId}`, {
+      method: 'DELETE', headers: clerk,
+    })).status, 403, '普通用户不能删除考勤员工')
+    assert.equal((await fetch(`${base}/api/attendance/employees/${empId}`, {
+      method: 'PUT', headers: admin, body: JSON.stringify({ name: '管理员改名' }),
+    })).status, 200, '管理员可编辑考勤员工')
+    assert.equal((await fetch(`${base}/api/attendance/employees/${empId}`, {
+      method: 'DELETE', headers: admin,
+    })).status, 200, '管理员可删除考勤员工')
 
     // 每日流水 / 定金：没有 account.edit 只读——能看，增删改 403；授权后能写
     const today = new Date().toISOString().slice(0, 10)

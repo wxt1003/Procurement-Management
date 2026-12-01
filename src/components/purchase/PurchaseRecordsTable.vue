@@ -101,6 +101,76 @@ const optionalColumnLabels: Record<OptionalColumn, string> = {
   remark: '备注说明',
 }
 
+type DataColumnKey =
+  | 'date'
+  | 'supplier'
+  | 'code'
+  | 'spec'
+  | 'colorCode'
+  | 'unit'
+  | 'qty'
+  | 'price'
+  | 'sub'
+  | 'inbound'
+  | 'pay'
+  | 'address'
+  | 'remark'
+
+const FIXED_CHECK_COL_PX = 38
+const FIXED_ACTIONS_COL_PX = 74
+
+/**
+ * 各数据列的基准权重（同时作为最小可读像素宽）：
+ * 所有可见数据列按权重换算为总和 100% 的百分比宽度，保证 1920×1080 与 2K/4K 大屏下
+ * 各列比例始终一致，不再由收货地址一列独自吃满剩余空间。
+ */
+const DATA_COLUMN_WEIGHTS: Record<DataColumnKey, number> = {
+  date: 92,
+  supplier: 184,
+  code: 124,
+  spec: 128,
+  colorCode: 76,
+  unit: 48,
+  qty: 72,
+  price: 86,
+  sub: 104,
+  inbound: 80,
+  pay: 80,
+  address: 220,
+  remark: 116,
+}
+
+const visibleDataColumnWeightTotal = computed(() => {
+  let sum =
+    DATA_COLUMN_WEIGHTS.date
+    + DATA_COLUMN_WEIGHTS.supplier
+    + DATA_COLUMN_WEIGHTS.code
+    + DATA_COLUMN_WEIGHTS.qty
+    + DATA_COLUMN_WEIGHTS.sub
+    + DATA_COLUMN_WEIGHTS.inbound
+    + DATA_COLUMN_WEIGHTS.pay
+  if (optionalColumns.spec) sum += DATA_COLUMN_WEIGHTS.spec
+  if (optionalColumns.colorCode) sum += DATA_COLUMN_WEIGHTS.colorCode
+  if (optionalColumns.unit) sum += DATA_COLUMN_WEIGHTS.unit
+  if (optionalColumns.price) sum += DATA_COLUMN_WEIGHTS.price
+  if (optionalColumns.address) sum += DATA_COLUMN_WEIGHTS.address
+  if (optionalColumns.remark) sum += DATA_COLUMN_WEIGHTS.remark
+  return sum
+})
+
+const dataColumnWidths = computed<Record<DataColumnKey, string>>(() => {
+  const total = visibleDataColumnWeightTotal.value || 1
+  const widths = {} as Record<DataColumnKey, string>
+  for (const key of Object.keys(DATA_COLUMN_WEIGHTS) as DataColumnKey[]) {
+    widths[key] = `${((DATA_COLUMN_WEIGHTS[key] / total) * 100).toFixed(4)}%`
+  }
+  return widths
+})
+
+const tableMinWidth = computed(() =>
+  FIXED_CHECK_COL_PX + visibleDataColumnWeightTotal.value + (props.readonly ? 0 : FIXED_ACTIONS_COL_PX),
+)
+
 function inboundHint(r: PurchaseRecord) {
   if (r.submitStatus === 9) return '进销存上线前的历史记录'
   if (isPurchaseRecordReceived(r)) {
@@ -192,6 +262,10 @@ function getPayLabel(r: PurchaseRecord) {
   return formatPurchasePayStatus(r.payStatus, r.qty)
 }
 
+function isLedgerLockedPayment(r: PurchaseRecord) {
+  return r.payStatus === 1 && Boolean(r.payLinkedAccountDate)
+}
+
 function escapeHtml(text: unknown): string {
   if (text == null) return ''
   return String(text)
@@ -223,13 +297,20 @@ function getPaymentTooltipConfig(r: PurchaseRecord) {
 
   if (isPaid) {
     const diffReasonText = formatPurchaseDiffReason(r.payDiffReason, r.payDiffNote)
+    const linkedDate = r.payLinkedAccountDate || null
+    const hint = linkedDate
+      ? `由每日流水（${linkedDate}）「货款」登记，不可在此手动改回${isReturn ? '待退款' : '未付款'}，请前往每日流水操作`
+      : (props.readonly || props.paymentReadonly)
+        ? ''
+        : (isReturn ? '点击状态徽标可撤销退款' : '点击状态徽标可撤销付款')
     const body = [
       `<div class="tt-title">${isReturn ? '已退款' : '已付款'}</div>`,
       ttRow(isReturn ? '退款金额' : '付款金额', formattedAmount, true),
       ttRow(isReturn ? '退款方式' : '付款方式', r.payMethod || '未记录'),
       ttRow(isReturn ? '退款时间' : '付款时间', r.payDate || r.date || '未记录', true),
+      linkedDate ? ttRow(isReturn ? '退款来源' : '付款来源', '每日流水「货款」') : '',
       diffReasonText ? ttRow('差异原因', diffReasonText) : '',
-      `<div class="tt-hint">${isReturn ? '点击状态徽标可撤销退款' : '点击状态徽标可撤销付款'}</div>`,
+      hint ? `<div class="tt-hint">${hint}</div>` : '',
     ].join('')
     return richTooltip(body)
   }
@@ -365,7 +446,29 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
         <span class="pl-empty-sub">调整上方筛选条件，或在录入区新增一条进货记录</span>
       </div>
 
-      <table v-else class="sk-table pr-table" aria-label="调货记录">
+      <table
+        v-else
+        class="sk-table pr-table"
+        :style="{ minWidth: `${tableMinWidth}px` }"
+        aria-label="调货记录"
+      >
+        <colgroup>
+          <col class="pr-col-check" />
+          <col :style="{ width: dataColumnWidths.date }" />
+          <col :style="{ width: dataColumnWidths.supplier }" />
+          <col :style="{ width: dataColumnWidths.code }" />
+          <col v-if="optionalColumns.spec" :style="{ width: dataColumnWidths.spec }" />
+          <col v-if="optionalColumns.colorCode" :style="{ width: dataColumnWidths.colorCode }" />
+          <col v-if="optionalColumns.unit" :style="{ width: dataColumnWidths.unit }" />
+          <col :style="{ width: dataColumnWidths.qty }" />
+          <col v-if="optionalColumns.price" :style="{ width: dataColumnWidths.price }" />
+          <col :style="{ width: dataColumnWidths.sub }" />
+          <col :style="{ width: dataColumnWidths.inbound }" />
+          <col :style="{ width: dataColumnWidths.pay }" />
+          <col v-if="optionalColumns.address" :style="{ width: dataColumnWidths.address }" />
+          <col v-if="optionalColumns.remark" :style="{ width: dataColumnWidths.remark }" />
+          <col v-if="!readonly" class="pr-col-actions" />
+        </colgroup>
         <thead>
           <tr>
             <th scope="col" class="pr-col-check">
@@ -377,19 +480,19 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                 @change="toggleSelectAll"
               />
             </th>
-            <th scope="col" class="pr-col-date">进货时间</th>
-            <th scope="col" class="pr-col-supplier">供货商</th>
-            <th scope="col" class="pr-col-code">商品编号</th>
-            <th v-if="optionalColumns.spec" scope="col" class="pr-col-spec">规格型号</th>
-            <th v-if="optionalColumns.colorCode" scope="col" class="pr-col-color" title="色号（批次号）：同一编号色号不同会有色差">色号</th>
-            <th v-if="optionalColumns.unit" scope="col" class="ctr pr-col-unit">单位</th>
-            <th scope="col" class="num pr-col-qty">数量</th>
-            <th v-if="optionalColumns.price" scope="col" class="num pr-col-price">进货单价</th>
-            <th scope="col" class="num pr-col-sub">小计金额</th>
-            <th scope="col" class="pr-col-status">入库状态</th>
-            <th scope="col" class="pr-col-status">付款状态</th>
-            <th v-if="optionalColumns.address" scope="col" class="pr-col-address">收货地址</th>
-            <th v-if="optionalColumns.remark" scope="col" class="pr-col-remark">备注说明</th>
+            <th scope="col">进货时间</th>
+            <th scope="col">供货商</th>
+            <th scope="col">商品编号</th>
+            <th v-if="optionalColumns.spec" scope="col">规格型号</th>
+            <th v-if="optionalColumns.colorCode" scope="col" title="色号（批次号）：同一编号色号不同会有色差">色号</th>
+            <th v-if="optionalColumns.unit" scope="col" class="ctr">单位</th>
+            <th scope="col" class="num">数量</th>
+            <th v-if="optionalColumns.price" scope="col" class="num">进货单价</th>
+            <th scope="col" class="num">小计金额</th>
+            <th scope="col">入库状态</th>
+            <th scope="col">付款状态</th>
+            <th v-if="optionalColumns.address" scope="col">收货地址</th>
+            <th v-if="optionalColumns.remark" scope="col">备注说明</th>
             <th v-if="!readonly" scope="col" class="pr-col-actions">操作</th>
           </tr>
         </thead>
@@ -561,7 +664,11 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                   v-else
                   type="button"
                   class="pl-ind"
-                  :class="r.payStatus === 1 ? 'pl-ind--green' : 'pl-ind--orange'"
+                  :class="[
+                    r.payStatus === 1 ? 'pl-ind--green' : 'pl-ind--orange',
+                    { 'is-ledger-locked': isLedgerLockedPayment(r) },
+                  ]"
+                  :aria-disabled="isLedgerLockedPayment(r) ? 'true' : undefined"
                   v-tooltip.top="getPaymentTooltipConfig(r)"
                   @click.stop="emit('cyclePay', r, $event)"
                 >{{ getPayLabel(r) }}</button>
@@ -665,11 +772,10 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
   margin-right: 4px;
 }
 
-/* 1920×1080 下全列显示不出现横向滚动条、不挤出操作列；收货地址吃剩余弹性宽度 */
+/* 各数据列通过 colgroup 按可见列权重动态分配百分比宽度，min-width 随显示列动态计算 */
 .pr-table {
   table-layout: fixed;
   width: 100%;
-  min-width: 1460px;
 }
 
 .pr-table thead th,
@@ -707,18 +813,6 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
   overflow: visible;
 }
 
-.pr-col-date { width: 96px; }
-.pr-col-supplier { width: 176px; }
-.pr-col-code { width: 120px; }
-.pr-col-spec { width: 160px; }
-.pr-col-color { width: 76px; }
-.pr-col-unit { width: 48px; }
-.pr-col-qty { width: 72px; }
-.pr-col-price { width: 86px; }
-.pr-col-sub { width: 104px; }
-.pr-col-status { width: 80px; }
-/* 收货地址不设死定宽，在 table-layout: fixed 下吃满剩余空间 */
-.pr-col-remark { width: 104px; }
 .pr-col-actions {
   width: 74px;
   text-align: right;

@@ -92,6 +92,8 @@ export interface PurchaseRecord {
   payMethod: string | null
   payDiffReason?: PurchasePaymentDiffReason | ''
   payDiffNote?: string
+  /** 若付款/退款来自每日流水「货款」登记，记录对应流水日期；非空时不允许在进货记录页手动改回未付款 */
+  payLinkedAccountDate?: string | null
   /** 采购单候选行携带的整单原应付总额（用于分批付款时展示已付/应付进度） */
   orderPayableAmount?: number
   address: string
@@ -507,6 +509,7 @@ export type UpdateGoodsDto = Partial<CreateGoodsDto>
  */
 type ServerManagedPurchaseFields =
   | 'submitStatus' | 'receivedQty' | 'submittedBy' | 'submittedAt' | 'rejectReason' | 'intendedLedgerId'
+  | 'payLinkedAccountDate'
 
 export type CreatePurchaseDto = Omit<PurchaseRecord, 'id' | 'subtotal' | ServerManagedPurchaseFields> & {
   confirmStockShortage?: boolean

@@ -25,6 +25,7 @@ import {
   updateAttendanceEmployee,
 } from '../services/attendanceService'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { isSystemAdmin } from '../services/authSession'
 import { todayIso } from '../utils/date'
 import { errMsg } from '../utils/errors'
 import type { AttendanceEmployee, AttendanceRecord, AttendanceStatus } from '../types'
@@ -32,6 +33,10 @@ import type { IconName } from '../components/common/icons'
 
 const toast = useToast()
 const { askConfirm } = useConfirmDialog()
+const isAdmin = ref(isSystemAdmin())
+function syncAdminState() {
+  isAdmin.value = isSystemAdmin()
+}
 const loading = ref(false)
 const savingCell = ref('')
 const employees = ref<AttendanceEmployee[]>([])
@@ -58,9 +63,9 @@ const selectedMonthDate = computed(() => {
 
 const statusOrder: AttendanceStatus[] = ['FULL', 'HALF', 'REST']
 const statusMeta: Record<AttendanceStatus, { label: string; className: string; icon: IconName }> = {
-  FULL: { label: '全勤', className: 'full', icon: 'checkmark-circle' },
-  HALF: { label: '半天', className: 'half', icon: 'clock' },
-  REST: { label: '休息', className: 'rest', icon: 'subtract-circle' },
+  FULL: { label: '全勤', className: 'full', icon: 'checkmark' },
+  HALF: { label: '半天', className: 'half', icon: 'circle-half-fill' },
+  REST: { label: '休息', className: 'rest', icon: 'subtract' },
 }
 
 const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六']
@@ -189,12 +194,14 @@ function openCreateEmployee() {
 }
 
 function openEditEmployee(employee: AttendanceEmployee) {
+  if (!isAdmin.value) return
   editingEmployee.value = employee
   employeeForm.name = employee.name
   employeeDialogVisible.value = true
 }
 
 async function saveEmployee() {
+  if (editingEmployee.value && !isAdmin.value) return
   const payload = { name: employeeForm.name.trim() }
   if (!payload.name) {
     toast.add({ severity: 'warn', summary: '请输入姓名', life: 1800 })
@@ -215,6 +222,7 @@ async function saveEmployee() {
 }
 
 async function removeEmployee(employee: AttendanceEmployee) {
+  if (!isAdmin.value) return
   if (!(await askConfirm({
     header: '删除员工',
     message: `确认删除员工「${employee.name}」？`,
@@ -282,6 +290,8 @@ function currentMonth() {
 }
 
 onMounted(() => {
+  window.addEventListener('auth:user-updated', syncAdminState)
+  syncAdminState()
   void loadAll()
 })
 
@@ -290,6 +300,7 @@ onDeactivated(() => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('auth:user-updated', syncAdminState)
   monthPopover.value?.hide()
 })
 </script>
@@ -367,24 +378,24 @@ onBeforeUnmount(() => {
       <header class="sheet-card-head">
         <div class="legend-items" aria-label="考勤状态图例">
           <span class="legend-item">
-            <FluentIcon name="checkmark-circle" filled :size="15" class="legend-icon full" />
+            <FluentIcon name="checkmark" filled :size="15" class="legend-icon full" />
             <span>全勤</span>
           </span>
           <span class="legend-item">
-            <FluentIcon name="clock" filled :size="15" class="legend-icon half" />
+            <FluentIcon name="circle-half-fill" filled :size="15" class="legend-icon half" />
             <span>半天</span>
           </span>
           <span class="legend-item">
-            <FluentIcon name="subtract-circle" filled :size="15" class="legend-icon rest" />
+            <FluentIcon name="subtract" filled :size="15" class="legend-icon rest" />
             <span>休息</span>
           </span>
           <span class="legend-sep" aria-hidden="true"></span>
           <span class="legend-item">
-            <FluentIcon name="money" filled :size="15" class="legend-icon payday" />
+            <FluentIcon name="wallet" :size="15" class="legend-icon payday" />
             <span>发薪日</span>
           </span>
           <span class="legend-item">
-            <FluentIcon name="calendar-today" filled :size="15" class="legend-icon today" />
+            <FluentIcon name="calendar-day" :size="15" class="legend-icon today" />
             <span>今天</span>
           </span>
         </div>
@@ -416,12 +427,12 @@ onBeforeUnmount(() => {
               <th class="sum-col is-first-sum">全勤</th>
               <th class="sum-col">半天</th>
               <th class="sum-col">休息</th>
-              <th class="action-col">操作</th>
+              <th v-if="isAdmin" class="action-col">操作</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="employees.length === 0">
-              <td class="empty-cell" :colspan="days.length + 5">
+              <td class="empty-cell" :colspan="days.length + (isAdmin ? 5 : 4)">
                 <div class="empty-wrap">
                   <FluentIcon name="person-add" :size="28" class="empty-icon" />
                   <strong>暂无员工</strong>
@@ -435,6 +446,7 @@ onBeforeUnmount(() => {
             <tr v-for="employee in employees" :key="employee.id" class="attendance-row">
               <th class="employee-col">
                 <button
+                  v-if="isAdmin"
                   type="button"
                   class="employee-name-btn"
                   title="点击编辑员工"
@@ -442,6 +454,9 @@ onBeforeUnmount(() => {
                 >
                   <strong class="employee-name">{{ employee.name }}</strong>
                 </button>
+                <div v-else class="employee-name-static">
+                  <strong class="employee-name">{{ employee.name }}</strong>
+                </div>
               </th>
               <td
                 v-for="day in days"
@@ -473,7 +488,7 @@ onBeforeUnmount(() => {
                     v-if="!isFutureDate(day.date)"
                     :name="statusMeta[getCellStatus(employee.id, day.date)].icon"
                     filled
-                    :size="18"
+                    :size="15"
                   />
                   <span v-else class="future-dot" aria-hidden="true"></span>
                 </button>
@@ -481,7 +496,7 @@ onBeforeUnmount(() => {
               <td class="sum-col is-first-sum tnum sum-full" :class="{ 'is-zero': !(summary[employee.id]?.full) }">{{ summary[employee.id]?.full ?? 0 }}</td>
               <td class="sum-col tnum sum-half" :class="{ 'is-zero': !(summary[employee.id]?.half) }">{{ summary[employee.id]?.half ?? 0 }}</td>
               <td class="sum-col tnum sum-rest" :class="{ 'is-zero': !(summary[employee.id]?.rest) }">{{ summary[employee.id]?.rest ?? 0 }}</td>
-              <td class="action-col">
+              <td v-if="isAdmin" class="action-col">
                 <div class="row-actions">
                   <button
                     v-tooltip.top="'编辑员工'"
@@ -787,29 +802,29 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-/* 图例图标：与表格单元格同源的实心扁平低饱和 Fluent 图标，无外框线条 */
+/* 图例图标：与表格单元格同源的轻量线性/几何图标，清爽克制 */
 .legend-icon {
   flex: none;
 }
 
 .legend-icon.full {
-  color: color-mix(in srgb, var(--fui-success-fg) 42%, var(--fui-stroke-1));
+  color: color-mix(in srgb, var(--fui-success-fg) 78%, var(--fui-neutral-bg-1));
 }
 
 .legend-icon.half {
-  color: color-mix(in srgb, var(--fui-warning-fg) 46%, var(--fui-stroke-1));
+  color: color-mix(in srgb, var(--fui-warning-fg) 84%, var(--fui-neutral-bg-1));
 }
 
 .legend-icon.rest {
-  color: color-mix(in srgb, var(--fui-stroke-1) 80%, var(--fui-neutral-bg-1));
+  color: var(--fui-text-disabled);
 }
 
 .legend-icon.payday {
-  color: color-mix(in srgb, var(--fui-chart-2) 45%, var(--fui-stroke-1));
+  color: color-mix(in srgb, var(--fui-chart-2) 86%, var(--fui-neutral-bg-1));
 }
 
 .legend-icon.today {
-  color: color-mix(in srgb, var(--fui-brand) 45%, var(--fui-stroke-1));
+  color: var(--fui-brand);
 }
 
 .legend-sep {
@@ -901,15 +916,20 @@ onBeforeUnmount(() => {
   background-color: var(--fui-neutral-bg-2);
 }
 
-.employee-name-btn {
+.employee-name-btn,
+.employee-name-static {
   width: 100%;
   height: 42px;
   display: flex;
   align-items: center;
-  border: 0;
   padding: 0 12px 0 16px;
-  background: transparent;
   text-align: left;
+  box-sizing: border-box;
+}
+
+.employee-name-btn {
+  border: 0;
+  background: transparent;
   cursor: pointer;
   font-family: inherit;
   transition: color 0.12s ease;
@@ -1061,30 +1081,30 @@ onBeforeUnmount(() => {
 }
 
 .status-cell.full {
-  color: color-mix(in srgb, var(--fui-success-fg) 42%, var(--fui-stroke-1));
+  color: color-mix(in srgb, var(--fui-success-fg) 78%, var(--fui-neutral-bg-1));
 }
 
 .status-cell.full:hover:not(:disabled) {
   background: var(--fui-success-bg);
-  color: color-mix(in srgb, var(--fui-success-fg) 64%, var(--fui-stroke-1));
+  color: var(--fui-success-fg);
 }
 
 .status-cell.half {
-  color: color-mix(in srgb, var(--fui-warning-fg) 46%, var(--fui-stroke-1));
+  color: color-mix(in srgb, var(--fui-warning-fg) 84%, var(--fui-neutral-bg-1));
 }
 
 .status-cell.half:hover:not(:disabled) {
   background: var(--fui-warning-bg);
-  color: color-mix(in srgb, var(--fui-warning-fg) 68%, var(--fui-stroke-1));
+  color: var(--fui-warning-fg);
 }
 
 .status-cell.rest {
-  color: color-mix(in srgb, var(--fui-stroke-1) 80%, var(--fui-neutral-bg-1));
+  color: var(--fui-text-disabled);
 }
 
 .status-cell.rest:hover:not(:disabled) {
   background: var(--fui-neutral-bg-3);
-  color: var(--fui-text-disabled);
+  color: var(--fui-text-2);
 }
 
 .day-cell.weekend .status-cell.rest:hover:not(:disabled) {

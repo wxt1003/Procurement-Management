@@ -226,7 +226,7 @@ export const systemRoutes: RouteDef[] = [
   { method: 'DELETE', path: '/api/todos/:id', auth: 'user', handler: ({ db, id, user }) => deleteTodoTask(db, user, id()) },
 
   /* ── 考勤与工资 ──
-     看 / 改工资要系统安全码；设置、修改系统安全码只给管理员——
+     看 / 改工资要系统安全码；设置/修改系统安全码、编辑/删除员工只给管理员——
      以前谁先设谁说了算，任何账号都能抢先设一个只有自己知道的码 */
   { method: 'GET', path: '/api/attendance/employees', auth: 'user', handler: ({ db }) => getAttendanceEmployees(db) },
   { method: 'GET', path: '/api/attendance/salary/status', auth: 'user', handler: ({ db }) => getAttendanceSalaryAccessStatus(db) },
@@ -260,13 +260,13 @@ export const systemRoutes: RouteDef[] = [
     handler: async ({ body, db }) => createAttendanceEmployee(db, await body()),
   },
   {
-    method: 'PUT', path: '/api/attendance/employees/:id', auth: 'user',
+    method: 'PUT', path: '/api/attendance/employees/:id', auth: 'admin',
     handler: async ({ body, db, id }) => {
       const employeeId = id()
       return updateAttendanceEmployee(db, employeeId, await body())
     },
   },
-  { method: 'DELETE', path: '/api/attendance/employees/:id', auth: 'user', handler: ({ db, id }) => deleteAttendanceEmployee(db, id()) },
+  { method: 'DELETE', path: '/api/attendance/employees/:id', auth: 'admin', handler: ({ db, id }) => deleteAttendanceEmployee(db, id()) },
   {
     method: 'GET', path: '/api/attendance/records', auth: 'user',
     handler: ({ db, query }) => getAttendanceRecords(db, query('month')),

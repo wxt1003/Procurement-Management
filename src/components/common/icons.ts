@@ -62,6 +62,8 @@ import IconCalculatorFilled from '~icons/fluent/calculator-20-filled'
 import IconCalculatorRegular from '~icons/fluent/calculator-20-regular'
 import IconCalendarCheckmarkFilled from '~icons/fluent/calendar-checkmark-20-filled'
 import IconCalendarCheckmarkRegular from '~icons/fluent/calendar-checkmark-20-regular'
+import IconCalendarDayFilled from '~icons/fluent/calendar-day-20-filled'
+import IconCalendarDayRegular from '~icons/fluent/calendar-day-20-regular'
 import IconCalendarFilled from '~icons/fluent/calendar-ltr-20-filled'
 import IconCalendarRegular from '~icons/fluent/calendar-ltr-20-regular'
 import IconCalendarTodayFilled from '~icons/fluent/calendar-today-20-filled'
@@ -87,6 +89,8 @@ import IconChevronRightRegular from '~icons/fluent/chevron-right-20-regular'
 import IconChevronUpFilled from '~icons/fluent/chevron-up-20-filled'
 import IconChevronUpRegular from '~icons/fluent/chevron-up-20-regular'
 import IconCircleFilled from '~icons/fluent/circle-20-filled'
+import IconCircleHalfFillFilled from '~icons/fluent/circle-half-fill-20-filled'
+import IconCircleHalfFillRegular from '~icons/fluent/circle-half-fill-20-regular'
 import IconCircleRegular from '~icons/fluent/circle-20-regular'
 import IconClipboardListFilled from '~icons/fluent/clipboard-task-list-20-filled'
 import IconClipboardListRegular from '~icons/fluent/clipboard-task-list-20-regular'
@@ -238,6 +242,7 @@ import IconStarFilled from '~icons/fluent/star-20-filled'
 import IconStarRegular from '~icons/fluent/star-20-regular'
 import IconSubtractCircleFilled from '~icons/fluent/subtract-circle-20-filled'
 import IconSubtractCircleRegular from '~icons/fluent/subtract-circle-20-regular'
+import IconSubtractFilled from '~icons/fluent/subtract-20-filled'
 import IconSubtractRegular from '~icons/fluent/subtract-20-regular'
 import IconTableFilled from '~icons/fluent/table-20-filled'
 import IconTableRegular from '~icons/fluent/table-20-regular'
@@ -288,6 +293,7 @@ export const ICONS = {
   calculator: { regular: IconCalculatorRegular, filled: IconCalculatorFilled },
   calendar: { regular: IconCalendarRegular, filled: IconCalendarFilled },
   'calendar-check': { regular: IconCalendarCheckmarkRegular, filled: IconCalendarCheckmarkFilled },
+  'calendar-day': { regular: IconCalendarDayRegular, filled: IconCalendarDayFilled },
   'calendar-today': { regular: IconCalendarTodayRegular, filled: IconCalendarTodayFilled },
   cart: { regular: IconCartRegular, filled: IconCartFilled },
   chart: { regular: IconDataTrendingRegular, filled: IconDataTrendingFilled },
@@ -302,6 +308,7 @@ export const ICONS = {
   'chevron-right': { regular: IconChevronRightRegular, filled: IconChevronRightFilled },
   'chevron-up': { regular: IconChevronUpRegular, filled: IconChevronUpFilled },
   circle: { regular: IconCircleRegular, filled: IconCircleFilled },
+  'circle-half-fill': { regular: IconCircleHalfFillRegular, filled: IconCircleHalfFillFilled },
   'clipboard-list': { regular: IconClipboardListRegular, filled: IconClipboardListFilled },
   clock: { regular: IconClockRegular, filled: IconClockFilled },
   'cloud-upload': { regular: IconCloudArrowUpRegular, filled: IconCloudArrowUpFilled },
@@ -375,7 +382,7 @@ export const ICONS = {
   square: { regular: IconSquareRegular, filled: IconSquareFilled },
   'square-multiple': { regular: IconSquareMultipleRegular, filled: IconSquareMultipleFilled },
   star: { regular: IconStarRegular, filled: IconStarFilled },
-  subtract: { regular: IconSubtractRegular, filled: IconSubtractRegular },
+  subtract: { regular: IconSubtractRegular, filled: IconSubtractFilled },
   'subtract-circle': { regular: IconSubtractCircleRegular, filled: IconSubtractCircleFilled },
   sun: { regular: IconWeatherSunnyRegular, filled: IconWeatherSunnyFilled },
   sync: { regular: IconArrowSyncRegular, filled: IconArrowSyncFilled },
