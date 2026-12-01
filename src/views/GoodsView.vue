@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import DataTable, { type DataTableRowClickEvent } from 'primevue/datatable'
 import Column from 'primevue/column'
 import Button from 'primevue/button'
@@ -10,7 +10,9 @@ import { getSuppliers } from '../services/supplierService'
 import { getPriceTiers, setGoodsPrices } from '../services/pricingService'
 import { errMsg } from '../utils/errors'
 import GoodsFormModal from '../components/goods/GoodsFormModal.vue'
+import SpecProfilePanel, { type SpecProfilePanelStats } from '../components/goods/SpecProfilePanel.vue'
 import Pagination from '../components/layout/Pagination.vue'
+import PageTabs, { type PageTab } from '../components/layout/PageTabs.vue'
 import SearchBox from '../components/common/SearchBox.vue'
 import FilterBar from '../components/common/FilterBar.vue'
 import FilterMenu, { type FilterMenuField } from '../components/common/FilterMenu.vue'
@@ -23,9 +25,31 @@ import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { useCrudModal } from '../composables/useCrudModal'
 import { usePagedList } from '../composables/usePagedList'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
+import { useRouteTab } from '../composables/useRouteTab'
 import { downloadExcel as downloadExcelFile, readDelimitedRows } from '../utils/excel'
 import type { Goods, Supplier, GoodsFilters, GoodsStats, CreateGoodsDto, SpecProfile } from '../types'
 import type { IconName, IconMenuItem } from '../components/common/icons'
+
+type GoodsTab = 'goods' | 'specs'
+const activeTab = useRouteTab('/goods', ['goods', 'specs'] as const, 'goods')
+const specMounted = ref(activeTab.value === 'specs')
+const specPanel = ref<InstanceType<typeof SpecProfilePanel> | null>(null)
+const specStats = ref<SpecProfilePanelStats>({
+  configuredSizeCount: 0,
+  totalSizeCount: 0,
+  coveredGoodsCount: 0,
+  totalGoodsCount: 0,
+  ambiguousSizeCount: 0,
+  pendingCount: 0,
+})
+const goodsTabs: PageTab<GoodsTab>[] = [
+  { value: 'goods', label: '商品档案' },
+  { value: 'specs', label: '规格换算' },
+]
+
+watch(activeTab, value => {
+  if (value === 'specs') specMounted.value = true
+})
 
 
 const goodsStats = ref<GoodsStats>({ totalGoods: 0, totalCatalogValue: 0, linkedSupplierCount: 0 })
@@ -84,8 +108,6 @@ const {
   pageSize,
   loading,
   filters,
-  resultFrom,
-  resultTo,
   hasFilters,
   reload: reloadGoods,
   applyFilters,
@@ -161,10 +183,6 @@ const actionItems = computed<IconMenuItem[]>(() => [
   },
 ])
 
-function clearSelection() {
-  selected.value = []
-}
-
 async function load(silent = false) {
   await reloadGoods({ silent })
 }
@@ -187,6 +205,22 @@ async function loadSpecs() {
 
 async function loadSpecProfiles() {
   specProfiles.value = await getSpecProfiles()
+}
+
+async function reloadSpecPanel() {
+  if (specMounted.value) await specPanel.value?.reload(true)
+}
+
+async function onSpecProfilesChanged() {
+  await Promise.all([load(true), loadUnits(), loadSpecs(), loadSpecProfiles(), refreshStats()])
+}
+
+async function onUnitsChanged() {
+  await Promise.all([loadUnits(), reloadSpecPanel()])
+}
+
+async function onSpecsChanged() {
+  await Promise.all([loadSpecs(), reloadSpecPanel()])
 }
 
 async function handleSave(
@@ -215,7 +249,7 @@ async function handleSave(
   } catch (error) {
     appToast.error('保存失败', error)
   } finally {
-    await Promise.all([load(), refreshStats(), loadUnits(), loadSpecs(), loadSpecProfiles()])
+    await Promise.all([load(), refreshStats(), loadUnits(), loadSpecs(), loadSpecProfiles(), reloadSpecPanel()])
   }
 }
 
@@ -244,7 +278,7 @@ function remove(item: Goods) {
     onAccept: async () => {
       await deleteGoods(item.id)
       appToast.info('已删除', item.code, 2000)
-      await Promise.all([load(), refreshStats(), loadSpecs()])
+      await Promise.all([load(), refreshStats(), loadSpecs(), reloadSpecPanel()])
     },
   })
 }
@@ -379,7 +413,7 @@ async function importFile() {
       ].filter(Boolean).join('，')
       if (failed > 0 || noProfile > 0) appToast.warn('导入完成', detail, 4500)
       else appToast.success('导入完成', detail, 3000)
-      await Promise.all([load(), refreshStats(), loadSpecs(), loadSpecProfiles()])
+      await Promise.all([load(), refreshStats(), loadSpecs(), loadSpecProfiles(), reloadSpecPanel()])
     } catch (error) {
       appToast.error('导入失败', error)
     } finally {
@@ -401,93 +435,127 @@ onMounted(async () => {
 })
 
 useDataSyncRefresh(['goods', 'suppliers'], async () => {
-  await Promise.all([load(true), loadSuppliers(), loadUnits(), loadSpecs(), loadSpecProfiles(), refreshStats()])
+  await Promise.all([
+    load(true),
+    loadSuppliers(),
+    loadUnits(),
+    loadSpecs(),
+    loadSpecProfiles(),
+    refreshStats(),
+    reloadSpecPanel(),
+  ])
 })
 </script>
 
 <template>
-  <main class="fui-goods-workspace" aria-label="商品档案管理工作台">
-    <!-- ── 1. 顶部通栏统计与操作条（全站统一 PageStatBar） ── -->
-    <PageStatBar aria-label="商品指标概览">
-      <StatBarItem
-        label="商品总数"
-        :value="goodsStats.totalGoods"
-        unit="件"
-        title="档案库中商品总数"
-      />
-      <StatBarItem
-        label="规格与单位"
-        :value="configuredAttributeCount"
-        unit="项"
-        hoverable
-        v-tooltip.bottom="attributeTooltip"
-      />
+  <div class="gw-shell">
+    <!-- ── 1. 顶部固定通栏：统一统计条 + 操作 + 页签（布局对齐 PurchaseWorkspace） ── -->
+    <PageStatBar
+      class="gw-head"
+      :bleed="false"
+      :aria-label="activeTab === 'goods' ? '商品指标概览' : '规格换算概览'"
+    >
+      <template v-if="activeTab === 'goods'">
+        <StatBarItem
+          label="商品总数"
+          :value="goodsStats.totalGoods"
+          unit="件"
+          title="档案库中商品总数"
+        />
+        <StatBarItem
+          label="规格与单位"
+          :value="configuredAttributeCount"
+          unit="项"
+          hoverable
+          v-tooltip.bottom="attributeTooltip"
+        />
+      </template>
+      <template v-else>
+        <StatBarItem
+          label="已配置尺寸"
+          :value="specStats.configuredSizeCount"
+          :sub="`/ ${specStats.totalSizeCount}`"
+          title="已经配了换算资料的尺寸数 / 全部尺寸"
+        />
+        <StatBarItem
+          label="已覆盖编号"
+          :value="specStats.coveredGoodsCount"
+          :sub="`/ ${specStats.totalGoodsCount}`"
+          title="这些编号已经能算出包装数"
+        />
+        <StatBarItem
+          v-if="specStats.ambiguousSizeCount > 0"
+          label="多种换算"
+          :value="specStats.ambiguousSizeCount"
+          unit="个尺寸"
+          tone="warn"
+          title="这些尺寸有多条换算规则，跟随默认的编号可能需要人工确认"
+        />
+      </template>
+
       <template #actions>
-        <Button
-          size="small"
-          severity="secondary"
-          outlined
-          :disabled="importing"
-          @click="importFile"
-        >
-          <FluentIcon :name="importing ? 'sync' : 'arrow-download'" :size="14" :class="{ spin: importing }" />
-          <span>导入 CSV</span>
-        </Button>
-        <Button
-          size="small"
-          severity="secondary"
-          outlined
-          :disabled="exporting || total === 0"
-          @click="exportExcel"
-        >
-          <FluentIcon :name="exporting ? 'sync' : 'arrow-upload'" :size="14" :class="{ spin: exporting }" />
-          <span>{{ selected.length ? `导出已选 (${selected.length})` : '导出 Excel' }}</span>
-        </Button>
-        <Button
-          size="small"
-          @click="openAdd"
-        >
+        <template v-if="activeTab === 'goods'">
+          <Button
+            size="small"
+            severity="secondary"
+            outlined
+            :disabled="importing"
+            @click="importFile"
+          >
+            <FluentIcon :name="importing ? 'sync' : 'arrow-download'" :size="14" :class="{ spin: importing }" />
+            <span>导入 CSV</span>
+          </Button>
+          <Button
+            size="small"
+            severity="secondary"
+            outlined
+            :disabled="exporting || total === 0"
+            @click="exportExcel"
+          >
+            <FluentIcon :name="exporting ? 'sync' : 'arrow-upload'" :size="14" :class="{ spin: exporting }" />
+            <span>{{ selected.length ? `导出已选 (${selected.length})` : '导出 Excel' }}</span>
+          </Button>
+          <Button
+            size="small"
+            @click="openAdd"
+          >
+            <FluentIcon name="add" :size="14" />
+            <span>新增商品</span>
+          </Button>
+        </template>
+        <Button v-else size="small" @click="specPanel?.openCreate()">
           <FluentIcon name="add" :size="14" />
-          <span>新增商品</span>
+          <span>新增规格</span>
         </Button>
+      </template>
+
+      <template #tabs>
+        <PageTabs v-model="activeTab" :tabs="goodsTabs" aria-label="商品资料视图切换" />
       </template>
     </PageStatBar>
 
-    <!-- ── 2. 过滤栏 ── -->
-    <FilterBar aria-label="商品筛选" :clearable="hasFilters" @clear="resetFilters">
-      <SupplierFilter :suppliers="suppliers" :model-value="filterSupplierId" recent-key="goods.recentSuppliers" @update:model-value="setSupplier" />
-      <FilterTag v-if="filters.spec" label="规格" :value="filters.spec" @clear="setSpec('')" />
-      <FilterMenu :fields="filterFields" @pick="(_key, value) => setSpec(value)" />
-      <template #search>
-        <SearchBox
-          v-model="filters.code"
-          placeholder="按商品编号搜索..."
-          icon="barcode"
-          :debounce="300"
-          @search="applyFilters"
-        />
-      </template>
-    </FilterBar>
+    <!-- ── 2. 主画布：浅灰底衬托白色卡片 ── -->
+    <main class="gw-body" aria-label="商品档案管理工作台">
+      <div v-show="activeTab === 'goods'" class="gw-pane">
+        <!-- 过滤栏 -->
+        <FilterBar aria-label="商品筛选" :clearable="hasFilters" @clear="resetFilters">
+          <SupplierFilter :suppliers="suppliers" :model-value="filterSupplierId" recent-key="goods.recentSuppliers" @update:model-value="setSupplier" />
+          <FilterTag v-if="filters.spec" label="规格" :value="filters.spec" @clear="setSpec('')" />
+          <FilterMenu :fields="filterFields" @pick="(_key, value) => setSpec(value)" />
+          <template #search>
+            <SearchBox
+              v-model="filters.code"
+              placeholder="按商品编号搜索..."
+              icon="barcode"
+              :debounce="300"
+              @search="applyFilters"
+            />
+          </template>
+        </FilterBar>
 
-    <!-- ── 3. Main Goods DataTable Card ── -->
-    <section class="fui-goods-table-card" aria-label="商品档案列表">
-      <header class="fui-table-header">
-        <h2 class="fui-header-title">商品档案</h2>
-
-        <div class="fui-header-right">
-          <!-- Selection info badge -->
-          <div v-if="selected.length > 0" class="fui-selection-badge">
-            <span class="fui-selection-count">已选 {{ selected.length }} 件商品</span>
-            <button type="button" class="fui-selection-clear-btn" @click="clearSelection">清空</button>
-          </div>
-
-          <span class="fui-count-display">
-            第 <strong>{{ resultFrom }}–{{ resultTo }}</strong> 件 / 共 {{ total }} 件
-          </span>
-        </div>
-      </header>
-
-      <div class="fui-table-wrap">
+        <!-- Main Goods DataTable Card -->
+        <section class="fui-goods-table-card" aria-label="商品档案列表">
+          <div class="fui-table-wrap">
         <DataTable
           v-model:selection="selected"
           :value="goods"
@@ -607,8 +675,19 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
         @change="onPageChange"
         @update:pageSize="onPageSizeChange"
       />
-    </section>
-  </main>
+        </section>
+      </div>
+
+      <!-- 规格换算页签（首次切入时挂载，之后保留筛选与展开态） -->
+      <SpecProfilePanel
+        v-if="specMounted"
+        v-show="activeTab === 'specs'"
+        ref="specPanel"
+        @stats="specStats = $event"
+        @changed="onSpecProfilesChanged"
+      />
+    </main>
+  </div>
 
   <Menu ref="actionMenu" :model="actionItems" popup class="goods-action-menu">
     <template #item="{ item, props }">
@@ -627,8 +706,8 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
     :goods-units="goodsUnits"
     :goods-specs="goodsSpecs"
     @save="handleSave"
-    @unit-added="loadUnits"
-    @spec-added="loadSpecs"
+    @unit-added="onUnitsChanged"
+    @spec-added="onSpecsChanged"
     @close="closeModal"
   />
 </template>
@@ -638,97 +717,50 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
    Microsoft Fluent 2 Design System — Goods Workspace
    ═══════════════════════════════════════════════════════════════ */
 
-.fui-goods-workspace {
+.gw-shell {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 0 20px 20px;
   overflow: hidden;
-  background: var(--fui-page-bg);
+  background-color: var(--fui-page-bg);
   color: var(--fui-text-2);
   font-family: var(--fui-font-base);
   -webkit-font-smoothing: antialiased;
 }
 
+.gw-head {
+  --psb-px: 24px;
+}
+
+.gw-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gw-pane {
+  flex: 1 1 0;
+  min-height: 468px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
 /* ── 3. Main Goods Table Card ── */
 .fui-goods-table-card {
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 0;
+  min-height: 420px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--fui-stroke-2);
   border-radius: var(--fui-radius-lg);
   background: var(--fui-neutral-bg-1);
-}
-
-.fui-table-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--fui-stroke-2);
-  background: var(--fui-card-head-bg);
-}
-
-.fui-header-title {
-  margin: 0;
-  color: var(--fui-text-1);
-  font-size: var(--fui-fs-base);
-  font-weight: 600;
-  line-height: 18px;
-}
-
-.fui-header-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.fui-selection-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 8px;
-  border: none;
-  border-radius: var(--fui-radius-md);
-  background: var(--fui-brand-subtle);
-  color: var(--fui-brand);
-  font-size: var(--fui-fs-sm);
-  font-weight: 600;
-}
-
-.fui-selection-clear-btn {
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--fui-brand);
-  font-size: var(--fui-fs-xs);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.fui-selection-clear-btn:hover {
-  opacity: 0.8;
-}
-
-.fui-count-display {
-  color: var(--fui-text-3);
-  font-family: var(--fui-font-number);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--fui-fs-sm);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.fui-count-display strong {
-  color: var(--fui-text-1);
-  font-weight: 600;
 }
 
 .fui-table-wrap {
@@ -1007,8 +1039,8 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
   min-width: 145px;
 }
 
-.fui-goods-workspace :deep(button:focus-visible),
-.fui-goods-workspace :deep([role="button"]:focus-visible) {
+.gw-shell :deep(button:focus-visible),
+.gw-shell :deep([role="button"]:focus-visible) {
   outline: 1px solid var(--fui-stroke-focus-1);
   outline-offset: 2px;
 }
@@ -1024,19 +1056,13 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
 }
 
 /* ── Responsive rules ── */
-@media (max-width: 980px) {
-  .fui-goods-workspace {
-    overflow-y: auto;
+@media (max-width: 760px) {
+  .gw-head {
+    --psb-px: 12px;
   }
-  .fui-goods-table-card {
-    min-height: 520px;
-  }
-}
 
-@media (max-width: 700px) {
-  .fui-goods-workspace {
-    padding: 0 10px 10px;
-    --psb-px: 10px;
+  .gw-body {
+    padding: 12px 12px 16px;
   }
 }
 </style>

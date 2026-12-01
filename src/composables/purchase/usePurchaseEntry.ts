@@ -1,7 +1,9 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import type { ToastMessageOptions } from 'primevue/toast'
 import type { PurchaseEntryPanelExpose } from '../../components/purchase/PurchaseEntryPanel.vue'
+import type { FbComboboxOption } from '../../components/frappe/FbComboboxInput.vue'
 import { createPurchaseRecord, getPurchaseAddresses, updatePurchaseRecord } from '../../services/purchaseService'
+import { getDeposits } from '../../services/depositService'
 import { createGoods, getGoodsSpecs, getGoodsUnits, searchByCode } from '../../services/goodsService'
 import { errMsg } from '../../utils/errors'
 import { ApiError } from '../../services/api'
@@ -32,7 +34,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     '成品暂存区 D-05',
     '华东保税中转仓',
   ]
-  const addressSuggestions = ref<string[]>([...DEFAULT_ADDRESSES])
+  const addressSuggestions = ref<FbComboboxOption[]>(DEFAULT_ADDRESSES.map(value => ({ value })))
   let addressRequestId = 0
   let addressSearchTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -46,17 +48,59 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     addressRequestId++
   })
 
+  async function fetchPendingDepositAddresses(query = ''): Promise<string[]> {
+    try {
+      const records = await getDeposits(query, 'PENDING_DEDUCTION')
+      const needle = query.trim().toLowerCase()
+      return records
+        .filter(record => record.status === 'PENDING_DEDUCTION')
+        .map(record => record.address?.trim() ?? '')
+        .filter(address => Boolean(address) && (!needle || address.toLowerCase().includes(needle)))
+    } catch {
+      return []
+    }
+  }
+
+  function mergeAddressSuggestions(
+    purchaseAddresses: string[],
+    depositAddresses: string[],
+    defaultAddresses: string[],
+  ): FbComboboxOption[] {
+    const merged: FbComboboxOption[] = []
+    const seen = new Set<string>()
+    for (const raw of depositAddresses) {
+      const address = raw.trim()
+      if (!address || seen.has(address)) continue
+      seen.add(address)
+      merged.push({
+        value: address,
+        badge: '来自定金',
+        badgeTone: 'neutral',
+        badgeTitle: '来自定金管理（待抵扣）',
+      })
+    }
+    for (const raw of [...purchaseAddresses, ...defaultAddresses]) {
+      const address = raw.trim()
+      if (!address || seen.has(address)) continue
+      seen.add(address)
+      merged.push({ value: address })
+    }
+    return merged
+  }
+
   async function loadAddressSuggestions() {
     clearAddressSearchTimer()
     const requestId = ++addressRequestId
     try {
-      const addresses = await getPurchaseAddresses()
+      const [addresses, depositAddresses] = await Promise.all([
+        getPurchaseAddresses().catch(() => [] as string[]),
+        fetchPendingDepositAddresses(),
+      ])
       if (requestId !== addressRequestId) return
-      const merged = Array.from(new Set([...addresses.filter(Boolean), ...DEFAULT_ADDRESSES]))
-      addressSuggestions.value = merged
+      addressSuggestions.value = mergeAddressSuggestions(addresses, depositAddresses, DEFAULT_ADDRESSES)
     } catch {
       if (requestId !== addressRequestId) return
-      addressSuggestions.value = [...DEFAULT_ADDRESSES]
+      addressSuggestions.value = DEFAULT_ADDRESSES.map(value => ({ value }))
     }
   }
 
@@ -64,17 +108,20 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     clearAddressSearchTimer()
     // Invalidate in-flight responses immediately, including during the debounce delay.
     const requestId = ++addressRequestId
-    // Pull matching distinct addresses from existing purchase records.
+    // Pull matching distinct addresses from existing purchase records and pending deposits.
     const query = event.query?.trim()
     if (!query) {
       return loadAddressSuggestions()
     }
     addressSearchTimer = setTimeout(async () => {
       addressSearchTimer = undefined
-      const dbAddresses = await getPurchaseAddresses(query)
+      const [dbAddresses, depositAddresses] = await Promise.all([
+        getPurchaseAddresses(query).catch(() => [] as string[]),
+        fetchPendingDepositAddresses(query),
+      ])
       if (requestId !== addressRequestId) return
       const matchedDefaults = DEFAULT_ADDRESSES.filter(a => a.toLowerCase().includes(query.toLowerCase()))
-      addressSuggestions.value = Array.from(new Set([...dbAddresses.filter(Boolean), ...matchedDefaults]))
+      addressSuggestions.value = mergeAddressSuggestions(dbAddresses, depositAddresses, matchedDefaults)
     }, 300)
   }
 
@@ -464,6 +511,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
       }
       resetForm()
       await loadRecords()
+      void loadAddressSuggestions()
       focusCodeInput()
     } catch (error) {
       const insufficient = error instanceof ApiError && error.code === 'PURCHASE_RETURN_STOCK_INSUFFICIENT'

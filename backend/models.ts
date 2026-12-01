@@ -559,12 +559,20 @@ export interface TodoFilters {
   dueTo?: unknown
 }
 
+export interface TodoAssigneeOption {
+  id: number
+  displayName: string
+  avatar: string
+  isSystemAdmin: boolean
+}
+
 export interface TodoTaskInput {
   title?: unknown
   description?: unknown
   status?: unknown
   priority?: unknown
   assignee?: unknown
+  assigneeUserId?: unknown
   dueDate?: unknown
   sortOrder?: unknown
 }
@@ -765,6 +773,8 @@ export interface User {
   username: string
   displayName: string
   avatar?: string
+  /** 是否已配置并开启 PushPlus 微信推送（不返回 token 明文） */
+  pushplusConfigured?: boolean
   organizationId: number
   organizationName?: string
   isActive: boolean
@@ -772,6 +782,18 @@ export interface User {
   lastLoginAt: string | null
   createdAt: string
   updatedAt: string
+}
+
+export interface UserPushConfig {
+  token: string
+  channel: string
+  enabled: boolean
+}
+
+export interface UserPushConfigInput {
+  token?: unknown
+  channel?: unknown
+  enabled?: unknown
 }
 
 export interface UserSession {

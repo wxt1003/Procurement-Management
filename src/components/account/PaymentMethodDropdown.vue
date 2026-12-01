@@ -100,7 +100,7 @@ const menuItems = computed<MenuItem[]>(() => {
   <div
     ref="wrapRef"
     class="payment-method-dropdown-wrap"
-    :class="{ 'is-selected': selected, 'is-open': isMenuOpen, 'is-empty': !currentMethod }"
+    :class="{ 'is-selected': selected, 'is-open': isMenuOpen, 'is-empty': !currentMethod, 'is-disabled': disabled }"
     :style="style"
     @keydown="handleKeydown"
   >
@@ -151,25 +151,22 @@ const menuItems = computed<MenuItem[]>(() => {
   height: 24px;
   max-width: 100%;
   box-sizing: border-box;
-  border-radius: var(--fui-radius-md, 4px);
-  border: 1px solid var(--method-pill-border, var(--fui-stroke-2, #E0E0E0));
-  background: var(--method-pill-bg, var(--fui-neutral-bg-2, #FAFAFA));
-  transition: all 80ms ease;
+  border-radius: var(--fui-radius-md);
+  border: 1px solid transparent;
+  background: var(--method-pill-bg, var(--fui-neutral-bg-2));
+  transition: border-color 80ms ease, background-color 80ms ease;
   user-select: none;
 }
 
-.payment-method-dropdown-wrap:hover {
-  background: var(--fui-neutral-bg-3, #F5F5F5);
-  border-color: var(--fui-stroke-1, #D1D1D1);
+.payment-method-dropdown-wrap:not(.is-disabled):hover {
+  background: var(--fui-neutral-hover);
+  border-color: var(--fui-stroke-1);
 }
 
-.payment-method-dropdown-wrap.is-selected {
-  outline: 2px solid var(--fui-brand, #0F6CBD);
-  outline-offset: -1px;
-}
-
-.payment-method-dropdown-wrap.is-open {
-  border-color: var(--fui-brand, #0F6CBD);
+.payment-method-dropdown-wrap.is-selected,
+.payment-method-dropdown-wrap.is-open,
+.payment-method-dropdown-wrap:not(.is-disabled):focus-within {
+  border-color: var(--fui-brand);
 }
 
 .payment-method-dropdown-btn {
@@ -189,6 +186,10 @@ const menuItems = computed<MenuItem[]>(() => {
   min-width: 0;
   border-radius: calc(var(--fui-radius-md) - 1px);
   transition: background-color 80ms ease;
+}
+
+.payment-method-dropdown-btn:disabled {
+  cursor: default;
 }
 
 .payment-method-dropdown-btn:focus-visible {

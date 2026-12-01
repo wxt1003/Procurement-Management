@@ -9,6 +9,7 @@ import type {
   CreateUserInput,
   UpdateUserInput,
   User,
+  UserPushConfig,
   Organization,
 } from '../../backend/models'
 
@@ -69,6 +70,41 @@ export async function updateMyProfile(input: { displayName: string; avatar: stri
   const user = await apiPut<User>('/api/auth/profile', input)
   setAuthUser(user)
   return user
+}
+
+export interface PushPlusTestResult {
+  success: boolean
+  messageId: string
+  channel: string
+}
+
+/** 当前用户的 PushPlus 微信备忘推送配置 */
+export async function getMyPushConfig(): Promise<UserPushConfig> {
+  return apiGet<UserPushConfig>('/api/auth/push-config')
+}
+
+export async function saveMyPushConfig(input: Partial<UserPushConfig>): Promise<UserPushConfig> {
+  const saved = await apiPut<UserPushConfig>('/api/auth/push-config', input)
+  // 顺手刷新本地用户状态（只含 pushplusConfigured 布尔值，不含明文 token）
+  await getCurrentUser().catch(() => {})
+  return saved
+}
+
+export async function testMyPushConfig(input?: { token?: string; channel?: string }): Promise<PushPlusTestResult> {
+  return apiPost<PushPlusTestResult>('/api/auth/push-config/test', input ?? {})
+}
+
+/** 管理员为指定操作员配置 PushPlus 微信备忘推送 */
+export async function getUserPushConfig(id: number): Promise<UserPushConfig> {
+  return apiGet<UserPushConfig>(`/api/users/${id}/push-config`)
+}
+
+export async function saveUserPushConfig(id: number, input: Partial<UserPushConfig>): Promise<UserPushConfig> {
+  return apiPut<UserPushConfig>(`/api/users/${id}/push-config`, input)
+}
+
+export async function testUserPushConfig(id: number, input?: { token?: string; channel?: string }): Promise<PushPlusTestResult> {
+  return apiPost<PushPlusTestResult>(`/api/users/${id}/push-config/test`, input ?? {})
 }
 
 // User Management (Admin Only)

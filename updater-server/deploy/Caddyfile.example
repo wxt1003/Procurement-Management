@@ -1,0 +1,28 @@
+# Caddy 子路径反向代理示例（在保留现有根站点静态页面的同时，将 /updater 挂载到 Python 更新后台）
+#
+# https://evoxt.tilemaster.buzz {
+#     bind 127.0.0.1
+#
+#     redir /updater /updater/ permanent
+#
+#     handle_path /updater/* {
+#         request_body {
+#             max_size 310MB
+#         }
+#         reverse_proxy 127.0.0.1:8787 {
+#             flush_interval -1
+#         }
+#     }
+#
+#     handle {
+#         root * /var/www/tilemaster
+#         encode zstd gzip
+#         file_server
+#     }
+#
+#     header {
+#         -Server
+#         X-Content-Type-Options nosniff
+#         Referrer-Policy strict-origin-when-cross-origin
+#     }
+# }

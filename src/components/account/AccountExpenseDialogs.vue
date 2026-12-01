@@ -2,23 +2,30 @@
 import { computed, nextTick, onBeforeUnmount, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
-import InputNumber from 'primevue/inputnumber'
+import InputNumber, { type InputNumberInputEvent } from 'primevue/inputnumber'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
 import { formatMoney, formatSignedMoney } from '../../composables/account/format'
+import { expenseItemDiffCents, isExpenseItemLegacyExempt, type ExpenseSelectedItem } from '../../composables/account/expenses'
+import {
+  allowedPurchaseDiffReasons,
+  purchaseDiffReasonLabel,
+  type PurchasePaymentDiffReason,
+} from '../../domain/accountExpense'
 import { paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountPresentation'
 import type { PurchaseRecord } from '../../types'
 
 const {
   expenseCanEditPurchase, expenseKind, expenseEditorVisible, expenseBusy, expenseLoading, expenseError, expenseTarget, expenseMethod, expenseTracking,
   expenseTrackingInput, expenseTrackingPreviewChips,
-  expenseStep, expenseCandidates, expenseSelected, expenseSearch, expenseStatus, expenseSupplier, expenseSupplierSearch,
+  expenseStep, expenseCandidates, expenseSelected, expenseSubmitAttempted, expenseSearch, expenseStatus, expenseSupplier, expenseSupplierSearch,
   expensePendingSwitchSupplier, expensePage, expenseCandidateTotal, expenseSupplierSummaries,
   filteredExpenseSuppliers, activeSupplierSummary, expenseOwnedIds, expenseCandidateError, expensePendingRequest,
   expenseEditing, expensePaymentTotal, expenseRefundTotal, expenseNetTotal, expensePages, expenseFrozen,
   paymentMethods, closeExpenseEditor, saveExpenseEditor, revokeExpensePayment, changeExpenseTracking,
   checkExpenseTracking, commitExpenseTrackingInput, removeExpenseTracking, clearExpenseTracking,
-  loadExpenseCandidates, toggleExpensePurchase, enterSupplierStep, pickExpenseSupplier,
+  loadExpenseCandidates, toggleExpensePurchase, syncExpenseItemDiff, setExpenseItemDiffReason, restoreExpenseItemFullAmount,
+  enterSupplierStep, pickExpenseSupplier,
   confirmSwitchExpenseSupplier, cancelSwitchExpenseSupplier,
 } = useAccountWorkspace()
 
@@ -173,18 +180,97 @@ function isOwnedRecord(record: PurchaseRecord) {
   return expenseEditing.value && expenseOwnedIds.value.includes(record.id) && selectedIdSet.value.has(record.id)
 }
 
-function amountDifference(item: typeof expenseSelected.value[number]) {
-  if (item.amount == null || item.amount <= 0) return { text: '请填写大于 0 的实际金额', isError: true, hasDiff: true }
-  const difference = Math.round(item.amount * 100) - Math.round(Math.abs(item.record.subtotal) * 100)
+function amountDifference(item: ExpenseSelectedItem) {
+  if (item.amount == null || item.amount <= 0) {
+    return {
+      text: '请填写大于 0 的实际金额',
+      isError: true,
+      hasDiff: true,
+      diffCents: null as number | null,
+      options: [] as PurchasePaymentDiffReason[],
+      legacyExempt: false,
+      reasonMissing: false,
+      noteMissing: false,
+    }
+  }
+  const diffCents = expenseItemDiffCents(item) ?? 0
+  const isOrder = Boolean(item.record.purchaseOrderId)
+  const isRefund = item.record.qty < 0
+  if (!diffCents) {
+    return {
+      text: '',
+      isError: false,
+      hasDiff: false,
+      diffCents: 0,
+      options: [] as PurchasePaymentDiffReason[],
+      legacyExempt: false,
+      reasonMissing: false,
+      noteMissing: false,
+    }
+  }
+  const options = allowedPurchaseDiffReasons({ isOrder, diffCents })
+  const legacyExempt = isExpenseItemLegacyExempt(item)
+  const reasonMissing = expenseSubmitAttempted.value && !item.diffReason && !legacyExempt
+  const noteMissing = item.diffReason === 'OTHER' && !item.diffNote.trim() && (item.noteTouched || expenseSubmitAttempted.value)
+  const diffMoney = formatMoney(Math.abs(diffCents) / 100)
+  const prefix = `比应${isRefund ? '退' : '付'}${diffCents > 0 ? '多' : '少'} ¥${diffMoney}`
+  let outcome = ''
+  if (item.diffReason === 'PARTIAL_PAYMENT') {
+    outcome = `确认后保持未结清，下次可继续付余款 ¥${diffMoney}`
+  } else if (item.diffReason === 'PRICE_ERROR' || item.diffReason === 'QTY_ERROR') {
+    outcome = `确认后标为已${isOrder ? '结清' : isRefund ? '退款' : '付款'}（仅作结算留痕，不自动修改原单与库存）`
+  } else if (item.diffReason) {
+    outcome = `确认后标为已${isOrder ? '结清' : isRefund ? '退款' : '付款'}`
+  } else if (legacyExempt) {
+    outcome = '历史差额记录可保持原样，或补充选择差异原因'
+  } else {
+    outcome = '请选择下方差异原因'
+  }
   return {
-    text: difference ? `比应${item.record.qty < 0 ? '退' : '付'}${difference > 0 ? '多' : '少'} ¥${formatMoney(Math.abs(difference) / 100)}，${item.record.purchaseOrderId ? '按累计已付更新采购单付款状态' : `确认后标为已${item.record.qty < 0 ? '退款' : '付款'}`}` : '',
+    text: `${prefix}，${outcome}`,
     isError: false,
-    hasDiff: Boolean(difference),
+    hasDiff: true,
+    diffCents,
+    options,
+    legacyExempt,
+    reasonMissing,
+    noteMissing,
   }
 }
 
-function restoreFullAmount(item: typeof expenseSelected.value[number]) {
-  item.amount = Math.abs(item.record.subtotal)
+function onItemAmountUpdate(item: ExpenseSelectedItem, value: number | null) {
+  item.amount = value
+  syncExpenseItemDiff(item)
+  expenseError.value = ''
+}
+
+function onItemAmountInput(item: ExpenseSelectedItem, event: InputNumberInputEvent) {
+  item.amount = typeof event.value === 'number' ? event.value : null
+  syncExpenseItemDiff(item)
+  expenseError.value = ''
+}
+
+function selectItemReason(item: ExpenseSelectedItem, reason: PurchasePaymentDiffReason) {
+  setExpenseItemDiffReason(item, reason)
+  if (reason === 'OTHER') {
+    void nextTick(() => {
+      document.querySelector<HTMLInputElement>(`#expense-diff-note-${item.record.id}`)?.focus()
+    })
+  }
+}
+
+function restoreFullAmount(item: ExpenseSelectedItem) {
+  restoreExpenseItemFullAmount(item)
+}
+
+function isPartiallyPaidOrder(record: PurchaseRecord) {
+  return Boolean(record.purchaseOrderId && record.payStatus === 0 && (record.payAmount ?? 0) > 0)
+}
+
+function orderPreviouslyPaid(record: PurchaseRecord) {
+  if (!record.purchaseOrderId || record.orderPayableAmount == null) return 0
+  const prev = Math.round((record.orderPayableAmount - Math.abs(record.subtotal)) * 100) / 100
+  return prev > 0 ? prev : 0
 }
 
 function clearSupplierSearch() {
@@ -217,7 +303,7 @@ function clearCandidateSearch() {
       </div>
     </template>
 
-    <form id="account-expense-form" class="expense-editor-form" @submit.prevent="submit">
+    <form id="account-expense-form" class="expense-editor-form" novalidate @submit.prevent="submit">
       <template v-if="expenseKind === 'LOGISTICS'">
         <fieldset class="expense-logistics-fields" :disabled="expenseFrozen">
           <legend class="sr-only">物流单号登记</legend>
@@ -617,17 +703,22 @@ function clearCandidateSearch() {
                       </td>
                       <td class="expense-col-price expense-num" data-label="单价">{{ record.purchaseOrderId ? '—' : formatMoney(unitPriceOf(record)) }}</td>
                       <td class="expense-col-due expense-num" data-label="应付 / 应退">
-                        <span :class="{ 'expense-income': record.qty < 0 }">
-                          {{ record.qty < 0 ? '+' : '' }}¥{{ formatMoney(Math.abs(record.subtotal)) }}
-                        </span>
+                        <div class="expense-due-cell">
+                          <span :class="{ 'expense-income': record.qty < 0 }">
+                            {{ record.qty < 0 ? '+' : '' }}¥{{ formatMoney(Math.abs(record.subtotal)) }}
+                          </span>
+                          <span v-if="orderPreviouslyPaid(record) > 0" class="expense-due-sub">
+                            已付 ¥{{ formatMoney(orderPreviouslyPaid(record)) }}
+                          </span>
+                        </div>
                       </td>
                       <td class="expense-col-status">
                         <span
                           class="expense-pill"
-                          :class="isOwnedRecord(record) ? 'is-done' : record.qty < 0 ? 'is-brand' : 'is-warn'"
+                          :class="isOwnedRecord(record) ? 'is-done' : record.qty < 0 ? 'is-brand' : isPartiallyPaidOrder(record) ? 'is-brand' : 'is-warn'"
                         >
                           <i class="expense-pill-dot" aria-hidden="true" />
-                          {{ isOwnedRecord(record) ? '本笔已选' : record.qty < 0 ? '待退款' : '未付款' }}
+                          {{ isOwnedRecord(record) ? '本笔已选' : record.qty < 0 ? '待退款' : isPartiallyPaidOrder(record) ? '部分付款' : '未付款' }}
                         </span>
                       </td>
                     </tr>
@@ -729,8 +820,13 @@ function clearCandidateSearch() {
 
                 <div class="expense-selected-item-meta">
                   <span class="expense-selected-spec" :title="item.record.spec">{{ item.record.spec }}</span>
-                  <span class="expense-selected-due expense-num">
-                    应{{ item.record.qty < 0 ? '退' : '付' }} ¥{{ formatMoney(Math.abs(item.record.subtotal)) }}
+                  <span
+                    class="expense-selected-due expense-num"
+                    :title="orderPreviouslyPaid(item.record) > 0 && item.record.orderPayableAmount != null
+                      ? `原应付 ¥${formatMoney(item.record.orderPayableAmount)}，此前已付 ¥${formatMoney(orderPreviouslyPaid(item.record))}`
+                      : undefined"
+                  >
+                    {{ orderPreviouslyPaid(item.record) > 0 ? '剩余应付' : `应${item.record.qty < 0 ? '退' : '付'}` }} ¥{{ formatMoney(Math.abs(item.record.subtotal)) }}
                   </span>
                 </div>
 
@@ -752,13 +848,15 @@ function clearCandidateSearch() {
                       <span class="expense-money-prefix" aria-hidden="true">¥</span>
                       <InputNumber
                         :input-id="`expense-purchase-amount-${item.record.id}`"
-                        v-model="item.amount"
+                        :model-value="item.amount"
                         mode="decimal"
                         :min-fraction-digits="2"
                         :max-fraction-digits="2"
                         :min="0"
                         :invalid="amountDifference(item).isError"
                         inputmode="decimal"
+                        @update:model-value="onItemAmountUpdate(item, $event)"
+                        @input="onItemAmountInput(item, $event)"
                       />
                     </div>
                   </div>
@@ -767,11 +865,85 @@ function clearCandidateSearch() {
                 <p
                   v-if="amountDifference(item).text"
                   class="expense-difference"
-                  :class="{ 'is-error': amountDifference(item).isError }"
+                  :class="{
+                    'is-error': amountDifference(item).isError,
+                    'is-partial': item.diffReason === 'PARTIAL_PAYMENT',
+                  }"
                 >
                   <FluentIcon :name="amountDifference(item).isError ? 'error-circle' : 'info'" :size="12" />
                   <span>{{ amountDifference(item).text }}</span>
                 </p>
+
+                <fieldset
+                  v-if="!amountDifference(item).isError && amountDifference(item).options.length"
+                  class="expense-diff-group"
+                  :class="{ 'is-invalid': amountDifference(item).reasonMissing }"
+                >
+                  <legend class="expense-diff-legend">
+                    <span>差异原因</span>
+                    <span v-if="!amountDifference(item).legacyExempt" class="expense-diff-req" aria-hidden="true">*</span>
+                    <span v-else class="expense-diff-opt">选填（历史记录）</span>
+                  </legend>
+                  <div class="expense-diff-chips" role="radiogroup" :aria-label="`${item.record.code} 差异原因`">
+                    <label
+                      v-for="reason in amountDifference(item).options"
+                      :key="reason"
+                      class="expense-diff-chip"
+                      :class="{
+                        'is-selected': item.diffReason === reason,
+                        'is-partial': reason === 'PARTIAL_PAYMENT',
+                      }"
+                    >
+                      <input
+                        class="sr-only"
+                        type="radio"
+                        :name="`expense-diff-reason-${item.record.id}`"
+                        :value="reason"
+                        :checked="item.diffReason === reason"
+                        :aria-invalid="amountDifference(item).reasonMissing ? 'true' : 'false'"
+                        :aria-describedby="amountDifference(item).reasonMissing ? `expense-diff-reason-err-${item.record.id}` : undefined"
+                        @change="selectItemReason(item, reason)"
+                      >
+                      <span>{{ purchaseDiffReasonLabel(reason) }}</span>
+                    </label>
+                  </div>
+                  <p
+                    v-if="amountDifference(item).reasonMissing"
+                    :id="`expense-diff-reason-err-${item.record.id}`"
+                    class="expense-diff-error"
+                  >
+                    <FluentIcon name="error-circle" :size="12" />
+                    <span>请选择差异原因</span>
+                  </p>
+                  <div v-if="item.diffReason === 'OTHER'" class="expense-diff-note-field">
+                    <label class="expense-diff-note-label" :for="`expense-diff-note-${item.record.id}`">
+                      <span>差异说明</span>
+                      <span class="expense-diff-req" aria-hidden="true">*</span>
+                    </label>
+                    <InputText
+                      :id="`expense-diff-note-${item.record.id}`"
+                      v-model="item.diffNote"
+                      :name="`expense-diff-note-${item.record.id}`"
+                      class="expense-diff-note-input"
+                      :class="{ 'is-invalid': amountDifference(item).noteMissing }"
+                      placeholder="请填写差异原因说明（必填）"
+                      maxlength="200"
+                      required
+                      :aria-invalid="amountDifference(item).noteMissing ? 'true' : 'false'"
+                      :aria-describedby="amountDifference(item).noteMissing ? `expense-diff-note-err-${item.record.id}` : undefined"
+                      @blur="item.noteTouched = true"
+                      @input="expenseError = ''"
+                    />
+                    <p
+                      v-if="amountDifference(item).noteMissing"
+                      :id="`expense-diff-note-err-${item.record.id}`"
+                      class="expense-diff-error"
+                    >
+                      <FluentIcon name="error-circle" :size="12" />
+                      <span>请填写差异原因说明</span>
+                    </p>
+                  </div>
+                </fieldset>
               </article>
             </div>
 

@@ -15,18 +15,26 @@ import {
 } from '../core'
 
 import type { AppDatabase } from '../core'
-import { expenseSubtypeOf, EXPENSE_SUBTYPES, normalizeTrackingNumber, trackingNumberIssue, formatTrackingSubject } from '../../../src/domain/accountExpense'
+import {
+  expenseSubtypeOf,
+  EXPENSE_SUBTYPES,
+  formatTrackingSubject,
+  isPurchasePaymentDiffReason,
+  normalizeTrackingNumber,
+  purchasePaymentItemKey,
+  trackingNumberIssue,
+  type PurchasePaymentDiffReason,
+} from '../../../src/domain/accountExpense'
 import { readPurchaseItems, readTrackingNumbers } from './accountExpenses'
-import { purchasePaymentItemKey } from '../../../src/domain/accountExpense'
 import { LINKED_DEBT_RECEIPT_SOURCE } from './debt'
-import type { OrderPaymentBaseline } from './purchaseOrderPayments'
 
 export interface NormalizedPurchaseItem {
   purchaseRecordId: number
   purchaseOrderId?: number
-  orderPaymentBaseline?: OrderPaymentBaseline
   amount: number
   amountCents: number
+  diffReason: PurchasePaymentDiffReason | ''
+  diffNote: string
   expectedPaymentVersion: number | null
   warehouseId: number | null
 }
@@ -142,7 +150,23 @@ export function normalizeAccountEntryInput(data: AccountEntryInput, date: string
       const wh = whRaw == null ? null : Number(whRaw)
       if (ver != null && (!Number.isSafeInteger(ver) || ver < 1)) throw createValidationError('付款来源版本无效')
       if (wh != null && (!Number.isSafeInteger(wh) || wh < 1)) throw createValidationError('付款来源仓库无效')
-      return { purchaseRecordId: recordId, purchaseOrderId: orderId, amount: centsToMoney(itemCents), amountCents: itemCents, expectedPaymentVersion: ver, warehouseId: wh }
+      const rawDiffReason = obj.diffReason == null ? '' : String(obj.diffReason).trim()
+      if (rawDiffReason && !isPurchasePaymentDiffReason(rawDiffReason)) throw createValidationError('货款差异原因无效')
+      const diffReason: PurchasePaymentDiffReason | '' = rawDiffReason ? rawDiffReason as PurchasePaymentDiffReason : ''
+      const rawDiffNote = String(obj.diffNote ?? '').trim()
+      if (rawDiffNote.length > 200) throw createValidationError('差异原因说明不能超过 200 个字符')
+      if (diffReason === 'OTHER' && !rawDiffNote) throw createValidationError('选择「其他」差异原因时必须填写说明')
+      const diffNote = diffReason === 'OTHER' ? rawDiffNote : ''
+      return {
+        purchaseRecordId: recordId,
+        purchaseOrderId: orderId,
+        amount: centsToMoney(itemCents),
+        amountCents: itemCents,
+        diffReason,
+        diffNote,
+        expectedPaymentVersion: ver,
+        warehouseId: wh,
+      }
     })
     if (new Set(purchaseItems.map(purchasePaymentItemKey)).size !== purchaseItems.length) throw createValidationError('同一调货记录或采购单不能重复关联')
     const sumCents = purchaseItems.reduce((sum, item) => sum + item.amountCents, 0)
@@ -155,6 +179,8 @@ export function normalizeAccountEntryInput(data: AccountEntryInput, date: string
       purchaseRecordId: singleId,
       amount: cleanAmount,
       amountCents,
+      diffReason: '',
+      diffNote: '',
       expectedPaymentVersion: legacyPurchasePayment?.expectedPaymentVersion ?? null,
       warehouseId: legacyPurchasePayment?.warehouseId ?? null,
     }]

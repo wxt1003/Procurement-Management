@@ -10,6 +10,11 @@ async function main() {
   values.set('procurement:database-generation','expense-generation')
   let paid: unknown[] = [], fail = false, delay: ((response:Response)=>void) | undefined
   let deferNext = false
+  let candidateResponse: { rows: unknown[]; total: number; suppliers: string[]; supplierSummaries?: unknown[] } = {
+    rows: [],
+    total: 0,
+    suppliers: ['供货商', '退款供货商'],
+  }
   const candidateQueries: URL[] = []
   const response = (data:unknown) => new Response(JSON.stringify({ok:true,data}))
   globalThis.fetch = async input => {
@@ -22,7 +27,7 @@ async function main() {
     if(url.pathname==='/api/warehouses')return response([{id:1,isDefault:true}])
     if(url.pathname.includes('purchase-candidates')) {
       candidateQueries.push(url)
-      return response({rows:[],total:0,suppliers:['供货商','退款供货商']})
+      return response(candidateResponse)
     }
     throw Error(`Unexpected request: ${url.pathname}`)
   }
@@ -206,7 +211,210 @@ async function main() {
     assert.deepEqual(state.expenseSelected.value.map(item => item.record.id), [-31, -32, 31], '重编保持采购单与调货来源独立')
     assert.equal(state.expenseSelected.value[0].record.purchaseOrderId, 31)
     state.closeExpenseEditor()
-    console.log('费用编辑草稿隔离、失焦查重、乱序响应、调货与整单合并/重编撤销及幂等重试测试通过')
+
+    // 差异原因校验、分批付款同日复用、「其他」必填、改回全额清空及老数据不强制补选
+    const diffDrafts: EntryRow[] = []
+    await state.openExpenseEditor(
+      { ...ordinary('order-diff-1'), version: 0 }, 'PURCHASE',
+      { onSave: value => diffDrafts.push(...value), getRows: () => diffDrafts },
+    )
+    state.pickExpenseSupplier('供货商')
+    state.toggleExpensePurchase({ id: -41, purchaseOrderId: 41, code: 'PO-41', spec: '采购单', date: '2026-11-16', supplierName: '供货商', qty: 1, subtotal: 100, paymentVersion: 1, warehouseId: 1 } as any)
+    state.expenseSelected.value[0].amount = 60
+    await state.saveExpenseEditor()
+    assert.match(state.expenseError.value, /选择差异原因/, '少付未选原因被前端拦截')
+    state.setExpenseItemDiffReason(state.expenseSelected.value[0], 'OTHER')
+    await state.saveExpenseEditor()
+    assert.match(state.expenseError.value, /差异原因说明/, '选择其他未填说明被拦截')
+    // 切换为多付时自动清空仅适用于少付的原因
+    state.setExpenseItemDiffReason(state.expenseSelected.value[0], 'PARTIAL_PAYMENT')
+    state.expenseSelected.value[0].amount = 110
+    state.syncExpenseItemDiff(state.expenseSelected.value[0])
+    assert.equal(state.expenseSelected.value[0].diffReason, '', '改为多付时自动清空分批付款原因')
+    // 改回少付并选分批付款 -> 成功暂存，且允许同日另一条流水继续对该采购单付款
+    state.expenseSelected.value[0].amount = 60
+    state.setExpenseItemDiffReason(state.expenseSelected.value[0], 'PARTIAL_PAYMENT')
+    await state.saveExpenseEditor()
+    assert.equal(state.expenseError.value, '')
+    assert.equal(diffDrafts[0].purchaseItems?.[0].diffReason, 'PARTIAL_PAYMENT')
+    await state.openExpenseEditor(
+      { ...ordinary('order-diff-2'), version: 0 }, 'PURCHASE',
+      { onSave: value => diffDrafts.push(...value), getRows: () => diffDrafts },
+    )
+    state.pickExpenseSupplier('供货商')
+    state.toggleExpensePurchase({ id: -41, purchaseOrderId: 41, code: 'PO-41', spec: '采购单', date: '2026-11-16', supplierName: '供货商', qty: 1, subtotal: 40, paymentVersion: 2, warehouseId: 1 } as any)
+    state.expenseSelected.value[0].amount = 38
+    state.setExpenseItemDiffReason(state.expenseSelected.value[0], 'OTHER')
+    state.expenseSelected.value[0].diffNote = '抹零两元'
+    await state.saveExpenseEditor()
+    assert.equal(state.expenseError.value, '')
+    assert.equal(diffDrafts[1].purchaseItems?.[0].diffReason, 'OTHER')
+    assert.equal(diffDrafts[1].purchaseItems?.[0].diffNote, '抹零两元')
+    // 恢复全额时自动清空差异原因与说明
+    await state.openExpenseEditor(diffDrafts[1], 'PURCHASE', { onSave() {}, getRows: () => diffDrafts })
+    state.restoreExpenseItemFullAmount(state.expenseSelected.value[0])
+    assert.equal(state.expenseSelected.value[0].amount, 40)
+    assert.equal(state.expenseSelected.value[0].diffReason, '')
+    assert.equal(state.expenseSelected.value[0].diffNote, '')
+    state.closeExpenseEditor()
+    // 历史已保存无差异原因的差额记录：未改金额可直接保存，改金额后要求选原因
+    const legacyDiffRow: EntryRow = {
+      ...ordinary('legacy-saved-diff'),
+      expenseSubtype: 'PURCHASE',
+      paymentMethod: '现金',
+      subject: '供货商 · LEG',
+      amount: -90,
+      version: 3,
+      purchaseItems: [
+        { purchaseRecordId: 91, amount: -90, expectedPaymentVersion: 2, warehouseId: 1, code: 'LEG', spec: '600', date: '2026-11-01', qty: 1, subtotal: 100, supplierName: '供货商', price: 100, unit: '片' },
+      ],
+    }
+    const legacySaved: EntryRow[] = []
+    await state.openExpenseEditor(legacyDiffRow, 'PURCHASE', { onSave: value => legacySaved.push(...value), getRows: () => [legacyDiffRow] })
+    await state.saveExpenseEditor()
+    assert.equal(state.expenseError.value, '', '历史差额未改金额时不强制补选原因')
+    assert.equal(legacySaved.length, 1)
+    await state.openExpenseEditor(legacyDiffRow, 'PURCHASE', { onSave() {}, getRows: () => [legacyDiffRow] })
+    state.expenseSelected.value[0].amount = 85
+    await state.saveExpenseEditor()
+    assert.match(state.expenseError.value, /选择差异原因/, '修改历史差额金额后需选择原因')
+    state.closeExpenseEditor()
+
+    // Review 回归 3：对账助手暂存首笔分期（60）后，经真实 loadExpenseCandidates 加载第二笔时自动扣减草稿余额为 40，无需选少付原因
+    const order51Server = {
+      id: -51, purchaseOrderId: 51, code: 'PO-51', spec: '采购单 · 2 个编号', date: '2026-11-16',
+      supplierName: '供货商', qty: 1, subtotal: 100, orderPayableAmount: 100, payAmount: 0, payStatus: 0,
+      paymentVersion: 1, warehouseId: 1,
+    }
+    candidateResponse = {
+      rows: [order51Server],
+      total: 1,
+      suppliers: ['供货商'],
+      supplierSummaries: [{ name: '供货商', payCount: 1, refundCount: 0, payDue: 100, refundDue: 0, latestDate: '2026-11-16', totalCount: 1 }],
+    }
+    const reconStaged: EntryRow[] = []
+    await state.openExpenseEditor(
+      { ...ordinary('recon-installment-1'), version: 0 }, 'PURCHASE',
+      { onSave: value => reconStaged.push(...value), getRows: () => reconStaged, getBaselineRows: () => [] },
+    )
+    state.pickExpenseSupplier('供货商')
+    await state.loadExpenseCandidates()
+    assert.equal(state.expenseCandidates.value[0].subtotal, 100)
+    state.toggleExpensePurchase(state.expenseCandidates.value[0])
+    state.expenseSelected.value[0].amount = 60
+    state.setExpenseItemDiffReason(state.expenseSelected.value[0], 'PARTIAL_PAYMENT')
+    await state.saveExpenseEditor()
+    assert.equal(state.expenseError.value, '')
+    assert.equal(reconStaged.length, 1)
+
+    // 打开第二笔：数据库仍返回 100，弹窗自动扣减第一笔草稿 60 -> 显示剩余 40 且可直接全额付清 40（无差异原因）
+    await state.openExpenseEditor(
+      { ...ordinary('recon-installment-2'), version: 0 }, 'PURCHASE',
+      { onSave: value => reconStaged.push(...value), getRows: () => reconStaged, getBaselineRows: () => [] },
+    )
+    state.pickExpenseSupplier('供货商')
+    await state.loadExpenseCandidates()
+    assert.equal(state.expenseCandidates.value.length, 1)
+    assert.equal(state.expenseCandidates.value[0].subtotal, 40, '对账助手候选必须扣除已暂存首笔分期 60')
+    assert.equal(state.expenseCandidates.value[0].payAmount, 60)
+    assert.equal(state.expenseSupplierSummaries.value[0].payDue, 40, '供应商汇总待付金额同步扣减草稿分期')
+    state.toggleExpensePurchase(state.expenseCandidates.value[0])
+    assert.equal(state.expenseSelected.value[0].amount, 40)
+    await state.saveExpenseEditor()
+    assert.equal(state.expenseError.value, '', '按扣减后余款 40 录入尾款无需选择少付原因')
+    assert.equal(reconStaged[1].purchaseItems?.[0].diffReason, undefined)
+
+    // 第三笔打开时，因前两笔草稿已付清 100，PO-51 自动从候选消失
+    await state.openExpenseEditor(
+      { ...ordinary('recon-installment-3'), version: 0 }, 'PURCHASE',
+      { onSave() {}, getRows: () => reconStaged, getBaselineRows: () => [] },
+    )
+    state.pickExpenseSupplier('供货商')
+    await state.loadExpenseCandidates()
+    assert.equal(state.expenseCandidates.value.length, 0, '草稿已付清的采购单不应继续出现在候选中')
+    state.closeExpenseEditor()
+
+    // 重开第一笔时不应扣除排在后面的第二笔，且不能把第一笔改成优惠结清同时保留第二笔
+    await state.openExpenseEditor(
+      reconStaged[0], 'PURCHASE',
+      { onSave() {}, getRows: () => reconStaged, getBaselineRows: () => [] },
+    )
+    assert.equal(state.expenseSelected.value[0].record.subtotal, 100, '重开第一笔保持发生前余额 100')
+    state.setExpenseItemDiffReason(state.expenseSelected.value[0], 'DISCOUNT')
+    await state.saveExpenseEditor()
+    assert.match(state.expenseError.value, /后续付款流水/, '存在后续草稿付款时禁止将前一笔改为结清')
+    state.closeExpenseEditor()
+
+    // 对账助手标删已入库首笔分期（60）后，新草稿看到的余额从 40 回加为 100
+    const persistedPartial: EntryRow = {
+      ...ordinary('persisted-partial-51'),
+      id: 501,
+      version: 2,
+      expenseSubtype: 'PURCHASE',
+      amount: -60,
+      purchaseItems: [{
+        purchaseRecordId: 0, purchaseOrderId: 51, amount: -60, diffReason: 'PARTIAL_PAYMENT',
+        code: 'PO-51', spec: '采购单 · 2 个编号', date: '2026-11-16', qty: 1, subtotal: 100,
+        supplierName: '供货商', price: 0, unit: '单', warehouseId: 1, expectedPaymentVersion: 2,
+        orderPayableAmount: 100, orderPaidAmount: 60,
+      }],
+    }
+    candidateResponse = {
+      rows: [{ ...order51Server, subtotal: 40, payAmount: 60, paymentVersion: 2 }],
+      total: 1,
+      suppliers: ['供货商'],
+      supplierSummaries: [{ name: '供货商', payCount: 1, refundCount: 0, payDue: 40, refundDue: 0, latestDate: '2026-11-16', totalCount: 1 }],
+    }
+    await state.openExpenseEditor(
+      { ...ordinary('recon-after-delete'), version: 0 }, 'PURCHASE',
+      { onSave() {}, getRows: () => [], getBaselineRows: () => [persistedPartial], deletedSyncKeys: ['persisted-partial-51'] },
+    )
+    state.pickExpenseSupplier('供货商')
+    await state.loadExpenseCandidates()
+    assert.equal(state.expenseCandidates.value[0].subtotal, 100, '标删已入库分期后，候选余额应回加为 100')
+    state.closeExpenseEditor()
+
+    // Review 回归 4：旧版迁移的未结清采购单（同日已有 diffReason 为空的已入库流水）同日追加尾款不能被前端误拦
+    const legacyUnpaidRow: EntryRow = {
+      ...ordinary('legacy-order-same-day'),
+      id: 601,
+      version: 2,
+      expenseSubtype: 'PURCHASE',
+      amount: -10,
+      purchaseItems: [{
+        purchaseRecordId: 0, purchaseOrderId: 61, amount: -10,
+        code: 'PO-LEGACY-61', spec: '采购单 · 1 个编号', date: '2026-11-15', qty: 1, subtotal: 30,
+        supplierName: '供货商', price: 0, unit: '单', warehouseId: 1, expectedPaymentVersion: 2,
+        orderPayableAmount: 30, orderPaidAmount: 10,
+      }],
+    }
+    rows.value.push(legacyUnpaidRow)
+    const legacyOrder61Candidate = {
+      id: -61, purchaseOrderId: 61, code: 'PO-LEGACY-61', spec: '采购单 · 1 个编号', date: '2026-11-15',
+      supplierName: '供货商', qty: 1, subtotal: 20, orderPayableAmount: 30, payAmount: 10, payStatus: 0,
+      paymentVersion: 2, warehouseId: 1,
+    }
+    candidateResponse = {
+      rows: [legacyOrder61Candidate],
+      total: 1,
+      suppliers: ['供货商'],
+      supplierSummaries: [{ name: '供货商', payCount: 1, refundCount: 0, payDue: 20, refundDue: 0, latestDate: '2026-11-15', totalCount: 1 }],
+    }
+    const legacyTailDrafts: EntryRow[] = []
+    await state.openExpenseEditor(
+      { ...ordinary('legacy-order-tail'), version: 0 }, 'PURCHASE',
+      { onSave: value => legacyTailDrafts.push(...value), getRows: () => [legacyUnpaidRow], getBaselineRows: () => [legacyUnpaidRow] },
+    )
+    state.pickExpenseSupplier('供货商')
+    await state.loadExpenseCandidates()
+    assert.equal(state.expenseCandidates.value.length, 1)
+    assert.equal(state.expenseCandidates.value[0].subtotal, 20)
+    state.toggleExpensePurchase(state.expenseCandidates.value[0])
+    await state.saveExpenseEditor()
+    assert.equal(state.expenseError.value, '', '旧版迁移未结清采购单同日追加尾款不能被前端拦截')
+    assert.equal(legacyTailDrafts.length, 1)
+    assert.equal(legacyTailDrafts[0].amount, -20)
+    console.log('费用编辑草稿隔离、失焦查重、乱序响应、调货与整单合并/分批/差异原因及幂等重试测试通过')
   } finally {scope.stop()}
 }
 main().catch(error=>{console.error(error);process.exitCode=1})

@@ -37,6 +37,18 @@ import {
   writeLog,
 } from '../log'
 import {
+  ACCOUNT_LOG_CATEGORY,
+  formatYuan,
+  isDepositSoftDeleted,
+  logAccountDayChanges,
+  logAccountEntriesReordered,
+  logAccountEntryCreated,
+  logAccountEntryDeleted,
+  logAccountEntryUpdated,
+  snapshotExistingAccountRow,
+  snapshotNormalizedAccountEntry,
+} from './accountLog'
+import {
   normalizeAccountEntryInput,
   type NormalizedAccountEntry,
   rowToAccountEntry,
@@ -209,8 +221,8 @@ export function ignoreAccountPaymentReminder(
 
   return db.transaction(() => {
     const entry = db.prepare(`
-      SELECT a.entry_type, a.date, a.debt_ledger_id, a.amount_cents, a.payment_reminder_ignored_at, a.version,
-             l.address AS ledger_address
+      SELECT a.entry_type, a.date, a.debt_ledger_id, a.amount_cents, a.payment_method, a.remark,
+             a.payment_reminder_ignored_at, a.version, l.address AS ledger_address
       FROM account_entries a
       LEFT JOIN debt_ledgers l ON l.id = a.debt_ledger_id
       WHERE a.sync_key = ?
@@ -243,10 +255,13 @@ export function ignoreAccountPaymentReminder(
 
     db.prepare('UPDATE account_entries SET payment_reminder_ignored_at = ? WHERE sync_key = ?')
       .run(nowLocal(), cleanKey)
+    const methodText = String(entry.payment_method ?? '').trim()
+    const remarkText = String(entry.remark ?? '').trim()
+    const extra = [methodText ? `支付方式：${escapeHtml(methodText)}` : '', remarkText ? `备注：${escapeHtml(remarkText)}` : ''].filter(Boolean).join(' · ')
     writeLog(
       db,
-      `忽略收款待办：<strong>${escapeHtml(String(entry.ledger_address ?? ''))}</strong> ${date} ¥${centsToMoney(amountCents)}`,
-      'other',
+      `忽略收款待办：<strong>${escapeHtml(String(entry.ledger_address ?? ''))}</strong> · ${escapeHtml(date)} · 收入 <strong>+¥${formatYuan(amountCents)}</strong>${extra ? ` · ${extra}` : ''}`,
+      ACCOUNT_LOG_CATEGORY,
     )
     return { resolution: 'IGNORED' as const, syncKey: cleanKey }
   })()
@@ -255,12 +270,30 @@ export function ignoreAccountPaymentReminder(
 /** 忽略错了可以放回来——待办面板的「已忽略」分组走这里 */
 export function restoreAccountPaymentReminder(db: AppDatabase, syncKey: unknown) {
   const cleanKey = requireAccountSyncKey(syncKey)
+  const entry = db.prepare(`
+    SELECT a.date, a.amount_cents, a.payment_method, a.remark, l.address AS ledger_address
+    FROM account_entries a
+    LEFT JOIN debt_ledgers l ON l.id = a.debt_ledger_id
+    WHERE a.sync_key = ?
+  `).get(cleanKey) as Record<string, unknown> | undefined
   const result = db.prepare("UPDATE account_entries SET payment_reminder_ignored_at = '' WHERE sync_key = ?")
     .run(cleanKey)
   if (result.changes !== 1) {
     throw createConflictError('该资金流水已不存在，请刷新后重试', 'ENTRY_EDIT_CONFLICT')
   }
-  writeLog(db, `恢复收款待办：${escapeHtml(cleanKey)}`, 'other')
+  const address = String(entry?.ledger_address ?? '').trim()
+  const date = String(entry?.date ?? '').trim()
+  const amountCents = Number(entry?.amount_cents ?? 0)
+  const methodText = String(entry?.payment_method ?? '').trim()
+  const remarkText = String(entry?.remark ?? '').trim()
+  const detail = [
+    address ? `<strong>${escapeHtml(address)}</strong>` : escapeHtml(cleanKey),
+    date ? escapeHtml(date) : '',
+    amountCents ? `收入 <strong>+¥${formatYuan(amountCents)}</strong>` : '',
+    methodText ? `支付方式：${escapeHtml(methodText)}` : '',
+    remarkText ? `备注：${escapeHtml(remarkText)}` : '',
+  ].filter(Boolean).join(' · ')
+  writeLog(db, `恢复收款待办：${detail}`, ACCOUNT_LOG_CATEGORY)
   return { syncKey: cleanKey }
 }
 
@@ -349,8 +382,9 @@ export function saveAccountEntriesForDate(
       throw createConflictError('该日期的流水已被其他客户端更新，请刷新后重新操作')
     }
 
-    const previousRows = db.prepare('SELECT * FROM account_entries WHERE date = ?')
+    const previousRows = db.prepare('SELECT * FROM account_entries WHERE date = ? ORDER BY sort_order, id')
       .all(cleanDate) as Array<Record<string, unknown>>
+    const beforeLogSnapshots = previousRows.map(row => snapshotExistingAccountRow(db, row))
     const revertedOrderIds = guardSalesPaymentEntries(previousRows, normalized)
 
     reconcileAccountExpenses(db, previousRows, normalized)
@@ -364,7 +398,10 @@ export function saveAccountEntriesForDate(
     const salesReverted = revertSalesPayments(db, revertedOrderIds)
 
     incrementAccountDayRevision(db, cleanDate)
-    writeLog(db, `保存每日流水：<strong>${escapeHtml(cleanDate)}</strong>，共 ${normalized.length} 条`, 'system')
+    const afterLogSnapshots = normalized.map(row => snapshotNormalizedAccountEntry(db, row))
+    logAccountDayChanges(db, cleanDate, beforeLogSnapshots, afterLogSnapshots, {
+      salesRevertedOrderNos: salesReverted.orderNos,
+    })
     const snapshot = getAccountEntriesSnapshot(db, cleanDate)
     const affectedDepositIds = Array.from(new Set(snapshot.rows.flatMap(row => [row.depositId, row.settlementDepositId])
       .filter((id): id is number => Number.isSafeInteger(id) && Number(id) > 0)))
@@ -431,6 +468,7 @@ export function patchAccountEntry(
 
     const previousRows = db.prepare('SELECT * FROM account_entries WHERE date = ? ORDER BY sort_order, id')
       .all(cleanDate) as Array<Record<string, unknown>>
+    const beforeSnapshot = existing ? snapshotExistingAccountRow(db, existing) : null
     const fallbackSortOrder = existing
       ? Number(existing.sort_order ?? 0)
       : previousRows.reduce((max, row) => Math.max(max, Number(row.sort_order ?? -1)), -1) + 1
@@ -458,12 +496,16 @@ export function patchAccountEntry(
     const now = nowLocal()
     applyAccountDayRows(db, cleanDate, previousRows, normalized, now)
     incrementAccountDayRevision(db, cleanDate)
-    writeLog(db, `保存流水：<strong>${escapeHtml(cleanDate)}</strong> / ${escapeHtml(cleanSyncKey)}`, 'system')
 
     const savedRow = db.prepare('SELECT * FROM account_entries WHERE sync_key = ?')
       .get(cleanSyncKey) as Record<string, unknown> | undefined
     if (!savedRow) throw new Error('流水保存后未找到目标记录')
     const target = normalized.find(row => row.syncKey === cleanSyncKey)
+    const afterSnapshot = target
+      ? snapshotNormalizedAccountEntry(db, target)
+      : snapshotExistingAccountRow(db, savedRow)
+    if (beforeSnapshot) logAccountEntryUpdated(db, beforeSnapshot, afterSnapshot)
+    else logAccountEntryCreated(db, afterSnapshot)
     const result = {
       row: rowToAccountEntry(savedRow, db),
       receiptChange,
@@ -511,6 +553,7 @@ export function deleteAccountEntry(
       throw createConflictError('该流水已被其他客户端修改或删除，请刷新后重试', 'ENTRY_EDIT_CONFLICT')
     }
     const cleanDate = String(existing.date ?? '')
+    const deletedSnapshot = snapshotExistingAccountRow(db, existing)
     const previousRows = db.prepare('SELECT * FROM account_entries WHERE date = ? ORDER BY sort_order, id')
       .all(cleanDate) as Array<Record<string, unknown>>
     const desiredEntries: ReturnType<typeof rowToAccountEntry>[] = previousRows
@@ -534,7 +577,10 @@ export function deleteAccountEntry(
     // 删的是销售单收款流水：单据退回未付款，同一张单其余的收款流水一起删
     const salesReverted = revertSalesPayments(db, revertedOrderIds)
     incrementAccountDayRevision(db, cleanDate)
-    writeLog(db, `删除流水：<strong>${escapeHtml(cleanDate)}</strong> / ${escapeHtml(cleanSyncKey)}`, 'system')
+    logAccountEntryDeleted(db, deletedSnapshot, {
+      salesRevertedOrderNos: salesReverted.orderNos,
+      depositSoftDeleted: isDepositSoftDeleted(db, deletedSnapshot.depositId),
+    })
 
     const result = {
       deletedSyncKey: cleanSyncKey,
@@ -592,6 +638,7 @@ export function reorderAccountEntries(
     assertDatabaseGeneration(db, expectedGeneration)
     const currentRows = db.prepare('SELECT * FROM account_entries WHERE date = ? ORDER BY sort_order, id')
       .all(cleanDate) as Array<Record<string, unknown>>
+    const beforeLogSnapshots = currentRows.map(row => snapshotExistingAccountRow(db, row))
     const currentByKey = new Map(currentRows.map(row => [String(row.sync_key ?? ''), row]))
     if (currentRows.length !== normalizedItems.length
       || normalizedItems.some(item => !currentByKey.has(item.syncKey))) {
@@ -622,7 +669,7 @@ export function reorderAccountEntries(
     }
     if (changed) {
       incrementAccountDayRevision(db, cleanDate)
-      writeLog(db, `调整流水排序：<strong>${escapeHtml(cleanDate)}</strong>`, 'system')
+      logAccountEntriesReordered(db, cleanDate, beforeLogSnapshots, normalizedItems.map(item => item.syncKey))
     }
     const rows = getAccountEntriesByDate(db, cleanDate)
     const result = {
@@ -797,9 +844,19 @@ export function accountEntryRowMatches(previous: Record<string, unknown>, row: N
   const settlement = preservedLegacySettlement(previous, row)
   const nullableInteger = (value: unknown) => value == null ? null : Number(value)
   const prevPurchasePairs = Array.isArray(previous.purchaseItems)
-    ? (previous.purchaseItems as Array<{ purchaseRecordId: number; purchaseOrderId?: number; amount: number }>).map(it => [purchasePaymentItemKey(it), moneyToCents(it.amount)])
+    ? (previous.purchaseItems as Array<{ purchaseRecordId: number; purchaseOrderId?: number; amount: number; diffReason?: string; diffNote?: string }>).map(it => [
+        purchasePaymentItemKey(it),
+        moneyToCents(it.amount),
+        String(it.diffReason ?? ''),
+        it.diffReason === 'OTHER' ? String(it.diffNote ?? '').trim() : '',
+      ])
     : []
-  const nextPurchasePairs = row.purchaseItems.map(it => [purchasePaymentItemKey(it), it.amountCents])
+  const nextPurchasePairs = row.purchaseItems.map(it => [
+    purchasePaymentItemKey(it),
+    it.amountCents,
+    it.diffReason,
+    it.diffReason === 'OTHER' ? it.diffNote : '',
+  ])
   return String(previous.direction ?? '') === row.direction
     && String(previous.entry_type ?? '') === row.entryType
     && String(previous.expense_subtype ?? '') === (row.expenseSubtype ?? '')

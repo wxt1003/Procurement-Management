@@ -20,7 +20,7 @@ function source(qty: number, supplierName = '供货商', warehouseId = 1, paySta
 function purchase(syncKey: string, purchaseRecordId: number, amount: number) {
   return ordinary(syncKey, {expenseSubtype:'PURCHASE', purchaseRecordId, version:0, amount, purchasePayment:{expectedPaymentVersion:1,warehouseId:1}})
 }
-function mergedPurchase(syncKey: string, items: Array<{ purchaseRecordId: number, amount: number, expectedPaymentVersion?: number, warehouseId?: number }>, extra: Record<string, unknown> = {}) {
+function mergedPurchase(syncKey: string, items: Array<{ purchaseRecordId: number, amount: number, diffReason?: string, diffNote?: string, expectedPaymentVersion?: number, warehouseId?: number }>, extra: Record<string, unknown> = {}) {
   const amount = items.reduce((sum, item) => sum + item.amount, 0)
   return ordinary(syncKey, {
     expenseSubtype: 'PURCHASE',
@@ -82,27 +82,71 @@ try {
   assert.equal(mergedRow.purchaseItems?.length, 2)
   const editCandidates = getPurchasePaymentCandidates(db, { warehouseId: 1, supplierName: '供货商', includeEntrySyncKey: 'pay-merged' })
   assert.ok(editCandidates.rows.some(r => r.id === a) && editCandidates.rows.some(r => r.id === b), '编辑模式候选查询包含本笔已关联调货')
-  const updated = saveAccountPurchasePayments(db, date, [mergedPurchase('pay-merged', [
+  assert.throws(() => saveAccountPurchasePayments(db, date, [mergedPurchase('pay-merged', [
     { purchaseRecordId: a, amount: -90, expectedPaymentVersion: mergedRow.purchaseItems![0].expectedPaymentVersion },
+    { purchaseRecordId: g, amount: -40, expectedPaymentVersion: 1 },
+  ], { version: mergedRow.version, paymentMethod: '微信' })], id(), generation), /差异原因/)
+  assert.throws(() => saveAccountPurchasePayments(db, date, [mergedPurchase('pay-merged', [
+    { purchaseRecordId: a, amount: -90, diffReason: 'PARTIAL_PAYMENT', expectedPaymentVersion: mergedRow.purchaseItems![0].expectedPaymentVersion },
+  ], { version: mergedRow.version, paymentMethod: '微信' })], id(), generation), /仅采购单/)
+  assert.throws(() => saveAccountPurchasePayments(db, date, [mergedPurchase('pay-merged', [
+    { purchaseRecordId: a, amount: -110, diffReason: 'DISCOUNT', expectedPaymentVersion: mergedRow.purchaseItems![0].expectedPaymentVersion },
+  ], { version: mergedRow.version, paymentMethod: '微信' })], id(), generation), /不适用/)
+  assert.throws(() => saveAccountPurchasePayments(db, date, [mergedPurchase('pay-merged', [
+    { purchaseRecordId: a, amount: -90, diffReason: 'OTHER', diffNote: '   ', expectedPaymentVersion: mergedRow.purchaseItems![0].expectedPaymentVersion },
+  ], { version: mergedRow.version, paymentMethod: '微信' })], id(), generation), /必须填写说明/)
+  const updated = saveAccountPurchasePayments(db, date, [mergedPurchase('pay-merged', [
+    { purchaseRecordId: a, amount: -90, diffReason: 'DISCOUNT', expectedPaymentVersion: mergedRow.purchaseItems![0].expectedPaymentVersion },
     { purchaseRecordId: g, amount: -40, expectedPaymentVersion: 1 },
   ], { version: mergedRow.version, paymentMethod: '微信' })], id(), generation)
   const updatedRow = (updated.rows as ReturnType<typeof getAccountEntriesSnapshot>['rows']).find(row => row.syncKey === 'pay-merged')!
   assert.equal(updatedRow.amount, -130)
   assert.equal(updatedRow.subject, '供货商 · A101、G103')
+  assert.equal(updatedRow.purchaseItems?.[0].diffReason, 'DISCOUNT')
+  assert.equal((db.prepare('SELECT pay_diff_reason FROM purchase_records WHERE id=?').get(a) as any).pay_diff_reason, 'DISCOUNT')
+  // 仅修改差异原因（金额不变）也必须持久化并写入审计字段
+  const reasonEdited = saveAccountPurchasePayments(db, date, [mergedPurchase('pay-merged', [
+    { purchaseRecordId: a, amount: -90, diffReason: 'OTHER', diffNote: '商家让利十元', expectedPaymentVersion: updatedRow.purchaseItems![0].expectedPaymentVersion },
+    { purchaseRecordId: g, amount: -40, expectedPaymentVersion: updatedRow.purchaseItems![1].expectedPaymentVersion },
+  ], { version: updatedRow.version, paymentMethod: '微信' })], id(), generation)
+  const reasonEditedRow = (reasonEdited.rows as ReturnType<typeof getAccountEntriesSnapshot>['rows']).find(row => row.syncKey === 'pay-merged')!
+  assert.equal(reasonEditedRow.purchaseItems?.[0].diffReason, 'OTHER')
+  assert.equal(reasonEditedRow.purchaseItems?.[0].diffNote, '商家让利十元')
+  assert.equal((db.prepare('SELECT pay_diff_note FROM purchase_records WHERE id=?').get(a) as any).pay_diff_note, '商家让利十元')
   assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(b) as any).pay_status, 0, '取消勾选的记录恢复待退款')
   assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(g) as any).pay_status, 1)
   updatePurchase(db, a, { payStatus: 0, payAmount: null, payDate: null, payMethod: null })
+  assert.equal((db.prepare('SELECT pay_diff_reason, pay_diff_note FROM purchase_records WHERE id=?').get(a) as any).pay_diff_reason, '', '撤销付款同步清空差异原因')
   const afterPartialRevoke = getAccountEntriesSnapshot(db, date).rows.find(row => row.syncKey === 'pay-merged')!
   assert.equal(afterPartialRevoke.amount, -40)
   assert.equal(afterPartialRevoke.subject, '供货商 · G103')
   assert.equal(afterPartialRevoke.purchaseItems?.length, 1)
   deleteAccountEntry(db, 'pay-merged', afterPartialRevoke.version, id(), generation)
   assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(g) as any).pay_status, 0)
+  // 历史已保存但无差异原因的差额记录：重编未改该项金额时不强制补选
+  const legacyTransfer = source(5, '供货商', 1, 1, 'LEG01')
+  db.prepare("UPDATE purchase_records SET pay_amount = 45, pay_date = ?, pay_method = '现金' WHERE id = ?").run(date, legacyTransfer)
+  const legacyEntryId = Number(db.prepare(`
+    INSERT INTO account_entries(sync_key, date, direction, entry_type, expense_subtype, purchase_record_id, subject, payment_method, amount_cents, remark, created_at, updated_at)
+    VALUES ('legacy-diff-transfer', ?, 'EXPENSE', '费用', 'PURCHASE', ?, '供货商 · LEG01', '现金', -4500, '', ?, ?)
+  `).run(date, legacyTransfer, date, date).lastInsertRowid)
+  db.prepare(`
+    INSERT INTO account_entry_purchase_items(entry_id, position, purchase_record_id, amount_cents, diff_reason, diff_note)
+    VALUES (?, 0, ?, -4500, '', '')
+  `).run(legacyEntryId, legacyTransfer)
+  const legacyRow = getAccountEntriesSnapshot(db, date).rows.find(row => row.syncKey === 'legacy-diff-transfer')!
+  const legacyResaved = saveAccountPurchasePayments(db, date, [{
+    ...legacyRow,
+    paymentMethod: '微信',
+  }], id(), generation)
+  const legacyAfter = (legacyResaved.rows as ReturnType<typeof getAccountEntriesSnapshot>['rows']).find(row => row.syncKey === 'legacy-diff-transfer')!
+  assert.equal(legacyAfter.paymentMethod, '微信', '历史差额调货记录仅改付款方式不强制补选原因')
+  deleteAccountEntry(db, 'legacy-diff-transfer', legacyAfter.version, id(), generation)
   // Offsetting payment and refund resulting in net ¥0.00
   const verA = (db.prepare('SELECT payment_version FROM purchase_records WHERE id=?').get(a) as { payment_version: number }).payment_version
   const verB = (db.prepare('SELECT payment_version FROM purchase_records WHERE id=?').get(b) as { payment_version: number }).payment_version
   const zeroMerged = saveAccountPurchasePayments(db, date, [mergedPurchase('pay-zero', [
-    { purchaseRecordId: a, amount: -20, expectedPaymentVersion: verA },
+    { purchaseRecordId: a, amount: -20, diffReason: 'DISCOUNT', expectedPaymentVersion: verA },
     { purchaseRecordId: b, amount: 20, expectedPaymentVersion: verB },
   ])], id(), generation)
   const zeroRow = (zeroMerged.rows as ReturnType<typeof getAccountEntriesSnapshot>['rows']).find(row => row.syncKey === 'pay-zero')!

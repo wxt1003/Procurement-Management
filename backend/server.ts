@@ -70,6 +70,7 @@ import { systemRoutes } from './routes/system'
 import { analyticsRoutes } from './routes/analytics'
 import { legacyRoutes } from './routes/legacy'
 import { createConnectionAuth } from './connectionAuth'
+import { createMemoDuePushScheduler } from './pushplus'
 
 export interface ApiServerOptions {
   dbPath: string
@@ -192,6 +193,8 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   pruneTimer.unref()
   pruneObservabilitySafely(primary)
 
+  const memoDuePushScheduler = createMemoDuePushScheduler(shared)
+
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(port, host, () => {
@@ -215,6 +218,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       clearInterval(heartbeatTimer)
       clearInterval(observationTimer)
       clearInterval(pruneTimer)
+      memoDuePushScheduler.stop()
       for (const context of shared.contexts.values()) {
         for (const response of context.changeStreams.keys()) response.end()
         context.changeStreams.clear()
@@ -823,6 +827,10 @@ function getMutationTopics(req: IncomingMessage) {
   if (pathname.startsWith('/api/sales-orders')) {
     topics.add('deposits')
     if (method === 'POST' && /\/(post|reverse)$/.test(pathname)) topics.add('stock')
+    if (method === 'POST' && pathname.endsWith('/reverse')) {
+      topics.add('debt-ledgers')
+      topics.add('debt-customers')
+    }
     // 收银台登记付款会写每日流水（money/salesPaymentEntries.ts）
     if (((req as MutationRequest).mutationMetadata?.affectedDates?.length ?? 0) > 0) topics.add('account')
   }

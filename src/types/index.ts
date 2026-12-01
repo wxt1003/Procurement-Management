@@ -90,18 +90,24 @@ export interface PurchaseRecord {
   payAmount: number | null
   payDate: string | null
   payMethod: string | null
+  payDiffReason?: PurchasePaymentDiffReason | ''
+  payDiffNote?: string
+  /** 采购单候选行携带的整单原应付总额（用于分批付款时展示已付/应付进度） */
+  orderPayableAmount?: number
   address: string
   remark: string
 }
 
-import type { ExpenseSubtype } from '../domain/accountExpense'
-export type { ExpenseSubtype } from '../domain/accountExpense'
+import type { ExpenseSubtype, PurchasePaymentDiffReason } from '../domain/accountExpense'
+export type { ExpenseSubtype, PurchasePaymentDiffReason } from '../domain/accountExpense'
 export interface PurchasePaymentDraft { expectedPaymentVersion: number; warehouseId: number }
 export interface PurchasePaymentItem {
   /** 整单付款使用 purchaseOrderId，purchaseRecordId 为 0。 */
   purchaseRecordId: number
   purchaseOrderId?: number
   amount: number
+  diffReason?: PurchasePaymentDiffReason | ''
+  diffNote?: string
   expectedPaymentVersion?: number
   warehouseId?: number
   code?: string
@@ -112,6 +118,9 @@ export interface PurchasePaymentItem {
   supplierName?: string
   price?: number
   unit?: string
+  /** 采购单原应付总额与累计已付（重编/分批提示用） */
+  orderPayableAmount?: number
+  orderPaidAmount?: number
 }
 export interface PurchaseSupplierSummary {
   name: string
@@ -299,6 +308,13 @@ export type LinkedDepositDraft = DepositRecordDraft & { id?: number }
 export type TodoStatus = 'TODO' | 'IN_PROGRESS' | 'DONE'
 export type TodoPriority = 'HIGH' | 'MEDIUM' | 'LOW'
 
+export interface TodoAssigneeOption {
+  id: number
+  displayName: string
+  avatar: string
+  isSystemAdmin: boolean
+}
+
 export interface TodoTask {
   id: number
   title: string
@@ -306,6 +322,11 @@ export interface TodoTask {
   status: TodoStatus
   priority: TodoPriority
   assignee: string
+  assigneeUserId: number
+  assigneeReadAt: string
+  createdBy: number
+  createdByName: string
+  /** 提醒时间，支持 YYYY-MM-DD HH:mm（精确到时分）与历史 YYYY-MM-DD */
   dueDate: string | null
   sortOrder: number
   createdAt: string
@@ -313,7 +334,16 @@ export interface TodoTask {
   completedAt: string | null
 }
 
-export type TodoTaskDraft = Omit<TodoTask, 'id' | 'createdAt' | 'updatedAt' | 'completedAt'>
+export interface TodoTaskDraft {
+  title: string
+  description?: string
+  status?: TodoStatus
+  priority?: TodoPriority
+  assignee?: string
+  assigneeUserId?: number
+  dueDate?: string | null
+  sortOrder?: number
+}
 
 export interface TodoFilters {
   search?: string
@@ -378,7 +408,7 @@ export interface LogEntry {
   operatorName?: string
 }
 
-export type LogCategory = 'supplier' | 'goods' | 'purchase' | 'system' | 'other'
+export type LogCategory = 'account' | 'supplier' | 'goods' | 'purchase' | 'system' | 'other'
 export type LogAction = 'create' | 'update' | 'delete' | 'archive' | 'system' | 'other'
 
 export interface DashboardStats {
@@ -538,10 +568,12 @@ export interface PurchaseOrder {
   payStatus: PayStatus
   /** 累计已付金额 */
   payAmount: number
-  /** 未结清 = payableAmount - payAmount */
+  /** 未结清：已结清（payStatus === 1）为 0，否则为 max(0, payableAmount - payAmount) */
   unpaidAmount: number
   payDate: string | null
   payMethod: string | null
+  payDiffReason?: PurchasePaymentDiffReason | ''
+  payDiffNote?: string
   remark: string
   createdAt: string
   /** 确认开单的时间；草稿和这一列上线前开的单是空串 */
@@ -1454,6 +1486,13 @@ export interface StockInboundItem {
   remark: string
 }
 
+export interface StockInboundItemSummary {
+  code: string
+  colorCode: string
+  qty: number
+  unit: string
+}
+
 export interface StockInboundOrder {
   /** 入库成本合计（实收 × 入库单价）。不能看成本时为 null */
   totalCost: number | null
@@ -1489,6 +1528,8 @@ export interface StockInboundOrder {
   itemCount: number
   totalQty: number
   diffQty: number
+  /** 列表和详情均带，按明细录入顺序，供入库摘要列与悬停明细展示 */
+  itemSummaries?: StockInboundItemSummary[]
   items?: StockInboundItem[]
 }
 
@@ -1681,6 +1722,13 @@ export interface SalesTimelineEvent {
   deletedAt: string
 }
 
+export interface SalesOrderItemSummary {
+  code: string
+  colorCode: string
+  qty: number
+  unit: string
+}
+
 export interface SalesOrder extends SalesMoreInfo {
   id: number
   /** 草稿恒为空串——单号在过账那一刻才分配 */
@@ -1749,6 +1797,8 @@ export interface SalesOrder extends SalesMoreInfo {
   createdAt: string
   updatedAt: string
   itemCount: number
+  /** 列表和详情均带，按明细录入顺序，供列表商品摘要列与悬停明细展示 */
+  itemSummaries?: SalesOrderItemSummary[]
   /** 退货单：各行无出货记录的数量合计（老系统时期卖的货等）；其余单据为 0 */
   untrackedQty?: number
   items?: SalesOrderItem[]
@@ -2055,10 +2105,8 @@ export interface SalesReversalPreview {
   stockLines: Array<{ code: string; colorCode: string; qty: number; balanceQty?: number; willGoNegative?: boolean }>
   /** 冲销后会转负的行数（只有冲退货单才可能 > 0） */
   negativeLineCount: number
-  /**
-   * 原单关联到的欠款流水。**不会被自动撤销**——欠款可能已被部分收款核销过，
-   * 自动撤销会破坏已完成的收款记录。界面只负责列出来让人工处理。
-   */
+  hasPaymentEntries: boolean
+  /** 红冲时从原地址账本撤销的欠款或退货冲减。 */
   linkedDebts: Array<{ id: number; ledgerId: number; address: string; amountCents: number; date: string }>
 }
 

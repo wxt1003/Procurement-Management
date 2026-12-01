@@ -100,6 +100,7 @@ function setAction(value: '' | ActionType) {
 }
 
 const CATEGORY_OPTIONS: { label: string; value: LogCategory }[] = [
+  { label: '每日流水', value: 'account' },
   { label: '进货记录', value: 'purchase' },
   { label: '商品管理', value: 'goods' },
   { label: '供货商管理', value: 'supplier' },
@@ -129,6 +130,7 @@ const categoryLabel = computed(() => CATEGORY_OPTIONS.find(o => o.value === filt
 const actionLabel = computed(() => ACTION_OPTIONS.find(o => o.value === filters.value.action)?.label ?? '')
 
 const CAT_META: Record<LogCategory, CatMeta> = {
+  account: { label: '每日流水', tone: 'blue' },
   purchase: { label: '进货记录', tone: 'green' },
   goods: { label: '商品管理', tone: 'blue' },
   supplier: { label: '供货商管理', tone: 'amber' },

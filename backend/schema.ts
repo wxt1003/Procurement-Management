@@ -154,6 +154,9 @@ export const CREATE_USERS_TABLE_SQL = `
       username TEXT NOT NULL COLLATE NOCASE UNIQUE,
       display_name TEXT NOT NULL,
       avatar TEXT NOT NULL DEFAULT '',
+      pushplus_token TEXT NOT NULL DEFAULT '',
+      pushplus_channel TEXT NOT NULL DEFAULT 'clawbot',
+      pushplus_enabled INTEGER NOT NULL DEFAULT 1,
       password_hash TEXT NOT NULL,
       organization_id INTEGER NOT NULL,
       is_active INTEGER NOT NULL DEFAULT 1,
@@ -1050,8 +1053,14 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       updated_at  TEXT NOT NULL,
       completed_at TEXT,
       deleted_at  TEXT NOT NULL DEFAULT '',
-      -- 创建人（accounts.db 的 users.id）：待办只给创建人自己看。0 = 加这一列之前的老待办，只给系统管理员看
-      created_by  INTEGER NOT NULL DEFAULT 0
+      -- 创建人（accounts.db 的 users.id）：创建人与被推送负责人可见。0 = 加这一列之前的老待办，只给系统管理员看
+      created_by  INTEGER NOT NULL DEFAULT 0,
+      -- 推送目标操作员（accounts.db 的 users.id）：0 = 仅自己；> 0 = 推送给该负责人
+      assignee_user_id INTEGER NOT NULL DEFAULT 0,
+      -- 负责人首次查看/确认推送的时间；空串 = 负责人未读
+      assignee_read_at TEXT NOT NULL DEFAULT '',
+      -- 后端已通过微信（PushPlus）推送过到期提醒的 due_date 快照；改时间或改派后会重新触发
+      due_pushed_for TEXT NOT NULL DEFAULT ''
     );
 
     CREATE TABLE IF NOT EXISTS attendance_employees (
@@ -1235,6 +1244,9 @@ ${CREATE_BUSINESS_TABLES_SQL}`
 /** 账号库的加列迁移。organizations.db_file：这个门店的库文件（相对数据目录），空 = 默认 stores/store-<id>.db */
 export const AUTH_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'users', column: 'avatar', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'users', column: 'pushplus_token', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'users', column: 'pushplus_channel', definition: "TEXT NOT NULL DEFAULT 'clawbot'" },
+  { table: 'users', column: 'pushplus_enabled', definition: 'INTEGER NOT NULL DEFAULT 1' },
   { table: 'organizations', column: 'db_file', definition: "TEXT NOT NULL DEFAULT ''" },
 ]
 
@@ -1262,6 +1274,9 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'todo_tasks', column: 'completed_at', definition: 'TEXT' },
   { table: 'todo_tasks', column: 'deleted_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'todo_tasks', column: 'created_by', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'todo_tasks', column: 'assignee_user_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'todo_tasks', column: 'assignee_read_at', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'todo_tasks', column: 'due_pushed_for', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'attendance_employees', column: 'employee_no', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'attendance_employees', column: 'deleted_at', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'debt_customers', column: 'status', definition: "TEXT NOT NULL DEFAULT 'ACTIVE'" },
@@ -1481,6 +1496,7 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
     CREATE INDEX IF NOT EXISTS idx_todo_tasks_due_date ON todo_tasks(due_date);
     CREATE INDEX IF NOT EXISTS idx_todo_tasks_deleted_at ON todo_tasks(deleted_at);
     CREATE INDEX IF NOT EXISTS idx_todo_tasks_created_by ON todo_tasks(created_by);
+    CREATE INDEX IF NOT EXISTS idx_todo_tasks_assignee_user_id ON todo_tasks(assignee_user_id);
     CREATE INDEX IF NOT EXISTS idx_attendance_employees_deleted_at ON attendance_employees(deleted_at);
     CREATE INDEX IF NOT EXISTS idx_attendance_records_date ON attendance_records(date);
     CREATE INDEX IF NOT EXISTS idx_attendance_records_employee_date ON attendance_records(employee_id, date);

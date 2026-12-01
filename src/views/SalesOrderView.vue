@@ -41,6 +41,7 @@ import SalesDebtBadge from '../components/sales/SalesDebtBadge.vue'
 import SalesFeeIndicator from '../components/sales/SalesFeeIndicator.vue'
 import SalesWalkInTag from '../components/sales/SalesWalkInTag.vue'
 import SalesTrackDialog from '../components/sales/SalesTrackDialog.vue'
+import { salesItemSummaryView, type SalesItemSummaryView } from '../domain/salesPresentation'
 import { getSalesOrdersPaged, getSalesStats } from '../services/salesService'
 import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { usePagedList } from '../composables/usePagedList'
@@ -308,6 +309,9 @@ const partyTitle = (order: SalesOrder) => {
   const who = order.isWalkIn ? (order.recipient ? `散客 · ${order.recipient}` : '散客') : order.customerName
   return [order.address, who].filter(Boolean).join(' · ') || undefined
 }
+const EMPTY_ITEM_SUMMARY: SalesItemSummaryView = { codes: '', countText: '', truncated: false, title: '' }
+const itemSummaryById = computed(() => new Map(orders.value.map(order => [order.id, salesItemSummaryView(order)])))
+const itemSummary = (order: SalesOrder) => itemSummaryById.value.get(order.id) ?? EMPTY_ITEM_SUMMARY
 
 /**
  * 表格底部「本页合计」（2026-10-25）：只算本页已过账、没被红冲的单，口径同页头统计——
@@ -502,12 +506,12 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         <table v-else-if="tab === 'out'" class="sk-table sd-table is-out">
           <colgroup>
             <!-- 全部定宽：「客户 / 送货地址」不再吃掉所有剩余宽度，宽屏时多出来的按比例分给各列 -->
-            <col style="width: 56px"><col style="width: 180px"><col style="width: 104px"><col style="width: 280px"><col style="width: 116px"><col style="width: 56px"><col style="width: 84px">
-            <col style="width: 140px"><col style="width: 136px"><col style="width: 88px"><col style="width: 92px">
+            <col style="width: 56px"><col style="width: 104px"><col style="width: 180px"><col style="width: 280px"><col style="width: 116px"><col style="width: 232px">
+            <col style="width: 140px"><col style="width: 88px"><col style="width: 88px"><col style="width: 92px">
           </colgroup>
           <thead>
             <tr>
-              <th class="num">序号</th><th>单号</th><th>日期</th><th>送货地址 / 客户</th><th>联系电话</th><th class="num">行数</th><th class="num">出库量</th>
+              <th class="num">序号</th><th>日期</th><th>单号</th><th>送货地址 / 客户</th><th>联系电话</th><th>出库商品</th>
               <th class="num">金额</th><th>付款状态</th><th>单据状态</th><th>经手人</th>
             </tr>
           </thead>
@@ -525,12 +529,12 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
               @keydown.enter="openOrder(order)"
             >
               <td class="num muted">{{ resultFrom + index }}</td>
+              <td class="tnum muted">{{ order.date }}</td>
               <td class="tnum strong ellipsis" :title="order.orderNo || undefined">
                 <span v-if="order.orderNo">{{ order.orderNo }}</span>
                 <span v-else-if="order.status === 'DRAFT'" class="no-number" title="草稿不占单号，过账时才分配">草稿 · 未分配</span>
                 <span v-else class="no-number">—</span>
               </td>
-              <td class="tnum muted">{{ order.date }}</td>
               <!-- 送货地址为主视觉重点居左加粗，客户/散客弱化放右侧；无地址时客户兜底 -->
               <td :title="partyTitle(order)">
                 <span class="party-cell">
@@ -557,19 +561,16 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
                 </span>
               </td>
               <td class="tnum ellipsis" :title="order.recipientPhone || undefined">{{ order.recipientPhone || '—' }}</td>
-              <td class="num">{{ order.itemCount }}</td>
-              <template v-if="order.docType === 'REVERSAL'">
-                <td class="num is-back" title="红冲回补库存">+{{ order.totalQty }}</td>
-                <td class="num" title="红冲单不计入销售统计"><SalesFeeIndicator :order="order" />(¥{{ formatMoney(saleCents(order) / 100) }})</td>
-              </template>
-              <template v-else-if="order.reversedById > 0">
-                <td class="num muted" title="已整单红冲，库存已全部回补"><s>{{ order.totalQty }}</s></td>
-                <td class="num muted"><SalesFeeIndicator :order="order" /><s>¥{{ formatMoney(saleCents(order) / 100) }}</s></td>
-              </template>
-              <template v-else>
-                <td class="num">{{ order.totalQty }}</td>
-                <td class="num strong" :title="depositTitle(order)"><SalesFeeIndicator :order="order" />¥{{ formatMoney(saleCents(order) / 100) }}</td>
-              </template>
+              <td :title="itemSummary(order).title || undefined">
+                <span v-if="itemSummary(order).countText" class="goods-cell">
+                  <span v-if="itemSummary(order).codes" class="goods-codes tnum">{{ itemSummary(order).codes }}</span>
+                  <span class="goods-count tnum" :class="{ 'is-gap': itemSummary(order).codes && !itemSummary(order).truncated }">{{ itemSummary(order).countText }}</span>
+                </span>
+                <span v-else class="no-number">—</span>
+              </td>
+              <td v-if="order.docType === 'REVERSAL'" class="num" title="红冲单不计入销售统计"><SalesFeeIndicator :order="order" />(¥{{ formatMoney(saleCents(order) / 100) }})</td>
+              <td v-else-if="order.reversedById > 0" class="num muted"><SalesFeeIndicator :order="order" /><s>¥{{ formatMoney(saleCents(order) / 100) }}</s></td>
+              <td v-else class="num strong" :title="depositTitle(order)"><SalesFeeIndicator :order="order" />¥{{ formatMoney(saleCents(order) / 100) }}</td>
               <td class="ellipsis"><SalesDebtBadge :order="order" chip /></td>
               <td class="ellipsis"><SalesStatusDot :order="order" chip /></td>
               <td class="muted ellipsis" :title="order.createdByName || undefined">{{ order.createdByName || '—' }}</td>
@@ -580,14 +581,14 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
         <!-- 销售退货单（含冲退货单的红冲单） -->
         <table v-else class="sk-table sd-table is-return">
           <colgroup>
-            <col style="width: 56px"><col style="width: 180px"><col style="width: 104px"><col><col style="width: 116px"><col style="width: 96px"><col style="width: 184px">
-            <col style="width: 56px"><col style="width: 76px"><col style="width: 140px"><col style="width: 140px">
+            <col style="width: 56px"><col style="width: 104px"><col style="width: 180px"><col><col style="width: 116px"><col style="width: 96px"><col style="width: 184px">
+            <col style="width: 232px"><col style="width: 140px"><col style="width: 88px">
             <col style="width: 88px"><col style="width: 92px">
           </colgroup>
           <thead>
             <tr>
-              <th class="num">序号</th><th>单号</th><th>日期</th><th>送货地址 / 客户</th><th>联系电话</th><th>原因</th><th>来源原单</th><th class="num">行数</th>
-              <th class="num">退货数</th><th class="num">退款金额</th><th>退款状态</th><th>单据状态</th><th>经手人</th>
+              <th class="num">序号</th><th>日期</th><th>单号</th><th>送货地址 / 客户</th><th>联系电话</th><th>原因</th><th>来源原单</th><th>退货商品</th>
+              <th class="num">退款金额</th><th>退款状态</th><th>单据状态</th><th>经手人</th>
             </tr>
           </thead>
           <tbody>
@@ -604,12 +605,12 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
               @keydown.enter="openOrder(order)"
             >
               <td class="num muted">{{ resultFrom + index }}</td>
+              <td class="tnum muted">{{ order.date }}</td>
               <td class="tnum strong ellipsis" :title="order.orderNo || undefined">
                 <span v-if="order.orderNo">{{ order.orderNo }}</span>
                 <span v-else-if="order.status === 'DRAFT'" class="no-number" title="草稿不占单号，过账时才分配">草稿 · 未分配</span>
                 <span v-else class="no-number">—</span>
               </td>
-              <td class="tnum muted">{{ order.date }}</td>
               <!-- 送货地址为主视觉重点居左加粗，客户/散客弱化放右侧；无地址时客户兜底 -->
               <td :title="partyTitle(order)">
                 <span class="party-cell">
@@ -643,19 +644,16 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
               <td v-else class="tnum ellipsis" :title="order.returnSourceNos.join('、') || undefined">
                 {{ order.returnSourceNos[0] || '—' }}<span v-if="order.returnSourceNos.length > 1" class="muted"> 等 {{ order.returnSourceNos.length }} 张</span>
               </td>
-              <td class="num">{{ order.itemCount }}</td>
-              <template v-if="order.docType === 'REVERSAL'">
-                <td class="num" title="红冲把退回的货从库存扣回">−{{ order.totalQty }}</td>
-                <td class="num" title="红冲单不计入销售统计"><SalesFeeIndicator :order="order" />(¥{{ formatMoney(order.totalCents / 100) }})</td>
-              </template>
-              <template v-else-if="order.reversedById > 0">
-                <td class="num muted" title="已整单红冲，退回的货已从库存扣回"><s>{{ order.totalQty }}</s></td>
-                <td class="num muted"><SalesFeeIndicator :order="order" /><s>−¥{{ formatMoney(order.totalCents / 100) }}</s></td>
-              </template>
-              <template v-else>
-                <td class="num is-back">+{{ order.totalQty }}</td>
-                <td class="num strong"><SalesFeeIndicator :order="order" />−¥{{ formatMoney(order.totalCents / 100) }}</td>
-              </template>
+              <td :title="itemSummary(order).title || undefined">
+                <span v-if="itemSummary(order).countText" class="goods-cell">
+                  <span v-if="itemSummary(order).codes" class="goods-codes tnum">{{ itemSummary(order).codes }}</span>
+                  <span class="goods-count tnum" :class="{ 'is-gap': itemSummary(order).codes && !itemSummary(order).truncated }">{{ itemSummary(order).countText }}</span>
+                </span>
+                <span v-else class="no-number">—</span>
+              </td>
+              <td v-if="order.docType === 'REVERSAL'" class="num" title="红冲单不计入销售统计"><SalesFeeIndicator :order="order" />(¥{{ formatMoney(order.totalCents / 100) }})</td>
+              <td v-else-if="order.reversedById > 0" class="num muted"><SalesFeeIndicator :order="order" /><s>−¥{{ formatMoney(order.totalCents / 100) }}</s></td>
+              <td v-else class="num strong"><SalesFeeIndicator :order="order" />−¥{{ formatMoney(order.totalCents / 100) }}</td>
               <td class="ellipsis"><SalesDebtBadge :order="order" chip /></td>
               <td class="ellipsis"><SalesStatusDot :order="order" chip /></td>
               <td class="muted ellipsis" :title="order.createdByName || undefined">{{ order.createdByName || '—' }}</td>
@@ -704,9 +702,9 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 .sd-table thead th:last-child,
 .sd-table tbody td:last-child { padding-right: 16px; }
 /* 出库单列全部定宽，最小宽度 = 各列之和，窄屏时横向滚动而不是挤压某一列 */
-.sd-table.is-out { min-width: 1332px; }
-/* 退货单多「原因」「来源原单」两列：定宽列共 1328px，给弹性列「客户 / 送货地址」留足 240px 最小宽 */
-.sd-table.is-return { min-width: 1568px; }
+.sd-table.is-out { min-width: 1376px; }
+/* 退货单多「原因」「来源原单」两列：定宽列共 1376px，给弹性列「送货地址 / 客户」留足 240px 最小宽 */
+.sd-table.is-return { min-width: 1616px; }
 .sd-table tbody td { height: 40px; overflow: hidden; white-space: nowrap; }
 .sd-table tbody tr:last-child td { border-bottom: none; }
 .sd-table tbody tr.is-muted td { color: var(--fui-text-3); }
@@ -756,4 +754,8 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
 .party-who.is-empty,
 .party-who-name.is-empty { color: var(--fui-text-disabled); }
 .no-number { color: var(--fui-text-3); font-weight: 400; }
+.goods-cell { display: flex; align-items: baseline; min-width: 0; }
+.goods-codes { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goods-count { flex: 0 0 auto; white-space: nowrap; color: var(--fui-text-3); }
+.goods-count.is-gap { margin-left: 4px; }
 </style>

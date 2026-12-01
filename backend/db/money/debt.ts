@@ -991,7 +991,7 @@ function createSingleDebtTransaction(
 ) {
   const createTx = db.transaction((input: DebtTransactionInput) => {
     const clean = normalizeDebtTransactionInput(input)
-    const ledger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?').get(clean.ledgerId) as { status: string } | undefined
+    const ledger = readTransactionLedger(db, clean.ledgerId)
     if (!ledger) throw createValidationError('账本不存在')
     if (ledger.status === 'ARCHIVED' && clean.sourceType !== ACCOUNT_PAYMENT_REMINDER_SOURCE) {
       throw createValidationError('已归档账本不可记账')
@@ -1048,8 +1048,15 @@ function createSingleDebtTransaction(
     recordSalesDebtEvent(db, 'DEBT_ADD', {
       id: Number(result.lastInsertRowid), orderNo: clean.orderNo, ledgerId: clean.ledgerId, amountCents: clean.amountCents,
     }, operatorId)
-    writeLog(db, `新增欠款流水：账本 ID ${clean.ledgerId}`, 'other')
-    const row = getDebtTransactionRow(db, Number(result.lastInsertRowid))
+    const row = getDebtTransactionRow(db, txId)
+    const details = [
+      ledgerLogLabel(ledger),
+      describeLedgerRow(row),
+      row.linked_payment_id && `关联收款 ID ${row.linked_payment_id}`,
+      row.source_key && `${reminderSource ? '已关联' : '已同步至'}每日流水：${row.source_key}`,
+      ledgerBalanceChange(getDebtLedgerBalanceCents(db, clean.ledgerId, txId), getDebtLedgerBalanceCents(db, clean.ledgerId, 0)),
+    ].filter(Boolean).join(' · ')
+    writeLog(db, `新增欠款流水：${escapeHtml(details)}`, 'other')
     return rowToDebtTx(row)
   })
   return createTx(data)
@@ -1077,12 +1084,15 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
     const beforeType = String(before.type ?? '')
     const beforeAmountCents = Number(before.amount_cents ?? 0)
     const beforeLedgerId = Number(before.ledger_id)
-    const beforeLedger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?').get(beforeLedgerId) as { status: string } | undefined
+    const beforeLedger = readTransactionLedger(db, beforeLedgerId)
     if (!beforeLedger) throw createValidationError('原账本不存在')
     if (beforeLedger.status === 'ARCHIVED') throw createValidationError('已归档账本不可编辑')
-    const ledger = db.prepare('SELECT id, status FROM debt_ledgers WHERE id = ?').get(clean.ledgerId) as { status: string } | undefined
+    const moved = beforeLedgerId !== clean.ledgerId
+    const ledger = moved ? readTransactionLedger(db, clean.ledgerId) : beforeLedger
     if (!ledger) throw createValidationError('账本不存在')
     if (ledger.status === 'ARCHIVED') throw createValidationError('已归档账本不可编辑')
+    const oldBalance = getDebtLedgerBalanceCents(db, beforeLedgerId, 0)
+    const targetBalance = moved ? getDebtLedgerBalanceCents(db, clean.ledgerId, 0) : oldBalance
     if (clean.type === 'DEBT') {
       assertUniqueDebtOrderNo(db, clean.orderNo, id)
       if (before.type !== clean.type || before.order_no !== clean.orderNo
@@ -1199,14 +1209,78 @@ export function updateDebtTransaction(db: AppDatabase, txId: number | string, da
         id, orderNo: before.order_no, ledgerId: beforeLedgerId, amountCents: clean.amountCents,
       }, operatorId)
     }
-    writeLog(db, `更新欠款流水：ID ${id}`, 'other')
     const row = getDebtTransactionRow(db, id)
+    const changes = describeLedgerChanges(before, row)
+    const details = [
+      moved ? `${ledgerLogLabel(beforeLedger)}（#${beforeLedgerId}） → ${ledgerLogLabel(ledger)}（#${clean.ledgerId}）` : ledgerLogLabel(ledger),
+      `${ledgerRowKind(row)} ${ledgerMoney(row.amount_cents)}（ID ${id}）`,
+      `业务日期：${row.date}`,
+      row.order_no && `单号：${row.order_no}`,
+      ...changes,
+      !moved && changes.length === 0 && '业务字段未变更',
+      receiptAccountSyncKey && `${row.source_key ? '已同步' : '已撤销'}每日流水：${receiptAccountSyncKey}`,
+      moved && `原${ledgerBalanceChange(oldBalance, getDebtLedgerBalanceCents(db, beforeLedgerId, 0))}`,
+      (moved ? '目标' : '') + ledgerBalanceChange(targetBalance, getDebtLedgerBalanceCents(db, clean.ledgerId, 0)),
+    ].filter(Boolean).join(' · ')
+    writeLog(db, `修改欠款流水：${escapeHtml(details)}`, 'other')
     return {
       ...rowToDebtTx(row), receiptPreviousDate, receiptAccountSyncKey,
       ...(receiptAccountSyncKey ? { receiptLedgerIds: [...new Set([beforeLedgerId, clean.ledgerId])] } : {}),
     }
   })
   return updateTx(txId, data)
+}
+
+function readTransactionLedger(db: AppDatabase, ledgerId: number) {
+  return db.prepare(`
+    SELECT l.id, l.status, l.address, c.name AS customer
+    FROM debt_ledgers l LEFT JOIN debt_customers c ON c.id = l.customer_id
+    WHERE l.id = ?
+  `).get(ledgerId) as { id: number; status: string; address: string; customer: string | null } | undefined
+}
+
+function ledgerLogLabel(ledger: NonNullable<ReturnType<typeof readTransactionLedger>>) {
+  return [ledger.customer && `客户：${ledger.customer}`, `地址账本：${ledger.address || '#' + ledger.id}`].filter(Boolean).join(' · ')
+}
+
+function ledgerMoney(cents: unknown) {
+  return `¥${centsToMoney(Number(cents)).toFixed(2)}`
+}
+
+function ledgerBalanceChange(before: number, after: number) {
+  return `账本余额：${ledgerMoney(before)} → ${ledgerMoney(after)}`
+}
+
+function ledgerRowKind(row: Record<string, unknown>) {
+  if (row.type === 'DEBT') return Number(row.amount_cents) < 0 ? '退货冲减' : '欠款'
+  if (row.type === 'WRITE_OFF') return '减免'
+  return row.deposit_id || row.deposit_order_no ? '定金抵扣' : '收款'
+}
+
+const ledgerTextFields = {
+  date: '业务日期', order_no: '单号', method: '付款方式', deposit_order_no: '定金单号',
+  write_off_reason: '减免原因', remark: '备注',
+}
+
+function describeLedgerChanges(before: Record<string, unknown>, after: Record<string, unknown>) {
+  const changes: string[] = []
+  function compare(label: string, from: unknown, to: unknown) {
+    const oldValue = String(from ?? '')
+    const newValue = String(to ?? '')
+    if (oldValue !== newValue) changes.push(`${label}：「${oldValue || '未填'}」→「${newValue || '未填'}」`)
+  }
+  compare('流水类型', ledgerRowKind(before), ledgerRowKind(after))
+  compare('金额', ledgerMoney(before.amount_cents), ledgerMoney(after.amount_cents))
+  for (const [key, label] of Object.entries(ledgerTextFields)) compare(label, before[key], after[key])
+  compare('定金 ID', before.deposit_id, after.deposit_id)
+  return changes
+}
+
+function describeLedgerRow(row: Record<string, unknown>) {
+  return [
+    `${ledgerRowKind(row)} ${ledgerMoney(row.amount_cents)}（ID ${row.id}）`,
+    ...Object.entries(ledgerTextFields).filter(([key]) => row[key]).map(([key, label]) => `${label}：${row[key]}`),
+  ].filter(Boolean).join(' · ')
 }
 
 export function deleteDebtTransaction(
@@ -1226,7 +1300,7 @@ export function deleteDebtTransaction(
     if (String(before.source_type ?? '') === ACCOUNT_ENTRY_DEBT_SOURCE) {
       throw createValidationError('该收款由资金流水自动同步，请在资金流水中删除')
     }
-    const ledger = db.prepare('SELECT status FROM debt_ledgers WHERE id = ?').get(rawLedgerId) as { status?: string } | undefined
+    const ledger = readTransactionLedger(db, rawLedgerId)
     if (options.orphanedAccountSource && Number(before.orphaned) !== 1) {
       throw createConflictError('对应的资金流水已恢复或关联已变更，请刷新待办', 'PAYMENT_SOURCE_CHANGED')
     }
@@ -1242,8 +1316,10 @@ export function deleteDebtTransaction(
     }
     const accountSyncKey = linkedReceipt ? String(before.source_key) : String(before.receipt_review_key ?? '') || undefined
     const accountDate = accountSyncKey ? String(before.date) : undefined
+    let accountDeletionDetail = ''
     if (linkedReceipt && accountSyncKey && accountDate && !options.orphanedAccountSource) {
       removeDebtReceiptAccountRow(db, accountSyncKey, accountDate)
+      accountDeletionDetail = `同步删除每日流水：${accountDate} 欠款入账（${accountSyncKey}）`
     }
     if (String(before.type ?? '') === 'DEBT' && Number(before.amount_cents ?? 0) > 0) {
       assertCanReduceDebt(db, operatorId, '删除欠款')
@@ -1253,30 +1329,43 @@ export function deleteDebtTransaction(
     const beforeWriteOffExcess = String(before.type ?? '') === 'DEBT'
       ? getLedgerWriteOffExcessCents(db, rawLedgerId).excessCents : 0
     const deletedAt = nowLocal()
+    const balanceBefore = getDebtLedgerBalanceCents(db, rawLedgerId, 0)
     db.prepare("UPDATE debt_transactions SET deleted_at = ?, version = version + 1 WHERE id = ?").run(deletedAt, id)
-    const linkedWriteOffResult = String(before.type ?? '') === 'PAYMENT'
+    const deletedWriteOffs = before.type === 'PAYMENT'
       ? db.prepare(`
           UPDATE debt_transactions
           SET deleted_at = ?, version = version + 1
           WHERE linked_payment_id = ? AND ledger_id = ? AND COALESCE(deleted_at, '') = ''
-        `).run(deletedAt, id, rawLedgerId)
-      : { changes: 0 }
+          RETURNING *
+        `).all(deletedAt, id, rawLedgerId) as Record<string, unknown>[]
+      : []
     if (String(before.type ?? '') === 'DEBT') {
       assertLedgerWriteOffsNotExceeded(db, rawLedgerId, beforeWriteOffExcess)
     }
     recomputeDebtLedger(db, rawLedgerId)
-    if (ledgerReopened && getDebtLedgerBalanceCents(db, rawLedgerId, 0) !== 0) {
+    const balanceAfter = getDebtLedgerBalanceCents(db, rawLedgerId, 0)
+    const reopened = ledgerReopened && balanceAfter !== 0
+    if (reopened) {
       db.prepare("UPDATE debt_ledgers SET status = 'ACTIVE' WHERE id = ?").run(rawLedgerId)
       writeLog(db, `撤销收款并恢复归档账本：账本 ID ${rawLedgerId}`, 'other')
     }
     recordSalesDebtEvent(db, 'DEBT_DELETE', {
       id, orderNo: before.order_no, ledgerId: rawLedgerId, amountCents: Number(before.amount_cents ?? 0),
     }, operatorId)
-    writeLog(db, `删除欠款流水：ID ${id}${linkedWriteOffResult.changes ? `（同时撤销 ${linkedWriteOffResult.changes} 笔附带减免）` : ''}`, 'other')
+    const details = [
+      ledger ? ledgerLogLabel(ledger) : `地址账本：#${rawLedgerId}`,
+      describeLedgerRow(before),
+      ...deletedWriteOffs.map(row => `同步撤销附带减免：${describeLedgerRow(row)}`),
+      accountDeletionDetail,
+      depositId && `已释放本笔定金抵扣（定金 ID ${depositId}）`,
+      ledgerBalanceChange(balanceBefore, balanceAfter),
+      reopened && '账本已恢复为启用',
+    ].filter(Boolean).join(' · ')
+    writeLog(db, `删除欠款流水：${escapeHtml(details)}`, 'other')
     return {
       depositId: depositId ?? null,
-      ledgerReopened: ledgerReopened && getDebtLedgerBalanceCents(db, rawLedgerId, 0) !== 0,
-      deletedWriteOffCount: linkedWriteOffResult.changes,
+      ledgerReopened: reopened,
+      deletedWriteOffCount: deletedWriteOffs.length,
       accountSyncKey,
       accountDate,
     }
@@ -1919,7 +2008,20 @@ export function linkExistingDebtReceipt(
       if (tx.ledger_id !== entry.debt_ledger_id) recomputeReceiptLedger(db, entry.debt_ledger_id)
     }
     bindDebtReceipt(db, id, syncKey)
-    writeLog(db, `核对历史资金流水与账本收款：ID ${id}`, 'other', mode === 'exact' ? '收款批量复核' : undefined)
+    const ledgerRow = db.prepare(`
+      SELECT l.address, c.name AS customer_name
+      FROM debt_ledgers l LEFT JOIN debt_customers c ON c.id = l.customer_id
+      WHERE l.id = ?
+    `).get(entry.debt_ledger_id) as { address?: string; customer_name?: string } | undefined
+    const ledgerText = [String(ledgerRow?.customer_name ?? '').trim(), String(ledgerRow?.address ?? '').trim()].filter(Boolean).join(' · ') || `账本 #${entry.debt_ledger_id}`
+    const amountText = centsToMoney(Number(entry.amount_cents ?? 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    const methodText = String(entry.payment_method ?? '').trim() || '未选'
+    writeLog(
+      db,
+      `核对历史资金流水与账本收款：<strong>${escapeHtml(String(entry.date ?? ''))}</strong> · <strong>${escapeHtml(ledgerText)}</strong> · 收入 <strong>+¥${amountText}</strong> · 支付方式：${escapeHtml(methodText)}（账本流水 #${id}）`,
+      'account',
+      mode === 'exact' ? '收款批量复核' : undefined,
+    )
     return {
       ...rowToDebtTx(getDebtTransactionRow(db, id)),
       receiptLedgerIds: [...new Set([Number(tx.ledger_id), entry.debt_ledger_id])],
@@ -1947,7 +2049,20 @@ export function recordAccountForDebtReceipt(db: AppDatabase, id: number, expecte
       amountCents: Number(tx.amount_cents), remark: String(tx.remark ?? ''),
     })
     bindDebtReceipt(db, id, syncKey, false)
-    writeLog(db, `补记历史收款对应的资金流水：账本流水 ID ${id}`, 'other')
+    const ledgerRow = db.prepare(`
+      SELECT l.address, c.name AS customer_name
+      FROM debt_ledgers l LEFT JOIN debt_customers c ON c.id = l.customer_id
+      WHERE l.id = ?
+    `).get(Number(tx.ledger_id)) as { address?: string; customer_name?: string } | undefined
+    const ledgerText = [String(ledgerRow?.customer_name ?? '').trim(), String(ledgerRow?.address ?? '').trim()].filter(Boolean).join(' · ') || `账本 #${tx.ledger_id}`
+    const amountText = centsToMoney(Number(tx.amount_cents ?? 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    const methodText = readNullableString(tx.method) || '未选'
+    const remarkText = String(tx.remark ?? '').trim()
+    writeLog(
+      db,
+      `登记历史收款补记流水：<strong>${escapeHtml(String(tx.date ?? ''))}</strong> · <strong>欠款入账</strong> · 收入 <strong>+¥${amountText}</strong> · 支付方式：${escapeHtml(methodText)} · 关联账本：${escapeHtml(ledgerText)}${remarkText ? ` · 备注：${escapeHtml(remarkText)}` : ''}（账本流水 #${id}）`,
+      'account',
+    )
     return rowToDebtTx(getDebtTransactionRow(db, id))
   })()
 }

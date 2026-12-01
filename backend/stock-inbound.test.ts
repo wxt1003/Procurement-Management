@@ -330,8 +330,16 @@ try {
   const orders = getInboundOrders(database)
   assert.ok(Array.isArray(orders))
   assert.equal(orders.length, 2, '两张入库单（退货单默认不混进来）')
+  const orderRow = orders.find(row => row.id === order.id)!
+  assert.equal(orderRow.itemSummaries?.length, orderRow.itemCount, '入库单历史列表应返回与行数一致的商品摘要明细')
+  assert.deepEqual(
+    orderRow.itemSummaries?.map(item => item.code),
+    [tile.code, tileB.code],
+    '入库单历史商品摘要按明细录入顺序返回商品编号',
+  )
   const detail = getInboundOrder(database, order.id)
   assert.equal(detail.items?.length, 2)
+  assert.equal(detail.itemSummaries?.length, 2)
   assert.deepEqual(detail.purchaseOrders, [], '调货记录没有采购单号')
   assert.equal(detail.hasDirectRecords, true, '调货记录入的库要标出来')
   const diffItem = detail.items?.find(item => item.code === '84301')

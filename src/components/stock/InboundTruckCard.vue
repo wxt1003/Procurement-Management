@@ -47,7 +47,6 @@ import {
   isCostAllocated,
   effectiveLocation,
   formatCost,
-  inboundGridColumns,
   inboundGridMinWidth,
   inheritedLocation,
   isCostAdjusted,
@@ -180,11 +179,14 @@ const sourceTitle = computed(() => {
   if (sources.value.direct) parts.push('调货记录')
   return parts.length ? `来源：${parts.join('、')}` : ''
 })
-const hasAddress = computed(() => lines.value.some(line => line.orderId == null && Boolean(line.address?.trim())))
 const truckColsStyle = computed(() => ({
-  ...(hasAddress.value ? { '--ir-cols': inboundGridColumns(props.canViewCost, props.canApprove, true) } : {}),
-  '--ir-min-w': `${inboundGridMinWidth(props.canViewCost, props.canApprove, hasAddress.value)}px`,
+  '--ir-min-w': `${inboundGridMinWidth(props.canViewCost, props.canApprove)}px`,
 }))
+
+/** 调货记录带出客户地址，采购单不展示地址 */
+function addressOf(line: PendingInboundLine): string {
+  return line.orderId == null ? line.address.trim() : ''
+}
 
 function codeNote(line: PendingInboundLine) {
   const source = mixedSources.value ? (line.purchaseOrderNo || '调货记录') : ''
@@ -231,12 +233,32 @@ function batchSubTitle(line: PendingInboundLine): string {
   return parts.join('；')
 }
 
+function lineAmountText(line: PendingInboundLine): string {
+  const amount = lineAmount(props.draftOf(line))
+  return lineCheck(line).error || amount == null ? '—' : `¥${formatMoney(amount)}`
+}
+
+function returnAmountText(line: PendingInboundLine): string {
+  return lineCheck(line).error || line.price == null
+    ? '—'
+    : `¥${formatMoney(Number(props.draftOf(line).receivedQty) * line.price)}`
+}
+
 function costSubTitle(line: PendingInboundLine): string {
   const draft = props.draftOf(line)
-  if (isCostAllocated(line, draft)) return `按费用分摊（进价 + 上车费 + 每单位分摊）· 原 ${formatCost(defaultCostPrice(line) ?? 0)}`
-  if (isCostAdjusted(line, draft)) return `已调整 · 原 ${formatCost(defaultCostPrice(line) ?? 0)}`
-  if (line.feeRate) return `进价 ${formatCost(line.price ?? 0)} + 上车 ${formatCost(line.feeRate)}`
-  return `进价 ${formatCost(line.price ?? 0)}`
+  const amount = `入库金额 ${lineAmountText(line)}`
+  if (isCostAllocated(line, draft)) return `${amount} · 按费用分摊（进价 + 上车费 + 每单位分摊）· 原 ${formatCost(defaultCostPrice(line) ?? 0)}`
+  if (isCostAdjusted(line, draft)) return `${amount} · 已调整 · 原 ${formatCost(defaultCostPrice(line) ?? 0)}`
+  if (line.feeRate) return `${amount} · 进价 ${formatCost(line.price ?? 0)} + 上车 ${formatCost(line.feeRate)}`
+  return `${amount} · 进价 ${formatCost(line.price ?? 0)}`
+}
+
+function returnCostSubTitle(line: PendingInboundLine): string {
+  const fallback = returnCostOf(line, props.draftOf(line)).fallback
+  const note = fallback
+    ? '这批货没有带成本的入库记录，审核时按进价出库'
+    : '这批货历次入库成本的加权平均，审核时按它出库'
+  return `退货金额 ${returnAmountText(line)}（按进价）· ${note}`
 }
 
 /* ── 库位 ── */
@@ -775,12 +797,9 @@ function onKeydown(event: KeyboardEvent) {
             <span class="pad">库位</span>
             <span class="r">退货量</span>
             <span class="r">实退数量</span>
-            <span v-if="hasAddress" class="pad-addr">地址</span>
+            <span v-if="canViewCost" class="r pad-r">出库成本</span>
+            <span class="pad-addr">地址</span>
             <span class="r pad-r">退货差异</span>
-            <template v-if="canViewCost">
-              <span class="r pad-r">出库成本</span>
-              <span class="r">退货金额</span>
-            </template>
           </template>
           <template v-else>
             <span class="pad">色号 → 入库批次</span>
@@ -789,12 +808,9 @@ function onKeydown(event: KeyboardEvent) {
             </span>
             <span class="r">采购量</span>
             <span class="r">实收数量</span>
-            <span v-if="hasAddress" class="pad-addr">地址</span>
+            <span v-if="canViewCost" class="r pad-r">入库成本单价</span>
+            <span class="pad-addr">地址</span>
             <span class="r pad-r">收货差异</span>
-            <template v-if="canViewCost">
-              <span class="r pad-r">入库成本单价</span>
-              <span class="r">入库金额</span>
-            </template>
           </template>
           <span v-if="canApprove" />
         </div>
@@ -944,11 +960,39 @@ function onKeydown(event: KeyboardEvent) {
             <span v-if="boxTextOf(line, draftOf(line).receivedQty)" class="sub conv">{{ boxTextOf(line, draftOf(line).receivedQty) }}</span>
           </div>
 
+          <!-- 退货不填单价：出库成本 = 所选批次的加权平均入库成本（没有就按进价），只读；退货金额作为副标题显示在下方 -->
+          <div v-if="canViewCost && line.isReturn" class="stack">
+            <template v-if="batchStateOf(line.batches, draftOf(line).batch).kind === 'new' || returnCostOf(line, draftOf(line)).cost == null">
+              <span class="ro num muted">—</span>
+              <span class="sub sub--r">先选库存里的批次</span>
+            </template>
+            <template v-else>
+              <span class="ro num">{{ formatCost(returnCostOf(line, draftOf(line)).cost!) }}</span>
+              <span class="sub sub--r tnum" :title="returnCostSubTitle(line)">
+                退货 {{ returnAmountText(line) }} · {{ returnCostOf(line, draftOf(line)).fallback ? '按进价' : '均价' }}
+              </span>
+            </template>
+          </div>
+          <div v-else-if="canViewCost" class="stack">
+            <input
+              v-if="canApprove"
+              v-model="draftOf(line).costPrice"
+              class="fld fld--num" data-field="cost" inputmode="decimal"
+              :class="{ 'is-err': lineCheck(line).costError, 'is-adj': !lineCheck(line).costError && isCostAdjusted(line, draftOf(line)) }"
+              @focus="($event.target as HTMLInputElement).select()"
+              @blur="onCostBlur(line)"
+            >
+            <span v-else class="ro num">{{ draftOf(line).costPrice }}</span>
+            <span class="sub sub--r tnum" :title="costSubTitle(line)">
+              金额 {{ lineAmountText(line) }}<template v-if="isCostAllocated(line, draftOf(line))"> · <span class="is-brand">分摊</span></template><template v-else-if="isCostAdjusted(line, draftOf(line))"> · <span class="is-brand">已调整</span></template><template v-else-if="line.feeRate"> · 含上车</template>
+            </span>
+          </div>
+
           <span
-            v-if="hasAddress"
             class="addr"
-            :title="line.orderId == null ? (line.address || undefined) : undefined"
-          >{{ line.orderId == null ? line.address : '' }}</span>
+            :class="{ 'is-empty': !addressOf(line) }"
+            :title="addressOf(line) || undefined"
+          >{{ addressOf(line) || '—' }}</span>
 
           <div class="diff">
             <template v-if="lineCheck(line).error">
@@ -967,52 +1011,6 @@ function onKeydown(event: KeyboardEvent) {
             </template>
             <span v-else class="muted dash">—</span>
           </div>
-
-          <!-- 退货不填单价：出库成本 = 所选批次的加权平均入库成本（没有就按进价），只读；退货金额按进价 -->
-          <template v-if="canViewCost && line.isReturn">
-            <div class="stack">
-              <template v-if="batchStateOf(line.batches, draftOf(line).batch).kind === 'new' || returnCostOf(line, draftOf(line)).cost == null">
-                <span class="ro num muted">—</span>
-                <span class="sub sub--r">先选库存里的批次</span>
-              </template>
-              <template v-else>
-                <span class="ro num">{{ formatCost(returnCostOf(line, draftOf(line)).cost!) }}</span>
-                <span class="sub sub--r" :title="returnCostOf(line, draftOf(line)).fallback ? '这批货没有带成本的入库记录，审核时按进价出库' : '这批货历次入库成本的加权平均，审核时按它出库'">
-                  {{ returnCostOf(line, draftOf(line)).fallback ? '无入库成本，按进价' : '批次加权平均' }}
-                </span>
-              </template>
-            </div>
-            <span class="num amt">
-              {{ lineCheck(line).error || line.price == null ? '—' : `¥${formatMoney(Number(draftOf(line).receivedQty) * line.price)}` }}
-            </span>
-          </template>
-          <template v-else-if="canViewCost">
-            <div class="stack">
-              <input
-                v-if="canApprove"
-                v-model="draftOf(line).costPrice"
-                class="fld fld--num" data-field="cost" inputmode="decimal"
-                :class="{ 'is-err': lineCheck(line).costError, 'is-adj': !lineCheck(line).costError && isCostAdjusted(line, draftOf(line)) }"
-                @focus="($event.target as HTMLInputElement).select()"
-                @blur="onCostBlur(line)"
-              >
-              <span v-else class="ro num">{{ draftOf(line).costPrice }}</span>
-              <span class="sub sub--r tnum" :title="costSubTitle(line)">
-                <template v-if="isCostAllocated(line, draftOf(line))">
-                  <span class="is-brand">按费用分摊</span>
-                  · 原 {{ formatCost(defaultCostPrice(line) ?? 0) }}
-                </template>
-                <template v-else-if="isCostAdjusted(line, draftOf(line))">
-                  <span class="is-brand">已调整</span> · 原 {{ formatCost(defaultCostPrice(line) ?? 0) }}
-                </template>
-                <template v-else-if="line.feeRate">进价 {{ formatCost(line.price ?? 0) }} + 上车 {{ formatCost(line.feeRate) }}</template>
-                <template v-else>进价 {{ formatCost(line.price ?? 0) }}</template>
-              </span>
-            </div>
-            <span class="num amt">
-              {{ lineCheck(line).error || lineAmount(draftOf(line)) == null ? '—' : `¥${formatMoney(lineAmount(draftOf(line)))}` }}
-            </span>
-          </template>
 
           <button
             v-if="canApprove" type="button" class="edit-btn"
@@ -1290,7 +1288,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 .col-link:hover { text-decoration: underline; }
 .edit-btn {
-  width: 28px; height: 28px; justify-self: center;
+  width: 28px; height: 28px; justify-self: end;
   display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid transparent; border-radius: var(--fui-radius-md); background: transparent;
   color: var(--fui-text-3); cursor: pointer;
@@ -1331,7 +1329,6 @@ function onKeydown(event: KeyboardEvent) {
   font-family: var(--fui-font-number); font-size: var(--fui-fs-base); font-weight: 600; color: var(--fui-text-1);
 }
 .num { height: 28px; line-height: 28px; text-align: right; justify-self: end; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; }
-.amt { color: var(--fui-text-1); }
 /* 采购量、实收数量后面的单位：小一号灰字，不跟数字抢 */
 .unit { margin-left: 2px; font-family: var(--fui-font-base); font-size: var(--fui-fs-xs); color: var(--fui-text-3); }
 .qty-cell { display: flex; align-items: center; min-width: 0; }
@@ -1390,13 +1387,14 @@ function onKeydown(event: KeyboardEvent) {
 .fld.is-adj { border-color: var(--fui-brand-border); background: var(--fui-brand-subtle); color: var(--fui-brand); }
 .fld.is-err { border-color: var(--fui-danger-stroke); background: var(--fui-danger-bg); color: var(--fui-danger-fg); }
 
-/* 调货记录客户地址：只在卡片内存在调货地址时显示；左边留白避开前列的右对齐数量与单位 */
+/* 客户地址：始终占位以对齐所有卡片列位；左边留白避开前列的右对齐单价 / 数量 */
 .addr {
   padding: 4px 8px 4px 32px; min-width: 0;
   font-size: var(--fui-fs-base); line-height: 20px; color: var(--fui-text-2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   overflow-wrap: anywhere;
 }
+.addr.is-empty { color: var(--fui-text-3); }
 
 /* 收货差异右对齐（原型 .r），紧挨着实收数量 */
 .diff { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; padding-right: 8px; font-size: var(--fui-fs-sm); text-align: right; }

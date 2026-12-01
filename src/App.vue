@@ -4,12 +4,15 @@ import { useRoute, useRouter } from 'vue-router'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppTopBar from './components/layout/AppTopBar.vue'
 import Toast from 'primevue/toast'
+import { useToast } from 'primevue/usetoast'
 import AppConfirmDialog from './components/common/AppConfirmDialog.vue'
 import SalesConfirmDialog from './components/sales/SalesConfirmDialog.vue'
 import { FbCommandPalette } from './components/frappe'
 import LegacyWindowPill from './components/legacy/LegacyWindowPill.vue'
 import ClientUpdateNotice from './components/layout/ClientUpdateNotice.vue'
+import MemoDrawer from './components/layout/MemoDrawer.vue'
 import { useCommandPalette } from './composables/useCommandPalette'
+import { registerMemoToast, startMemoMonitor, stopMemoMonitor, toggleMemoDrawer } from './composables/useMemoDrawer'
 import { useCurrentWarehouse } from './composables/useCurrentWarehouse'
 import { prefetchRouteComponents } from './router'
 import { isPrintOnlyMode, setPrintOnlyMode } from './services/printOnlyMode'
@@ -28,6 +31,7 @@ watch(isPrintOnlyMode, active => {
 }, { immediate: true, flush: 'sync' })
 
 const { paletteOpen: isPaletteOpen } = useCommandPalette()
+registerMemoToast(useToast())
 /** 当前门店没有启用的仓库：页面只会显示空表，所以在顶栏下统一说清楚 */
 const { noWarehouse } = useCurrentWarehouse(!isPrintOnlyMode.value)
 const route = useRoute()
@@ -36,6 +40,15 @@ const isAuthView = computed(() => Boolean(route.meta?.public || route.path === '
 const isBareView = computed(() => Boolean(route.meta?.bare))
 // 进了主界面（已登录）才预取各页面代码，登录页阶段不抢带宽；浮窗只用一个页面，不预取
 watch([isAuthView, isBareView], ([auth, bare]) => { if (!auth && !bare) prefetchRouteComponents() }, { immediate: true })
+// 进主界面启动备忘录实时监听与到点提醒；退出登录或进入打单模式时自动停止
+watch(
+  [isPrintOnlyMode, isAuthView, isBareView],
+  ([printOnly, auth, bare]) => {
+    if (!printOnly && !auth && !bare) startMemoMonitor()
+    else stopMemoMonitor()
+  },
+  { immediate: true },
+)
 
 const cachedViews = [
   'AnalyticsView',
@@ -46,7 +59,6 @@ const cachedViews = [
   'AccountView',
   'SupplierView',
   'GoodsView',
-  'SpecProfileView',
   'QuoteView',
   'CustomerView',
 ]
@@ -99,6 +111,21 @@ function handleGlobalKeydown(e: KeyboardEvent) {
     }
     return
   }
+  if (
+    !isPrintOnlyMode.value &&
+    !isAuthView.value &&
+    !isBareView.value &&
+    e.altKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.shiftKey &&
+    e.key.toLowerCase() === 'm' &&
+    !e.repeat
+  ) {
+    e.preventDefault()
+    toggleMemoDrawer()
+    return
+  }
   // Ctrl+K 由 FbCommandPalette 自己处理（它同时负责打开后聚焦输入框）。
   // 这里曾经也监听过一次，两个 window 监听器叠加导致：子组件先把 visible
   // 置 true，父组件紧接着 !isPaletteOpen 又翻回 false，面板开了立刻关。
@@ -141,6 +168,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopMemoMonitor()
   clearPointerPatch()
   focusGuardStyle?.remove()
   focusGuardStyle = null
@@ -198,6 +226,8 @@ onBeforeUnmount(() => {
   <!-- 销售业务的确认框（group = sales），样式与内容结构见组件 -->
   <SalesConfirmDialog v-if="!isPrintOnlyMode" />
   <FbCommandPalette v-if="!isPrintOnlyMode" v-model:visible="isPaletteOpen" />
+  <!-- 全局随手备忘录右侧抽屉（Alt+M 或顶栏按钮） -->
+  <MemoDrawer v-if="!isPrintOnlyMode && !isAuthView && !isBareView" />
   <!-- 老系统单据浮窗收起后，主窗口右下角的小条 -->
   <LegacyWindowPill v-if="!isPrintOnlyMode && !isAuthView && !isBareView" />
   <!-- 客户端自动升级：登录页上也要显示（版本不一致时登录不进去） -->

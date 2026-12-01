@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 规格换算管理页。
+ * 规格换算管理面板（嵌入 GoodsView 的「规格换算」页签）。
  *
  * 一条规格 = (尺寸, N 个录入单位 = 1 个包装单位, kg/包装单位)。
  * **单位对由用户自己填**：瓷砖是 7 片 = 1 箱，腰线可能是 7 支 = 1 盒，辅料可能是 10 个 = 1 包。
@@ -22,12 +22,10 @@ import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Menu from 'primevue/menu'
-import FbComboboxInput from '../components/frappe/FbComboboxInput.vue'
-import SearchBox from '../components/common/SearchBox.vue'
-import FilterBar from '../components/common/FilterBar.vue'
-import FilterToggle from '../components/common/FilterToggle.vue'
-import PageStatBar from '../components/common/PageStatBar.vue'
-import StatBarItem from '../components/common/StatBarItem.vue'
+import FbComboboxInput from '../frappe/FbComboboxInput.vue'
+import SearchBox from '../common/SearchBox.vue'
+import FilterBar from '../common/FilterBar.vue'
+import FilterToggle from '../common/FilterToggle.vue'
 import {
   createSpecProfile,
   deleteGoodsSpec,
@@ -40,14 +38,27 @@ import {
   renameSpecSize,
   setDefaultSpecProfile,
   updateSpecProfile,
-} from '../services/goodsService'
-import { DEFAULT_BASE_UNIT, DEFAULT_SUB_UNIT, compareProfiles } from '../domain/specProfile'
-import { useAppToast } from '../composables/useAppToast'
-import { useConfirmDialog } from '../composables/useConfirmDialog'
-import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
-import { errMsg } from '../utils/errors'
-import type { SpecProfile, SpecSizeCoverage, SpecSizeRenamePlan } from '../types'
-import type { IconName, IconMenuItem } from '../components/common/icons'
+} from '../../services/goodsService'
+import { DEFAULT_BASE_UNIT, DEFAULT_SUB_UNIT, compareProfiles } from '../../domain/specProfile'
+import { useAppToast } from '../../composables/useAppToast'
+import { useConfirmDialog } from '../../composables/useConfirmDialog'
+import { errMsg } from '../../utils/errors'
+import type { SpecProfile, SpecSizeCoverage, SpecSizeRenamePlan } from '../../types'
+import type { IconName, IconMenuItem } from '../common/icons'
+
+export interface SpecProfilePanelStats {
+  configuredSizeCount: number
+  totalSizeCount: number
+  coveredGoodsCount: number
+  totalGoodsCount: number
+  ambiguousSizeCount: number
+  pendingCount: number
+}
+
+const emit = defineEmits<{
+  stats: [stats: SpecProfilePanelStats]
+  changed: []
+}>()
 
 const appToast = useAppToast()
 const { confirmDanger } = useConfirmDialog()
@@ -159,6 +170,19 @@ const coveredGoodsCount = computed(() =>
 const totalGoodsCount = computed(() => sizeRows.value.reduce((sum, row) => sum + row.goodsCount, 0))
 const ambiguousSizeCount = computed(() => sizeRows.value.filter(isAmbiguous).length)
 
+watch(
+  () => ({
+    configuredSizeCount: configuredSizeCount.value,
+    totalSizeCount: sizeRows.value.length,
+    coveredGoodsCount: coveredGoodsCount.value,
+    totalGoodsCount: totalGoodsCount.value,
+    ambiguousSizeCount: ambiguousSizeCount.value,
+    pendingCount: pendingCount.value,
+  }),
+  stats => emit('stats', stats),
+  { immediate: true },
+)
+
 async function load(silent = false) {
   if (!silent) loading.value = true
   try {
@@ -187,8 +211,7 @@ function pruneExpanded() {
   expandedRows.value = keep
 }
 
-onMounted(load)
-useDataSyncRefresh(['goods'], () => load(true))
+onMounted(() => { void load() })
 
 // ── 新增 / 编辑 ───────────────────────────────────────────────────────────
 const dialogVisible = ref(false)
@@ -291,6 +314,7 @@ async function doSave() {
     }
     dialogVisible.value = false
     await load()
+    emit('changed')
     // 保存后自动展开这个尺寸，否则新加/改动的规则藏在折叠里，看着像没保存
     const saved = sizeRows.value.find(row => row.sizeText === sizeText)
     if (saved && isExpandable(saved)) expandedRows.value = { ...expandedRows.value, [sizeText]: true }
@@ -306,6 +330,7 @@ async function doSetDefault(profile: SpecProfile) {
   try {
     await setDefaultSpecProfile(profile.id)
     await load()
+    emit('changed')
     appToast.success('已设为默认', profile.sizeText, 2000)
   } catch (error) {
     appToast.error('设为默认失败', error)
@@ -321,6 +346,7 @@ function doDelete(profile: SpecProfile, goodsCount: number) {
       try {
         await deleteSpecProfile(profile.id)
         await load()
+        emit('changed')
         appToast.success('已删除', profile.sizeText, 2000)
       } catch (error) {
         appToast.error('删除失败', error)
@@ -430,6 +456,7 @@ async function doRename() {
     const plan = await renameSpecSize(from, to, renameCode.value.trim() || undefined)
     renameVisible.value = false
     await load()
+    emit('changed')
     const detail = [
       plan.goodsCount > 0 ? `${plan.goodsCount} 个编号` : '',
       plan.mergedProfileCount > 0 ? `合并 ${plan.mergedProfileCount} 条重复换算` : '',
@@ -457,6 +484,7 @@ function doDeleteSize(row: SizeRow) {
       try {
         await deleteGoodsSpec(row.sizeText)
         await load()
+        emit('changed')
         appToast.success('已删除', row.sizeText, 2000)
       } catch (error) {
         appToast.error('删除失败', error)
@@ -491,40 +519,15 @@ function conversionText(profile: SpecProfile) {
   if (profile.weightPerBase > 0) parts.push(`${profile.weightPerBase} kg/${profile.baseUnit}`)
   return parts.join(' · ') || '未填写换算'
 }
+
+defineExpose({
+  openCreate,
+  reload: load,
+})
 </script>
 
 <template>
-  <div class="fui-spec-workspace">
-    <!-- ── 顶部通栏统计与操作条（全站统一 PageStatBar） ── -->
-    <PageStatBar aria-label="规格换算概览">
-      <StatBarItem
-        label="已配置尺寸"
-        :value="configuredSizeCount"
-        :sub="`/ ${sizeRows.length}`"
-        title="已经配了换算资料的尺寸数 / 全部尺寸"
-      />
-      <StatBarItem
-        label="已覆盖编号"
-        :value="coveredGoodsCount"
-        :sub="`/ ${totalGoodsCount}`"
-        title="这些编号已经能算出包装数"
-      />
-      <StatBarItem
-        v-if="ambiguousSizeCount > 0"
-        label="多种换算"
-        :value="ambiguousSizeCount"
-        unit="个尺寸"
-        tone="warn"
-        title="这些尺寸有多条换算规则，跟随默认的编号可能需要人工确认"
-      />
-      <template #actions>
-        <Button size="small" @click="openCreate()">
-          <FluentIcon name="add" :size="14" />
-          <span>新增规格</span>
-        </Button>
-      </template>
-    </PageStatBar>
-
+  <div class="sp-pane">
     <FilterBar aria-label="搜索与筛选" :clearable="Boolean(search.trim()) || onlyPending" @clear="search = ''; onlyPending = false">
       <!-- 未配置的尺寸就在表里（按覆盖编号数排在前面），这里只是把视野收窄成工作队列 -->
       <FilterToggle
@@ -544,7 +547,6 @@ function conversionText(profile: SpecProfile) {
         data-key="sizeText"
         scrollable
         scroll-height="flex"
-        size="small"
         class="fui-spec-table"
       >
         <template #empty>
@@ -885,15 +887,17 @@ function conversionText(profile: SpecProfile) {
 
       <template #footer>
         <Button size="small" label="取消" text severity="secondary" @click="renameVisible = false" />
-        <Button size="small"
+        <Button
           v-if="renameStep === 2"
+          size="small"
           label="上一步"
           text
           severity="secondary"
           :disabled="renaming"
           @click="renameStep = 1"
         />
-        <Button size="small"
+        <Button
+          size="small"
           :label="renameConfirmLabel"
           :disabled="renameConfirmDisabled"
           :severity="renameStep === 2 ? 'danger' : undefined"
@@ -905,18 +909,13 @@ function conversionText(profile: SpecProfile) {
 </template>
 
 <style scoped>
-.fui-spec-workspace {
-  flex: 1;
-  min-height: 0;
+.sp-pane {
+  flex: 1 1 0;
+  min-height: 468px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 0 20px 20px;
-  overflow: hidden;
-  background-color: var(--fui-page-bg);
   color: var(--fui-text-1);
-  font-family: var(--fui-font-base);
-  -webkit-font-smoothing: antialiased;
 }
 
 .tnum {
@@ -927,8 +926,8 @@ function conversionText(profile: SpecProfile) {
 
 /* ── 表格 ── */
 .fui-table-card {
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 0;
+  min-height: 420px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -938,13 +937,7 @@ function conversionText(profile: SpecProfile) {
 }
 .fui-spec-table { flex: 1; min-height: 0; }
 
-/* 行高放宽与字体实化：设定 13px、主文字色 --fui-text-1，消除 400 细体在灰阶平滑下的发虚感 */
-.fui-spec-table :deep(.p-datatable-thead > tr > th) {
-  padding: 8px 12px;
-  font-size: var(--fui-fs-xs);
-  font-weight: 600;
-  color: var(--fui-text-3);
-}
+/* 行高放宽与字体实化：表头沿用 PrimeVue 默认样式（与商品档案表一致），正文设定 13px / --fui-text-1 */
 .fui-spec-table :deep(.p-datatable-tbody > tr:not(.p-datatable-row-expansion) > td) {
   height: 44px;
   padding: 8px 12px;

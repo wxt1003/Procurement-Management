@@ -31,7 +31,8 @@ import {
 } from './log'
 import { guardLinkedPurchaseUpdate } from './money/accountExpenses'
 import { assertPurchasePaymentPermission } from './permission'
-import { PURCHASE_PAYMENT_SOURCES_SQL } from './money/purchaseOrderPayments'
+import { purchasePaymentSourcesSqlForEntry } from './money/purchaseOrderPayments'
+import { isPurchasePaymentDiffReason } from '../../src/domain/accountExpense'
 import { storedColorCode } from './stockAlertRules'
 import { getStockNegativePolicy, resolveWarehouseId } from './stock'
 
@@ -171,8 +172,9 @@ export function getPurchasePaymentCandidates(db: AppDatabase, filters: PurchaseF
   const warehouseId = readPositiveNumber(filters.warehouseId)
   const includeEntrySyncKey = String(filters.includeEntrySyncKey ?? '').trim()
 
-  const baseParams: unknown[] = []
-  const sourceSql = `(${PURCHASE_PAYMENT_SOURCES_SQL})`
+  const { sql: sourcesInnerSql, params: sourceParams } = purchasePaymentSourcesSqlForEntry(includeEntrySyncKey)
+  const baseParams: unknown[] = [...sourceParams]
+  const sourceSql = `(${sourcesInnerSql})`
   let baseWhere = ' WHERE 1=1'
   if (warehouseId) {
     baseWhere += ' AND pr.warehouse_id = ?'
@@ -195,15 +197,16 @@ export function getPurchasePaymentCandidates(db: AppDatabase, filters: PurchaseF
         WHERE ae.purchase_record_id = pr.id AND ae.sync_key = ?
       ))`
     baseParams.push(includeEntrySyncKey, includeEntrySyncKey, includeEntrySyncKey)
+    baseWhere += ` AND (pr.purchase_order_id IS NULL OR pr.subtotal > 0 OR EXISTS (
+      SELECT 1 FROM account_entry_purchase_order_items i
+      JOIN account_entries ae ON ae.id = i.entry_id
+      WHERE i.purchase_order_id = pr.purchase_order_id AND ae.sync_key = ?
+    ))`
+    baseParams.push(includeEntrySyncKey)
   } else {
     baseWhere += ' AND pr.pay_status = 0'
+    baseWhere += ' AND (pr.purchase_order_id IS NULL OR pr.subtotal > 0)'
   }
-  baseWhere += ` AND (pr.purchase_order_id IS NULL OR NOT EXISTS (
-    SELECT 1 FROM account_entry_purchase_order_items i JOIN account_entries ae ON ae.id = i.entry_id
-    WHERE i.purchase_order_id = pr.purchase_order_id AND ae.sync_key <> ?
-  ))`
-  baseParams.push(includeEntrySyncKey)
-  baseWhere += ' AND (pr.purchase_order_id IS NULL OR pr.subtotal > 0)'
 
   const summaryRows = db.prepare(`
     SELECT
@@ -545,6 +548,9 @@ export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput)
       fields.push('subtotal = ?')
       params.push(qty * price)
     }
+    if (input.payStatus !== undefined && (readOptionalStatus(input.payStatus) ?? 0) === 0) {
+      fields.push("pay_diff_reason = ''", "pay_diff_note = ''")
+    }
     if (fields.length === 0) return rowToPurchase(before)
 
     params.push(purchaseId)
@@ -655,6 +661,11 @@ export function rowToPurchase(row: Record<string, unknown>) {
     payAmount: row.pay_amount == null ? null : Number(row.pay_amount),
     payDate: row.pay_date == null ? null : String(row.pay_date),
     payMethod: row.pay_method == null ? null : String(row.pay_method),
+    payDiffReason: isPurchasePaymentDiffReason(row.pay_diff_reason) ? row.pay_diff_reason : '',
+    payDiffNote: isPurchasePaymentDiffReason(row.pay_diff_reason) && row.pay_diff_reason === 'OTHER'
+      ? String(row.pay_diff_note ?? '').trim()
+      : '',
+    ...(row.order_payable_amount == null ? {} : { orderPayableAmount: Number(row.order_payable_amount) }),
     address: String(row.address ?? ''),
     remark: String(row.remark ?? ''),
   }

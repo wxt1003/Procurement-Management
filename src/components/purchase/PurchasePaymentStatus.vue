@@ -7,8 +7,9 @@ const props = defineProps<{
   paid?: number | null
   recorded: boolean
   refund?: boolean
+  reason?: string | null
 }>()
-const difference = computed(() => purchasePaymentDifference(props.payable, props.paid, props.recorded, props.refund))
+const difference = computed(() => purchasePaymentDifference(props.payable, props.paid, props.recorded, props.refund, props.reason))
 </script>
 
 <template>

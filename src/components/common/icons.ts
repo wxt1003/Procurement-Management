@@ -64,6 +64,8 @@ import IconCalendarCheckmarkFilled from '~icons/fluent/calendar-checkmark-20-fil
 import IconCalendarCheckmarkRegular from '~icons/fluent/calendar-checkmark-20-regular'
 import IconCalendarFilled from '~icons/fluent/calendar-ltr-20-filled'
 import IconCalendarRegular from '~icons/fluent/calendar-ltr-20-regular'
+import IconCalendarTodayFilled from '~icons/fluent/calendar-today-20-filled'
+import IconCalendarTodayRegular from '~icons/fluent/calendar-today-20-regular'
 import IconCartFilled from '~icons/fluent/cart-20-filled'
 import IconCartRegular from '~icons/fluent/cart-20-regular'
 import IconChatMultipleFilled from '~icons/fluent/chat-multiple-20-filled'
@@ -234,6 +236,8 @@ import IconSquareMultipleRegular from '~icons/fluent/square-multiple-20-regular'
 import IconSquareRegular from '~icons/fluent/square-20-regular'
 import IconStarFilled from '~icons/fluent/star-20-filled'
 import IconStarRegular from '~icons/fluent/star-20-regular'
+import IconSubtractCircleFilled from '~icons/fluent/subtract-circle-20-filled'
+import IconSubtractCircleRegular from '~icons/fluent/subtract-circle-20-regular'
 import IconSubtractRegular from '~icons/fluent/subtract-20-regular'
 import IconTableFilled from '~icons/fluent/table-20-filled'
 import IconTableRegular from '~icons/fluent/table-20-regular'
@@ -284,6 +288,7 @@ export const ICONS = {
   calculator: { regular: IconCalculatorRegular, filled: IconCalculatorFilled },
   calendar: { regular: IconCalendarRegular, filled: IconCalendarFilled },
   'calendar-check': { regular: IconCalendarCheckmarkRegular, filled: IconCalendarCheckmarkFilled },
+  'calendar-today': { regular: IconCalendarTodayRegular, filled: IconCalendarTodayFilled },
   cart: { regular: IconCartRegular, filled: IconCartFilled },
   chart: { regular: IconDataTrendingRegular, filled: IconDataTrendingFilled },
   'chart-pie': { regular: IconDataPieRegular, filled: IconDataPieFilled },
@@ -371,6 +376,7 @@ export const ICONS = {
   'square-multiple': { regular: IconSquareMultipleRegular, filled: IconSquareMultipleFilled },
   star: { regular: IconStarRegular, filled: IconStarFilled },
   subtract: { regular: IconSubtractRegular, filled: IconSubtractRegular },
+  'subtract-circle': { regular: IconSubtractCircleRegular, filled: IconSubtractCircleFilled },
   sun: { regular: IconWeatherSunnyRegular, filled: IconWeatherSunnyFilled },
   sync: { regular: IconArrowSyncRegular, filled: IconArrowSyncFilled },
   table: { regular: IconTableRegular, filled: IconTableFilled },

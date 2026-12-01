@@ -2,15 +2,17 @@ import { contextBridge, ipcRenderer } from 'electron'
 import {
   BACKUP_DIR_CHANNELS,
   CLIENT_UPDATE_CHANNELS,
+  DESKTOP_NOTIFICATION_CHANNELS,
   LEGACY_WINDOW_CHANNELS,
   PRINT_CHANNELS,
   PRINT_ONLY_INFO_CHANNELS,
   REMOTE_CONFIG_CHANNELS,
   WINDOW_CONTROL_CHANNELS,
-  type ClientUpdateDownload,
   type ClientUpdateHostState,
   type ClientUpdateImportResult,
+  type ClientUpdateProgress,
   type DesktopBridge,
+  type DesktopNotificationPayload,
   type DesktopPrinter,
   type LegacyWindowAuth,
   type LegacyWindowContext,
@@ -19,6 +21,10 @@ import {
   type PrintOnlyInfo,
   type PrintOnlyInfoFile,
   type RemoteConfigState,
+  type UpdateCheckRequest,
+  type UpdateCheckResult,
+  type UpdaterRuntimeStatus,
+  type VpsReleaseInfo,
   type WindowTheme,
 } from './remoteConfigContract'
 
@@ -71,24 +77,40 @@ const bridge: DesktopBridge = {
     ipcRenderer.on(LEGACY_WINDOW_CHANNELS.onContext, listener)
     return () => { ipcRenderer.removeListener(LEGACY_WINDOW_CHANNELS.onContext, listener) }
   },
+  getUpdaterStatus: () => ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.getStatus) as Promise<UpdaterRuntimeStatus>,
+  checkAppUpdate: (request?: UpdateCheckRequest) =>
+    ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.check, request) as Promise<UpdateCheckResult>,
+  downloadAppUpdate: (release: VpsReleaseInfo) =>
+    ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.download, release) as Promise<void>,
+  cancelAppUpdateDownload: () =>
+    ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.cancelDownload) as Promise<void>,
+  installDownloadedUpdate: (version: string) =>
+    ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.installDownloaded, version) as Promise<void>,
+  clearUpdateAttempt: () =>
+    ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.clearAttempt) as Promise<void>,
+  onClientUpdateProgress: (callback: (progress: ClientUpdateProgress) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: ClientUpdateProgress) => callback(progress)
+    ipcRenderer.on(CLIENT_UPDATE_CHANNELS.onProgress, listener)
+    return () => { ipcRenderer.removeListener(CLIENT_UPDATE_CHANNELS.onProgress, listener) }
+  },
   getHostUpdateState: () => ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.hostState) as Promise<ClientUpdateHostState>,
   importUpdatePackage: () =>
     ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.importPackage) as Promise<ClientUpdateImportResult | null>,
   installHostUpdate: () => ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.installHost) as Promise<void>,
-  downloadClientUpdate: (expected: ClientUpdateDownload) =>
-    ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.download, expected) as Promise<void>,
-  installDownloadedUpdate: (version: string) =>
-    ipcRenderer.invoke(CLIENT_UPDATE_CHANNELS.installDownloaded, version) as Promise<void>,
-  onClientUpdateProgress: (callback: (received: number, total: number) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, received: number, total: number) => callback(received, total)
-    ipcRenderer.on(CLIENT_UPDATE_CHANNELS.onProgress, listener)
-    return () => { ipcRenderer.removeListener(CLIENT_UPDATE_CHANNELS.onProgress, listener) }
-  },
   onWindowMaximizeChange: (callback: (isMaximized: boolean) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, isMaximized: boolean) => callback(isMaximized)
     ipcRenderer.on(WINDOW_CONTROL_CHANNELS.onMaximizeChange, listener)
     return () => {
       ipcRenderer.removeListener(WINDOW_CONTROL_CHANNELS.onMaximizeChange, listener)
+    }
+  },
+  showDesktopNotification: (payload: DesktopNotificationPayload) =>
+    ipcRenderer.invoke(DESKTOP_NOTIFICATION_CHANNELS.show, payload) as Promise<boolean>,
+  onDesktopNotificationClick: (callback: (tag: string) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, tag: string) => callback(tag)
+    ipcRenderer.on(DESKTOP_NOTIFICATION_CHANNELS.onClick, listener)
+    return () => {
+      ipcRenderer.removeListener(DESKTOP_NOTIFICATION_CHANNELS.onClick, listener)
     }
   },
 }

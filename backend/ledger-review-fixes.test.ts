@@ -19,6 +19,7 @@ import {
   getDatabaseGeneration,
   getDebtLedgers,
   getDebtLedgerTransactions,
+  getLogs,
   getSalesOrder,
   ignoreAccountPaymentReminder,
   lookupSalesOrderForDebt,
@@ -42,6 +43,7 @@ try {
   db = openAppDatabase(dbPath)
   const database = db
   const getDebtLedger = (id: number) => getDebtLedgers(database).find(item => item.id === id)!
+  const lastDeletionLog = () => getLogs(database, { action: 'delete', search: '删除欠款流水', pageSize: 1 }).rows[0].content
   const customer = createDebtCustomer(database, { name: '复核修复测试客户', type: 'INDIVIDUAL' })
   const ledger = createDebtLedger(database, { customerId: customer.id, address: '一号测试工地' })
   const ledger2 = createDebtLedger(database, { customerId: customer.id, address: '二号测试工地' })
@@ -76,6 +78,7 @@ try {
   assert.equal(getDebtLedger(ledger.id).total, 0)
   assert.equal(getDailyRepayment(database, DAY).reconciliation.depositOffsetAmount, 100)
   deleteDebtTransaction(database, ledger.id, realDepositPay.id)
+  assert.match(lastDeletionLog(), /定金抵扣 ¥100\.00.*定金单号：REAL-DJ-1.*已释放本笔定金抵扣/)
   assert.equal(getDebtLedger(ledger.id).total, 100)
 
   /* ── 2. 出库单记欠款金额必须等于销售单，已红冲原单不可补记欠款 ── */
@@ -133,10 +136,11 @@ try {
     VALUES (?, 'DEBT', 5000, '2026-07-01', 'XSCKD-20260701-0001', '', 0, '2026-07-01 10:00:00')
   `).run(ledger2.id).lastInsertRowid)
   const editedLegacy = updateDebtTransaction(database, historicalTxId, {
-    ledgerId: ledger2.id, type: 'DEBT', amount: 50, date: '2026-07-02', orderNo: 'XSCKD-20260701-0001', remark: '补备注',
+    ledgerId: ledger2.id, type: 'DEBT', amount: 50, date: '2026-07-02', orderNo: 'XSCKD-20260701-0001', remark: '补备注<&>',
   })
-  assert.equal(editedLegacy.remark, '补备注')
+  assert.equal(editedLegacy.remark, '补备注<&>')
   deleteDebtTransaction(database, ledger2.id, historicalTxId)
+  assert.match(lastDeletionLog(), /客户：复核修复测试客户.*地址账本：二号测试工地.*欠款 ¥50\.00.*业务日期：2026-07-02.*单号：XSCKD-20260701-0001.*备注：补备注&lt;&amp;&gt;.*账本余额：¥50\.00 → ¥0\.00/)
 
   // 历史库若已存在金额不符的出库欠款，销售页状态应标为 wrong 而不是 done
   database.prepare('UPDATE debt_transactions SET amount_cents = 6000 WHERE id = ?').run(exactDebt.id)
@@ -193,6 +197,7 @@ try {
   // 从账本侧撤销收款：一并创建的 ¥5 减免同时撤销，欠款恢复 ¥100
   const deletedResult = deleteDebtTransaction(database, woLedger.id, bundled.id)
   assert.equal(deletedResult.deletedWriteOffCount, 1)
+  assert.match(lastDeletionLog(), /收款 ¥95\.00.*付款方式：微信.*同步撤销附带减免：减免 ¥5\.00.*减免原因：抹零.*同步删除每日流水：2026-11-23 欠款入账.*账本余额：¥0\.00 → ¥100\.00/)
   assert.equal(getDebtLedger(woLedger.id).total, 100, '撤销收款时应同时撤销附带减免')
   assert.equal(getDebtLedgerTransactions(database, woLedger.id).length, 1)
 
@@ -294,10 +299,18 @@ try {
 
   // 确认：没有减免时，客户正常超付形成结余后修改欠款不受影响
   const creditLedger = createDebtLedger(database, { customerId: customer.id, address: '正常结余工地' })
-  const creditDebt = createDebtTransaction(database, { ledgerId: creditLedger.id, type: 'DEBT', amount: 100, date: DAY, orderNo: '[运费]' })
+  const creditDebt = createDebtTransaction(database, { ledgerId: creditLedger.id, type: 'DEBT', amount: 100, date: DAY, orderNo: '[运费]', remark: '一楼<&>' })
+  const createLog = getLogs(database, { action: 'create', search: '新增欠款流水', pageSize: 1 }).rows[0].content
+  assert.match(createLog, /客户：复核修复测试客户.*地址账本：正常结余工地.*欠款 ¥100\.00.*业务日期：2026-11-23.*单号：\[运费\].*备注：一楼&lt;&amp;&gt;.*账本余额：¥0\.00 → ¥100\.00/)
   createDebtTransaction(database, { ledgerId: creditLedger.id, type: 'PAYMENT', amount: 120, date: DAY, method: '现金' })
   updateDebtTransaction(database, creditDebt.id, { ledgerId: creditLedger.id, type: 'DEBT', amount: 90, date: DAY, orderNo: '[运费]' })
   assert.equal(getDebtLedger(creditLedger.id).total, -30)
+  const lastEditLog = () => getLogs(database, { action: 'update', search: '修改欠款流水', pageSize: 1 }).rows[0].content
+  assert.match(lastEditLog(), /金额：「¥100\.00」→「¥90\.00」.*备注：「一楼&lt;&amp;&gt;」→「未填」.*账本余额：¥-20\.00 → ¥-30\.00/)
+
+  const movedTo = createDebtLedger(database, { customerId: customer.id, address: '运费转入工地' })
+  updateDebtTransaction(database, creditDebt.id, { ledgerId: movedTo.id, type: 'DEBT', amount: 90, date: DAY, orderNo: '[运费]' })
+  assert.match(lastEditLog(), /正常结余工地.* → .*运费转入工地.*原账本余额：¥-30\.00 → ¥-120\.00.*目标账本余额：¥0\.00 → ¥90\.00/)
 
   // 验证 saveAccountEntriesForDate 正常写入仍不回归
   const snapAfter = getAccountEntriesSnapshot(database, DAY)

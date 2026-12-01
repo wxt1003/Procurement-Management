@@ -4,6 +4,7 @@ import { isAuthenticated, isSystemAdmin } from '../services/authSession'
 import { PURCHASE_PERMISSIONS, ensurePermissions, hasAnyPermission } from '../composables/usePermissions'
 import type { PermissionKey } from '../types'
 import { isPrintOnlyMode, printOnlyRedirect } from '../services/printOnlyMode'
+import { openMemoDrawer } from '../composables/useMemoDrawer'
 
 /*
  * 页面全部按需加载：以前 20 多个页面（含 2000+ 行的考勤、设置、报价编辑）同步打进首包。
@@ -12,7 +13,6 @@ import { isPrintOnlyMode, printOnlyRedirect } from '../services/printOnlyMode'
 const AnalyticsView = () => import('../views/AnalyticsView.vue')
 const SupplierView = () => import('../views/SupplierView.vue')
 const GoodsView = () => import('../views/GoodsView.vue')
-const SpecProfileView = () => import('../views/SpecProfileView.vue')
 const StockView = () => import('../views/StockView.vue')
 const StockLedgerView = () => import('../views/StockLedgerView.vue')
 const StockCountView = () => import('../views/StockCountView.vue')
@@ -22,7 +22,6 @@ const PurchaseView = () => import('../views/PurchaseView.vue')
 const AccountView = () => import('../views/AccountView.vue')
 const LogView = () => import('../views/LogView.vue')
 const SettingsView = () => import('../views/SettingsView.vue')
-const TodoView = () => import('../views/TodoView.vue')
 const AttendanceView = () => import('../views/AttendanceView.vue')
 const QuoteView = () => import('../views/QuoteView.vue')
 const QuoteEditorView = () => import('../views/QuoteEditorView.vue')
@@ -84,8 +83,11 @@ const routes = [
   },
   {
     path: '/todo',
-    component: TodoView,
-    meta: { title: '待办事项', navKey: 'todo' },
+    // 原待办页面已改为顶栏右侧「备忘录」抽屉；访问旧链接时自动回首页并打开抽屉
+    redirect: () => {
+      if (isAuthenticated()) queueMicrotask(() => openMemoDrawer())
+      return '/analytics'
+    },
   },
   {
     path: '/attendance',
@@ -104,8 +106,8 @@ const routes = [
   },
   {
     path: '/spec-profiles',
-    component: SpecProfileView,
-    meta: { title: '规格换算管理', navKey: 'spec-profiles', keepAlive: true },
+    // 规格换算并入「商品资料库」的「规格换算」页签；旧链接照旧能用
+    redirect: (to: RouteLocation) => ({ path: '/goods', query: { ...to.query, tab: 'specs' } }),
   },
   {
     path: '/stock',

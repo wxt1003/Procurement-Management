@@ -1,0 +1,1800 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>AIO DataCenter 更新后台</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      --bg-page-light: #f4f6f9;
+      --bg-page-dark: #0f141c;
+      --bg-card-light: #ffffff;
+      --bg-card-dark: #161d27;
+      --bg-subtle-light: #f0f3f8;
+      --bg-subtle-dark: #1d2633;
+      --border-light: #dce2ec;
+      --border-dark: #2a3546;
+      --text-1-light: #131c2b;
+      --text-1-dark: #eef2f7;
+      --text-2-light: #4b586e;
+      --text-2-dark: #9aa7bc;
+      --text-3-light: #6d7b92;
+      --text-3-dark: #7d8ba1;
+
+      --brand-light: #1a56db;
+      --brand-dark: #60a5fa;
+      --brand-hover-light: #1545b5;
+      --brand-hover-dark: #93c5fd;
+      --brand-text-light: #ffffff;
+      --brand-text-dark: #0b1629;
+
+      --ok-fg-light: #12703d;
+      --ok-fg-dark: #6ee7b7;
+      --ok-bg-light: #e7f6ee;
+      --ok-bg-dark: #112d21;
+
+      --warn-fg-light: #9a5400;
+      --warn-fg-dark: #fcd34d;
+      --warn-bg-light: #fef5e7;
+      --warn-bg-dark: #2f230e;
+
+      --danger-fg-light: #b91c1c;
+      --danger-fg-dark: #fca5a5;
+      --danger-bg-light: #fdecec;
+      --danger-bg-dark: #331618;
+
+      --bg-page: var(--bg-page-light);
+      --bg-card: var(--bg-card-light);
+      --bg-subtle: var(--bg-subtle-light);
+      --border: var(--border-light);
+      --text-1: var(--text-1-light);
+      --text-2: var(--text-2-light);
+      --text-3: var(--text-3-light);
+      --brand: var(--brand-light);
+      --brand-hover: var(--brand-hover-light);
+      --brand-text: var(--brand-text-light);
+      --ok-fg: var(--ok-fg-light);
+      --ok-bg: var(--ok-bg-light);
+      --warn-fg: var(--warn-fg-light);
+      --warn-bg: var(--warn-bg-light);
+      --danger-fg: var(--danger-fg-light);
+      --danger-bg: var(--danger-bg-light);
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --font-sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+
+      accent-color: var(--brand);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-page: var(--bg-page-dark);
+        --bg-card: var(--bg-card-dark);
+        --bg-subtle: var(--bg-subtle-dark);
+        --border: var(--border-dark);
+        --text-1: var(--text-1-dark);
+        --text-2: var(--text-2-dark);
+        --text-3: var(--text-3-dark);
+        --brand: var(--brand-dark);
+        --brand-hover: var(--brand-hover-dark);
+        --brand-text: var(--brand-text-dark);
+        --ok-fg: var(--ok-fg-dark);
+        --ok-bg: var(--ok-bg-dark);
+        --warn-fg: var(--warn-fg-dark);
+        --warn-bg: var(--warn-bg-dark);
+        --danger-fg: var(--danger-fg-dark);
+        --danger-bg: var(--danger-bg-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg-page: light-dark(var(--bg-page-light), var(--bg-page-dark));
+        --bg-card: light-dark(var(--bg-card-light), var(--bg-card-dark));
+        --bg-subtle: light-dark(var(--bg-subtle-light), var(--bg-subtle-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --text-1: light-dark(var(--text-1-light), var(--text-1-dark));
+        --text-2: light-dark(var(--text-2-light), var(--text-2-dark));
+        --text-3: light-dark(var(--text-3-light), var(--text-3-dark));
+        --brand: light-dark(var(--brand-light), var(--brand-dark));
+        --brand-hover: light-dark(var(--brand-hover-light), var(--brand-hover-dark));
+        --brand-text: light-dark(var(--brand-text-light), var(--brand-text-dark));
+        --ok-fg: light-dark(var(--ok-fg-light), var(--ok-fg-dark));
+        --ok-bg: light-dark(var(--ok-bg-light), var(--ok-bg-dark));
+        --warn-fg: light-dark(var(--warn-fg-light), var(--warn-fg-dark));
+        --warn-bg: light-dark(var(--warn-bg-light), var(--warn-bg-dark));
+        --danger-fg: light-dark(var(--danger-fg-light), var(--danger-fg-dark));
+        --danger-bg: light-dark(var(--danger-bg-light), var(--danger-bg-dark));
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      background: var(--bg-page);
+      color: var(--text-1);
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    .hidden { display: none !important; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    /* ── Login Shell ── */
+    .login-shell {
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    .login-card {
+      width: min(420px, 100%);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      border-top: 3px solid var(--brand);
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--brand);
+      color: var(--brand-text);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+
+    .brand-sub {
+      margin: 2px 0 0;
+      color: var(--text-2);
+      font-size: 12px;
+    }
+
+    /* ── Main App Shell ── */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* ── Banner ── */
+    .banner {
+      padding: 11px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .banner.is-ok { border-color: var(--ok-fg); background: var(--ok-bg); color: var(--ok-fg); }
+    .banner.is-warn { border-color: var(--warn-fg); background: var(--warn-bg); color: var(--warn-fg); }
+    .banner.is-error { border-color: var(--danger-fg); background: var(--danger-bg); color: var(--danger-fg); }
+
+    /* ── KPI Row ── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .kpi-label {
+      color: var(--text-2);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .kpi-value {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-meta {
+      color: var(--text-3);
+      font-size: 12px;
+    }
+
+    /* ── Tabs & Panel ── */
+    .tab-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .tabs {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 3px;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-2);
+      font: inherit;
+      font-weight: 500;
+      padding: 6px 14px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--bg-card);
+      color: var(--text-1);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .panel-desc {
+      margin: 0;
+      color: var(--text-2);
+      font-size: 13px;
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 34px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-1);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) { background: var(--bg-subtle); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    .btn-primary {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: var(--brand-text);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--brand-hover);
+      border-color: var(--brand-hover);
+    }
+
+    .btn-danger {
+      border-color: var(--danger-fg);
+      color: var(--danger-fg);
+      background: transparent;
+    }
+    .btn-danger:hover:not(:disabled) { background: var(--danger-bg); }
+
+    .btn-sm {
+      min-height: 28px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+
+    /* ── Forms & Validation ── */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field.is-full { grid-column: 1 / -1; }
+
+    .field label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-1);
+    }
+
+    .hint {
+      display: block;
+      font-size: 12px;
+      color: var(--text-2);
+    }
+
+    .input, .select, .textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--text-1);
+      font: inherit;
+    }
+
+    .textarea {
+      min-height: 92px;
+      resize: vertical;
+      font-family: var(--font-sans);
+    }
+
+    :is(.input, .select, .textarea):is(:user-invalid, .user-invalid-fallback) {
+      border-color: var(--danger-fg);
+      background: var(--danger-bg);
+    }
+
+    .error-msg {
+      display: none;
+      color: var(--danger-fg);
+      font-size: 12px;
+    }
+
+    :is(.input, .select, .textarea):is(:user-invalid, .user-invalid-fallback) + .error-msg,
+    .field:has(input[type="file"]:is(:user-invalid, .user-invalid-fallback)) > .error-msg {
+      display: block;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      padding-top: 4px;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    @supports not (accent-color: #1a56db) {
+      progress {
+        -webkit-appearance: none;
+        -moz-appearance: none;
+        appearance: none;
+        border: none;
+        background: var(--bg-subtle);
+        height: 8px;
+        border-radius: 4px;
+      }
+      progress::-webkit-progress-bar { background: var(--bg-subtle); border-radius: 4px; }
+      progress::-webkit-progress-value { background: var(--brand); border-radius: 4px; }
+      progress::-moz-progress-bar { background: var(--brand); border-radius: 4px; }
+    }
+
+    .dropzone {
+      border: 1.5px dashed var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      transition: border-color 0.15s ease;
+    }
+
+    .dropzone.is-dragover {
+      border-color: var(--brand);
+    }
+
+    .upload-progress {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .upload-progress progress {
+      width: 100%;
+      height: 10px;
+    }
+
+    /* ── Badges ── */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .badge-ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .badge-danger { background: var(--danger-bg); color: var(--danger-fg); }
+    .badge-neutral { background: var(--bg-subtle); color: var(--text-2); border-color: var(--border); }
+
+    /* ── Responsive Table (container queries + sticky headers) ── */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(560px, 72vh);
+      container-type: inline-size;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    .table-wrapper:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      text-align: left;
+      font-size: 13px;
+    }
+
+    caption {
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: var(--text-2);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-card);
+    }
+
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+    }
+
+    thead th {
+      background: var(--bg-subtle);
+      color: var(--text-2);
+      font-weight: 600;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tbody th, tbody td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      background: var(--bg-card);
+    }
+
+    tbody tr:last-child th, tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .cell-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .notes-preview {
+      max-width: 280px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text-2);
+      font-size: 12px;
+    }
+
+    .sha-btn {
+      border: 1px dashed var(--border);
+      background: var(--bg-subtle);
+      color: var(--text-2);
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    @container (width < 680px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tr {
+        margin-block-end: 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        overflow: hidden;
+      }
+      tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background: var(--bg-subtle);
+      }
+      tbody td {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        border-bottom: 1px solid var(--border);
+      }
+      tbody td::before {
+        font-weight: 600;
+        color: var(--text-2);
+        flex-shrink: 0;
+      }
+      .releases-table {
+        --label-2: "状态与策略";
+        --label-3: "文件信息";
+        --label-4: "更新说明";
+        --label-5: "下载次数";
+        --label-6: "操作";
+      }
+      .releases-table td:nth-child(2)::before { content: var(--label-2) ": "; }
+      .releases-table td:nth-child(3)::before { content: var(--label-3) ": "; }
+      .releases-table td:nth-child(4)::before { content: var(--label-4) ": "; }
+      .releases-table td:nth-child(5)::before { content: var(--label-5) ": "; }
+      .releases-table td:nth-child(6)::before { content: var(--label-6) ": "; }
+    }
+
+    /* ── Native Modal Dialogs ── */
+    dialog {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
+      color: var(--text-1);
+      padding: 0;
+      width: min(560px, calc(100vw - 24px));
+      max-height: calc(100dvh - 32px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+    }
+
+    dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog::backdrop {
+      background: rgba(10, 15, 25, 0.55);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    .dialog-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .dialog-head h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .dialog-body {
+      padding: 18px 20px;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .dialog-foot {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .dist-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+    }
+
+    .dist-item {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      background: var(--bg-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .empty-state {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--text-2);
+    }
+  </style>
+</head>
+<body>
+  <div id="sr-announcer" class="visually-hidden" aria-live="polite"></div>
+
+  <!-- ── Login View ── -->
+  <main id="login-view" class="login-shell hidden">
+    <section class="login-card" aria-labelledby="login-heading">
+      <div class="brand-row">
+        <div class="brand-mark" aria-hidden="true">AIO</div>
+        <div>
+          <h1 id="login-heading" class="brand-title">AIO DataCenter 更新后台</h1>
+          <p class="brand-sub">版本发布、强制升级控制与终端版本分布管理</p>
+        </div>
+      </div>
+
+      <div id="login-banner" class="banner is-error hidden" role="alert"></div>
+
+      <form id="login-form" style="display:flex;flex-direction:column;gap:14px;margin-top:12px;">
+        <div class="field">
+          <label for="admin-token-input">管理员令牌（ADMIN_TOKEN）</label>
+          <span id="token-hint" class="hint">在 VPS 的 .env 文件中配置，登录后将签发 HttpOnly 会话凭证。</span>
+          <input
+            id="admin-token-input"
+            name="token"
+            type="password"
+            class="input mono"
+            required
+            autocomplete="current-password"
+            aria-describedby="token-hint"
+            data-error="token-error"
+            placeholder="请输入 ADMIN_TOKEN"
+          >
+          <div id="token-error" class="error-msg">请输入管理员令牌。</div>
+        </div>
+
+        <button id="login-submit" type="submit" class="btn btn-primary" style="width:100%;">登录管理后台</button>
+      </form>
+    </section>
+  </main>
+
+  <!-- ── Console View ── -->
+  <div id="console-view" class="hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-row" style="margin:0;">
+          <div class="brand-mark" aria-hidden="true">AIO</div>
+          <div>
+            <div class="brand-title" style="font-size:16px;">AIO DataCenter 更新后台</div>
+            <div id="server-meta-line" class="brand-sub">加载中…</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button id="open-upload-btn" type="button" class="btn btn-primary">上传新版本</button>
+          <button id="refresh-btn" type="button" class="btn">刷新数据</button>
+          <button id="logout-btn" type="button" class="btn">退出登录</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="status-banner" class="banner hidden" role="status" aria-live="polite">
+        <span id="status-banner-text"></span>
+        <button id="status-banner-close" type="button" class="btn btn-sm">关闭</button>
+      </div>
+
+      <section class="kpi-grid" aria-label="关键指标">
+        <div class="kpi-card">
+          <span class="kpi-label">当前最新稳定版 (stable)</span>
+          <span id="kpi-stable" class="kpi-value mono">—</span>
+          <span id="kpi-stable-meta" class="kpi-meta">所有主机默认检查通道</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">当前最新测试版 (beta)</span>
+          <span id="kpi-beta" class="kpi-value mono">—</span>
+          <span class="kpi-meta">测试机灰度验证通道</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">近 7 天活跃终端</span>
+          <span id="kpi-devices" class="kpi-value mono">0</span>
+          <span class="kpi-meta">按去重客户端标识统计</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">累计安装包下载</span>
+          <span id="kpi-downloads" class="kpi-value mono">0</span>
+          <span id="kpi-releases-count" class="kpi-meta">共 0 个历史版本</span>
+        </div>
+      </section>
+
+      <div class="tab-bar">
+        <div class="tabs" role="tablist" aria-label="后台视图切换">
+          <button id="tab-releases" type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-releases">版本列表</button>
+          <button id="tab-stats" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-stats">终端分布与日志</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <label for="filter-channel" class="hint" style="margin:0;">通道筛选</label>
+          <select id="filter-channel" class="select" style="width:auto;padding:5px 10px;">
+            <option value="">全部通道</option>
+            <option value="stable">stable</option>
+            <option value="beta">beta</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Panel 1: Releases -->
+      <section id="panel-releases" class="panel" role="tabpanel" aria-labelledby="tab-releases">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">已上传的安装包版本</h2>
+            <p class="panel-desc">支持按版本开关「强制升级」、设置最低兼容版本或一键撤回（撤回后自动回落至上一个已发布版本）。</p>
+          </div>
+        </div>
+
+        <div id="releases-table-region" tabindex="0" role="region" aria-labelledby="releases-caption" class="table-wrapper">
+          <table class="releases-table">
+            <caption id="releases-caption">按语义版本号从新到旧排列；点击 SHA-512 摘要可复制。</caption>
+            <thead>
+              <tr>
+                <th>版本 / 通道</th>
+                <th>状态与策略</th>
+                <th>文件与校验</th>
+                <th>更新说明</th>
+                <th>下载数</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="releases-tbody">
+              <tr><td colspan="6" class="empty-state">正在加载版本列表…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Panel 2: Stats -->
+      <section id="panel-stats" class="panel hidden" role="tabpanel" aria-labelledby="tab-stats">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">近 7 天终端版本分布</h2>
+            <p class="panel-desc">区分主机（host）与远程客户端（remote），便于确认各门店是否已同步升级到位。</p>
+          </div>
+        </div>
+
+        <div id="dist-container" class="dist-grid"></div>
+
+        <h3 class="panel-title" style="font-size:14px;margin-top:6px;">最近 50 条检查 / 下载记录</h3>
+        <div tabindex="0" role="region" aria-labelledby="events-caption" class="table-wrapper">
+          <table>
+            <caption id="events-caption">自动保留最近 90 天记录，仅记录客户端标识哈希。</caption>
+            <thead>
+              <tr>
+                <th>时间 (UTC)</th>
+                <th>动作</th>
+                <th>角色</th>
+                <th>当前版本</th>
+                <th>目标版本</th>
+                <th>终端哈希</th>
+                <th>来源 IP</th>
+              </tr>
+            </thead>
+            <tbody id="events-tbody">
+              <tr><td colspan="7" class="empty-state">暂无记录</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ── Upload Dialog ── -->
+  <dialog id="upload-dialog" aria-labelledby="upload-dialog-title">
+    <div class="dialog-head">
+      <h1 id="upload-dialog-title">上传新版本安装包</h1>
+      <button type="button" class="btn btn-sm" data-close-dialog="upload-dialog">关闭</button>
+    </div>
+    <form id="upload-form" class="dialog-body">
+      <div id="upload-error-box" class="banner is-error hidden" role="alert"></div>
+
+      <div class="field">
+        <label for="upload-file">Windows 安装包（.exe）</label>
+        <span id="upload-file-hint" class="hint">服务端会自动读取 exe 内部 PE 的 ProductName 与 ProductVersion，无需依赖文件名。</span>
+        <div id="dropzone" class="dropzone">
+          <div>
+            <div id="selected-file-name" style="font-weight:600;">未选择文件</div>
+            <div id="selected-file-size" class="hint">可拖拽 .exe 到此处，或点击右侧按钮选择</div>
+          </div>
+          <label class="btn" for="upload-file" style="margin:0;">选择 .exe</label>
+          <input id="upload-file" name="file" type="file" accept=".exe" required class="visually-hidden" aria-describedby="upload-file-hint" data-error="upload-file-error">
+        </div>
+        <div id="upload-file-error" class="error-msg">请选择一个 .exe 安装包文件。</div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="upload-channel">发布通道</label>
+          <select id="upload-channel" name="channel" class="select">
+            <option value="stable">stable（正式版）</option>
+            <option value="beta">beta（测试版）</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="upload-min-ver">最低兼容版本（可选）</label>
+          <span id="upload-min-hint" class="hint">低于此版本的旧终端自动触发强制升级，格式 x.y.z</span>
+          <input
+            id="upload-min-ver"
+            name="min_supported_version"
+            type="text"
+            class="input mono"
+            pattern="^\d+\.\d+\.\d+$"
+            placeholder="例如 0.4.38"
+            aria-describedby="upload-min-hint"
+            data-error="upload-min-error"
+          >
+          <div id="upload-min-error" class="error-msg">请输入 x.y.z 格式的版本号（例如 0.4.38），或留空。</div>
+        </div>
+      </div>
+
+      <div class="field" id="upload-signature-field">
+        <label for="upload-signature">Ed25519 离线签名（Base64）</label>
+        <span id="upload-sig-hint" class="hint">在开发机运行 <code class="mono">python scripts/sign_release.py 安装包路径</code> 获取，也可直接用 CLI 一键签名上传。</span>
+        <input
+          id="upload-signature"
+          name="signature"
+          type="text"
+          class="input mono"
+          aria-describedby="upload-sig-hint"
+          data-error="upload-sig-error"
+          placeholder="粘贴 88 位 Base64 签名"
+        >
+        <div id="upload-sig-error" class="error-msg">当前服务端开启了签名校验，请填写由开发机私钥生成的 Ed25519 签名。</div>
+      </div>
+
+      <div class="field">
+        <label for="upload-notes">更新说明（展示给主机与客户端）</label>
+        <textarea id="upload-notes" name="release_notes" class="textarea" placeholder="1. 优化了……&#10;2. 修复了……"></textarea>
+      </div>
+
+      <div class="checkbox-row">
+        <label class="checkbox-label">
+          <input id="upload-publish-now" name="publish_now" type="checkbox" checked>
+          <span>上传后立即发布</span>
+        </label>
+        <label class="checkbox-label">
+          <input id="upload-force" name="force_update" type="checkbox">
+          <span>标记为强制升级</span>
+        </label>
+        <label class="checkbox-label">
+          <input id="upload-replace-draft" name="replace_draft" type="checkbox">
+          <span>允许覆盖同版本草稿</span>
+        </label>
+      </div>
+
+      <div id="upload-progress-wrap" class="upload-progress hidden">
+        <div style="display:flex;justify-content:space-between;font-size:12px;">
+          <span id="upload-progress-label">正在上传…</span>
+          <span id="upload-progress-pct" class="mono">0%</span>
+        </div>
+        <progress id="upload-progress-bar" max="100" value="0">0%</progress>
+      </div>
+
+      <div class="dialog-foot" style="padding:12px 0 0;border-top:1px solid var(--border);">
+        <button type="button" class="btn" id="upload-cancel-btn">取消</button>
+        <button type="submit" class="btn btn-primary" id="upload-submit-btn">开始上传</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ── Edit Release Dialog ── -->
+  <dialog id="edit-dialog" closedby="any" aria-labelledby="edit-dialog-title">
+    <div class="dialog-head">
+      <h1 id="edit-dialog-title">编辑版本配置</h1>
+      <button type="button" class="btn btn-sm" data-close-dialog="edit-dialog">关闭</button>
+    </div>
+    <form id="edit-form" class="dialog-body">
+      <input id="edit-version" type="hidden">
+      <div class="form-grid">
+        <div class="field">
+          <label for="edit-channel">发布通道</label>
+          <select id="edit-channel" class="select">
+            <option value="stable">stable</option>
+            <option value="beta">beta</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="edit-status">发布状态</label>
+          <select id="edit-status" class="select">
+            <option value="published">published（已发布）</option>
+            <option value="draft">draft（草稿）</option>
+            <option value="yanked">yanked（已撤回）</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="edit-min-ver">最低兼容版本（可选）</label>
+        <span id="edit-min-hint" class="hint">低于该版本的旧主机将强制触发更新；留空表示不限制。</span>
+        <input
+          id="edit-min-ver"
+          type="text"
+          class="input mono"
+          pattern="^\d+\.\d+\.\d+$"
+          aria-describedby="edit-min-hint"
+          data-error="edit-min-error"
+          placeholder="例如 0.4.38"
+        >
+        <div id="edit-min-error" class="error-msg">版本号格式无效，请输入 x.y.z 或留空。</div>
+      </div>
+
+      <div class="field">
+        <label for="edit-notes">更新说明</label>
+        <textarea id="edit-notes" class="textarea"></textarea>
+      </div>
+
+      <label class="checkbox-label">
+        <input id="edit-force" type="checkbox">
+        <span>标记为强制升级（客户端/主机必须升级到此版本）</span>
+      </label>
+
+      <div class="dialog-foot" style="padding:12px 0 0;border-top:1px solid var(--border);">
+        <button type="button" class="btn" data-close-dialog="edit-dialog">取消</button>
+        <button type="submit" class="btn btn-primary" id="edit-submit-btn">保存修改</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ── Confirm Dialog (Destructive / State Action) ── -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title">
+    <div class="dialog-head">
+      <h1 id="confirm-dialog-title">确认操作</h1>
+    </div>
+    <div class="dialog-body">
+      <p id="confirm-dialog-message" style="margin:0;color:var(--text-2);"></p>
+    </div>
+    <form method="dialog" class="dialog-foot">
+      <button type="submit" value="cancel" class="btn" autofocus>取消</button>
+      <button id="confirm-ok-btn" type="submit" value="confirm" class="btn btn-danger">确认</button>
+    </form>
+  </dialog>
+
+  <script>
+    (() => {
+      const state = {
+        session: null,
+        releases: [],
+        stats: null,
+        activeUploadXhr: null,
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const BASE_PATH = window.location.pathname.replace(/\/admin\/?$/, '');
+      const withBase = (path) => `${BASE_PATH}${path}`;
+
+      // ── Progressive light-dismiss fallback when <dialog closedby="any"> is unsupported ──
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        const isOutside = (e, dialog) => {
+          const r = dialog.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        document.querySelectorAll('dialog[closedby="any"]').forEach((dialog) => {
+          let downOutside = false;
+          dialog.addEventListener('pointerdown', (e) => { downOutside = isOutside(e, dialog); });
+          dialog.addEventListener('pointerup', (e) => { if (downOutside && isOutside(e, dialog)) dialog.close(); });
+        });
+      }
+
+      // ── Accessible :user-invalid + aria-invalid / aria-describedby sync ──
+      const announcer = $('sr-announcer');
+      const flagged = new WeakSet();
+      const linkError = (el, shown) => {
+        const errId = el.dataset.error;
+        if (!errId) return;
+        const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter((id) => id && id !== errId);
+        if (shown) ids.push(errId);
+        if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+        else el.removeAttribute('aria-describedby');
+      };
+
+      const supportsUserInvalid = CSS.supports('selector(:user-invalid)');
+      const dirtyMap = new WeakMap();
+
+      const syncFieldAria = (el, forceShow = false) => {
+        if (!el?.matches?.('input, select, textarea')) return;
+        let invalid = false;
+        if (supportsUserInvalid) {
+          invalid = el.matches(':user-invalid');
+        } else {
+          const st = dirtyMap.get(el);
+          invalid = Boolean((forceShow || (st && st.blurred && st.interacted)) && !el.validity.valid);
+          el.classList.toggle('user-invalid-fallback', invalid);
+        }
+        if (invalid) {
+          el.setAttribute('aria-invalid', 'true');
+          linkError(el, true);
+          flagged.add(el);
+        } else if (flagged.has(el) || el.getAttribute('aria-invalid') !== 'true') {
+          el.setAttribute('aria-invalid', 'false');
+          linkError(el, false);
+          flagged.delete(el);
+        }
+      };
+
+      document.querySelectorAll('input, select, textarea').forEach((el) => syncFieldAria(el));
+      document.addEventListener('blur', (e) => {
+        if (!supportsUserInvalid && e.target?.matches?.('input, select, textarea')) {
+          const st = dirtyMap.get(e.target) || { interacted: false, blurred: false };
+          st.blurred = true;
+          dirtyMap.set(e.target, st);
+        }
+        syncFieldAria(e.target);
+      }, true);
+      document.addEventListener('input', (e) => {
+        if (!supportsUserInvalid && e.target?.matches?.('input, select, textarea')) {
+          const st = dirtyMap.get(e.target) || { interacted: false, blurred: false };
+          st.interacted = true;
+          dirtyMap.set(e.target, st);
+        }
+        syncFieldAria(e.target);
+      });
+      document.addEventListener('invalid', (e) => {
+        if (!supportsUserInvalid) dirtyMap.set(e.target, { interacted: true, blurred: true });
+        syncFieldAria(e.target, true);
+      }, true);
+      document.addEventListener('reset', (e) => {
+        setTimeout(() => {
+          [...(e.target.elements || [])].forEach((el) => {
+            dirtyMap.delete(el);
+            el.classList?.remove('user-invalid-fallback');
+            syncFieldAria(el);
+          });
+        });
+      }, true);
+
+      // ── Helpers ──
+      function formatBytes(size) {
+        if (size >= 1024 * 1024) return `${(size / 1024 / 1024).toFixed(2)} MB`;
+        if (size >= 1024) return `${Math.round(size / 1024)} KB`;
+        return `${size} B`;
+      }
+
+      function formatTime(iso) {
+        if (!iso) return '—';
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso;
+        const p = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+      }
+
+      function showBanner(message, type = 'ok') {
+        const el = $('status-banner');
+        el.className = `banner is-${type}`;
+        $('status-banner-text').textContent = message;
+        el.classList.remove('hidden');
+        announcer.textContent = message;
+      }
+
+      function hideBanner() {
+        $('status-banner').classList.add('hidden');
+      }
+
+      async function api(path, options = {}) {
+        const headers = { 'X-Requested-With': 'fetch', ...(options.headers || {}) };
+        if (options.json !== undefined) {
+          headers['Content-Type'] = 'application/json';
+        }
+        const res = await fetch(withBase(path), {
+          method: options.method || 'GET',
+          headers,
+          body: options.json !== undefined ? JSON.stringify(options.json) : options.body,
+          credentials: 'same-origin',
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          const msg = data?.error?.message || `请求失败（HTTP ${res.status}）`;
+          const err = new Error(msg);
+          err.status = res.status;
+          err.code = data?.error?.code || 'API_ERROR';
+          throw err;
+        }
+        return data.data;
+      }
+
+      function confirmAction({ title, message, confirmText = '确认', danger = true }) {
+        return new Promise((resolve) => {
+          const dialog = $('confirm-dialog');
+          $('confirm-dialog-title').textContent = title;
+          $('confirm-dialog-message').textContent = message;
+          const okBtn = $('confirm-ok-btn');
+          okBtn.textContent = confirmText;
+          okBtn.className = danger ? 'btn btn-danger' : 'btn btn-primary';
+          dialog.returnValue = '';
+          dialog.addEventListener('close', () => {
+            const accepted = dialog.returnValue === 'confirm';
+            dialog.returnValue = '';
+            resolve(accepted);
+          }, { once: true });
+          dialog.showModal();
+        });
+      }
+
+      // ── Rendering ──
+      function renderSessionMeta() {
+        const s = state.session;
+        if (!s) return;
+        const parts = [
+          `产品校验: ${s.expectedProductName}`,
+          s.requireSignature ? 'Ed25519 验签: 开启' : 'Ed25519 验签: 关闭',
+          s.useXAccelRedirect ? '下载模式: Nginx X-Accel-Redirect' : '下载模式: 直出流式 Range',
+        ];
+        $('server-meta-line').textContent = parts.join(' · ');
+
+        const sigInput = $('upload-signature');
+        sigInput.required = Boolean(s.requireSignature);
+        $('upload-signature-field').querySelector('label').textContent = s.requireSignature
+          ? 'Ed25519 离线签名（Base64，必填）'
+          : 'Ed25519 离线签名（Base64，可选）';
+      }
+
+      function renderReleases() {
+        const tbody = $('releases-tbody');
+        const filterChannel = $('filter-channel').value;
+        const rows = state.releases.filter((r) => !filterChannel || r.channel === filterChannel);
+
+        tbody.replaceChildren();
+        if (rows.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 6;
+          td.className = 'empty-state';
+          td.textContent = '暂无已上传的版本，点击右上角「上传新版本」开始发布。';
+          tr.append(td);
+          tbody.append(tr);
+          return;
+        }
+
+        for (const r of rows) {
+          const tr = document.createElement('tr');
+
+          // Col 1: Sticky row header (version + channel)
+          const th = document.createElement('th');
+          const verDiv = document.createElement('div');
+          verDiv.className = 'mono';
+          verDiv.style.fontSize = '15px';
+          verDiv.textContent = `v${r.version}`;
+          const chSpan = document.createElement('span');
+          chSpan.className = `badge ${r.channel === 'stable' ? 'badge-neutral' : 'badge-warn'}`;
+          chSpan.style.marginTop = '4px';
+          chSpan.textContent = r.channel;
+          th.append(verDiv, chSpan);
+
+          // Col 2: Status & policy
+          const tdStatus = document.createElement('td');
+          const statusWrap = document.createElement('div');
+          statusWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;';
+          const stBadge = document.createElement('span');
+          if (r.status === 'published') {
+            stBadge.className = 'badge badge-ok';
+            stBadge.textContent = '已发布';
+          } else if (r.status === 'yanked') {
+            stBadge.className = 'badge badge-danger';
+            stBadge.textContent = '已撤回';
+          } else {
+            stBadge.className = 'badge badge-neutral';
+            stBadge.textContent = '草稿';
+          }
+          statusWrap.append(stBadge);
+
+          if (r.forceUpdate) {
+            const fBadge = document.createElement('span');
+            fBadge.className = 'badge badge-danger';
+            fBadge.textContent = '强制升级';
+            statusWrap.append(fBadge);
+          }
+          tdStatus.append(statusWrap);
+
+          if (r.minSupportedVersion) {
+            const minEl = document.createElement('div');
+            minEl.className = 'hint mono';
+            minEl.style.marginTop = '4px';
+            minEl.textContent = `最低兼容: v${r.minSupportedVersion}`;
+            tdStatus.append(minEl);
+          }
+          const timeEl = document.createElement('div');
+          timeEl.className = 'hint';
+          timeEl.style.marginTop = '2px';
+          timeEl.textContent = r.publishedAt ? `发布于 ${formatTime(r.publishedAt)}` : `创建于 ${formatTime(r.createdAt)}`;
+          tdStatus.append(timeEl);
+
+          // Col 3: File & integrity
+          const tdFile = document.createElement('td');
+          const fnDiv = document.createElement('div');
+          fnDiv.style.fontWeight = '500';
+          fnDiv.textContent = r.fileName;
+          const szDiv = document.createElement('div');
+          szDiv.className = 'hint mono';
+          szDiv.textContent = `${formatBytes(r.size)} · ${r.signature ? '已签名' : '未签名'}`;
+          const shaBtn = document.createElement('button');
+          shaBtn.type = 'button';
+          shaBtn.className = 'sha-btn mono';
+          shaBtn.style.marginTop = '4px';
+          shaBtn.title = '点击复制完整 SHA-512';
+          shaBtn.textContent = `SHA512: ${r.sha512.slice(0, 14)}…`;
+          shaBtn.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(r.sha512);
+              showBanner(`已复制 v${r.version} 的 SHA-512 校验值`, 'ok');
+            } catch {
+              showBanner('复制失败，浏览器未授予剪贴板权限', 'warn');
+            }
+          });
+          tdFile.append(fnDiv, szDiv, shaBtn);
+
+          // Col 4: Release notes
+          const tdNotes = document.createElement('td');
+          const notesDiv = document.createElement('div');
+          notesDiv.className = 'notes-preview';
+          notesDiv.textContent = r.releaseNotes || '（无更新说明）';
+          tdNotes.append(notesDiv);
+
+          // Col 5: Download count
+          const tdDl = document.createElement('td');
+          tdDl.className = 'mono';
+          tdDl.textContent = String(r.downloadCount);
+
+          // Col 6: Actions
+          const tdAct = document.createElement('td');
+          const actWrap = document.createElement('div');
+          actWrap.className = 'cell-actions';
+
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'btn btn-sm';
+          editBtn.textContent = '编辑';
+          editBtn.addEventListener('click', () => openEditDialog(r));
+          actWrap.append(editBtn);
+
+          if (r.status === 'published') {
+            const yankBtn = document.createElement('button');
+            yankBtn.type = 'button';
+            yankBtn.className = 'btn btn-sm btn-danger';
+            yankBtn.textContent = '撤回';
+            yankBtn.addEventListener('click', () => changeStatus(r, 'yanked'));
+            actWrap.append(yankBtn);
+          } else {
+            const pubBtn = document.createElement('button');
+            pubBtn.type = 'button';
+            pubBtn.className = 'btn btn-sm btn-primary';
+            pubBtn.textContent = r.status === 'yanked' ? '重新发布' : '发布';
+            pubBtn.addEventListener('click', () => changeStatus(r, 'published'));
+            actWrap.append(pubBtn);
+          }
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btn-sm btn-danger';
+          delBtn.textContent = '删除';
+          delBtn.addEventListener('click', () => deleteRelease(r));
+          actWrap.append(delBtn);
+
+          tdAct.append(actWrap);
+          tr.append(th, tdStatus, tdFile, tdNotes, tdDl, tdAct);
+          tbody.append(tr);
+        }
+      }
+
+      function renderStats() {
+        const s = state.stats;
+        if (!s) return;
+        $('kpi-stable').textContent = s.latestStableVersion ? `v${s.latestStableVersion}` : '暂无';
+        $('kpi-beta').textContent = s.latestBetaVersion ? `v${s.latestBetaVersion}` : '暂无';
+        $('kpi-devices').textContent = String(s.activeDeviceCount);
+        $('kpi-downloads').textContent = String(s.totalDownloads);
+        $('kpi-releases-count').textContent = `共 ${s.releaseCount} 个版本（${s.publishedCount} 个已发布）`;
+
+        const distBox = $('dist-container');
+        distBox.replaceChildren();
+        if (!s.versionDistribution.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.style.gridColumn = '1 / -1';
+          empty.textContent = '近 7 天暂无带客户端标识的终端上报记录。';
+          distBox.append(empty);
+        } else {
+          for (const item of s.versionDistribution) {
+            const card = document.createElement('div');
+            card.className = 'dist-item';
+            const vEl = document.createElement('div');
+            vEl.className = 'mono';
+            vEl.style.cssText = 'font-size:16px;font-weight:700;';
+            vEl.textContent = item.version === 'unknown' ? '未知版本' : `v${item.version}`;
+            const detail = document.createElement('div');
+            detail.className = 'hint';
+            detail.textContent = `总计 ${item.total} 台 · 主机 ${item.host} · 客户端 ${item.remote}`;
+            card.append(vEl, detail);
+            distBox.append(card);
+          }
+        }
+
+        const evBody = $('events-tbody');
+        evBody.replaceChildren();
+        if (!s.recentEvents.length) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 7;
+          td.className = 'empty-state';
+          td.textContent = '暂无检查或下载事件记录。';
+          tr.append(td);
+          evBody.append(tr);
+          return;
+        }
+        for (const ev of s.recentEvents) {
+          const tr = document.createElement('tr');
+          const cells = [
+            formatTime(ev.createdAt),
+            ev.eventType === 'download' ? '下载' : '检查',
+            ev.role,
+            ev.currentVersion || '—',
+            ev.targetVersion || '—',
+            ev.clientHash,
+            ev.ipAddress,
+          ];
+          cells.forEach((val, idx) => {
+            const cell = idx === 0 ? document.createElement('th') : document.createElement('td');
+            if (idx !== 1 && idx !== 2) cell.className = 'mono';
+            cell.textContent = val;
+            tr.append(cell);
+          });
+          evBody.append(tr);
+        }
+      }
+
+      async function loadAllData() {
+        try {
+          const [relData, statsData] = await Promise.all([
+            api('/api/admin/releases'),
+            api('/api/admin/stats?days=7'),
+          ]);
+          state.releases = relData.releases || [];
+          state.stats = statsData;
+          renderReleases();
+          renderStats();
+        } catch (err) {
+          if (err.status === 401) {
+            showLogin('会话已过期，请重新登录');
+            return;
+          }
+          showBanner(err.message || '加载后台数据失败', 'error');
+        }
+      }
+
+      function showLogin(errorMsg = '') {
+        $('console-view').classList.add('hidden');
+        $('login-view').classList.remove('hidden');
+        const banner = $('login-banner');
+        if (errorMsg) {
+          banner.textContent = errorMsg;
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+        $('admin-token-input').focus();
+      }
+
+      function showConsole() {
+        $('login-view').classList.add('hidden');
+        $('console-view').classList.remove('hidden');
+        renderSessionMeta();
+      }
+
+      // ── Actions ──
+      async function changeStatus(release, targetStatus) {
+        const isYank = targetStatus === 'yanked';
+        const ok = await confirmAction({
+          title: isYank ? `撤回版本 v${release.version}` : `发布版本 v${release.version}`,
+          message: isYank
+            ? `撤回后，客户端将不再获取到 v${release.version}，最新版本会自动回落至上一个已发布版本。确认继续？`
+            : `发布后，所有 ${release.channel} 通道主机在检测更新时即可发现 v${release.version}。确认继续？`,
+          confirmText: isYank ? '确认撤回' : '确认发布',
+          danger: isYank,
+        });
+        if (!ok) return;
+        try {
+          await api(`/api/admin/releases/${encodeURIComponent(release.version)}`, {
+            method: 'PATCH',
+            json: { status: targetStatus },
+          });
+          showBanner(`已将 v${release.version} 状态更新为 ${targetStatus}`, 'ok');
+          await loadAllData();
+        } catch (err) {
+          showBanner(err.message, 'error');
+        }
+      }
+
+      async function deleteRelease(release) {
+        const ok = await confirmAction({
+          title: `删除版本 v${release.version}`,
+          message: `将永久删除 v${release.version} 的数据库记录及磁盘安装包（${formatBytes(release.size)}），操作不可撤销。确认删除？`,
+          confirmText: '永久删除',
+          danger: true,
+        });
+        if (!ok) return;
+        try {
+          await api(`/api/admin/releases/${encodeURIComponent(release.version)}`, { method: 'DELETE' });
+          showBanner(`已删除版本 v${release.version}`, 'ok');
+          await loadAllData();
+        } catch (err) {
+          if (err.code === 'LAST_PUBLISHED_RELEASE') {
+            const forceOk = await confirmAction({
+              title: '强制删除最后一个稳定版本？',
+              message: `${err.message}。仍要强制删除 v${release.version} 吗？`,
+              confirmText: '强制删除',
+              danger: true,
+            });
+            if (!forceOk) return;
+            try {
+              await api(`/api/admin/releases/${encodeURIComponent(release.version)}?force=true`, { method: 'DELETE' });
+              showBanner(`已强制删除版本 v${release.version}`, 'warn');
+              await loadAllData();
+            } catch (e2) {
+              showBanner(e2.message, 'error');
+            }
+            return;
+          }
+          showBanner(err.message, 'error');
+        }
+      }
+
+      function openEditDialog(release) {
+        $('edit-dialog-title').textContent = `编辑版本 v${release.version}`;
+        $('edit-version').value = release.version;
+        $('edit-channel').value = release.channel;
+        $('edit-status').value = release.status;
+        $('edit-min-ver').value = release.minSupportedVersion || '';
+        $('edit-notes').value = release.releaseNotes || '';
+        $('edit-force').checked = Boolean(release.forceUpdate);
+        syncFieldAria($('edit-min-ver'));
+        $('edit-dialog').showModal();
+      }
+
+      // ── Upload Flow with real XHR progress ──
+      function updateSelectedFileUI() {
+        const file = $('upload-file').files?.[0];
+        if (file) {
+          $('selected-file-name').textContent = file.name;
+          $('selected-file-size').textContent = formatBytes(file.size);
+        } else {
+          $('selected-file-name').textContent = '未选择文件';
+          $('selected-file-size').textContent = '可拖拽 .exe 到此处，或点击右侧按钮选择';
+        }
+      }
+
+      const dropzone = $('dropzone');
+      dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('is-dragover'); });
+      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('is-dragover'));
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('is-dragover');
+        if (e.dataTransfer?.files?.length) {
+          $('upload-file').files = e.dataTransfer.files;
+          updateSelectedFileUI();
+          syncFieldAria($('upload-file'));
+        }
+      });
+      $('upload-file').addEventListener('change', updateSelectedFileUI);
+
+      function resetUploadDialog() {
+        $('upload-form').reset();
+        $('upload-error-box').classList.add('hidden');
+        $('upload-progress-wrap').classList.add('hidden');
+        $('upload-progress-bar').value = 0;
+        $('upload-progress-pct').textContent = '0%';
+        $('upload-submit-btn').disabled = false;
+        updateSelectedFileUI();
+      }
+
+      $('open-upload-btn').addEventListener('click', () => {
+        resetUploadDialog();
+        $('upload-dialog').showModal();
+      });
+
+      $('upload-cancel-btn').addEventListener('click', () => {
+        if (state.activeUploadXhr) {
+          state.activeUploadXhr.abort();
+          state.activeUploadXhr = null;
+        }
+        $('upload-dialog').close();
+      });
+
+      $('upload-dialog').addEventListener('cancel', () => {
+        if (state.activeUploadXhr) {
+          state.activeUploadXhr.abort();
+          state.activeUploadXhr = null;
+        }
+      });
+
+      $('upload-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const errBox = $('upload-error-box');
+        errBox.classList.add('hidden');
+        const file = $('upload-file').files?.[0];
+        if (!file) {
+          errBox.textContent = '请先选择 .exe 安装包文件';
+          errBox.classList.remove('hidden');
+          return;
+        }
+
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('channel', $('upload-channel').value);
+        fd.append('release_notes', $('upload-notes').value);
+        fd.append('signature', $('upload-signature').value.trim());
+        fd.append('force_update', $('upload-force').checked ? 'true' : 'false');
+        fd.append('min_supported_version', $('upload-min-ver').value.trim());
+        fd.append('publish_now', $('upload-publish-now').checked ? 'true' : 'false');
+        fd.append('replace_draft', $('upload-replace-draft').checked ? 'true' : 'false');
+
+        const xhr = new XMLHttpRequest();
+        state.activeUploadXhr = xhr;
+        $('upload-submit-btn').disabled = true;
+        $('upload-progress-wrap').classList.remove('hidden');
+        $('upload-progress-label').textContent = '正在上传安装包…';
+        const startedAt = Date.now();
+
+        xhr.upload.addEventListener('progress', (ev) => {
+          if (!ev.lengthComputable) return;
+          const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+          const elapsedSec = Math.max(0.2, (Date.now() - startedAt) / 1000);
+          const speed = formatBytes(ev.loaded / elapsedSec);
+          $('upload-progress-bar').value = pct;
+          $('upload-progress-pct').textContent = `${pct}%`;
+          $('upload-progress-label').textContent = pct >= 100
+            ? '上传完成，服务端正在校验 PE 版本与 SHA-512…'
+            : `正在上传（${formatBytes(ev.loaded)} / ${formatBytes(ev.total)} · ${speed}/s）`;
+        });
+
+        xhr.addEventListener('load', async () => {
+          state.activeUploadXhr = null;
+          $('upload-submit-btn').disabled = false;
+          let parsed = null;
+          try { parsed = JSON.parse(xhr.responseText); } catch {}
+          if (xhr.status >= 200 && xhr.status < 300 && parsed?.ok) {
+            const ver = parsed.data?.release?.version || '';
+            $('upload-dialog').close();
+            showBanner(`版本 v${ver} 上传成功`, 'ok');
+            await loadAllData();
+          } else {
+            errBox.textContent = parsed?.error?.message || `上传失败（HTTP ${xhr.status}）`;
+            errBox.classList.remove('hidden');
+          }
+        });
+
+        xhr.addEventListener('error', () => {
+          state.activeUploadXhr = null;
+          $('upload-submit-btn').disabled = false;
+          errBox.textContent = '网络传输中断，请检查连接后重试';
+          errBox.classList.remove('hidden');
+        });
+
+        xhr.addEventListener('abort', () => {
+          state.activeUploadXhr = null;
+          $('upload-submit-btn').disabled = false;
+        });
+
+        xhr.open('POST', withBase('/api/admin/releases'), true);
+        xhr.setRequestHeader('X-Requested-With', 'fetch');
+        xhr.withCredentials = true;
+        xhr.send(fd);
+      });
+
+      // ── Edit Form Submit ──
+      $('edit-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const ver = $('edit-version').value;
+        $('edit-submit-btn').disabled = true;
+        try {
+          await api(`/api/admin/releases/${encodeURIComponent(ver)}`, {
+            method: 'PATCH',
+            json: {
+              channel: $('edit-channel').value,
+              status: $('edit-status').value,
+              minSupportedVersion: $('edit-min-ver').value.trim(),
+              releaseNotes: $('edit-notes').value,
+              forceUpdate: $('edit-force').checked,
+            },
+          });
+          $('edit-dialog').close();
+          showBanner(`已更新 v${ver} 的发布配置`, 'ok');
+          await loadAllData();
+        } catch (err) {
+          showBanner(err.message, 'error');
+        } finally {
+          $('edit-submit-btn').disabled = false;
+        }
+      });
+
+      // ── Login / Logout / Tabs / Dialog close buttons ──
+      $('login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = $('login-submit');
+        btn.disabled = true;
+        $('login-banner').classList.add('hidden');
+        try {
+          await api('/api/admin/login', {
+            method: 'POST',
+            json: { token: $('admin-token-input').value.trim() },
+          });
+          $('admin-token-input').value = '';
+          state.session = await api('/api/admin/session');
+          showConsole();
+          await loadAllData();
+        } catch (err) {
+          $('login-banner').textContent = err.message;
+          $('login-banner').classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      $('logout-btn').addEventListener('click', async () => {
+        try { await api('/api/admin/logout', { method: 'POST' }); } catch {}
+        showLogin('');
+      });
+
+      $('refresh-btn').addEventListener('click', () => loadAllData());
+      $('status-banner-close').addEventListener('click', hideBanner);
+      $('filter-channel').addEventListener('change', renderReleases);
+
+      document.querySelectorAll('[data-close-dialog]').forEach((btn) => {
+        btn.addEventListener('click', () => $(btn.dataset.closeDialog)?.close());
+      });
+
+      function switchTab(name) {
+        const isReleases = name === 'releases';
+        $('tab-releases').setAttribute('aria-selected', String(isReleases));
+        $('tab-stats').setAttribute('aria-selected', String(!isReleases));
+        $('panel-releases').classList.toggle('hidden', !isReleases);
+        $('panel-stats').classList.toggle('hidden', isReleases);
+      }
+      $('tab-releases').addEventListener('click', () => switchTab('releases'));
+      $('tab-stats').addEventListener('click', () => switchTab('stats'));
+
+      // ── Boot ──
+      async function boot() {
+        try {
+          state.session = await api('/api/admin/session');
+          if (!state.session.adminConfigured) {
+            showLogin('服务端尚未配置 ADMIN_TOKEN，请先在 VPS 的 .env 中配置后重启服务。');
+            return;
+          }
+          if (state.session.authenticated) {
+            showConsole();
+            await loadAllData();
+          } else {
+            showLogin('');
+          }
+        } catch (err) {
+          showLogin(err.message || '无法连接到更新后台接口');
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

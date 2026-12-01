@@ -5,7 +5,7 @@
  *
  * 采购退货必须引用原入库单。退货 / 红冲从单据详情页发起（2026-10-03 台账去掉了操作列，点单号或双击一行进详情）。
  * 入库单、退货单、红冲单**放在同一个列表里**按日期倒序排，每行用「类型」标出是哪一种；
- * 数量的正负和颜色、「原单 / 原因」都按行自己的单据类型判断。
+ * 「原单 / 原因」按行自己的单据类型判断，「入库摘要」展示前 2 个商品编号与总项数（悬停看全部明细）。
  * 台账没有汇总指标，所以混排不会让「本月入库」这类口径失真。
  *
  * 搜索框和筛选（单据日期、单据类型）都在父页工具栏上，这里只通过 props 接收：
@@ -22,6 +22,7 @@ import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
 import { usePermissions } from '../../composables/usePermissions'
 import { useCurrentWarehouse } from '../../composables/useCurrentWarehouse'
 import { formatMoney } from '../../utils/money'
+import { inboundItemSummaryView, type InboundItemSummaryView } from '../../domain/inboundReview'
 import { supplierTypeLabel } from '../../domain/purchasePresentation'
 import type {
   InboundDocType,
@@ -114,6 +115,11 @@ function reasonTitle(order: StockInboundOrder) {
 function approvedTitle(order: StockInboundOrder) {
   return [order.approvedByName, approvedTime(order)].filter(Boolean).join(' ') || undefined
 }
+const EMPTY_ITEM_SUMMARY: InboundItemSummaryView = { codes: '', countText: '', truncated: false, title: '' }
+const itemSummaryById = computed(() => new Map(orders.value.map(order => [order.id, inboundItemSummaryView(order)])))
+function itemSummary(order: StockInboundOrder): InboundItemSummaryView {
+  return itemSummaryById.value.get(order.id) ?? EMPTY_ITEM_SUMMARY
+}
 function supplierAvatarIndex(id: number | undefined | null, name?: string | null) {
   if (id && id > 0) return (id - 1) % 5
   const text = (name || '').trim()
@@ -170,13 +176,12 @@ defineExpose({ reload })
           <thead>
             <tr>
               <th style="width: 108px">日期</th>
-              <th style="width: 220px">供应商</th>
               <th style="width: 250px">单号</th>
-              <th style="width: 200px" title="入库的货来自哪张采购单；调货记录没有单号">来源单号</th>
-              <th>原单 / 原因</th>
-              <th class="num" style="width: 52px">行数</th>
-              <th class="num" style="width: 84px">数量</th>
+              <th style="width: 220px">供应商</th>
+              <th style="width: 232px">入库摘要</th>
+              <th style="width: 200px" title="入库的货来自哪张采购单；调货记录没有单号">来源</th>
               <th class="num" style="width: 60px">差异</th>
+              <th>原单 / 原因</th>
               <th v-if="canViewCost" class="num" style="width: 104px">入库成本</th>
               <th style="width: 180px">审核</th>
             </tr>
@@ -190,16 +195,6 @@ defineExpose({ reload })
               @keydown.enter="emit('open-order', order.id)"
             >
               <td class="tnum muted nowrap">{{ order.date }}</td>
-              <td :title="order.supplierName || undefined">
-                <span v-if="order.supplierName" class="supplier-cell">
-                  <span class="supplier-ava" :class="`supplier-ava--${supplierAvatarIndex(order.supplierId, order.supplierName)}`">
-                    {{ supplierInitial(order.supplierName) }}
-                  </span>
-                  <span class="supplier-name">{{ order.supplierName }}</span>
-                  <span v-if="order.supplierType" class="supplier-kind">{{ supplierTypeLabel(order.supplierType) }}</span>
-                </span>
-                <span v-else class="muted">—</span>
-              </td>
               <td class="strong tnum">
                 <span class="order-cell">
                   <span class="pill pill--plain pill--type" :class="`pill--${order.docType.toLowerCase()}`" :title="DOC_LABEL[order.docType].title">
@@ -210,6 +205,23 @@ defineExpose({ reload })
                     已红冲
                   </span>
                 </span>
+              </td>
+              <td :title="order.supplierName || undefined">
+                <span v-if="order.supplierName" class="supplier-cell">
+                  <span class="supplier-ava" :class="`supplier-ava--${supplierAvatarIndex(order.supplierId, order.supplierName)}`">
+                    {{ supplierInitial(order.supplierName) }}
+                  </span>
+                  <span class="supplier-name">{{ order.supplierName }}</span>
+                  <span v-if="order.supplierType" class="supplier-kind">{{ supplierTypeLabel(order.supplierType) }}</span>
+                </span>
+                <span v-else class="muted">—</span>
+              </td>
+              <td :title="itemSummary(order).title || undefined">
+                <span v-if="itemSummary(order).countText" class="goods-cell">
+                  <span v-if="itemSummary(order).codes" class="goods-codes tnum">{{ itemSummary(order).codes }}</span>
+                  <span class="goods-count tnum" :class="{ 'is-gap': itemSummary(order).codes && !itemSummary(order).truncated }">{{ itemSummary(order).countText }}</span>
+                </span>
+                <span v-else class="muted">—</span>
               </td>
               <td class="ellipsis" :title="sourceTitle(order) || undefined">
                 <template v-if="order.purchaseOrders.length">
@@ -222,19 +234,15 @@ defineExpose({ reload })
                 <span v-else-if="order.hasDirectRecords" class="muted">调货记录</span>
                 <span v-else class="muted">—</span>
               </td>
+              <td class="num" :class="{ 'is-diff': order.diffQty !== 0, muted: order.diffQty === 0 }">
+                {{ order.diffQty === 0 ? '—' : order.diffQty }}
+              </td>
               <td class="ellipsis" :title="order.docType === 'IN' ? undefined : reasonTitle(order)">
                 <span v-if="order.docType === 'IN'" class="muted">—</span>
                 <template v-else>
                   <span class="tnum src-no">{{ order.sourceOrderNo || '—' }}</span>
                   <span v-if="order.reason" class="src-reason">{{ order.reason }}</span>
                 </template>
-              </td>
-              <td class="num">{{ order.itemCount }}</td>
-              <td class="num" :class="order.docType === 'IN' ? 'is-in' : 'is-out'">
-                {{ order.docType === 'IN' ? '+' : '−' }}{{ order.totalQty.toLocaleString() }}
-              </td>
-              <td class="num" :class="{ 'is-diff': order.diffQty !== 0, muted: order.diffQty === 0 }">
-                {{ order.diffQty === 0 ? '—' : order.diffQty }}
               </td>
               <td v-if="canViewCost" class="num">
                 {{ order.totalCost == null ? '—' : `¥${formatMoney(order.totalCost)}` }}
@@ -264,22 +272,18 @@ defineExpose({ reload })
 .empty-icon { color: var(--fui-text-disabled); }
 .empty-act { margin-top: 8px; gap: 6px; }
 
-/* 列宽是定死的：窗口再窄也不能把「供应商」「原单 / 原因」挤没，宁可横向滚动 */
-.ledger-table { min-width: 1380px; table-layout: fixed; }
+/* 列宽是定死的：窗口再窄也不能把「供应商」「原单 / 原因」「入库摘要」挤没，宁可横向滚动 */
+.ledger-table { min-width: 1480px; table-layout: fixed; }
 .ledger-table thead th:first-child,
 .ledger-table tbody td:first-child { padding-left: 16px; }
 .ledger-table thead th:last-child,
 .ledger-table tbody td:last-child { padding-right: 16px; }
 .ledger-table tbody td { white-space: nowrap; overflow: hidden; }
 .ledger-table tbody tr:last-child td { border-bottom: none; }
-.ledger-table .is-in { color: var(--fui-success-fg); }
-.ledger-table .is-out { color: var(--fui-danger-fg); }
 .ledger-table .is-diff { color: var(--fui-warning-fg); font-weight: 600; }
 .ledger-table tbody tr.is-muted td,
 .ledger-table tbody tr.is-muted .strong,
 .ledger-table tbody tr.is-muted .supplier-name,
-.ledger-table tbody tr.is-muted .is-in,
-.ledger-table tbody tr.is-muted .is-out,
 .ledger-table tbody tr.is-muted .is-diff { color: var(--fui-text-3); font-weight: 400; }
 .ledger-table tbody tr.is-muted .order-no { color: var(--fui-text-2); font-weight: 500; }
 .sk-card > .pg-bar.il-pagination { padding: 6px 16px; }
@@ -287,6 +291,10 @@ defineExpose({ reload })
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 .approved-at { margin-left: 6px; font-size: var(--fui-fs-sm); }
+.goods-cell { display: flex; align-items: baseline; min-width: 0; }
+.goods-codes { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goods-count { flex: 0 0 auto; white-space: nowrap; color: var(--fui-text-3); }
+.goods-count.is-gap { margin-left: 4px; }
 
 .order-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .order-no {

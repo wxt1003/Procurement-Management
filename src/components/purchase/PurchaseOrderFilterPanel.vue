@@ -168,7 +168,7 @@ const hasFilters = computed(() => Boolean(
   background-color: var(--fui-brand-subtle);
 }
 
-/* 白底有边框控件 + 蓝色主题 + 搜索框聚焦平滑加宽 */
+/* 白底有边框控件 + 蓝色主题 */
 .pf-card :deep(.seg) {
   height: 30px;
   padding: 2px;
@@ -232,13 +232,8 @@ const hasFilters = computed(() => Boolean(
 
 .pf-card :deep(.pm-search-box) {
   flex: none;
-  width: 240px;
-  max-width: 100%;
-  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.pf-card :deep(.pm-search-box:focus-within) {
   width: 340px;
+  max-width: 100%;
 }
 
 .pf-card :deep(.pm-search-box .p-inputtext) {
@@ -263,7 +258,6 @@ const hasFilters = computed(() => Boolean(
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pf-card :deep(.pm-search-box),
   .pf-card :deep(.pm-search-box .p-inputtext),
   .pf-card :deep(.dr-trigger),
   .pf-card :deep(.sf-trigger) {

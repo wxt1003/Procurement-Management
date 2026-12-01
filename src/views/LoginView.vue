@@ -184,17 +184,17 @@
             <button
               type="submit"
               class="submit-button"
-              :disabled="loading || versionBlocked"
+              :disabled="loading || loginBlocked"
             >
               <span v-if="loading" class="spinner"></span>
-              <span>{{ loading ? '正在验证身份…' : '进入工作台' }}</span>
-              <FluentIcon v-if="!loading" name="arrow-right" :size="15" class="submit-arrow" />
+              <span>{{ loading ? '正在验证身份…' : forceUpdateBlocked ? '请先完成强制升级' : '进入工作台' }}</span>
+              <FluentIcon v-if="!loading && !forceUpdateBlocked" name="arrow-right" :size="15" class="submit-arrow" />
             </button>
           </form>
         </section>
 
         <!-- 卡片下方：服务连接遥测卡片 -->
-        <div class="telemetry-strip" :class="`is-${serverStatus.connection}`">
+        <div class="telemetry-strip" :class="telemetryStripClass">
           <div class="telemetry-header">
             <div class="status-indicator" :title="serverStatus.error || statusText">
               <span class="status-dot"></span>
@@ -203,6 +203,15 @@
             </div>
 
             <div class="status-actions">
+              <button
+                v-if="canCheckUpdate && (versionBlocked || forceUpdateBlocked)"
+                type="button"
+                class="status-button status-button--brand"
+                @click="handleTelemetryUpdateAction"
+              >
+                <FluentIcon name="arrow-download" :size="12" />
+                <span>{{ appUpdateState.phase === 'ready' ? '立即升级' : '查看更新' }}</span>
+              </button>
               <button
                 v-if="serverStatus.connection === 'unreachable'"
                 type="button"
@@ -229,13 +238,25 @@
           </div>
         </div>
 
-        <!-- 底部说明与客户端版本/节点模式 -->
+        <!-- 底部说明与客户端版本/节点模式/在线更新 -->
         <div class="footer-meta-note">
           <span>如需开通新账号或重置密码，请联系系统管理员</span>
           <span class="footer-meta-sub">
             <span>客户端版本 v{{ appVersion }}</span>
             <span class="meta-dot">·</span>
             <span>{{ serverStatus.isRemote ? '远程节点模式' : '本机直连模式' }}</span>
+            <template v-if="canCheckUpdate">
+              <span class="meta-dot">·</span>
+              <button
+                type="button"
+                class="footer-update-btn"
+                :class="{ 'is-highlight': hasActionableUpdate }"
+                :disabled="manualCheckingUpdate"
+                @click="handleFooterUpdateClick"
+              >
+                {{ footerUpdateLabel }}
+              </button>
+            </template>
           </span>
         </div>
       </div>
@@ -251,6 +272,123 @@
     >
       <RemoteConnectionPanel :dialog-base-z-index="DIALOG_BASE_Z_INDEX" />
     </Dialog>
+
+    <Dialog
+      v-model:visible="updateDialogVisible"
+      modal
+      :draggable="false"
+      header="软件在线更新"
+      :base-z-index="DIALOG_BASE_Z_INDEX"
+      :style="{ width: '460px' }"
+    >
+      <div class="update-dialog-body">
+        <div class="update-version-row">
+          <span class="update-ver-chip">当前版本 v{{ appVersion }}</span>
+          <span v-if="appUpdateState.release && appUpdateState.hasUpdate" class="update-ver-chip is-brand">
+            {{ appUpdateState.forceUpdate ? '强制升级' : '最新版本' }} v{{ appUpdateState.release.version }}
+          </span>
+          <span v-else-if="appUpdateState.aheadOfHost" class="update-ver-chip is-warn">
+            主机版本 v{{ appUpdateState.hostVersion }}
+          </span>
+          <span v-else-if="appUpdateState.checkedAt" class="update-ver-chip is-ok">
+            已是最新
+          </span>
+        </div>
+
+        <p class="update-dialog-desc">
+          <template v-if="appUpdateState.phase === 'downloading' && appUpdateState.release">
+            正在从更新服务器下载 v{{ appUpdateState.release.version }}：{{ updatePercent }}%（{{ formatBytes(appUpdateState.received) }} / {{ formatBytes(appUpdateState.total) }}<template v-if="updateSpeedText"> · {{ updateSpeedText }}</template>）<template v-if="appUpdateState.resumed"> · 断点续传</template>
+          </template>
+          <template v-else-if="appUpdateState.phase === 'ready' && appUpdateState.release">
+            v{{ appUpdateState.release.version }}（{{ formatBytes(appUpdateState.release.size) }}）已通过数字签名与完整性校验。
+            <template v-if="!serverStatus.isRemote && !appUpdateState.forceUpdate">
+              可以立即重启升级，也可以在退出程序时自动静默完成升级。
+            </template>
+            <template v-else>
+              点击「立即升级」将关闭软件并自动完成静默安装与重启。
+            </template>
+          </template>
+          <template v-else-if="appUpdateState.phase === 'installing'">
+            正在安全关闭服务并启动静默安装，请稍候…
+          </template>
+          <template v-else-if="appUpdateState.aheadOfHost">
+            当前客户端版本（v{{ appVersion }}）高于主机版本（v{{ appUpdateState.hostVersion }}），请先在主机上升级软件后再登录。
+          </template>
+          <template v-else-if="appUpdateState.yanked">
+            主机当前版本 v{{ appUpdateState.hostVersion }} 已在更新服务器上撤回，请先在主机上升级到最新正式版。
+          </template>
+          <template v-else-if="appUpdateState.phase === 'missing'">
+            更新服务器上暂未找到与主机匹配的 v{{ appUpdateState.hostVersion }} 安装包，请联系管理员发布该版本。
+          </template>
+          <template v-else-if="appUpdateState.hasUpdate && appUpdateState.release">
+            发现新版本 v{{ appUpdateState.release.version }}（{{ formatBytes(appUpdateState.release.size) }}），可直接从更新服务器高速下载升级。
+          </template>
+          <template v-else>
+            当前已是最新可用版本（v{{ appVersion }}）。
+            <template v-if="!serverStatus.isRemote">后续检测到新版本时将在后台自动准备，并在退出程序时静默升级。</template>
+          </template>
+        </p>
+
+        <div v-if="appUpdateState.phase === 'downloading'" class="update-progress-track">
+          <div class="update-progress-fill" :style="{ width: `${updatePercent}%` }"></div>
+        </div>
+
+        <div v-if="appUpdateState.release?.releaseNotes && appUpdateState.hasUpdate" class="update-notes-box">
+          <div class="update-notes-label">更新说明</div>
+          <div class="update-notes-content">{{ appUpdateState.release.releaseNotes }}</div>
+        </div>
+
+        <div v-if="appUpdateState.errorText" class="auth-error" role="alert">
+          <FluentIcon name="error-circle" :size="15" class="error-icon" />
+          <span>{{ appUpdateState.errorText }}</span>
+        </div>
+
+        <div class="update-dialog-actions">
+          <button
+            v-if="appUpdateState.phase === 'downloading' && !loginBlocked"
+            type="button"
+            class="update-action-btn"
+            @click="handleCancelUpdateDownload"
+          >
+            暂停下载
+          </button>
+          <button
+            v-else-if="appUpdateState.phase !== 'downloading' && appUpdateState.phase !== 'installing'"
+            type="button"
+            class="update-action-btn"
+            :disabled="manualCheckingUpdate || appUpdateState.phase === 'checking'"
+            @click="handleManualCheckUpdate"
+          >
+            {{ manualCheckingUpdate || appUpdateState.phase === 'checking' ? '正在检查…' : '重新检查' }}
+          </button>
+
+          <button
+            v-if="appUpdateState.phase === 'ready' && appUpdateState.release"
+            type="button"
+            class="update-action-btn is-primary"
+            @click="handleInstallNow"
+          >
+            立即升级
+          </button>
+          <button
+            v-else-if="appUpdateState.phase === 'available' && appUpdateState.release"
+            type="button"
+            class="update-action-btn is-primary"
+            @click="handleStartDownload"
+          >
+            下载更新
+          </button>
+          <button
+            v-else-if="appUpdateState.phase === 'error'"
+            type="button"
+            class="update-action-btn is-primary"
+            @click="handleRetryUpdate"
+          >
+            重试
+          </button>
+        </div>
+      </div>
+    </Dialog>
   </div>
 </template>
 
@@ -262,6 +400,18 @@ import RemoteConnectionPanel from '../components/settings/RemoteConnectionPanel.
 import { login } from '../services/authService'
 import { serverStatus, checkServerStatus } from '../services/serverStatus'
 import { isDesktopRuntime } from '../services/remoteConfigService'
+import {
+  appUpdateState,
+  canAutoUpdate,
+  cancelAppUpdateDownload,
+  compareVersions,
+  formatBytes,
+  formatSpeed,
+  retryUpdateFlow,
+  runUpdateCheck,
+  startReleaseDownload,
+  triggerInstallReadyUpdate,
+} from '../services/clientUpdateService'
 import appIconUrl from '../../build/icon.ico'
 
 const REMEMBER_KEY = 'pm_remembered_username'
@@ -285,15 +435,51 @@ const errorField = ref<'username' | 'password' | ''>('')
 const forgotTipVisible = ref(false)
 const rememberMe = ref(false)
 const connectionDialogVisible = ref(false)
+const updateDialogVisible = ref(false)
+const manualCheckingUpdate = ref(false)
 const canEditConnection = isDesktopRuntime()
+const canCheckUpdate = canAutoUpdate()
 
 const isMaximized = ref(false)
 let unsubscribeMaximize: (() => void) | undefined
 
 // 版本不一致时服务端会拒绝写操作，登录进去也用不了，直接拦在登录页
 const versionBlocked = computed(() => serverStatus.connection === 'version-mismatch')
+// VPS 标记了强制升级时，主机在登录页必须先完成升级再进入工作台
+const forceUpdateBlocked = computed(() =>
+  !serverStatus.isRemote && appUpdateState.hasUpdate && appUpdateState.forceUpdate,
+)
+const loginBlocked = computed(() => versionBlocked.value || forceUpdateBlocked.value)
+
+const updatePercent = computed(() => (
+  appUpdateState.total > 0 ? Math.min(100, Math.round((appUpdateState.received / appUpdateState.total) * 100)) : 0
+))
+const updateSpeedText = computed(() => formatSpeed(appUpdateState.speedBytesPerSec))
+const hasActionableUpdate = computed(() => appUpdateState.hasUpdate && !appUpdateState.aheadOfHost)
+
+const telemetryStripClass = computed(() => {
+  if (forceUpdateBlocked.value && serverStatus.connection === 'ok') return 'is-version-mismatch'
+  return `is-${serverStatus.connection}`
+})
+
+const footerUpdateLabel = computed(() => {
+  if (manualCheckingUpdate.value || appUpdateState.phase === 'checking') return '检查更新中…'
+  if (appUpdateState.phase === 'downloading' && appUpdateState.release) {
+    return `正在下载 v${appUpdateState.release.version} (${updatePercent.value}%)`
+  }
+  if (appUpdateState.phase === 'ready' && appUpdateState.release) {
+    return `v${appUpdateState.release.version} 已就绪 · 立即升级`
+  }
+  if (appUpdateState.hasUpdate && appUpdateState.release) {
+    return appUpdateState.forceUpdate
+      ? `需强制升级 v${appUpdateState.release.version}`
+      : `发现新版本 v${appUpdateState.release.version}`
+  }
+  return '检查更新'
+})
 
 const statusBadgeLabel = computed(() => {
+  if (forceUpdateBlocked.value && serverStatus.connection === 'ok') return '需要强制升级'
   switch (serverStatus.connection) {
     case 'checking':
       return '正在检测连接'
@@ -307,14 +493,25 @@ const statusBadgeLabel = computed(() => {
 })
 
 const statusText = computed(() => {
+  if (forceUpdateBlocked.value && serverStatus.connection === 'ok') {
+    const ver = appUpdateState.release?.version || ''
+    return ver
+      ? `检测到强制升级版本 v${ver}，请完成升级后再登录系统`
+      : '检测到强制升级版本，请完成升级后再登录系统'
+  }
   const target = serverStatus.isRemote ? `远程服务端 ${serverStatus.apiBaseUrl}` : '本机数据服务'
   switch (serverStatus.connection) {
     case 'checking':
       return `正在连接${target}…`
     case 'ok':
       return `已连接${target}`
-    case 'version-mismatch':
-      return `版本不一致：客户端 ${serverStatus.clientVersion}，服务端 ${serverStatus.serverVersion || '未知'}，请升级到同一版本后再登录`
+    case 'version-mismatch': {
+      const srv = serverStatus.serverVersion || ''
+      if (srv && compareVersions(srv, serverStatus.clientVersion) < 0) {
+        return `客户端版本（v${serverStatus.clientVersion}）高于主机（v${srv}），请先在主机上升级后再登录`
+      }
+      return `版本不一致：客户端 v${serverStatus.clientVersion}，主机 v${srv || '未知'}，正在从更新服务器同步升级`
+    }
     case 'unreachable':
       return serverStatus.isRemote
         ? `无法连接${target}，请确认服务端已启动、地址正确`
@@ -390,9 +587,69 @@ function checkCapsLock(e: KeyboardEvent) {
   }
 }
 
+async function handleManualCheckUpdate() {
+  if (!canCheckUpdate) return
+  manualCheckingUpdate.value = true
+  try {
+    await runUpdateCheck({
+      hostVersion: serverStatus.isRemote ? serverStatus.serverVersion : undefined,
+      autoDownload: true,
+      silentErrors: false,
+    })
+  } finally {
+    manualCheckingUpdate.value = false
+  }
+}
+
+async function handleFooterUpdateClick() {
+  if (!canCheckUpdate) return
+  updateDialogVisible.value = true
+  if (appUpdateState.phase === 'idle' || (!appUpdateState.checkedAt && appUpdateState.phase !== 'downloading' && appUpdateState.phase !== 'ready')) {
+    await handleManualCheckUpdate()
+  }
+}
+
+async function handleTelemetryUpdateAction() {
+  if (appUpdateState.phase === 'ready' && appUpdateState.release) {
+    await handleInstallNow()
+    return
+  }
+  updateDialogVisible.value = true
+  if (appUpdateState.phase === 'idle' || appUpdateState.phase === 'error') {
+    await handleManualCheckUpdate()
+  }
+}
+
+async function handleStartDownload() {
+  if (!appUpdateState.release) return
+  await startReleaseDownload(appUpdateState.release)
+}
+
+async function handleCancelUpdateDownload() {
+  await cancelAppUpdateDownload()
+}
+
+async function handleRetryUpdate() {
+  await retryUpdateFlow(serverStatus.isRemote ? serverStatus.serverVersion : undefined)
+}
+
+async function handleInstallNow() {
+  try {
+    await triggerInstallReadyUpdate()
+  } catch {
+    updateDialogVisible.value = true
+  }
+}
+
 async function handleLogin() {
+  if (forceUpdateBlocked.value) {
+    errorMessage.value = '检测到强制升级版本，请先完成软件升级后再登录'
+    errorField.value = ''
+    updateDialogVisible.value = true
+    return
+  }
   if (versionBlocked.value) {
-    errorMessage.value = '客户端与服务端版本不一致，请升级到同一版本后再登录'
+    errorMessage.value = '客户端与主机版本不一致，请等待升级到同一版本后再登录'
     errorField.value = ''
     return
   }
@@ -1162,6 +1419,18 @@ async function handleLogin() {
   outline-offset: -2px;
 }
 
+.status-button--brand {
+  border-color: var(--fui-brand);
+  background: var(--fui-brand);
+  color: var(--fui-on-brand);
+}
+
+.status-button--brand:hover {
+  border-color: var(--fui-brand-hover);
+  background: var(--fui-brand-hover);
+  color: var(--fui-on-brand);
+}
+
 /* ── 底部版本与模式说明 ── */
 .footer-meta-note {
   margin: 12px 0 0;
@@ -1181,6 +1450,163 @@ async function handleLogin() {
   gap: 6px;
   font-size: var(--fui-fs-xs);
   color: var(--fui-text-3);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.footer-update-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  color: var(--fui-text-2);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.footer-update-btn:hover:not(:disabled) {
+  color: var(--fui-brand);
+}
+
+.footer-update-btn.is-highlight {
+  color: var(--fui-brand);
+  font-weight: 600;
+}
+
+.footer-update-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.update-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.update-version-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.update-ver-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--fui-radius-full);
+  border: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
+  font-family: var(--fui-font-number);
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+}
+
+.update-ver-chip.is-brand {
+  border-color: var(--fui-brand-border);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+.update-ver-chip.is-ok {
+  border-color: var(--fui-success-stroke);
+  background: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+}
+
+.update-ver-chip.is-warn {
+  border-color: var(--fui-warning-stroke);
+  background: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+}
+
+.update-dialog-desc {
+  margin: 0;
+  font-size: var(--fui-fs-sm);
+  line-height: 1.6;
+  color: var(--fui-text-2);
+}
+
+.update-progress-track {
+  height: 6px;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3);
+  overflow: hidden;
+}
+
+.update-progress-fill {
+  height: 100%;
+  background: var(--fui-brand);
+  transition: width 200ms ease;
+}
+
+.update-notes-box {
+  padding: 8px 10px;
+  border-radius: var(--fui-radius-md);
+  border: 1px solid var(--fui-stroke-2);
+  background: var(--fui-neutral-bg-2);
+}
+
+.update-notes-label {
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+  color: var(--fui-text-2);
+  margin-bottom: 4px;
+}
+
+.update-notes-content {
+  font-size: var(--fui-fs-sm);
+  color: var(--fui-text-2);
+  line-height: 1.6;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.update-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.update-action-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--fui-radius-md);
+  border: 1px solid var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.update-action-btn:hover:not(:disabled) {
+  background: var(--fui-neutral-bg-3);
+}
+
+.update-action-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.update-action-btn.is-primary {
+  border-color: var(--fui-brand);
+  background: var(--fui-brand);
+  color: var(--fui-on-brand);
+}
+
+.update-action-btn.is-primary:hover:not(:disabled) {
+  border-color: var(--fui-brand-hover);
+  background: var(--fui-brand-hover);
 }
 
 .meta-dot {

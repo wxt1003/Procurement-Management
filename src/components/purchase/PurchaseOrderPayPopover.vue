@@ -60,7 +60,7 @@ const enteredCents = computed(() => cents(amount.value))
 /** 本次付完之后：>0 还欠，<0 多付 */
 const afterCents = computed(() => unpaidCents.value - enteredCents.value)
 
-const settled = computed(() => !!props.target && unpaidCents.value <= 0 && paidCents.value > 0)
+const settled = computed(() => !!props.target && (props.target.payStatus === 1 || (unpaidCents.value <= 0 && paidCents.value > 0)))
 const correcting = computed(() => mode.value === 'correct')
 /** 有钱进去过才谈得上「录错了」，一分没付的单子直接登记付款就行 */
 const canCorrect = computed(() => paidCents.value > 0)

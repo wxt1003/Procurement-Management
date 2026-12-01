@@ -388,7 +388,7 @@ function onCodeBlur(event: FocusEvent) {
     <div v-if="!frozen" class="sd-grid-foot">
       <button type="button" class="sd-add-row" :disabled="!hasSupplier" @click="focusCode">
         <FluentIcon name="add" :size="12" />
-        <span>新增行</span>
+        <span>新增一行</span>
       </button>
       <span class="sd-hint">数量、单价、上车费在行里改；同编号同色号同价的行保存时合并</span>
     </div>

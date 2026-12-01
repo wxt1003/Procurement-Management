@@ -1,10 +1,28 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { dropdownLayer } from './dropdownLayer'
+
+export interface FbComboboxOption {
+  value: string
+  label?: string
+  badge?: string
+  badgeTone?: 'brand' | 'warning' | 'success' | 'neutral'
+  badgeTitle?: string
+}
+
+export type FbComboboxOptionItem = string | FbComboboxOption
+
+interface NormalizedComboboxOption {
+  value: string
+  label: string
+  badge?: string
+  badgeTone?: 'brand' | 'warning' | 'success' | 'neutral'
+  badgeTitle?: string
+}
 
 const props = withDefaults(defineProps<{
   modelValue: string | null | undefined
-  options: string[]
+  options: FbComboboxOptionItem[]
   id?: string
   ariaLabel?: string
   placeholder?: string
@@ -30,12 +48,30 @@ const inputRef = ref<HTMLInputElement | null>(null)
 const containerRef = ref<HTMLDivElement | null>(null)
 const highlightedIndex = ref(-1)
 
+const normalizedOptions = computed<NormalizedComboboxOption[]>(() =>
+  props.options.map(opt =>
+    typeof opt === 'string'
+      ? { value: opt, label: opt }
+      : {
+          value: opt.value,
+          label: opt.label ?? opt.value,
+          badge: opt.badge,
+          badgeTone: opt.badgeTone,
+          badgeTitle: opt.badgeTitle,
+        },
+  ),
+)
+
+const hasBadges = computed(() => normalizedOptions.value.some(opt => Boolean(opt.badge)))
+
 const filteredOptions = computed(() => {
   const current = (props.modelValue || '').trim().toLowerCase()
-  if (!current) return props.options
-  const matches = props.options.filter(opt => opt.toLowerCase().includes(current))
+  if (!current) return normalizedOptions.value
+  const matches = normalizedOptions.value.filter(opt =>
+    opt.value.toLowerCase().includes(current) || opt.label.toLowerCase().includes(current),
+  )
   if (matches.length > 0) return matches
-  return props.options
+  return normalizedOptions.value
 })
 
 const dropdownRef = ref<HTMLDivElement | null>(null)
@@ -56,17 +92,24 @@ function updateDropdownPosition() {
   const maxHeight = openUpwards
     ? Math.min(spaceAbove - 16, 220)
     : Math.min(spaceBelow - 16, 220)
+  const minDropdownWidth = hasBadges.value ? 240 : 180
+  const dropdownWidth = Math.max(Math.round(rect.width), minDropdownWidth)
+  const left = Math.max(8, Math.min(Math.round(rect.left), window.innerWidth - dropdownWidth - 8))
 
   dropdownStyle.value = {
     position: 'fixed',
     top: `${Math.round(top)}px`,
-    left: `${Math.round(rect.left)}px`,
-    width: `${Math.round(rect.width)}px`,
-    minWidth: '180px',
+    left: `${left}px`,
+    width: `${dropdownWidth}px`,
+    minWidth: `${minDropdownWidth}px`,
     maxHeight: `${Math.max(140, Math.round(maxHeight))}px`,
     zIndex: dropdownLayer(containerRef.value),
   }
 }
+
+watch(hasBadges, () => {
+  if (isOpen.value) nextTick(updateDropdownPosition)
+})
 
 function openDropdown() {
   if (props.disabled || props.readonly || props.options.length === 0) return
@@ -145,7 +188,7 @@ function handleKeydown(e: KeyboardEvent) {
   } else if (e.key === 'Enter') {
     if (highlightedIndex.value >= 0 && highlightedIndex.value < filteredOptions.value.length) {
       e.preventDefault()
-      selectOption(filteredOptions.value[highlightedIndex.value])
+      selectOption(filteredOptions.value[highlightedIndex.value].value)
     } else {
       closeDropdown()
       emit('enter', e)
@@ -239,18 +282,24 @@ onBeforeUnmount(() => {
         <div class="fb-combobox-list">
           <div
             v-for="(opt, idx) in filteredOptions"
-            :key="opt"
+            :key="opt.value"
             class="fb-combobox-option"
             :class="{
-              'is-selected': opt === modelValue,
+              'is-selected': opt.value === modelValue,
               'is-highlighted': idx === highlightedIndex,
             }"
-            @mousedown.prevent="selectOption(opt)"
+            @mousedown.prevent="selectOption(opt.value)"
             @mouseenter="highlightedIndex = idx"
           >
             <FluentIcon name="tag" :size="12" class="fb-combobox-opt-icon" />
-            <span class="fb-combobox-opt-label">{{ opt }}</span>
-            <FluentIcon v-if="opt === modelValue" name="checkmark" :size="12" class="fb-combobox-check" />
+            <span class="fb-combobox-opt-label" :title="opt.label">{{ opt.label }}</span>
+            <span
+              v-if="opt.badge"
+              class="fb-combobox-opt-badge"
+              :class="opt.badgeTone ? `is-${opt.badgeTone}` : ''"
+              :title="opt.badgeTitle"
+            >{{ opt.badge }}</span>
+            <FluentIcon v-if="opt.value === modelValue" name="checkmark" :size="12" class="fb-combobox-check" />
           </div>
         </div>
       </div>
@@ -388,13 +437,55 @@ onBeforeUnmount(() => {
 
 .fb-combobox-opt-label {
   flex: 1;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.fb-combobox-opt-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.fb-combobox-opt-badge.is-warning {
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+}
+
+.fb-combobox-opt-badge.is-success {
+  background-color: var(--fui-success-bg);
+  color: var(--fui-success-fg);
+}
+
+.fb-combobox-opt-badge.is-neutral {
+  background-color: var(--fui-neutral-bg-3);
+  color: var(--fui-text-3);
+}
+
+.fb-combobox-option:hover .fb-combobox-opt-badge.is-neutral,
+.fb-combobox-option.is-highlighted .fb-combobox-opt-badge.is-neutral {
+  background-color: var(--fui-neutral-bg-4);
+}
+
+.fb-combobox-option.is-selected .fb-combobox-opt-badge.is-neutral {
+  background-color: var(--fui-neutral-bg-2);
+}
+
 .fb-combobox-check {
   font-size: var(--fui-fs-sm);
   color: var(--fui-brand);
+  flex-shrink: 0;
 }
 </style>

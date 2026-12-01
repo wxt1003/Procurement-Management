@@ -185,7 +185,7 @@ const tooltipText = computed(() => {
     v-else
     ref="wrapRef"
     class="entry-type-split-wrap"
-    :class="{ 'is-selected': selected, 'is-open': isMenuOpen }"
+    :class="{ 'is-selected': selected, 'is-open': isMenuOpen, 'is-disabled': disabled }"
     :style="style"
     @keydown="handleKeydown"
   >
@@ -263,7 +263,7 @@ const tooltipText = computed(() => {
   padding: 0 8px;
   box-sizing: border-box;
   border-radius: var(--fui-radius-md);
-  border: 1px solid var(--method-pill-border, var(--fui-stroke-2));
+  border: 1px solid transparent;
   background: var(--method-pill-bg, var(--fui-neutral-bg-2));
   color: var(--method-pill-text, var(--fui-text-1));
   font-family: inherit;
@@ -280,14 +280,14 @@ const tooltipText = computed(() => {
   background: var(--fui-neutral-hover);
 }
 
-.entry-type-locked-btn.is-selected {
-  outline: 2px solid var(--fui-brand);
-  outline-offset: -1px;
+.entry-type-locked-btn.is-selected,
+.entry-type-locked-btn:not(:disabled):focus-visible {
+  border-color: var(--fui-brand);
+  outline: none;
 }
 
 .entry-type-locked-btn:focus-visible {
-  outline: 2px solid var(--fui-brand);
-  outline-offset: 2px;
+  outline: none;
 }
 
 .entry-type-locked-btn:disabled {
@@ -306,22 +306,19 @@ const tooltipText = computed(() => {
   max-width: 100%;
   box-sizing: border-box;
   border-radius: var(--fui-radius-md);
-  border: 1px solid var(--method-pill-border, var(--fui-stroke-2));
+  border: 1px solid transparent;
   background: var(--method-pill-bg, var(--fui-neutral-bg-2));
-  transition: border-color 80ms ease;
+  transition: border-color 80ms ease, background-color 80ms ease;
   user-select: none;
 }
 
-.entry-type-split-wrap:hover {
+.entry-type-split-wrap:not(.is-disabled):hover {
   border-color: var(--fui-stroke-1);
 }
 
-.entry-type-split-wrap.is-selected {
-  outline: 2px solid var(--fui-brand);
-  outline-offset: -1px;
-}
-
-.entry-type-split-wrap.is-open {
+.entry-type-split-wrap.is-selected,
+.entry-type-split-wrap.is-open,
+.entry-type-split-wrap:not(.is-disabled):focus-within {
   border-color: var(--fui-brand);
 }
 
@@ -349,9 +346,13 @@ const tooltipText = computed(() => {
   background: var(--fui-neutral-hover);
 }
 
+.entry-type-split-main:disabled,
+.entry-type-split-trigger:disabled {
+  cursor: default;
+}
+
 .entry-type-split-main:focus-visible {
-  outline: 2px solid var(--fui-brand);
-  outline-offset: 2px;
+  outline: none;
 }
 
 .entry-type-icon {
@@ -374,13 +375,23 @@ const tooltipText = computed(() => {
   height: 100%;
   padding: 0;
   border: none;
-  border-left: 1px solid var(--method-pill-border, var(--fui-stroke-2));
+  border-left: 1px solid transparent;
   background: transparent;
   color: var(--method-pill-text, var(--fui-text-2));
   cursor: pointer;
   border-top-right-radius: var(--fui-radius-md);
   border-bottom-right-radius: var(--fui-radius-md);
-  transition: background-color 80ms ease;
+  transition: border-color 80ms ease, background-color 80ms ease;
+}
+
+.entry-type-split-wrap:not(.is-disabled):hover .entry-type-split-trigger {
+  border-left-color: var(--fui-stroke-1);
+}
+
+.entry-type-split-wrap.is-selected:not(.is-disabled) .entry-type-split-trigger,
+.entry-type-split-wrap.is-open .entry-type-split-trigger,
+.entry-type-split-wrap:not(.is-disabled):focus-within .entry-type-split-trigger {
+  border-left-color: var(--fui-brand);
 }
 
 .entry-type-split-trigger:hover:not(:disabled) {
@@ -388,8 +399,7 @@ const tooltipText = computed(() => {
 }
 
 .entry-type-split-trigger:focus-visible {
-  outline: 2px solid var(--fui-brand);
-  outline-offset: 2px;
+  outline: none;
 }
 
 .entry-type-split-trigger .fui-icon {

@@ -834,7 +834,8 @@ try {
   const rvMoves = getStockMovements(database, { goodsId: tileA.id, colorCode: '5501', type: 'SALES_OUT' }) as Array<{ qty: number }>
   assert.deepEqual(rvMoves.map(m => m.qty).sort((a, b) => a - b), [-60, -20], '冲退货单记一笔出库流水')
   assert.equal(getSalesStats(database, '2026-09').monthQty, statsBeforeRv.monthQty + 20, '被冲的退货单不再计入销售统计')
-  assert.equal(getSalesOrder(database, rvReturn.id).debtState, 'hanging', '退货单红冲后冲减欠款的流水还在 → 要人工处理')
+  assert.equal(rvReversed.deletedDebtCount, 1)
+  assert.equal(getSalesOrder(database, rvReturn.id).debtState, 'na', '退货单红冲后同步撤销原冲减欠款')
   assert.equal(getSalesOrder(database, rvReversed.reversal.id).debtState, 'na')
 
   const rvLine = prepareLedgerReturn(database, rvLedger.id).lines.find(l => l.colorCode === '5501')!
@@ -861,7 +862,9 @@ try {
   const rvPreview2 = previewSalesReversal(database, rvReturn2.id)
   assert.equal(rvPreview2.stockLines[0].willGoNegative, true)
   assert.equal(rvPreview2.negativeLineCount, 1)
+  createDebtTransaction(database, { ledgerId: rvLedger.id, type: 'DEBT', amount: -rvReturn2.totalCents / 100, date: rvReturn2.date, orderNo: rvReturn2.orderNo })
   expectError(() => reverseSalesOrder(database, rvReturn2.id, { reason: '重复开单' }, 9), '库存不足')
+  assert.equal(getSalesOrder(database, rvReturn2.id).debtState, 'done', '红冲过账失败，撤销欠款也回滚')
   assert.equal(getSalesOrder(database, rvReturn2.id).reversedById, 0, '被拒的红冲整单回滚')
   assert.equal(getStockBalanceQty(database, tileA.id, '5501', warehouseId), 0)
 

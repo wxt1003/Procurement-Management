@@ -4,12 +4,20 @@ import { useRoute, useRouter } from 'vue-router'
 import { dataSyncState } from '../../services/dataSync'
 import { resolveNavLocation } from '../../config/navigation'
 import { useCommandPalette } from '../../composables/useCommandPalette'
+import { useMemoDrawer } from '../../composables/useMemoDrawer'
 import WarehouseSwitcher from './WarehouseSwitcher.vue'
 import StoreSwitcher from './StoreSwitcher.vue'
 
 const route = useRoute()
 const router = useRouter()
 const { openPalette } = useCommandPalette()
+const {
+  openCount: memoOpenCount,
+  badgeTone: memoBadgeTone,
+  drawerVisible: memoDrawerVisible,
+  toggleMemoDrawer,
+  counts: memoCounts,
+} = useMemoDrawer()
 const isMaximized = ref(false)
 let unsubscribeMaximize: (() => void) | undefined
 
@@ -64,6 +72,14 @@ const navLocation = computed(() => resolveNavLocation(route.path, route.meta?.ti
 
 // 快捷键提示按平台显示：Mac 上是 ⌘K
 const paletteShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K'
+
+const memoTooltip = computed(() => {
+  if (memoOpenCount.value <= 0) return '备忘录 · 随手记事或推送同事 (Alt+M)'
+  const parts = [`${memoOpenCount.value} 条未完成`]
+  if (memoCounts.value.unreadPushCount > 0) parts.push(`${memoCounts.value.unreadPushCount} 条未读推送`)
+  if (memoCounts.value.overdueCount > 0) parts.push(`${memoCounts.value.overdueCount} 条已逾期`)
+  return `备忘录 · ${parts.join(' / ')} (Alt+M)`
+})
 
 // Real-time formatted date string: e.g. "2026-08-16 星期日"
 const currentDateDisplay = computed(() => {
@@ -125,6 +141,28 @@ const currentDateDisplay = computed(() => {
       <!-- 当前门店（各店独立核算）+ 门店里的当前仓库：所有数据都按它们走 -->
       <StoreSwitcher />
       <WarehouseSwitcher />
+
+      <span class="topbar-sep" />
+
+      <!-- 随手备忘录入口（顶栏右侧抽屉） -->
+      <button
+        type="button"
+        class="topbar-memo-btn"
+        :class="{ 'is-open': memoDrawerVisible }"
+        :title="memoTooltip"
+        aria-label="打开备忘录"
+        aria-keyshortcuts="Alt+M"
+        :aria-expanded="memoDrawerVisible"
+        @click="toggleMemoDrawer()"
+      >
+        <FluentIcon name="note" :filled="memoDrawerVisible" :size="14" class="memo-btn-icon" />
+        <span class="memo-btn-label">备忘录</span>
+        <span
+          v-if="memoOpenCount > 0"
+          class="memo-btn-badge"
+          :class="`is-${memoBadgeTone}`"
+        >{{ memoOpenCount > 99 ? '99+' : memoOpenCount }}</span>
+      </button>
 
       <span class="topbar-sep" />
 
@@ -392,6 +430,78 @@ const currentDateDisplay = computed(() => {
   background: var(--fui-stroke-2);
 }
 
+/* ── Memo Drawer Trigger ── */
+.topbar-memo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: transparent;
+  color: var(--fui-text-2);
+  font-family: inherit;
+  font-size: var(--fui-fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.topbar-memo-btn:hover {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-1);
+}
+
+.topbar-memo-btn.is-open {
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+.memo-btn-icon {
+  color: var(--fui-text-3);
+  flex-shrink: 0;
+}
+
+.topbar-memo-btn:hover .memo-btn-icon {
+  color: var(--fui-text-1);
+}
+
+.topbar-memo-btn.is-open .memo-btn-icon {
+  color: var(--fui-brand);
+}
+
+.memo-btn-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--fui-radius-full);
+  font-family: var(--fui-font-number);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.memo-btn-badge.is-neutral {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-2);
+}
+
+.memo-btn-badge.is-brand {
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+.memo-btn-badge.is-danger {
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+}
+
 /* ── Window Controls ── */
 .win-controls {
   display: inline-flex;
@@ -442,6 +552,9 @@ const currentDateDisplay = computed(() => {
 
 @media (max-width: 900px) {
   .topbar-pill:has(.pill-icon) {
+    display: none;
+  }
+  .memo-btn-label {
     display: none;
   }
   .search-placeholder {

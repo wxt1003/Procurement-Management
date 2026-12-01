@@ -347,7 +347,7 @@ async function onPurchaseShortcut(e: KeyboardEvent) {
   // 录入区仅在「进货管理」页签显示，切到采购管理时不响应 F1/F2
   if (activeTab.value !== 'direct') return
   // Don't fire while any modal is open (payment / picker / quick-add / copy)
-  if (recordsTable.value?.isDetailsOpen() || entrySaving.value || paymentTarget.value || pickerVisible.value || quickAddVisible.value || purchaseCopyDialogVisible.value) return
+  if (entrySaving.value || paymentTarget.value || pickerVisible.value || quickAddVisible.value || purchaseCopyDialogVisible.value) return
   if (!canEditPurchase.value) return
   if (e.key === 'Escape' && editingRecord.value) {
     e.preventDefault()
@@ -391,7 +391,6 @@ function disablePurchaseShortcut() {
 
 const route = useRoute()
 const router = useRouter()
-const recordsTable = ref<InstanceType<typeof PurchaseRecordsTable> | null>(null)
 
 function parseQueryInt(raw: unknown): number | null {
   const value = Array.isArray(raw) ? raw[0] : raw
@@ -493,6 +492,7 @@ onActivated(() => {
     ordersLoadedOnce.value = true
     applyOrderFilters()
   }
+  void loadAddressSuggestions()
   void openFromRoute(params.view, params.edit)
 })
 
@@ -518,14 +518,26 @@ async function openFromRoute(view: unknown, edit: unknown) {
     activeTab.value = 'direct'
     await nextTick()
     if (!stillActive()) return
-    if (viewing) recordsTable.value?.openDetails(record)
-    else onEditRecord(record)
+    if (viewing) {
+      filters.dateFrom = record.date ? new Date(`${record.date}T00:00:00`) : null
+      filters.dateTo = record.date ? new Date(`${record.date}T00:00:00`) : null
+      filters.submitStatus = null
+      filters.supplierId = record.supplierId || null
+      filters.payStatus = null
+      filters.qtyDirection = null
+      filters.search = record.code || ''
+      page.value = 1
+      applyFilters()
+      triggerRowFlash(record.id)
+    } else {
+      onEditRecord(record)
+    }
   } catch (error) {
     if (stillActive()) showToast({ severity: 'error', summary: '打不开这条进货记录', detail: error instanceof Error ? error.message : String(error), life: 4000 })
   }
 }
 
-useDataSyncRefresh(['purchases', 'goods', 'suppliers', 'settings'], async () => {
+useDataSyncRefresh(['purchases', 'goods', 'suppliers', 'settings', 'deposits'], async () => {
   await Promise.all([
     loadRecords(true),
     loadSuppliers(),
@@ -639,7 +651,6 @@ onBeforeUnmount(() => {
         />
 
         <PurchaseRecordsTable
-          ref="recordsTable"
           v-model:selected="selected"
           :records="records"
           :loading="loading"
@@ -653,7 +664,6 @@ onBeforeUnmount(() => {
           :exporting="exporting"
           :export-title="directExportTitle"
           :format-spec-display="formatSpecDisplay"
-          :describe-conversion="describeRow"
           :format-signed-number="formatSignedNumber"
           :copy-purchase-cell="copyPurchaseCell"
           :readonly="!canEditPurchase"

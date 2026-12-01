@@ -417,6 +417,7 @@ function buildSnapshotAndRisks(db: AppDatabase, warehouseId: number | undefined,
       COALESCE(NULLIF(TRIM(sup.name), ''), NULLIF(TRIM(o.supplier_name), ''), '未填供货商') AS supplier_name,
       COALESCE(NULLIF(TRIM(sup.type), ''), '未分类') AS supplier_type,
       o.date,
+      COALESCE(o.pay_status, 0) AS pay_status,
       ROUND((COALESCE(agg.total_amount, 0) + COALESCE(agg.item_fee_amount, 0) + COALESCE(ofee.order_fee_amount, 0)) * 100) AS payable_cents,
       ROUND(COALESCE(o.pay_amount, 0) * 100) AS paid_cents
     ${PURCHASE_ORDER_JOIN_SQL}
@@ -477,6 +478,7 @@ function buildSnapshotAndRisks(db: AppDatabase, warehouseId: number | undefined,
   }
 
   for (const row of orderUnpaidRows) {
+    if (Number(row.pay_status ?? 0) === 1) continue
     const unpaid = Math.max(0, Math.round(Number(row.payable_cents ?? 0)) - Math.round(Number(row.paid_cents ?? 0)))
     if (unpaid <= 0) continue
     unpaidOrderCents += unpaid

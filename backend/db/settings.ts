@@ -86,7 +86,14 @@ export function setPaymentInitialBalances(db: AppDatabase, balances: unknown) {
     clean[method] = Number.isFinite(value) ? value : 0
   }
   setSetting(db, 'payment_initial_balances', JSON.stringify(clean))
-  writeLog(db, '更新支付方式初始金额', 'system')
+  const methodParts = Object.entries(clean)
+    .map(([method, amount]) => `${escapeHtml(method)} ¥${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+  const totalAmount = Object.values(clean).reduce((sum, amount) => sum + amount, 0)
+  writeLog(
+    db,
+    `登记支付方式初始金额：${methodParts.join('、')}（合计 <strong>¥${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>）`,
+    'account',
+  )
   return clean
 }
 

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import type { IconName } from '../common/icons'
 import { isPrintOnlyMode, setPrintOnlyMode } from '../../services/printOnlyMode'
 import { toggleTheme } from '../../services/themeService'
+import { openMemoDrawer } from '../../composables/useMemoDrawer'
 
 const props = withDefaults(defineProps<{
   visible: boolean
@@ -44,7 +45,16 @@ const DEFAULT_COMMANDS: CommandItem[] = [
   },
   { id: 'nav-purchase', title: '跳转至：进货采购记录', category: 'Navigation', icon: 'receipt', badge: 'Nav', path: '/purchase' },
   { id: 'nav-account', title: '跳转至：流水与定金对账', category: 'Navigation', icon: 'wallet', badge: 'Nav', path: '/account' },
-  { id: 'nav-todo', title: '跳转至：待办事项 (To-Do)', category: 'Navigation', icon: 'checklist', badge: 'Nav', path: '/todo' },
+  {
+    id: 'action-memo',
+    title: '打开备忘录（随手记事 / 推送提醒）',
+    category: 'Action',
+    icon: 'note',
+    badge: 'Alt+M',
+    action: () => {
+      void nextTick(() => openMemoDrawer())
+    },
+  },
   { id: 'nav-quote', title: '跳转至：报价管理系统', category: 'Navigation', icon: 'document-pdf', badge: 'Nav', path: '/quote' },
   { id: 'nav-debt', title: '跳转至：往来欠款账本', category: 'Navigation', icon: 'book', badge: 'Nav', path: '/debt/ledger' },
   { id: 'nav-customer', title: '跳转至：客户档案管理', category: 'Navigation', icon: 'people', badge: 'Nav', path: '/debt/customer' },

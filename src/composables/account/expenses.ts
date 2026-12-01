@@ -1,7 +1,17 @@
 import { computed, ref, watch, type Ref } from 'vue'
-import type { AccountEntryDraft, ExpenseSubtype, PurchasePaymentItem, PurchaseRecord, PurchaseSupplierSummary } from '../../types'
+import type { AccountEntryDraft, ExpenseSubtype, PurchasePaymentDiffReason, PurchasePaymentItem, PurchaseRecord, PurchaseSupplierSummary } from '../../types'
 import type { EntryRow } from './types'
-import { expenseSubtypeOf, formatPurchaseSubject, formatTrackingSubject, normalizeTrackingNumber, trackingNumberIssue, purchasePaymentItemKey } from '../../domain/accountExpense'
+import {
+  allowedPurchaseDiffReasons,
+  expenseSubtypeOf,
+  formatPurchaseSubject,
+  formatTrackingSubject,
+  isClosingPurchaseDiffReason,
+  isPurchasePaymentDiffReason,
+  normalizeTrackingNumber,
+  purchasePaymentItemKey,
+  trackingNumberIssue,
+} from '../../domain/accountExpense'
 import { getLogisticsPayments } from '../../services/accountService'
 import { apiGet, ApiError } from '../../services/api'
 import { getPurchasePaymentCandidates } from '../../services/purchaseService'
@@ -13,7 +23,17 @@ export interface ExpenseDraftOptions {
   onSave: (entries: EntryRow[]) => void
   onDelete?: (syncKey: string) => void
   getRows: () => EntryRow[]
+  getBaselineRows?: () => EntryRow[]
   deletedSyncKeys?: string[]
+}
+export interface ExpenseSelectedItem {
+  record: PurchaseRecord
+  amount: number | null
+  diffReason: PurchasePaymentDiffReason | ''
+  diffNote: string
+  /** 历史已保存且未填差异原因的差额记录：未改金额时不强制补选 */
+  legacyNoReasonAmountCents: number | null
+  noteTouched: boolean
 }
 interface Deps {
   readOnly: Readonly<Ref<boolean>>
@@ -49,21 +69,33 @@ function recordFromPurchaseItem(item: PurchasePaymentItem, row: EntryRow): Purch
     submittedAt: '',
     rejectReason: '',
     intendedLedgerId: null,
-    payStatus: 1,
+    payStatus: item.diffReason === 'PARTIAL_PAYMENT' ? 0 : 1,
     paymentVersion: item.expectedPaymentVersion ?? row.purchasePayment?.expectedPaymentVersion ?? 1,
-    payAmount: -item.amount,
+    payAmount: item.orderPaidAmount ?? -item.amount,
     payDate: row.date,
     payMethod: row.paymentMethod,
+    payDiffReason: isPurchasePaymentDiffReason(item.diffReason) ? item.diffReason : '',
+    payDiffNote: item.diffReason === 'OTHER' ? String(item.diffNote ?? '').trim() : '',
+    orderPayableAmount: item.orderPayableAmount,
     address: '',
     remark: '',
   }
+}
+export function expenseItemDiffCents(item: Pick<ExpenseSelectedItem, 'record' | 'amount'>): number | null {
+  if (item.amount == null || !Number.isFinite(item.amount) || item.amount <= 0) return null
+  return Math.round(item.amount * 100) - Math.round(Math.abs(item.record.subtotal) * 100)
+}
+export function isExpenseItemLegacyExempt(item: ExpenseSelectedItem): boolean {
+  if (item.legacyNoReasonAmountCents == null || item.amount == null || !Number.isFinite(item.amount)) return false
+  return Math.round(item.amount * 100) === item.legacyNoReasonAmountCents
 }
 export function createAccountExpenses(deps: Deps) {
   const expenseKind = ref<ExpenseSubtype | null>(null), expenseBusy = ref(false), expenseLoading = ref(false), expenseError = ref('')
   const expenseTarget = ref<EntryRow | null>(null), expenseMethod = ref('')
   const expenseTracking = ref<TrackingField[]>([])
   const expenseStep = ref<'supplier' | 'records'>('supplier')
-  const expenseCandidates = ref<PurchaseRecord[]>([]), expenseSelected = ref<Array<{record: PurchaseRecord, amount: number | null}>>([])
+  const expenseCandidates = ref<PurchaseRecord[]>([]), expenseSelected = ref<ExpenseSelectedItem[]>([])
+  const expenseSubmitAttempted = ref(false)
   const expenseSearch = ref(''), expenseStatus = ref<'all'|'in'|'out'>('all'), expenseSupplier = ref<string | null>(null)
   const expenseSupplierSearch = ref(''), expensePendingSwitchSupplier = ref<string | null>(null)
   const expensePage = ref(1), expenseCandidateTotal = ref(0), expenseSuppliers = ref<string[]>([])
@@ -138,6 +170,101 @@ export function createAccountExpenses(deps: Deps) {
     expenseError.value = ''
   }
   function localRows() { return options?.getRows() ?? deps.rows.value }
+  function baselineRows() {
+    if (!options) return deps.rows.value.filter(row => Boolean(row.version && !row.purchasePayment))
+    if (options.getBaselineRows) return options.getBaselineRows()
+    return options.getRows().filter(row => Boolean(row.version && !row.purchasePayment))
+  }
+  function orderPaidCentsInRow(row: EntryRow | undefined, orderId: number): number {
+    if (!row?.purchaseItems?.length) return 0
+    return row.purchaseItems
+      .filter(it => it.purchaseOrderId === orderId)
+      .reduce((sum, it) => sum + Math.abs(moneyToCents(it.amount)), 0)
+  }
+  function getOrderDraftContext(targetRow: EntryRow | null) {
+    const active = localRows()
+    const baseline = baselineRows()
+    const baselineByKey = new Map(baseline.map(row => [String(row.syncKey ?? ''), row]))
+    const activeByKey = new Map(active.map(row => [String(row.syncKey ?? ''), row]))
+    const targetKey = String(targetRow?.syncKey ?? '')
+    const targetBaseline = baselineByKey.get(targetKey)
+    const targetInBaseline = Boolean(targetBaseline)
+    const targetId = targetBaseline ? Number(targetBaseline.id ?? 0) : 0
+    const targetActiveIndex = targetInBaseline ? -1 : active.findIndex(row => String(row.syncKey ?? '') === targetKey)
+    const isBeforeTarget = (syncKey: string) => {
+      if (syncKey === targetKey) return false
+      const otherBaseline = baselineByKey.get(syncKey)
+      if (targetInBaseline) {
+        return Boolean(otherBaseline && Number(otherBaseline.id ?? 0) < targetId)
+      }
+      if (otherBaseline) return true
+      const otherIndex = active.findIndex(row => String(row.syncKey ?? '') === syncKey)
+      if (otherIndex < 0) return false
+      return targetActiveIndex < 0 ? true : otherIndex < targetActiveIndex
+    }
+    const isAfterTarget = (syncKey: string) => syncKey !== targetKey && !isBeforeTarget(syncKey)
+    const isRowItemClosing = (row: EntryRow, item: PurchasePaymentItem, recordPayStatus?: number): boolean => {
+      if (isClosingPurchaseDiffReason(item.diffReason)) return true
+      if (item.diffReason === 'PARTIAL_PAYMENT') return false
+      const baseRow = baselineByKey.get(String(row.syncKey ?? ''))
+      const baseMatch = baseRow?.purchaseItems?.find(it => purchasePaymentItemKey(it) === purchasePaymentItemKey(item))
+      const isUnmodifiedPersisted = Boolean(
+        row.version
+        && !row.purchasePayment
+        && (!options || (
+          baseMatch
+          && moneyToCents(baseMatch.amount) === moneyToCents(item.amount)
+          && String(baseMatch.diffReason ?? '') === String(item.diffReason ?? '')
+        )),
+      )
+      if (isUnmodifiedPersisted) return recordPayStatus === 1
+      const draftDueCents = Math.abs(moneyToCents(item.subtotal ?? 0))
+      const draftPaidCents = Math.abs(moneyToCents(item.amount))
+      return draftDueCents > 0 && draftPaidCents >= draftDueCents
+    }
+    const allKeys = new Set<string>([...baselineByKey.keys(), ...activeByKey.keys()])
+    const adjustOrderCandidate = (record: PurchaseRecord): { record: PurchaseRecord; closedByPrior: boolean } => {
+      if (!options || !record.purchaseOrderId) return { record, closedByPrior: false }
+      const orderId = record.purchaseOrderId
+      const ownedByTargetBaseline = Boolean(targetBaseline && orderPaidCentsInRow(targetBaseline, orderId) > 0)
+      let deltaCents = 0
+      let closedByPrior = false
+      for (const syncKey of allKeys) {
+        if (syncKey === targetKey) continue
+        const before = isBeforeTarget(syncKey)
+        const baseRow = baselineByKey.get(syncKey)
+        const activeRow = activeByKey.get(syncKey)
+        const basePaid = orderPaidCentsInRow(baseRow, orderId)
+        const activePaid = orderPaidCentsInRow(activeRow, orderId)
+        if (ownedByTargetBaseline) {
+          if (before) deltaCents += activePaid - basePaid
+        } else {
+          // Server due already deducted all baseline rows (basePaid); reflect edits/deletes on baseline rows
+          // and add newly staged rows strictly before target.
+          if (baseRow || before) deltaCents += activePaid - basePaid
+        }
+        if (before && activeRow) {
+          const matched = activeRow.purchaseItems?.find(it => it.purchaseOrderId === orderId)
+          if (matched && isRowItemClosing(activeRow, matched, record.payStatus)) {
+            closedByPrior = true
+          }
+        }
+      }
+      if (deltaCents === 0 && !closedByPrior) return { record, closedByPrior: false }
+      const nextDueCents = moneyToCents(record.subtotal) - deltaCents
+      const nextPaidCents = Math.max(0, moneyToCents(record.payAmount ?? 0) + deltaCents)
+      return {
+        record: {
+          ...record,
+          subtotal: centsToMoney(nextDueCents),
+          payAmount: centsToMoney(nextPaidCents),
+          ...(nextDueCents <= 0 && !ownedByTargetBaseline ? { payStatus: 1 as const } : {}),
+        },
+        closedByPrior: closedByPrior || (!ownedByTargetBaseline && nextDueCents <= 0),
+      }
+    }
+    return { active, baselineByKey, isBeforeTarget, isAfterTarget, isRowItemClosing, adjustOrderCandidate }
+  }
   async function checkExpenseTracking(field: TrackingField): Promise<boolean> {
     const value=normalizeTrackingNumber(field.value);field.value=value
     const token=++field.token, currentSession=session
@@ -203,10 +330,67 @@ export function createAccountExpenses(deps: Deps) {
         pageSize:8,
       })
       if(request!==requestNumber||currentSession!==session)return
-      expenseCandidates.value=data.rows;expenseCandidateTotal.value=data.total;expenseSuppliers.value=data.suppliers
-      expenseSupplierSummaries.value = data.supplierSummaries ?? data.suppliers.map(name => ({
+      const ctx = getOrderDraftContext(expenseTarget.value)
+      const selectedOrderIds = new Set(expenseSelected.value.map(item => item.record.purchaseOrderId).filter((id): id is number => Boolean(id)))
+      const adjustedRows: PurchaseRecord[] = []
+      const removedBySupplier = new Map<string, { dueCents: number; count: number }>()
+      const deltaBySupplier = new Map<string, number>()
+      let excludedCount = 0
+      for (const row of data.rows) {
+        if (!options || !row.purchaseOrderId) {
+          adjustedRows.push(row)
+          continue
+        }
+        const { record: adjusted, closedByPrior } = ctx.adjustOrderCandidate(row)
+        const isSelectedHere = selectedOrderIds.has(row.purchaseOrderId)
+        const supplierKey = row.supplierName.trim()
+        if (closedByPrior && !isSelectedHere) {
+          excludedCount += 1
+          const cur = removedBySupplier.get(supplierKey) ?? { dueCents: 0, count: 0 }
+          cur.dueCents += Math.abs(moneyToCents(row.subtotal))
+          cur.count += 1
+          removedBySupplier.set(supplierKey, cur)
+          continue
+        }
+        const dueDiffCents = moneyToCents(adjusted.subtotal) - moneyToCents(row.subtotal)
+        if (dueDiffCents !== 0) {
+          deltaBySupplier.set(supplierKey, (deltaBySupplier.get(supplierKey) ?? 0) + dueDiffCents)
+        }
+        adjustedRows.push(adjusted)
+      }
+      expenseCandidates.value = adjustedRows
+      expenseCandidateTotal.value = Math.max(0, data.total - excludedCount)
+      const rawSummaries = data.supplierSummaries ?? data.suppliers.map(name => ({
         name, payCount: 0, refundCount: 0, payDue: 0, refundDue: 0, latestDate: '', totalCount: 0,
       }))
+      expenseSupplierSummaries.value = options
+        ? rawSummaries.map(summary => {
+            const removed = removedBySupplier.get(summary.name)
+            const diffCents = deltaBySupplier.get(summary.name) ?? 0
+            if (!removed && diffCents === 0) return summary
+            const nextPayCount = Math.max(0, summary.payCount - (removed?.count ?? 0))
+            const nextTotalCount = Math.max(0, summary.totalCount - (removed?.count ?? 0))
+            const nextPayDueCents = Math.max(0, moneyToCents(summary.payDue) - (removed?.dueCents ?? 0) + diffCents)
+            return {
+              ...summary,
+              payCount: nextPayCount,
+              totalCount: nextTotalCount,
+              payDue: centsToMoney(nextPayDueCents),
+            }
+          }).filter(summary => summary.totalCount > 0 || summary.name === expenseSupplier.value)
+        : rawSummaries
+      expenseSuppliers.value = expenseSupplierSummaries.value.map(summary => summary.name)
+      // 对账助手重开草稿时，同步把右侧已选采购单的剩余应付对齐到最新草稿余额
+      if (options && expenseSelected.value.length) {
+        const byOrderId = new Map(adjustedRows.filter(r => r.purchaseOrderId).map(r => [r.purchaseOrderId!, r]))
+        for (const selected of expenseSelected.value) {
+          if (!selected.record.purchaseOrderId) continue
+          const fresh = byOrderId.get(selected.record.purchaseOrderId)
+          if (!fresh) continue
+          selected.record = { ...selected.record, subtotal: fresh.subtotal, payAmount: fresh.payAmount }
+          syncExpenseItemDiff(selected)
+        }
+      }
     } catch(error){if(request===requestNumber&&currentSession===session)expenseCandidateError.value=errMsg(error)}
     finally {if(request===requestNumber&&currentSession===session)expenseLoading.value=false}
   }
@@ -240,12 +424,51 @@ export function createAccountExpenses(deps: Deps) {
   function toggleExpensePurchase(record: PurchaseRecord) {
     const index=expenseSelected.value.findIndex(item=>item.record.id===record.id)
     if(index>=0)expenseSelected.value.splice(index,1)
-    else expenseSelected.value.push({record,amount:Math.abs(record.subtotal)})
+    else expenseSelected.value.push({
+      record,
+      amount: Math.abs(record.subtotal),
+      diffReason: '',
+      diffNote: '',
+      legacyNoReasonAmountCents: null,
+      noteTouched: false,
+    })
     expenseError.value=''
+  }
+  function syncExpenseItemDiff(item: ExpenseSelectedItem) {
+    const diff = expenseItemDiffCents(item)
+    if (diff == null || diff === 0) {
+      item.diffReason = ''
+      item.diffNote = ''
+      item.noteTouched = false
+      return
+    }
+    const allowed = allowedPurchaseDiffReasons({ isOrder: Boolean(item.record.purchaseOrderId), diffCents: diff })
+    if (item.diffReason && !allowed.includes(item.diffReason)) {
+      item.diffReason = ''
+      item.diffNote = ''
+      item.noteTouched = false
+    } else if (item.diffReason !== 'OTHER') {
+      item.diffNote = ''
+    }
+  }
+  function setExpenseItemDiffReason(item: ExpenseSelectedItem, reason: PurchasePaymentDiffReason) {
+    item.diffReason = reason
+    if (reason !== 'OTHER') {
+      item.diffNote = ''
+      item.noteTouched = false
+    }
+    expenseError.value = ''
+  }
+  function restoreExpenseItemFullAmount(item: ExpenseSelectedItem) {
+    item.amount = Math.abs(item.record.subtotal)
+    item.diffReason = ''
+    item.diffNote = ''
+    item.noteTouched = false
+    expenseError.value = ''
   }
   function closeExpenseEditor() {
     if(frozen.value){expenseError.value='请先重试并确认本次提交结果';return}
-    session++;requestNumber++;expenseKind.value=null;options=undefined;deps.onClose()
+    session++;requestNumber++;expenseKind.value=null;expenseSubmitAttempted.value=false;options=undefined;deps.onClose()
   }
   async function openExpenseEditor(row: EntryRow, subtype: ExpenseSubtype, draftOptions?: ExpenseDraftOptions) {
     if(deps.readOnly.value||expenseEditorVisible.value)return
@@ -264,16 +487,23 @@ export function createAccountExpenses(deps: Deps) {
         }
       } else {
         resettingFilters = true
-        expenseSelected.value=[];expenseSearch.value='';expenseStatus.value='all';expenseSupplier.value=null
+        expenseSelected.value=[];expenseSubmitAttempted.value=false;expenseSearch.value='';expenseStatus.value='all';expenseSupplier.value=null
         expenseSupplierSearch.value='';expensePendingSwitchSupplier.value=null;expensePage.value=1
         expenseSuppliers.value=[];expenseSupplierSummaries.value=[];expenseStep.value='supplier';expenseOwnedIds.value=[]
         const target = expenseTarget.value!
+        const isPersistedEntry = Boolean(target.version && !target.purchasePayment)
         if(target.purchaseItems?.length) {
           const items = await Promise.all(target.purchaseItems.map(async item => {
             const record = item.code && item.supplierName
               ? recordFromPurchaseItem(item, target)
               : { ...(await apiGet<PurchaseRecord>(`/api/purchases/${item.purchaseRecordId}`)), paymentVersion: item.expectedPaymentVersion ?? target.purchasePayment?.expectedPaymentVersion ?? 1 }
-            return { record, amount: Math.abs(item.amount) }
+            const absAmount = Math.abs(item.amount)
+            const absCents = Math.abs(moneyToCents(item.amount))
+            const dueCents = Math.abs(moneyToCents(record.subtotal))
+            const diffReason: PurchasePaymentDiffReason | '' = isPurchasePaymentDiffReason(item.diffReason) ? item.diffReason : ''
+            const diffNote = diffReason === 'OTHER' ? String(item.diffNote ?? '').trim() : ''
+            const legacyNoReasonAmountCents = isPersistedEntry && !diffReason && absCents !== dueCents ? absCents : null
+            return { record, amount: absAmount, diffReason, diffNote, legacyNoReasonAmountCents, noteTouched: false }
           }))
           expenseSelected.value = items
           expenseOwnedIds.value = items.map(item => item.record.id)
@@ -282,7 +512,20 @@ export function createAccountExpenses(deps: Deps) {
         } else if(target.purchaseRecordId) {
           const record = await apiGet<PurchaseRecord>(`/api/purchases/${target.purchaseRecordId}`)
           const paymentVersion = target.purchasePayment?.expectedPaymentVersion ?? record.paymentVersion ?? 1
-          expenseSelected.value = [{ record: { ...record, paymentVersion }, amount: Math.abs(target.amount) }]
+          const absAmount = Math.abs(target.amount)
+          const absCents = Math.abs(moneyToCents(target.amount))
+          const dueCents = Math.abs(moneyToCents(record.subtotal))
+          const diffReason: PurchasePaymentDiffReason | '' = isPurchasePaymentDiffReason(record.payDiffReason) ? record.payDiffReason : ''
+          const diffNote = diffReason === 'OTHER' ? String(record.payDiffNote ?? '').trim() : ''
+          const legacyNoReasonAmountCents = isPersistedEntry && !diffReason && absCents !== dueCents ? absCents : null
+          expenseSelected.value = [{
+            record: { ...record, paymentVersion },
+            amount: absAmount,
+            diffReason,
+            diffNote,
+            legacyNoReasonAmountCents,
+            noteTouched: false,
+          }]
           expenseOwnedIds.value = [record.id]
           expenseSupplier.value = record.supplierName.trim() || null
           expenseStep.value = expenseSupplier.value ? 'records' : 'supplier'
@@ -312,19 +555,66 @@ export function createAccountExpenses(deps: Deps) {
         if(options)options.onSave([draft]);else{const live=deps.rows.value.find(row=>row.syncKey===target.syncKey);if(!live)throw new Error('目标流水已不存在');Object.assign(live,draft);deps.changed()}
       } else {
         if(!deps.canEditPurchase.value)throw new Error('需要编辑进货管理权限才能登记货款')
+        expenseSubmitAttempted.value = true
         if(!expensePendingRequest.value) {
           if(!expenseSupplier.value)throw new Error('请先选择供应商，再勾选未付款或待退款记录')
           if(!expenseSelected.value.length||expenseSelected.value.length>100)throw new Error(expenseEditing.value?'请至少保留一条调货记录；如需全部取消，请点击左下角「撤销本笔货款」':'请选择 1 至 100 条调货记录')
           if(!expenseMethod.value)throw new Error('请选择收付款方式')
-          const items: PurchasePaymentItem[] = expenseSelected.value.map(({record,amount}) => {
+          const ctx = getOrderDraftContext(target)
+          const items: PurchasePaymentItem[] = expenseSelected.value.map(selected => {
+            const { record, amount } = selected
             if(amount==null||!Number.isFinite(amount)||moneyToCents(amount)<=0||Math.abs(amount*100-Math.round(amount*100))>0.00001)throw new Error('每笔实际金额必须大于 0，最多两位小数')
             const sourceKey = purchasePaymentItemKey({ purchaseRecordId: record.purchaseOrderId ? 0 : record.id, purchaseOrderId: record.purchaseOrderId })
-            if(localRows().some(row=>row.syncKey!==target.syncKey && ((!record.purchaseOrderId && row.purchaseRecordId===record.id) || row.purchaseItems?.some(it=>purchasePaymentItemKey(it)===sourceKey))))throw new Error(`货款「${record.supplierName} / ${record.code} ${record.spec}」已在其他流水或助手草稿中关联`)
+            syncExpenseItemDiff(selected)
+            const diffCents = moneyToCents(amount) - Math.abs(moneyToCents(record.subtotal))
+            const isOrder = Boolean(record.purchaseOrderId)
+            const label = record.code || record.spec || '货款'
+            let diffReason: PurchasePaymentDiffReason | '' = ''
+            let diffNote = ''
+            if (diffCents !== 0) {
+              const allowed = allowedPurchaseDiffReasons({ isOrder, diffCents })
+              const legacyExempt = isExpenseItemLegacyExempt(selected)
+              if (!selected.diffReason) {
+                if (!legacyExempt) throw new Error(`请为「${label}」选择差异原因`)
+              } else if (!allowed.includes(selected.diffReason)) {
+                throw new Error(`「${label}」所选差异原因不适用于当前金额差异`)
+              } else {
+                diffReason = selected.diffReason
+                if (diffReason === 'OTHER') {
+                  diffNote = selected.diffNote.trim()
+                  if (!diffNote) throw new Error(`请填写「${label}」的差异原因说明`)
+                  if (diffNote.length > 200) throw new Error(`「${label}」的差异原因说明不能超过 200 个字符`)
+                }
+              }
+            }
+            const thisOrderCloses = isOrder && (diffCents >= 0 || isClosingPurchaseDiffReason(diffReason))
+            const conflictRow = ctx.active.find(row => {
+              const otherKey = String(row.syncKey ?? '')
+              if (otherKey === String(target.syncKey ?? '')) return false
+              if (!record.purchaseOrderId) {
+                return row.purchaseRecordId === record.id || row.purchaseItems?.some(it => purchasePaymentItemKey(it) === sourceKey)
+              }
+              const matched = row.purchaseItems?.find(it => purchasePaymentItemKey(it) === sourceKey)
+              if (!matched) return false
+              if (ctx.isBeforeTarget(otherKey)) {
+                return ctx.isRowItemClosing(row, matched, record.payStatus)
+              }
+              // 排在当前流水之后的同单付款：若当前流水试图直接结清则拦截，保留分批付款时允许编辑
+              return thisOrderCloses
+            })
+            if (conflictRow) {
+              if (record.purchaseOrderId && ctx.isAfterTarget(String(conflictRow.syncKey ?? ''))) {
+                throw new Error(`采购单「${record.code}」存在后续付款流水，请先调整或移除后续流水后再结清`)
+              }
+              throw new Error(`货款「${record.supplierName} / ${record.code} ${record.spec}」已在其他流水或助手草稿中关联`)
+            }
             const signedAmount = centsToMoney(moneyToCents(amount))*(record.qty<0?1:-1)
             return {
               purchaseRecordId: record.purchaseOrderId ? 0 : record.id,
               purchaseOrderId: record.purchaseOrderId,
               amount: signedAmount,
+              ...(diffReason ? { diffReason } : {}),
+              ...(diffNote ? { diffNote } : {}),
               expectedPaymentVersion: record.paymentVersion ?? 1,
               warehouseId: record.warehouseId ?? 0,
               code: record.code,
@@ -335,6 +625,8 @@ export function createAccountExpenses(deps: Deps) {
               supplierName: record.supplierName,
               price: record.price,
               unit: record.unit,
+              ...(record.orderPayableAmount == null ? {} : { orderPayableAmount: record.orderPayableAmount }),
+              ...(record.purchaseOrderId ? { orderPaidAmount: Number(record.payAmount ?? 0) } : {}),
             }
           })
           const netCents = items.reduce((sum, item) => sum + moneyToCents(item.amount), 0)
@@ -400,12 +692,14 @@ export function createAccountExpenses(deps: Deps) {
   return {
     expenseCanEditPurchase: deps.canEditPurchase,
     expenseKind,expenseEditorVisible,expenseBusy,expenseLoading,expenseError,expenseTarget,expenseMethod,expenseTracking,expenseTrackingInput,expenseTrackingPreviewChips,
-    expenseStep,expenseCandidates,expenseSelected,expenseSearch,expenseStatus,expenseSupplier,expenseSupplierSearch,
+    expenseStep,expenseCandidates,expenseSelected,expenseSubmitAttempted,expenseSearch,expenseStatus,expenseSupplier,expenseSupplierSearch,
     expensePendingSwitchSupplier,expensePage,expenseCandidateTotal,expenseSuppliers,expenseSupplierSummaries,
     filteredExpenseSuppliers,activeSupplierSummary,expenseOwnedIds,expenseCandidateError,expensePendingRequest,
     expenseEditing,expensePreview,expensePaymentTotal,expenseRefundTotal,expenseNetTotal,expensePages,expenseFrozen:frozen,
     openExpenseEditor,closeExpenseEditor,saveExpenseEditor,revokeExpensePayment,addExpenseTracking,changeExpenseTracking,
-    checkExpenseTracking,commitExpenseTrackingInput,removeExpenseTracking,clearExpenseTracking,loadExpenseCandidates,toggleExpensePurchase,enterSupplierStep,enterSupplierRecords,
+    checkExpenseTracking,commitExpenseTrackingInput,removeExpenseTracking,clearExpenseTracking,loadExpenseCandidates,toggleExpensePurchase,
+    syncExpenseItemDiff,setExpenseItemDiffReason,restoreExpenseItemFullAmount,
+    enterSupplierStep,enterSupplierRecords,
     pickExpenseSupplier,confirmSwitchExpenseSupplier,cancelSwitchExpenseSupplier,
   }
 }

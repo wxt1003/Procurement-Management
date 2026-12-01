@@ -6,6 +6,7 @@ import {
   payStatusView,
   priceChip,
   salesDebtView,
+  salesItemSummaryView,
   salesStatusView,
   salesExtraFeesText,
 } from './salesPresentation'
@@ -93,3 +94,65 @@ assert.equal(salesExtraFeesText({ ...noFees, roundOffCents: 50 }), '本单有额
 assert.equal(salesExtraFeesText({ ...noFees, docType: 'RETURN', fees: [{ name: '退货运费', amountCents: -1500 }] }),
   '本单有额外费用\n退货运费：−¥15.00\n正数增加退款，负数抵减退款')
 assert.ok(salesExtraFeesText({ ...noFees, docType: 'REVERSAL', sourceDocType: 'RETURN', roundOffCents: 10 }).endsWith('正数增加退款，负数抵减退款'))
+
+/* ── 列表商品摘要：最多展示 2 个不重复编号 + 「等共 N 项商品」 ── */
+assert.deepEqual(salesItemSummaryView({ itemCount: 0, itemSummaries: [] }), {
+  codes: '', countText: '', truncated: false, title: '',
+})
+assert.deepEqual(
+  salesItemSummaryView({
+    itemCount: 1,
+    itemSummaries: [{ code: '21568', colorCode: 'DF', qty: 30, unit: '片' }],
+  }),
+  { codes: '21568', countText: '共1项商品', truncated: false, title: '21568 × 30片' },
+)
+assert.deepEqual(
+  salesItemSummaryView({
+    itemCount: 2,
+    itemSummaries: [
+      { code: '21568', colorCode: 'A1', qty: 20, unit: '片' },
+      { code: '455014', colorCode: 'DF', qty: 10, unit: '片' },
+    ],
+  }),
+  { codes: '21568、455014', countText: '共2项商品', truncated: false, title: '21568（A1）× 20片\n455014 × 10片' },
+)
+assert.deepEqual(
+  salesItemSummaryView({
+    itemCount: 4,
+    itemSummaries: [
+      { code: '21568', colorCode: 'DF', qty: 10, unit: '片' },
+      { code: '455014', colorCode: 'DF', qty: 5, unit: '片' },
+      { code: '84301', colorCode: 'B2', qty: 8, unit: '片' },
+      { code: '99001', colorCode: 'DF', qty: 2, unit: '箱' },
+    ],
+  }),
+  {
+    codes: '21568、455014',
+    countText: '等共4项商品',
+    truncated: true,
+    title: '21568 × 10片\n455014 × 5片\n84301（B2）× 8片\n99001 × 2箱',
+  },
+  '超过 2 个不重复编号时展示前 2 个 + 等共N项商品',
+)
+assert.deepEqual(
+  salesItemSummaryView({
+    itemCount: 3,
+    itemSummaries: [
+      { code: '21568', colorCode: 'A1', qty: 10, unit: '片' },
+      { code: '21568', colorCode: 'A2', qty: 12, unit: '片' },
+      { code: '455014', colorCode: 'DF', qty: 5, unit: '片' },
+    ],
+  }),
+  {
+    codes: '21568、455014',
+    countText: '共3项商品',
+    truncated: false,
+    title: '21568（A1）× 10片\n21568（A2）× 12片\n455014 × 5片',
+  },
+  '同编号不同色号去重展示，编号全部可见不加「等」',
+)
+assert.deepEqual(
+  salesItemSummaryView({ itemCount: 3 }),
+  { codes: '', countText: '共3项商品', truncated: false, title: '' },
+  '缺少明细摘要数据时退化展示总项数',
+)

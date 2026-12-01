@@ -16,7 +16,9 @@ const view = computed(() => salesDebtView(props.order))
 
 <template>
   <span v-if="view.tone === 'na'" class="debt-na">—</span>
-  <span v-else class="debt-badge" :class="[`is-${view.tone}`, { 'is-chip': chip }]" :title="view.title || undefined">{{ view.label }}</span>
+  <span v-else class="debt-badge" :class="[`is-${view.tone}`, { 'is-chip': chip }]" :title="view.title || undefined">
+    <span class="debt-label">{{ view.label }}</span>
+  </span>
 </template>
 
 <style scoped>
@@ -45,6 +47,7 @@ const view = computed(() => salesDebtView(props.order))
 .is-wrong { color: var(--fui-danger-fg); font-weight: 600; }
 
 .debt-badge.is-chip {
+  max-width: 100%;
   height: 20px;
   padding: 0 8px;
   gap: 4px;
@@ -54,6 +57,7 @@ const view = computed(() => salesDebtView(props.order))
   line-height: 1;
   vertical-align: middle;
 }
+.debt-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .debt-badge.is-chip.is-done { background-color: var(--fui-success-bg); }
 .debt-badge.is-chip.is-booked { background-color: var(--fui-info-bg); }
 .debt-badge.is-chip.is-none { background-color: var(--fui-neutral-bg-3); }

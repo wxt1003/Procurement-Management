@@ -18,8 +18,14 @@ import { createConnectionCredentials } from './connectionCredentials'
 import { registerPrintIpc } from './printIpc'
 import { readPrintOnlyInfoFile, savePrintOnlyInfoFile } from './printOnlyInfoFile'
 import { registerLegacyWindowIpc } from './legacyWindow'
-import { launchPendingInstaller, registerClientUpdateIpc, resolveUpdatesDir } from './clientUpdater'
+import { launchPendingInstaller, prepareHostExitUpdate, registerClientUpdateIpc, resolveUpdatesDir } from './clientUpdater'
+import { registerDesktopNotificationIpc } from './desktopNotification'
 import { applyWindowTheme, initializeWindowTheme, registerWindowThemeIpc, windowBackgroundColor } from './windowTheme'
+
+// Windows 10/11 弹出原生桌面通知前必须声明 AppUserModelId；打包版与 electron-builder.json5 的 appId 一致
+if (process.platform === 'win32') {
+  app.setAppUserModelId(app.isPackaged ? 'com.cqtile.sys' : process.execPath)
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -33,6 +39,7 @@ process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 
 
 let win: BrowserWindow | null
 let apiServer: ApiServerHandle | null = null
+let localServiceOwned = false
 let quitAfterCleanup = false
 let quitCleanupStarted = false
 let remoteApiBaseUrl = ''
@@ -64,6 +71,9 @@ function createWindow() {
   win.on('unmaximize', () => {
     win?.webContents.send(WINDOW_CONTROL_CHANNELS.onMaximizeChange, false)
   })
+  win.on('focus', () => {
+    win?.flashFrame(false)
+  })
 
   win.maximize()
   win.show()
@@ -92,7 +102,7 @@ async function loadRenderer(target: BrowserWindow, hash = '') {
 }
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  if (process.platform !== 'darwin' && !quitCleanupStarted) {
     app.quit()
     win = null
   }
@@ -103,14 +113,15 @@ app.on('before-quit', event => {
   event.preventDefault()
   if (quitCleanupStarted) return
   quitCleanupStarted = true
-  // 等关服备份和安装程序的 spawn/error 结果，再真正退出；重复退出请求共用此流程。
+  // 先等关服自动备份完成，再做主机退出自动升级探测/下载并拉起安装程序，最后真正退出。
   const cleanup = apiServer?.close() ?? Promise.resolve()
   void cleanup
     .catch(error => console.error('[api] close failed:', error))
     .then(() => {
       apiServer = null
-      return launchPendingInstaller()
+      return prepareHostExitUpdate()
     })
+    .then(() => launchPendingInstaller())
     .catch(error => console.error('[update] shutdown failed:', error))
     .finally(() => {
       quitAfterCleanup = true
@@ -157,6 +168,7 @@ function assertMainWindow(event: Electron.IpcMainInvokeEvent) {
 
 async function startLocalService() {
   apiServer = await startApiServer({ dbPath: resolveDbPath(), updatesDir: resolveUpdatesDir(), connectionPassword: activeConnectionPassword })
+  localServiceOwned = true
   console.log(`[api] listening on ${apiServer.baseUrl}`)
 }
 
@@ -209,10 +221,37 @@ function readStoredConfig(): { apiBaseUrl: string; source: RemoteConfigSource } 
   return { apiBaseUrl: '', source: 'none' }
 }
 
+function readOptionalUpdateOverrides(): { updateServerUrl?: string; updateChannel?: 'stable' | 'beta' } {
+  const candidates = [resolveWritableConfigPath(), resolveLegacyConfigPath()]
+  for (const configPath of candidates) {
+    try {
+      if (!fs.existsSync(configPath)) continue
+      const raw = fs.readFileSync(configPath, 'utf8')
+      if (!raw.trim()) continue
+      const config = JSON.parse(raw) as { updateServerUrl?: unknown; updateChannel?: unknown }
+      const url = typeof config.updateServerUrl === 'string' ? config.updateServerUrl.trim() : ''
+      const ch = config.updateChannel === 'beta' ? 'beta' : config.updateChannel === 'stable' ? 'stable' : undefined
+      if (url || ch) return { updateServerUrl: url || undefined, updateChannel: ch }
+    } catch {
+      // ignore invalid config
+    }
+  }
+  return {}
+}
+
 function writeStoredConfig(apiBaseUrl: string) {
   const configPath = resolveWritableConfigPath()
   fs.mkdirSync(path.dirname(configPath), { recursive: true })
-  fs.writeFileSync(configPath, `${JSON.stringify({ apiBaseUrl }, null, 2)}\n`, 'utf8')
+  let existing: Record<string, unknown> = {}
+  try {
+    if (fs.existsSync(configPath)) {
+      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'))
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) existing = parsed as Record<string, unknown>
+    }
+  } catch {
+    existing = {}
+  }
+  fs.writeFileSync(configPath, `${JSON.stringify({ ...existing, apiBaseUrl }, null, 2)}\n`, 'utf8')
 }
 
 function buildRemoteConfigState(): RemoteConfigState {
@@ -408,16 +447,20 @@ app.whenReady().then(async () => {
     registerConnectionHeaders()
     registerRemoteConfigIpc()
     registerWindowControlIpc()
+    registerDesktopNotificationIpc({ getMainWindow: () => win, icon: appIconPath() })
     registerBackupDirIpc()
     registerPrintIpc()
     ipcMain.handle(PRINT_ONLY_INFO_CHANNELS.get, () => readPrintOnlyInfoFile(resolveRuntimeDir()))
     ipcMain.handle(PRINT_ONLY_INFO_CHANNELS.save, (_event, info: unknown) => savePrintOnlyInfoFile(resolveRuntimeDir(), info))
     registerLegacyWindowIpc({ getMainWindow: () => win, load: loadRenderer, preload: preloadPath(), icon: appIconPath() })
+    const updateOverrides = readOptionalUpdateOverrides()
     registerClientUpdateIpc({
       getMainWindow: () => win,
-      isHost: () => activeMode === 'local' && apiServer !== null,
+      isHost: () => activeMode === 'local' && localServiceOwned,
       getRemoteApiBaseUrl: () => (activeMode === 'remote' ? remoteApiBaseUrl : ''),
       getConnectionPassword: () => activeConnectionPassword,
+      getUpdateServerUrl: updateOverrides.updateServerUrl ? () => updateOverrides.updateServerUrl! : undefined,
+      getUpdateChannel: updateOverrides.updateChannel ? () => updateOverrides.updateChannel! : undefined,
       quit: () => app.quit(),
     })
 

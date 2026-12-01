@@ -88,10 +88,10 @@
   max-width: 260px;
   height: 28px;
   padding: 0 10px;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-radius: var(--fui-radius-md, 4px);
-  background: var(--fui-neutral-bg-2, #FAFAFA);
-  color: var(--fui-text-1, #242424);
+  border: none;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-1);
   font-size: var(--fui-fs-sm);
   font-weight: 500;
   white-space: nowrap;
@@ -115,9 +115,8 @@
 }
 
 .save-status-chip--pending {
-  border-color: var(--fui-stroke-2, #E0E0E0);
-  background: var(--fui-neutral-bg-2, #FAFAFA);
-  color: var(--fui-text-1, #242424);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-1);
 }
 .save-status-chip--pending i,
 .save-status-chip--pending svg,
@@ -126,9 +125,8 @@
 }
 
 .save-status-chip--saving {
-  border-color: var(--fui-stroke-2, #E0E0E0);
-  background: var(--fui-neutral-bg-2, #FAFAFA);
-  color: var(--fui-text-1, #242424);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-1);
 }
 .save-status-chip--saving i,
 .save-status-chip--saving svg,
@@ -138,9 +136,8 @@
 }
 
 .save-status-chip--error {
-  border-color: var(--fui-danger-stroke);
-  background: var(--fui-neutral-bg-2, #FAFAFA);
-  color: var(--fui-text-1, #242424);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-1);
 }
 .save-status-chip--error i,
 .save-status-chip--error svg,
@@ -272,15 +269,11 @@
   gap: 4px;
   height: 28px;
   padding: 0 10px 0 8px;
-  border: 1px solid var(--method-pill-border, #E2E8F0);
-  background: var(--method-pill-bg, #F8FAFC);
-  color: var(--method-pill-text, #1E293B);
+  border: none;
+  background: var(--method-pill-bg, var(--fui-neutral-bg-2));
+  color: var(--method-pill-text, var(--fui-text-1));
   transition: all .12s ease;
   user-select: none;
-}
-
-.balance-pill:hover {
-  border-color: var(--method-pill-icon, #CBD5E1);
 }
 
 .balance-pill i,
@@ -1021,7 +1014,7 @@
 .ledger-cell-view--debt .subject-chip-wrap em {
   flex: 0 0 auto;
   max-width: none;
-  border: 1px solid var(--fui-info-stroke);
+  border: none;
   border-radius: 4px;
   padding: 0 6px;
   background: var(--fui-info-bg);
@@ -1035,7 +1028,7 @@
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
-  border: 1px solid var(--fui-warning-stroke);
+  border: none;
   border-radius: 4px;
   padding: 0 6px;
   background: var(--fui-warning-bg);
@@ -1195,7 +1188,7 @@
 .cell-control.subject-control .p-inputtext,
 .cell-control.subject-control.p-inputtext {
   font-weight: 600;
-  color: var(--fui-text-1, #111827);
+  color: var(--fui-text-1);
 }
 
 .amount-control { width: 100%; }
@@ -1224,7 +1217,7 @@
   align-items: center;
   margin-left: 6px;
   padding: 0 6px;
-  border: 1px solid transparent;
+  border: none;
   border-radius: var(--fui-radius-md);
   font-size: var(--fui-fs-sm);
   font-weight: 600;
@@ -1234,13 +1227,11 @@
 }
 
 .bill-kind-pill--out {
-  border-color: var(--fui-info-stroke);
   background: var(--fui-info-bg);
   color: var(--fui-info-fg);
 }
 
 .bill-kind-pill--return {
-  border-color: var(--fui-danger-stroke);
   background: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
 }
@@ -1271,7 +1262,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 0 0 8px;
-  color: var(--fui-text-1, var(--fui-text-1));
+  color: var(--fui-text-1);
   font-size: var(--fui-fs-base);
   font-weight: 600;
   font-family: var(--fui-font-number);
@@ -1293,7 +1284,7 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  color: var(--fui-text-1, var(--fui-text-1));
+  color: var(--fui-text-1);
   font-size: var(--fui-fs-base);
   font-weight: 600;
   font-family: var(--fui-font-number);
@@ -1318,7 +1309,7 @@
   border: 1px solid transparent;
   border-radius: var(--fui-radius-lg);
   background: transparent;
-  color: var(--fui-text-1, var(--fui-text-1));
+  color: var(--fui-text-1);
   font-family: inherit;
   font-size: var(--fui-fs-base);
   font-weight: 600;
@@ -1379,10 +1370,10 @@
   display: inline-flex;
   align-items: center;
   padding: 0 8px;
-  border: 1px solid var(--fui-stroke-1);
+  border: none;
   border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1);
-  color: var(--fui-text-1, var(--fui-text-1));
+  color: var(--fui-text-1);
   font-size: var(--fui-fs-sm);
   font-style: normal;
   font-weight: 600;
@@ -1395,7 +1386,6 @@
 
 .deposit-link-control .subject-chip-wrap em {
   max-width: 100%;
-  border-color: var(--fui-warning-stroke);
   background: var(--fui-warning-bg);
   color: var(--fui-warning-fg);
   font-weight: 600;
@@ -1414,7 +1404,6 @@
 .debt-link-control .subject-chip-wrap em {
   flex: 0 0 auto;
   max-width: none;
-  border-color: var(--fui-info-stroke);
   background: var(--fui-info-bg);
   color: var(--fui-info-fg);
   font-weight: 600;
@@ -1865,7 +1854,7 @@
   font-weight: 600;
   color: var(--fui-text-3);
   background: var(--fui-neutral-bg-3);
-  border: 1px solid var(--fui-stroke-2);
+  border: none;
   padding: 0 4px;
   border-radius: 4px;
   flex-shrink: 0;
@@ -2046,6 +2035,7 @@
 .deposit-payment-subtle {
   height: 20px;
   padding: 0 6px;
+  border: none;
   font-size: var(--fui-fs-sm);
   font-weight: 500;
   border-radius: 4px;
@@ -2157,12 +2147,11 @@
 .deposit-split-main {
   height: 24px;
   padding: 0 6px 0 8px;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  border-right: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border: 1px solid transparent;
   border-top-left-radius: 4px;
   border-bottom-left-radius: 4px;
-  background: var(--fui-neutral-bg-2, #FAFAFA);
-  color: var(--fui-text-2, #424242);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
   font-family: inherit;
   font-size: var(--fui-fs-sm);
   font-weight: 500;
@@ -2178,12 +2167,12 @@
   height: 24px;
   width: 18px;
   padding: 0;
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
+  border: 1px solid transparent;
   border-left: none;
   border-top-right-radius: 4px;
   border-bottom-right-radius: 4px;
-  background: var(--fui-neutral-bg-2, #FAFAFA);
-  color: var(--fui-text-3, #616161);
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2194,16 +2183,16 @@
 
 .deposit-split-btn:hover .deposit-split-main,
 .deposit-split-btn:hover .deposit-split-trigger {
-  background: var(--fui-neutral-bg-3, #F5F5F5);
-  border-color: var(--fui-stroke-1, #D1D1D1);
-  color: var(--fui-text-1, #242424);
+  background: var(--fui-neutral-hover);
+  border-color: var(--fui-stroke-1);
+  color: var(--fui-text-1);
 }
 
 .deposit-split-btn.is-open .deposit-split-main,
 .deposit-split-btn.is-open .deposit-split-trigger {
-  background: var(--fui-neutral-bg-4, #EBEBEB);
-  border-color: var(--fui-stroke-1, #D1D1D1);
-  color: var(--fui-text-1, #242424);
+  background: var(--fui-neutral-bg-4);
+  border-color: var(--fui-brand);
+  color: var(--fui-text-1);
 }
 
 .deposit-status-badge {
@@ -2217,9 +2206,9 @@
   gap: 4px;
   user-select: none;
   box-sizing: border-box;
-  background: var(--fui-neutral-bg-2, #FAFAFA);
-  border: 1px solid var(--fui-stroke-2, #E0E0E0);
-  color: var(--fui-text-2, #424242);
+  background: var(--fui-neutral-bg-2);
+  border: none;
+  color: var(--fui-text-2);
 }
 
 .status-badge--deducted {
@@ -4675,7 +4664,6 @@
 .dark .deposit-order-tag {
   color: var(--fui-text-3);
   background: var(--fui-neutral-bg-5);
-  border-color: var(--fui-stroke-2);
 }
 
 .dark .deposit-hero-address,

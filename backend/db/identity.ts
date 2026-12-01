@@ -10,6 +10,8 @@ import {
   type Organization,
   type UpdateUserInput,
   type User,
+  type UserPushConfig,
+  type UserPushConfigInput,
   type UserSession,
 } from '../models'
 import {
@@ -137,12 +139,32 @@ export function countUsers(db: AppDatabase): number {
   return row?.count ?? 0
 }
 
+export const DEFAULT_PUSHPLUS_CHANNEL = 'clawbot'
+
+export function normalizePushPlusToken(raw: unknown): string {
+  const token = String(raw ?? '').trim()
+  if (!token) return ''
+  if (token.length > 128) throw createValidationError('PushPlus Token 长度不能超过 128 位')
+  if (/\s/.test(token)) throw createValidationError('PushPlus Token 不能包含空格或换行')
+  return token
+}
+
+export function normalizePushPlusChannel(raw: unknown): string {
+  const channel = String(raw ?? '').trim().toLowerCase()
+  if (!channel) return DEFAULT_PUSHPLUS_CHANNEL
+  if (!/^[a-z0-9_-]{1,32}$/.test(channel)) {
+    throw createValidationError('PushPlus 渠道名仅支持字母、数字、下划线或短横线')
+  }
+  return channel
+}
+
 export function mapUserRow(row: any): User {
   return {
     id: row.id,
     username: row.username,
     displayName: row.displayName,
     avatar: row.avatar || '',
+    pushplusConfigured: Boolean(row.pushplusConfigured),
     organizationId: row.organizationId,
     organizationName: row.organizationName || '默认组织',
     isActive: Boolean(row.isActive),
@@ -153,9 +175,13 @@ export function mapUserRow(row: any): User {
   }
 }
 
+const USER_PUSH_CONFIGURED_SQL =
+  "CASE WHEN COALESCE(u.pushplus_enabled, 1) = 1 AND TRIM(COALESCE(u.pushplus_token, '')) <> '' THEN 1 ELSE 0 END as pushplusConfigured"
+
 export function getUsers(db: AppDatabase): User[] {
   const rows = db.prepare(`
-    SELECT u.id, u.username, u.display_name as displayName, u.avatar as avatar, u.organization_id as organizationId,
+    SELECT u.id, u.username, u.display_name as displayName, u.avatar as avatar, ${USER_PUSH_CONFIGURED_SQL},
+           u.organization_id as organizationId,
            o.name as organizationName, u.is_active as isActive, u.is_system_admin as isSystemAdmin,
            u.last_login_at as lastLoginAt, u.created_at as createdAt, u.updated_at as updatedAt
     FROM users u
@@ -167,7 +193,8 @@ export function getUsers(db: AppDatabase): User[] {
 
 export function getUserById(db: AppDatabase, id: number): User | null {
   const row = db.prepare(`
-    SELECT u.id, u.username, u.display_name as displayName, u.avatar as avatar, u.organization_id as organizationId,
+    SELECT u.id, u.username, u.display_name as displayName, u.avatar as avatar, ${USER_PUSH_CONFIGURED_SQL},
+           u.organization_id as organizationId,
            o.name as organizationName, u.is_active as isActive, u.is_system_admin as isSystemAdmin,
            u.last_login_at as lastLoginAt, u.created_at as createdAt, u.updated_at as updatedAt
     FROM users u
@@ -179,7 +206,8 @@ export function getUserById(db: AppDatabase, id: number): User | null {
 
 export function getUserByUsername(db: AppDatabase, username: string): (User & { passwordHash: string }) | null {
   const row = db.prepare(`
-    SELECT u.id, u.username, u.display_name as displayName, u.avatar as avatar, u.password_hash as passwordHash,
+    SELECT u.id, u.username, u.display_name as displayName, u.avatar as avatar, ${USER_PUSH_CONFIGURED_SQL},
+           u.password_hash as passwordHash,
            u.organization_id as organizationId, o.name as organizationName, u.is_active as isActive,
            u.is_system_admin as isSystemAdmin, u.last_login_at as lastLoginAt, u.created_at as createdAt,
            u.updated_at as updatedAt
@@ -191,6 +219,78 @@ export function getUserByUsername(db: AppDatabase, username: string): (User & { 
   return {
     ...mapUserRow(row),
     passwordHash: row.passwordHash,
+  }
+}
+
+export function getUserPushConfig(db: AppDatabase, userId: number): UserPushConfig {
+  const row = db.prepare(`
+    SELECT id, COALESCE(pushplus_token, '') AS token,
+           COALESCE(NULLIF(TRIM(pushplus_channel), ''), ?) AS channel,
+           COALESCE(pushplus_enabled, 1) AS enabled
+    FROM users
+    WHERE id = ?
+  `).get(DEFAULT_PUSHPLUS_CHANNEL, userId) as { id: number; token: string; channel: string; enabled: number } | undefined
+  if (!row) throw createValidationError(`用户 ID ${userId} 不存在`)
+  return {
+    token: String(row.token ?? ''),
+    channel: String(row.channel || DEFAULT_PUSHPLUS_CHANNEL),
+    enabled: Boolean(row.enabled),
+  }
+}
+
+export function setUserPushConfig(db: AppDatabase, userId: number, input: UserPushConfigInput): UserPushConfig {
+  const user = getUserById(db, userId)
+  if (!user) throw createValidationError(`用户 ID ${userId} 不存在`)
+  const current = getUserPushConfig(db, userId)
+  const token = input.token === undefined ? current.token : normalizePushPlusToken(input.token)
+  const channel = input.channel === undefined ? current.channel : normalizePushPlusChannel(input.channel)
+  const enabled = input.enabled === undefined ? current.enabled : Boolean(input.enabled)
+  const now = nowLocal()
+  db.prepare(`
+    UPDATE users
+    SET pushplus_token = ?, pushplus_channel = ?, pushplus_enabled = ?, updated_at = ?
+    WHERE id = ?
+  `).run(token, channel, enabled ? 1 : 0, now, userId)
+  const statusText = token ? (enabled ? `已启用 (${escapeHtml(channel)})` : '已暂停') : '已清空'
+  writeLog(db, `更新微信推送配置: ${escapeHtml(user.displayName)} · ${statusText}`, 'auth')
+  return { token, channel, enabled }
+}
+
+export interface UserPushTarget {
+  userId: number
+  displayName: string
+  token: string
+  channel: string
+  enabled: boolean
+  isActive: boolean
+}
+
+export function getUserPushTarget(db: AppDatabase, userId: number): UserPushTarget | null {
+  if (!userId || userId <= 0) return null
+  const row = db.prepare(`
+    SELECT id AS userId, display_name AS displayName,
+           COALESCE(pushplus_token, '') AS token,
+           COALESCE(NULLIF(TRIM(pushplus_channel), ''), ?) AS channel,
+           COALESCE(pushplus_enabled, 1) AS enabled,
+           is_active AS isActive
+    FROM users
+    WHERE id = ?
+  `).get(DEFAULT_PUSHPLUS_CHANNEL, userId) as {
+    userId: number
+    displayName: string
+    token: string
+    channel: string
+    enabled: number
+    isActive: number
+  } | undefined
+  if (!row) return null
+  return {
+    userId: Number(row.userId),
+    displayName: String(row.displayName ?? ''),
+    token: String(row.token ?? '').trim(),
+    channel: String(row.channel || DEFAULT_PUSHPLUS_CHANNEL),
+    enabled: Boolean(row.enabled),
+    isActive: Boolean(row.isActive),
   }
 }
 
@@ -386,7 +486,7 @@ export function findValidSessionByTokenHash(
     SELECT s.id as sessionId, s.user_id as userId, s.token_hash as tokenHash, s.expires_at as expiresAt,
            s.created_at as sessionCreatedAt, s.last_seen_at as lastSeenAt, s.revoked_at as revokedAt,
            s.user_agent as userAgent, s.client_address as clientAddress,
-           u.id as id, u.username as username, u.display_name as displayName, u.avatar as avatar, u.organization_id as organizationId,
+           u.id as id, u.username as username, u.display_name as displayName, u.avatar as avatar, ${USER_PUSH_CONFIGURED_SQL}, u.organization_id as organizationId,
            o.name as organizationName, u.is_active as isActive, u.is_system_admin as isSystemAdmin,
            u.last_login_at as lastLoginAt, u.created_at as createdAt, u.updated_at as updatedAt
     FROM user_sessions s

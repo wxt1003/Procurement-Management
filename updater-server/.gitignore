@@ -1,0 +1,20 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Local runtime data & uploaded binaries
+data/
+storage/
+*.db
+*.db-wal
+*.db-shm
+
+# Secrets & signing keys (NEVER commit)
+.env
+keys/
+*.pem
+*.key

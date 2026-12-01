@@ -20,8 +20,8 @@ assert.deepEqual(
   ['/sales-orders', '/purchase', '/stock-inbound', '/stock'],
 )
 
-// 客户报价放在工作台；原「采购与库存」分组已取消
-assert.deepEqual(NAV_SECTIONS.find(s => s.title === '工作台')?.items.map(i => i.path), ['/analytics', '/todo', '/quote'])
+// 客户报价放在工作台；备忘录已移至顶栏右侧抽屉，不再占侧边栏一级入口
+assert.deepEqual(NAV_SECTIONS.find(s => s.title === '工作台')?.items.map(i => i.path), ['/analytics', '/quote'])
 assert.equal(NAV_SECTIONS.some(s => s.title === '采购与库存' || s.title === '销售与报价'), false)
 
 // 子页面：挂在最长前缀匹配的页面下，父级可点回去，末级取路由标题

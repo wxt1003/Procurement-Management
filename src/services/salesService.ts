@@ -222,7 +222,7 @@ export async function updateSalesReturn(id: number, data: Omit<SalesReturnDto, '
   return apiPut<SalesOrder>(`/api/sales-returns/${id}`, data)
 }
 
-/** 红冲预检。列出会回补的库存与关联的欠款流水，后者不会被自动撤销 */
+/** 红冲预检，列出库存变动及将撤销的账本和资金流水。 */
 export async function previewSalesReversal(id: number): Promise<SalesReversalPreview> {
   return apiGet<SalesReversalPreview>(`/api/sales-orders/${id}/reversal-preview`)
 }
@@ -231,7 +231,7 @@ export async function previewSalesReversal(id: number): Promise<SalesReversalPre
 export async function reverseSalesOrder(
   id: number,
   data: ReversalDto,
-): Promise<{ reversal: SalesOrder; original: SalesOrder; paymentDates: string[] }> {
+): Promise<{ reversal: SalesOrder; original: SalesOrder; paymentDates: string[]; deletedDebtCount: number }> {
   // paymentDates：红冲时删掉的收款流水所在日期（没生成过收款流水为空）
-  return apiPost<{ reversal: SalesOrder; original: SalesOrder; paymentDates: string[] }>(`/api/sales-orders/${id}/reverse`, data)
+  return apiPost<{ reversal: SalesOrder; original: SalesOrder; paymentDates: string[]; deletedDebtCount: number }>(`/api/sales-orders/${id}/reverse`, data)
 }

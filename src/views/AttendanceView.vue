@@ -28,6 +28,7 @@ import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { todayIso } from '../utils/date'
 import { errMsg } from '../utils/errors'
 import type { AttendanceEmployee, AttendanceRecord, AttendanceStatus } from '../types'
+import type { IconName } from '../components/common/icons'
 
 const toast = useToast()
 const { askConfirm } = useConfirmDialog()
@@ -56,10 +57,10 @@ const selectedMonthDate = computed(() => {
 })
 
 const statusOrder: AttendanceStatus[] = ['FULL', 'HALF', 'REST']
-const statusMeta: Record<AttendanceStatus, { label: string; className: string }> = {
-  FULL: { label: '全勤', className: 'full' },
-  HALF: { label: '半天', className: 'half' },
-  REST: { label: '休息', className: 'rest' },
+const statusMeta: Record<AttendanceStatus, { label: string; className: string; icon: IconName }> = {
+  FULL: { label: '全勤', className: 'full', icon: 'checkmark-circle' },
+  HALF: { label: '半天', className: 'half', icon: 'clock' },
+  REST: { label: '休息', className: 'rest', icon: 'subtract-circle' },
 }
 
 const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六']
@@ -366,41 +367,24 @@ onBeforeUnmount(() => {
       <header class="sheet-card-head">
         <div class="legend-items" aria-label="考勤状态图例">
           <span class="legend-item">
-            <span class="legend-swatch is-status full" aria-hidden="true">
-              <svg viewBox="0 0 16 16" class="glyph-svg"><path d="M3.6 8.3 L6.7 11.4 L12.6 4.9" /></svg>
-            </span>
+            <FluentIcon name="checkmark-circle" filled :size="15" class="legend-icon full" />
             <span>全勤</span>
           </span>
           <span class="legend-item">
-            <span class="legend-swatch is-status half" aria-hidden="true">
-              <svg viewBox="0 0 16 16" class="glyph-svg is-half">
-                <circle cx="8" cy="8" r="4.6" />
-                <path d="M8 3.4 A4.6 4.6 0 0 0 8 12.6 Z" class="glyph-fill" />
-              </svg>
-            </span>
+            <FluentIcon name="clock" filled :size="15" class="legend-icon half" />
             <span>半天</span>
           </span>
           <span class="legend-item">
-            <span class="legend-swatch is-status rest" aria-hidden="true">
-              <svg viewBox="0 0 16 16" class="glyph-svg"><line x1="4.4" y1="8" x2="11.6" y2="8" /></svg>
-            </span>
+            <FluentIcon name="subtract-circle" filled :size="15" class="legend-icon rest" />
             <span>休息</span>
           </span>
           <span class="legend-sep" aria-hidden="true"></span>
           <span class="legend-item">
-            <span class="legend-swatch is-marker payday" aria-hidden="true">
-              <svg viewBox="0 0 16 16" class="glyph-svg is-thin">
-                <path d="M4.6 3.5 L8 7.8 L11.4 3.5 M8 7.8 V12.8 M5.1 9.2 H10.9 M5.1 11.2 H10.9" />
-              </svg>
-            </span>
+            <FluentIcon name="money" filled :size="15" class="legend-icon payday" />
             <span>发薪日</span>
           </span>
           <span class="legend-item">
-            <span class="legend-swatch is-marker today" aria-hidden="true">
-              <svg viewBox="0 0 16 16" class="glyph-svg">
-                <circle cx="8" cy="8" r="2.6" class="glyph-fill" />
-              </svg>
-            </span>
+            <FluentIcon name="calendar-today" filled :size="15" class="legend-icon today" />
             <span>今天</span>
           </span>
         </div>
@@ -485,31 +469,12 @@ onBeforeUnmount(() => {
                   :disabled="isFutureDate(day.date)"
                   @click="toggleCell(employee, day.date)"
                 >
-                  <svg
-                    v-if="!isFutureDate(day.date) && getCellStatus(employee.id, day.date) === 'FULL'"
-                    viewBox="0 0 16 16"
-                    class="glyph-svg cell-glyph"
-                    aria-hidden="true"
-                  >
-                    <path d="M3.6 8.3 L6.7 11.4 L12.6 4.9" />
-                  </svg>
-                  <svg
-                    v-else-if="!isFutureDate(day.date) && getCellStatus(employee.id, day.date) === 'HALF'"
-                    viewBox="0 0 16 16"
-                    class="glyph-svg cell-glyph is-half"
-                    aria-hidden="true"
-                  >
-                    <circle cx="8" cy="8" r="4.6" />
-                    <path d="M8 3.4 A4.6 4.6 0 0 0 8 12.6 Z" class="glyph-fill" />
-                  </svg>
-                  <svg
-                    v-else-if="!isFutureDate(day.date) && getCellStatus(employee.id, day.date) === 'REST'"
-                    viewBox="0 0 16 16"
-                    class="glyph-svg cell-glyph"
-                    aria-hidden="true"
-                  >
-                    <line x1="4.4" y1="8" x2="11.6" y2="8" />
-                  </svg>
+                  <FluentIcon
+                    v-if="!isFutureDate(day.date)"
+                    :name="statusMeta[getCellStatus(employee.id, day.date)].icon"
+                    filled
+                    :size="18"
+                  />
                   <span v-else class="future-dot" aria-hidden="true"></span>
                 </button>
               </td>
@@ -822,78 +787,29 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-/* 统一几何 SVG 字形：图例与表格单元格共享同一套 16×16 网格与圆头笔触 */
-.glyph-svg {
-  width: 12px;
-  height: 12px;
-  display: block;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.glyph-svg.is-half {
-  stroke-width: 1.6;
-}
-
-.glyph-svg.is-thin {
-  stroke-width: 1.6;
-}
-
-.glyph-fill {
-  fill: currentColor;
-  stroke: none;
-}
-
-.cell-glyph {
-  width: 14px;
-  height: 14px;
-}
-
-/* 图例色块：考勤状态用圆角方块（与表格单元格同形），日期标记用正圆（与表头日期章同形） */
-.legend-swatch {
-  width: 20px;
-  height: 20px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
+/* 图例图标：与表格单元格同源的实心扁平低饱和 Fluent 图标，无外框线条 */
+.legend-icon {
   flex: none;
 }
 
-.legend-swatch.is-status {
-  border-radius: var(--fui-radius-md);
+.legend-icon.full {
+  color: color-mix(in srgb, var(--fui-success-fg) 42%, var(--fui-stroke-1));
 }
 
-.legend-swatch.is-marker {
-  border-radius: var(--fui-radius-full);
+.legend-icon.half {
+  color: color-mix(in srgb, var(--fui-warning-fg) 46%, var(--fui-stroke-1));
 }
 
-.legend-swatch.full {
-  background: var(--fui-success-bg);
-  color: var(--fui-success-fg);
+.legend-icon.rest {
+  color: color-mix(in srgb, var(--fui-stroke-1) 80%, var(--fui-neutral-bg-1));
 }
 
-.legend-swatch.half {
-  background: var(--fui-warning-bg);
-  color: var(--fui-warning-fg);
+.legend-icon.payday {
+  color: color-mix(in srgb, var(--fui-chart-2) 45%, var(--fui-stroke-1));
 }
 
-.legend-swatch.rest {
-  background: var(--fui-neutral-bg-3);
-  color: var(--fui-text-3);
-}
-
-.legend-swatch.payday {
-  background: color-mix(in srgb, var(--fui-chart-2) 14%, transparent);
-  color: var(--fui-chart-2);
-}
-
-.legend-swatch.today {
-  background: var(--fui-brand);
-  color: var(--fui-on-brand);
+.legend-icon.today {
+  color: color-mix(in srgb, var(--fui-brand) 45%, var(--fui-stroke-1));
 }
 
 .legend-sep {
@@ -1106,23 +1022,20 @@ onBeforeUnmount(() => {
 }
 
 .status-cell {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   margin: 0 auto;
   border: none;
-  border-radius: var(--fui-radius-md);
+  border-radius: var(--fui-radius-full);
   padding: 0;
+  background: transparent;
   cursor: pointer;
   line-height: 1;
   vertical-align: middle;
-  transition: transform 0.1s ease, background-color 0.12s ease;
-}
-
-.status-cell:hover:not(:disabled) {
-  transform: scale(1.08);
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .status-cell:focus-visible {
@@ -1131,7 +1044,7 @@ onBeforeUnmount(() => {
 }
 
 .status-cell.saving {
-  outline: 2px solid var(--fui-brand);
+  opacity: 0.5;
 }
 
 .status-cell.future {
@@ -1148,33 +1061,33 @@ onBeforeUnmount(() => {
 }
 
 .status-cell.full {
-  background: var(--fui-success-bg);
-  color: var(--fui-success-fg);
+  color: color-mix(in srgb, var(--fui-success-fg) 42%, var(--fui-stroke-1));
 }
 
 .status-cell.full:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--fui-success-fg) 14%, var(--fui-success-bg));
+  background: var(--fui-success-bg);
+  color: color-mix(in srgb, var(--fui-success-fg) 64%, var(--fui-stroke-1));
 }
 
 .status-cell.half {
-  background: var(--fui-warning-bg);
-  color: var(--fui-warning-fg);
+  color: color-mix(in srgb, var(--fui-warning-fg) 46%, var(--fui-stroke-1));
 }
 
 .status-cell.half:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--fui-warning-fg) 16%, var(--fui-warning-bg));
+  background: var(--fui-warning-bg);
+  color: color-mix(in srgb, var(--fui-warning-fg) 68%, var(--fui-stroke-1));
 }
 
 .status-cell.rest {
-  background: var(--fui-neutral-bg-3);
-  color: var(--fui-text-3);
-}
-
-.day-cell.weekend .status-cell.rest {
-  background: var(--fui-neutral-bg-4);
+  color: color-mix(in srgb, var(--fui-stroke-1) 80%, var(--fui-neutral-bg-1));
 }
 
 .status-cell.rest:hover:not(:disabled) {
+  background: var(--fui-neutral-bg-3);
+  color: var(--fui-text-disabled);
+}
+
+.day-cell.weekend .status-cell.rest:hover:not(:disabled) {
   background: var(--fui-neutral-bg-4);
 }
 

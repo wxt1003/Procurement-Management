@@ -2,8 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import DatePicker from 'primevue/datepicker'
-import FbComboboxInput from '../frappe/FbComboboxInput.vue'
-import { useColorLabel } from '../../composables/useColorLabel'
+import FbComboboxInput, { type FbComboboxOptionItem } from '../frappe/FbComboboxInput.vue'
 import type { PurchaseRecord } from '../../types'
 import type { PurchaseEntryForm } from '../../domain/purchasePresentation'
 import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
@@ -26,14 +25,12 @@ const props = defineProps<{
   priceError: boolean
   hasAutofill: boolean
   goodsLookupMiss: boolean
-  addressSuggestions: string[]
+  addressSuggestions: FbComboboxOptionItem[]
   subtotal: number | null
   formatSpec: (spec: string, specUnit?: string | null) => string
   /** 阶段 4a：只读换算展示。返回 null 表示这一行算不出来，直接不显示 */
   describeConversion: (row: ConvertibleRow) => ConversionDisplay | null
 }>()
-
-const { dfLabel } = useColorLabel()
 
 // 默认展开，展开与收起由用户手动点击控制；进入编辑态时自动展开
 const expanded = ref(true)
@@ -219,7 +216,6 @@ defineExpose<PurchaseEntryPanelExpose>({
         <div class="pe-field">
           <label class="pe-label" for="purchase-entry-code">
             <span>商品编号<span class="pe-req">*</span></span>
-            <span class="pe-hint-tag">回车匹配</span>
           </label>
           <div class="pe-code" :class="{ 'is-invalid': codeError }">
             <input
@@ -229,8 +225,8 @@ defineExpose<PurchaseEntryPanelExpose>({
               type="text"
               class="tnum"
               :aria-invalid="codeError"
-              placeholder="输入编号按 Enter 匹配"
               autocomplete="off"
+              placeholder="输入商品编号后按 Enter"
               @keydown.enter.prevent="emit('codeEnter')"
             />
             <button
@@ -240,7 +236,7 @@ defineExpose<PurchaseEntryPanelExpose>({
               aria-label="查找已有商品档案"
               @click="emit('lookupCode')"
             >
-              查找
+              <FluentIcon name="search" :size="14" />
             </button>
             <button
               type="button"
@@ -249,7 +245,7 @@ defineExpose<PurchaseEntryPanelExpose>({
               aria-label="快速新增商品档案"
               @click="emit('quickAddGoods')"
             >
-              新增
+              <FluentIcon name="add" :size="14" />
             </button>
           </div>
         </div>
@@ -257,14 +253,14 @@ defineExpose<PurchaseEntryPanelExpose>({
         <!-- 色号（批次号，选填）
              不进 Enter 跳转链（code → 数量 → 单价 → 地址 → 备注），Tab 可达。 -->
         <div class="pe-field">
-          <label class="pe-label" for="purchase-entry-color">色号 (批次)</label>
+          <label class="pe-label" for="purchase-entry-color">色号</label>
           <input
             id="purchase-entry-color"
             v-model="form.colorCode"
             type="text"
             class="pe-ctl"
-            :placeholder="`默认 ${dfLabel}`"
             title="同一编号色号不同会有色差，用来分辨批次"
+            placeholder="默认dft"
             autocomplete="off"
           />
         </div>
@@ -280,8 +276,8 @@ defineExpose<PurchaseEntryPanelExpose>({
             v-model.number="form.qty"
             type="number"
             step="1"
-            class="pe-ctl is-num tnum"
             placeholder="0"
+            class="pe-ctl is-num tnum"
             @keydown.enter.prevent="focusNextEntryInput('qty')"
           />
         </div>
@@ -296,8 +292,8 @@ defineExpose<PurchaseEntryPanelExpose>({
             v-model.number="form.price"
             type="number"
             step="0.01"
-            class="pe-ctl is-num tnum"
             placeholder="0.00"
+            class="pe-ctl is-num tnum"
             :class="{ 'is-invalid': priceError }"
             :aria-invalid="priceError"
             @keydown.enter.prevent="focusNextEntryInput('price')"
@@ -318,7 +314,7 @@ defineExpose<PurchaseEntryPanelExpose>({
             class="pe-address"
             aria-label="收货地址"
             :options="addressSuggestions"
-            placeholder="输入或选择送货地址"
+            placeholder="输入或选择收货地址"
             @change="emit('searchAddresses', { query: $event })"
             @enter="focusNextEntryInput('address')"
           />
@@ -332,7 +328,7 @@ defineExpose<PurchaseEntryPanelExpose>({
             v-model="form.remark"
             type="text"
             class="pe-ctl"
-            placeholder="车号、补砖说明等"
+            placeholder="选填"
             autocomplete="off"
             @keydown.enter.prevent="focusNextEntryInput('remark')"
           />
@@ -373,7 +369,7 @@ defineExpose<PurchaseEntryPanelExpose>({
             <span>未在商品资料库找到「<strong class="tnum">{{ form.code.trim() }}</strong>」，可点「查找」选择或点「新增」建档</span>
           </span>
 
-          <span v-else class="pe-meta-hint">
+          <span v-else class="pe-meta-chip pe-meta-hint">
             输入商品编号后按 Enter，自动带出供货商、规格型号、单位与默认进价
           </span>
         </div>
@@ -786,15 +782,16 @@ defineExpose<PurchaseEntryPanelExpose>({
 }
 
 .pe-code-btn {
-  padding: 0 8px;
+  width: 30px;
+  padding: 0;
   border: 0;
   border-left: 1px solid var(--fui-stroke-2);
   background-color: var(--fui-neutral-bg-1);
   color: var(--fui-text-2);
-  font: inherit;
-  font-size: var(--fui-fs-xs);
-  font-weight: 500;
-  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
 }
@@ -917,8 +914,11 @@ defineExpose<PurchaseEntryPanelExpose>({
 }
 
 .pe-meta-hint {
-  font-size: var(--fui-fs-sm);
-  color: var(--fui-text-3);
+  min-height: 24px;
+  height: auto;
+  padding: 4px 8px;
+  line-height: 16px;
+  white-space: normal;
 }
 
 .pe-actions {

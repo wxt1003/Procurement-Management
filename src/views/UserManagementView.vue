@@ -15,6 +15,7 @@ import UserFormModal from '../components/user/UserFormModal.vue'
 import ResetPasswordModal from '../components/user/ResetPasswordModal.vue'
 import UserPermissionsModal from '../components/user/UserPermissionsModal.vue'
 import WarehouseManageModal from '../components/user/WarehouseManageModal.vue'
+import PushPlusConfigDialog from '../components/user/PushPlusConfigDialog.vue'
 import PageStatBar from '../components/common/PageStatBar.vue'
 import StatBarItem from '../components/common/StatBarItem.vue'
 import { getPermissionDefinitions, getUserPermissions } from '../services/stockService'
@@ -79,6 +80,13 @@ const isSoleAdminUser = computed(() => {
 
 const showResetPasswordModal = ref(false)
 const targetUser = ref<User | null>(null)
+const showPushConfigModal = ref(false)
+const pushConfigTarget = ref<User | null>(null)
+
+function openPushConfigModal(user: User) {
+  pushConfigTarget.value = user
+  showPushConfigModal.value = true
+}
 
 async function fetchUsers() {
   loading.value = true
@@ -304,6 +312,17 @@ onMounted(() => fetchUsers())
                   <Button
                     text
                     size="small"
+                    class="fui-action-btn push"
+                    :class="{ 'is-configured': user.pushplusConfigured }"
+                    :title="user.pushplusConfigured ? '微信备忘推送已启用 · 点击管理' : '配置该操作员的 PushPlus 微信推送'"
+                    @click="openPushConfigModal(user)"
+                  >
+                    <FluentIcon name="alert" :filled="Boolean(user.pushplusConfigured)" :size="13" />
+                    <span>推送</span>
+                  </Button>
+                  <Button
+                    text
+                    size="small"
                     class="fui-action-btn reset"
                     title="重置密码"
                     @click="openResetPasswordModal(user)"
@@ -355,6 +374,13 @@ onMounted(() => fetchUsers())
   />
 
   <WarehouseManageModal :visible="showWarehouseModal" @close="showWarehouseModal = false" />
+
+  <PushPlusConfigDialog
+    :visible="showPushConfigModal"
+    :target-user="pushConfigTarget"
+    @saved="fetchUsers"
+    @close="showPushConfigModal = false"
+  />
 </template>
 
 <style scoped>
@@ -482,7 +508,7 @@ onMounted(() => fetchUsers())
 .col-perms { min-width: 180px; }
 .col-status { width: 100px; }
 .col-time { width: 160px; }
-.col-actions { width: 290px; }
+.col-actions { width: 356px; white-space: nowrap; }
 
 /* ── 进销存权限列 ── */
 .perm-pills { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -642,7 +668,9 @@ onMounted(() => fetchUsers())
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: nowrap;
   gap: 2px;
+  white-space: nowrap;
 }
 
 .fui-action-btn {
@@ -654,6 +682,8 @@ onMounted(() => fetchUsers())
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--fui-text-2);
   background: transparent;
   box-shadow: none;
@@ -668,6 +698,10 @@ onMounted(() => fetchUsers())
 .fui-action-btn.edit:hover {
   background: var(--fui-info-bg) !important;
   color: var(--fui-brand) !important;
+}
+
+.fui-action-btn.push.is-configured {
+  color: var(--fui-success-fg);
 }
 
 .fui-action-btn.reset:hover {

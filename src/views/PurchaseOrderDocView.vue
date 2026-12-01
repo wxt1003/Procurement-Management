@@ -27,6 +27,7 @@ import PurchasePickupDialog from '../components/purchase/PurchasePickupDialog.vu
 import PurchasePickupRecords from '../components/purchase/PurchasePickupRecords.vue'
 import PurchaseOrderPayPopover from '../components/purchase/PurchaseOrderPayPopover.vue'
 import PurchasePaymentStatus from '../components/purchase/PurchasePaymentStatus.vue'
+import { formatPurchaseDiffReason } from '../domain/accountExpense'
 import GoodsFormModal from '../components/goods/GoodsFormModal.vue'
 import {
   draftFromItem, draftTotals, feeDraftFromPurchase, itemErrors, mergeDuplicateRows, toItemDraft, toPurchaseFeeDrafts,
@@ -229,10 +230,12 @@ const pickState = computed(() => {
 })
 const payState = computed(() => {
   if (!opened.value || !order.value || order.value.payableAmount <= 0) return null
+  if (order.value.payStatus === 1) return { label: '已结清', tone: 'is-paid' }
   if (order.value.payAmount <= 0) return { label: '未付款', tone: 'is-unpaid' }
   if (order.value.unpaidAmount <= 0) return { label: '已结清', tone: 'is-paid' }
   return { label: '部分付款', tone: 'is-unpaid' }
 })
+const payDiffReasonText = computed(() => formatPurchaseDiffReason(order.value?.payDiffReason, order.value?.payDiffNote))
 const yuan = (value: number) => `${value < 0 ? '−' : ''}¥${formatMoney(Math.abs(value))}`
 const title = computed(() => order.value?.orderNo || (isNew.value ? '新建采购单' : '采购单'))
 
@@ -627,11 +630,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <div class="po-num"><span>应付</span><b class="tnum">{{ yuan(order.payableAmount) }}</b></div>
               <div class="po-num"><span>已付</span><b class="tnum">{{ yuan(order.payAmount) }}</b></div>
               <div class="po-num"><span>未结清</span><b class="tnum" :class="{ 'is-warn-text': order.unpaidAmount > 0 }">{{ yuan(order.unpaidAmount) }}</b></div>
+              <div v-if="payDiffReasonText" class="po-num"><span>差异原因</span><b>{{ payDiffReasonText }}</b></div>
             </div>
             <!-- 还欠钱：主按钮登记付款；结清了：描边按钮，进去更正已付 -->
             <template v-if="canPayPurchase">
             <Button
-              v-if="order.unpaidAmount > 0 || order.payAmount <= 0" size="small"
+              v-if="order.payStatus !== 1 && (order.unpaidAmount > 0 || order.payAmount <= 0)" size="small"
               :disabled="warehouseMismatch" @click="openPayment"
             >
               <FluentIcon name="wallet" :size="13" />
@@ -685,7 +689,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <span v-if="status === 'DRAFT'" class="po-dot">草稿</span>
               <span v-if="voided" class="sd-pay-chip po-void-chip">已作废</span>
               <span v-if="pickState" class="po-dot" :class="pickState.tone">{{ pickState.label }}</span>
-              <PurchasePaymentStatus v-if="payState && order" :payable="order.payableAmount" :paid="order.payAmount" :recorded="order.payAmount > 0">
+              <PurchasePaymentStatus v-if="payState && order" :payable="order.payableAmount" :paid="order.payAmount" :recorded="order.payAmount > 0" :reason="payDiffReasonText">
                 <span class="sd-pay-chip" :class="payState.tone">{{ payState.label }}</span>
               </PurchasePaymentStatus>
             </div>

@@ -1,0 +1,8 @@
+Web 管理后台：https://evoxt.tilemaster.buzz/updater/admin
+  • 更新 API 基地址：https://evoxt.tilemaster.buzz/updater
+  • 管理后台登录令牌 (ADMIN_TOKEN)：9sbeeC9Rbci8XCrUYSsK3RzfMSV2bZadU-dN2PA8GMU
+  • 客户端访问密钥 (UPDATE_CLIENT_KEY)：tHhw-Qb1t3FfHlkhPkKEY5dqFqLZBQSb7GWxmdP8SRM（后续写进 Electron 客户端）
+  • Ed25519 验签公钥 (ED25519_PUBLIC_KEY)：P76ZDu2MkRhMMPzFHs4Ag5oAWXVpHvv6g36HlZe/9vQ=（已写入 VPS .
+  env，后续同步写进 Electron 客户端）
+  • 离线签名私钥（仅存你本机，未上传 VPS 且已被 .gitignore
+  忽略）：updater-server/keys/ed25519_private.pem（请妥善备份此文件）

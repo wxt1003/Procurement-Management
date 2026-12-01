@@ -55,4 +55,10 @@ const orderBaseline = { ...entry('order-source', -30), expenseSubtype: 'PURCHASE
 assert.equal(reconciliationChange({ checked: false, deleted: false, entry: {
   ...orderBaseline, purchaseItems: [{ purchaseRecordId: 0, purchaseOrderId: 2, amount: -30 }],
 } }, [orderBaseline]), 'modified', '金额相同但换了采购单也必须同步')
+assert.equal(reconciliationChange({ checked: false, deleted: false, entry: {
+  ...orderBaseline, purchaseItems: [{ purchaseRecordId: 0, purchaseOrderId: 1, amount: -30, diffReason: 'DISCOUNT' }],
+} }, [orderBaseline]), 'modified', '金额相同但修改了差异原因也必须同步')
+assert.equal(reconciliationChange({ checked: false, deleted: false, entry: {
+  ...orderBaseline, purchaseItems: [{ purchaseRecordId: 0, purchaseOrderId: 1, amount: -30, diffReason: 'OTHER', diffNote: '抹零' }],
+} }, [{ ...orderBaseline, purchaseItems: [{ purchaseRecordId: 0, purchaseOrderId: 1, amount: -30, diffReason: 'OTHER', diffNote: '优惠' }] }]), 'modified', '仅修改其他说明也必须识别为已修改')
 console.log('对账助手金额、差额、草稿恢复及并发合并测试通过')

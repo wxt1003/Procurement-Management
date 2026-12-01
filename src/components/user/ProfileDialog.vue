@@ -15,6 +15,7 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Password from 'primevue/password'
 import AvatarPicker from './AvatarPicker.vue'
+import PushPlusConfigDialog from './PushPlusConfigDialog.vue'
 import { getAuthUser } from '../../services/authSession'
 import { changeMyPassword, logout, updateMyProfile } from '../../services/authService'
 import { useAppToast } from '../../composables/useAppToast'
@@ -28,6 +29,11 @@ const user = ref(getAuthUser())
 const form = reactive({ displayName: '', avatar: '', oldPassword: '', newPassword: '', confirmPassword: '' })
 const errors = reactive({ displayName: '', oldPassword: '', newPassword: '', confirmPassword: '' })
 const saving = ref(false)
+const showPushConfig = ref(false)
+
+function onPushConfigSaved() {
+  user.value = getAuthUser()
+}
 
 watch(() => props.visible, (open) => {
   if (!open) return
@@ -119,6 +125,23 @@ async function save() {
       </section>
 
       <section class="pf-section">
+        <div class="pf-push-row">
+          <div class="pf-push-meta">
+            <h3 class="pf-title">
+              <span>微信备忘推送</span>
+              <span class="pf-push-pill" :class="user?.pushplusConfigured ? 'is-on' : 'is-off'">
+                {{ user?.pushplusConfigured ? '已开启' : '未配置' }}
+              </span>
+            </h3>
+            <span class="pf-hint">通过 PushPlus 接收同事推送的备忘与到期提醒</span>
+          </div>
+          <Button size="small" severity="secondary" outlined @click="showPushConfig = true">
+            {{ user?.pushplusConfigured ? '管理配置' : '配置推送' }}
+          </Button>
+        </div>
+      </section>
+
+      <section class="pf-section">
         <h3 class="pf-title">修改密码 <span class="pf-hint">不改密码就留空</span></h3>
         <div class="pf-field">
           <label class="pf-label" for="pf-old">原密码</label>
@@ -154,6 +177,12 @@ async function save() {
       <Button size="small" :loading="saving" @click="save">保存</Button>
     </template>
   </Dialog>
+
+  <PushPlusConfigDialog
+    :visible="showPushConfig"
+    @close="showPushConfig = false"
+    @saved="onPushConfigSaved"
+  />
 </template>
 
 <style scoped>
@@ -173,4 +202,14 @@ async function save() {
 }
 .pf-hint { font-size: var(--fui-fs-xs); font-weight: 400; color: var(--fui-text-3); }
 .pf-err { font-size: var(--fui-fs-xs); color: var(--fui-danger-fg); }
+.pf-push-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.pf-push-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pf-push-pill {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px;
+  border-radius: var(--fui-radius-full); font-size: var(--fui-fs-xs); font-weight: 500;
+}
+.pf-push-pill.is-on { background-color: var(--fui-success-bg); color: var(--fui-success-fg); }
+.pf-push-pill.is-off { background-color: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
 </style>

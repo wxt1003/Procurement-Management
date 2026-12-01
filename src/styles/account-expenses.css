@@ -1557,6 +1557,156 @@
   color: var(--fui-danger-fg);
 }
 
+.account-expense-dialog .expense-difference.is-partial {
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+}
+
+.account-expense-dialog .expense-difference.is-partial .fui-icon {
+  color: var(--fui-brand);
+}
+
+.account-expense-dialog .expense-due-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.account-expense-dialog .expense-due-sub {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
+  font-weight: 400;
+}
+
+.account-expense-dialog .expense-diff-group {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-2);
+  border: 1px solid var(--fui-stroke-2);
+}
+
+.account-expense-dialog .expense-diff-group.is-invalid {
+  border-color: var(--fui-danger-stroke);
+  background: var(--fui-danger-bg);
+}
+
+.account-expense-dialog .expense-diff-legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: var(--fui-fs-xs);
+  font-weight: 600;
+  color: var(--fui-text-2);
+}
+
+.account-expense-dialog .expense-diff-req {
+  color: var(--fui-danger-fg);
+}
+
+.account-expense-dialog .expense-diff-opt {
+  font-weight: 400;
+  color: var(--fui-text-3);
+}
+
+.account-expense-dialog .expense-diff-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.account-expense-dialog .expense-diff-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--fui-stroke-1);
+  border-radius: var(--fui-radius-md);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-2);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.account-expense-dialog .expense-diff-chip:hover {
+  border-color: var(--fui-text-3);
+  color: var(--fui-text-1);
+}
+
+.account-expense-dialog .expense-diff-chip:has(input:focus-visible) {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: 2px;
+}
+
+.account-expense-dialog .expense-diff-chip.is-partial {
+  border-style: dashed;
+  border-color: var(--fui-brand-border);
+  color: var(--fui-brand);
+}
+
+.account-expense-dialog .expense-diff-chip.is-selected {
+  border-style: solid;
+  border-color: var(--fui-brand);
+  background: var(--fui-brand-subtle);
+  color: var(--fui-brand);
+  font-weight: 600;
+}
+
+.account-expense-dialog .expense-diff-chip.is-partial.is-selected {
+  background: var(--fui-brand);
+  border-color: var(--fui-brand);
+  color: var(--fui-on-brand);
+}
+
+.account-expense-dialog .expense-diff-note-field {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.account-expense-dialog .expense-diff-note-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  color: var(--fui-text-2);
+}
+
+.account-expense-dialog .expense-diff-note-input.p-inputtext {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: var(--fui-fs-sm);
+  border-radius: var(--fui-radius-md);
+  border: 1px solid var(--fui-stroke-1);
+  background: var(--fui-neutral-bg-1);
+  color: var(--fui-text-1);
+}
+
+.account-expense-dialog .expense-diff-note-input.p-inputtext.is-invalid {
+  border-color: var(--fui-danger-fg);
+  background: var(--fui-danger-bg);
+}
+
+.account-expense-dialog .expense-diff-error {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0;
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-danger-fg);
+}
+
 /* ── Payment Methods Dock ── */
 .account-expense-dialog .expense-methods-dock {
   flex: none;

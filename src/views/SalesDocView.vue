@@ -950,8 +950,8 @@ async function doReverse(payload: { reason: string; remark: string }) {
       '已红冲',
       `${preview.order.orderNo} → ${result.reversal.orderNo}，库存已${preview.order.docType === 'RETURN' ? '扣回' : '回补'}`
       + (result.paymentDates?.length ? `，每日流水里的${preview.order.docType === 'RETURN' ? '退款' : '收款'}已删除` : '')
-      + (preview.linkedDebts.length ? `。关联的 ${preview.linkedDebts.length} 笔欠款需要你到「地址账本」手工处理` : ''),
-      preview.linkedDebts.length ? 8000 : 4000,
+      + (result.deletedDebtCount ? `，已撤销地址账本中的 ${result.deletedDebtCount} 笔欠款流水` : ''),
+      4000,
     )
     order.value = await getSalesOrder(preview.order.id)
     if (source) await copyAsDraft(source)
@@ -1376,7 +1376,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             红冲，库存已全部{{ order.docType === 'RETURN' ? '扣回' : '回补' }}，原单从此只读。
             <template v-if="order.debtState === 'hanging'">
               <br><strong>关联的欠款流水（合计 {{ yuan(order.debtCents) }}）还在地址账本上。</strong>
-              红冲不会自动撤销欠款，请到「地址账本」手工处理。
+              请到「地址账本」核对这笔历史欠款。
             </template>
           </div>
         </div>
@@ -1762,6 +1762,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       :party-name="reversalPreview.order.customerName"
       :stock-lines="reversalPreview.stockLines"
       :linked-debts="reversalPreview.linkedDebts"
+      :has-payment-entries="reversalPreview.hasPaymentEntries"
       :negative-line-count="reversalPreview.negativeLineCount"
       :busy="reversalBusy"
       @confirm="doReverse"

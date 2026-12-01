@@ -6,6 +6,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import Button from 'primevue/button'
 import PurchasePaymentStatus from './PurchasePaymentStatus.vue'
+import { formatPurchaseDiffReason } from '../../domain/accountExpense'
 import {
   formatPurchaseInboundStatus,
   formatPurchasePayStatus,
@@ -46,6 +47,7 @@ let codeToastTimer: ReturnType<typeof setTimeout> | undefined
 let allToastTimer: ReturnType<typeof setTimeout> | undefined
 
 const isReturn = computed(() => (props.record?.qty ?? 0) < 0)
+const payDiffReasonText = computed(() => formatPurchaseDiffReason(props.record?.payDiffReason, props.record?.payDiffNote))
 const isEditable = computed(() => (props.record ? isPurchaseRecordEditable(props.record) : false))
 const lockReason = computed(() => (props.record ? purchaseRecordLockReason(props.record) : ''))
 const canLoadIntoEntry = computed(() => !props.readonly && isEditable.value && props.record !== null)
@@ -134,7 +136,7 @@ async function copyAllDetails() {
     `单价：¥${Number(r.price).toFixed(2)}`,
     `小计：${formatSignedCurrency(r.subtotal)}`,
     `入库状态：${formatPurchaseInboundStatus(r)}`,
-    `结算状态：${formatPurchasePayStatus(r.payStatus, r.qty)} (金额: ${r.payAmount != null ? formatSignedCurrency(r.payAmount) : '—'}, 方式: ${r.payMethod || '—'}, 日期: ${r.payDate || '—'})`,
+    `结算状态：${formatPurchasePayStatus(r.payStatus, r.qty)} (金额: ${r.payAmount != null ? formatSignedCurrency(r.payAmount) : '—'}, 方式: ${r.payMethod || '—'}, 日期: ${r.payDate || '—'}${payDiffReasonText.value ? `, 差异原因: ${payDiffReasonText.value}` : ''})`,
     `收货地址：${r.address || '—'}`,
     `备注说明：${r.remark || '—'}`,
   ].join('\n')
@@ -224,6 +226,7 @@ onBeforeUnmount(() => {
             :paid="record.payAmount"
             :recorded="record.payStatus === 1"
             :refund="record.qty < 0"
+            :reason="payDiffReasonText"
           >
             <span class="pl-ind" :class="record.payStatus === 1 ? 'pl-ind--green' : 'pl-ind--orange'">
               {{ formatPurchasePayStatus(record.payStatus, record.qty) }}
@@ -288,6 +291,11 @@ onBeforeUnmount(() => {
           <dd class="pd-v tnum">
             {{ record.payAmount != null ? formatSignedCurrency(record.payAmount) : formatSignedCurrency(record.subtotal) }}
           </dd>
+        </template>
+
+        <template v-if="payDiffReasonText">
+          <dt class="pd-k">差异原因</dt>
+          <dd class="pd-v">{{ payDiffReasonText }}</dd>
         </template>
 
         <dt class="pd-k">{{ isReturn ? '退款方式' : '付款方式' }}</dt>

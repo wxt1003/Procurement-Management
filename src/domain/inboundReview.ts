@@ -5,7 +5,7 @@
  * 界面只负责显示。后端（stockInbound.ts approveInbound）会把同样的规则再校一遍，
  * 这里的校验只是让人在点之前就知道缺什么，不是安全边界。
  */
-import type { PendingInboundLine, StockBatch, StockInboundItem, StockInboundLineDto } from '../types'
+import type { PendingInboundLine, StockBatch, StockInboundItem, StockInboundLineDto, StockInboundOrder } from '../types'
 
 export const DIFF_REASONS = ['破损', '少发', '规格不符', '色号不符', '其他'] as const
 
@@ -438,6 +438,48 @@ export function inboundLocationText(item: Pick<StockInboundItem, 'location' | 'l
   return item.location
 }
 
+export interface InboundItemSummaryView {
+  /** 前两个不重复商品编号，如「1261、2507」；无明细时为空串 */
+  codes: string
+  /** 尾部计数，如「等共6项商品」或「共2项商品」；无明细时为空串 */
+  countText: string
+  /** 是否有未展示的商品编号（已加「等」字，无需额外间距） */
+  truncated: boolean
+  /** 悬停完整明细（每行一个商品） */
+  title: string
+}
+
+const INBOUND_SUMMARY_LIMIT = 2
+
+/** 入库单历史「入库摘要」：展示前 2 个不重复编号 + 「等共 N 项商品」；悬停看全部明细 */
+export function inboundItemSummaryView(
+  order: Pick<StockInboundOrder, 'itemCount' | 'itemSummaries'>,
+): InboundItemSummaryView {
+  const items = order.itemSummaries ?? []
+  const totalCount = order.itemCount || items.length
+  if (totalCount <= 0) return { codes: '', countText: '', truncated: false, title: '' }
+
+  const uniqueCodes: string[] = []
+  const seen = new Set<string>()
+  for (const item of items) {
+    const code = item.code.trim()
+    if (code && !seen.has(code)) {
+      seen.add(code)
+      uniqueCodes.push(code)
+    }
+  }
+  const truncated = uniqueCodes.length > INBOUND_SUMMARY_LIMIT
+  const codes = uniqueCodes.slice(0, INBOUND_SUMMARY_LIMIT).join('、')
+  const countText = `${truncated ? '等' : ''}共${totalCount}项商品`
+  const title = items
+    .map((item) => {
+      const color = item.colorCode && item.colorCode !== DEFAULT_BATCH ? `（${item.colorCode}）` : ''
+      return `${item.code}${color}${color ? '' : ' '}× ${item.qty}${item.unit}`
+    })
+    .join('\n')
+  return { codes, countText, truncated, title }
+}
+
 /* ── 日期 ─────────────────────────────────────────────────── */
 
 const WEEKDAYS = '日一二三四五六'
@@ -454,22 +496,24 @@ export function describeQueueDay(date: string, today: string) {
 
 /**
  * 待审核入库卡片明细的 CSS grid 列定义。
- * `hasAddress` 为真时在「实收数量 / 实退数量」后面插入「地址」列；纯采购单或无地址卡片不占位。
+ * · 「地址」列始终展示并吸收宽屏剩余空间，保证所有卡片（无论有无调货地址）列位严格一致，
+ *   「入库成本单价」等核心列位置始终固定不动；
+ * · 「商品编号」设上限 220px，避免与「色号 → 入库批次」之间出现大段空白；
+ * · 「色号 → 入库批次 / 库位 / 实收数量 / 入库成本单价」保持紧凑定宽，一屏扫完；
+ * · 末列编辑按钮宽 `minmax(32px, 142px)` 且右对齐，宽屏时把「收货差异」往左收拢 110px，避免太靠右。
  */
-export function inboundGridColumns(canViewCost: boolean, canApprove: boolean, hasAddress = false): string {
-  const addrCol = hasAddress ? 'minmax(136px, .9fr) ' : ''
-  const diffCol = canViewCost ? 'minmax(118px, .8fr)' : '118px'
-  const costCols = canViewCost ? ' 128px 104px' : ''
-  const base = `34px minmax(130px, 1fr) 168px 112px 80px 112px ${addrCol}${diffCol}${costCols}`
-  return canApprove ? `${base} 32px` : base
+export function inboundGridColumns(canViewCost: boolean, canApprove: boolean): string {
+  const costCol = canViewCost ? '128px ' : ''
+  const diffCol = canViewCost ? '140px' : '112px'
+  const base = `34px minmax(150px, 220px) 144px 115px 80px 90px ${costCol}minmax(160px, 1fr) ${diffCol}`
+  return canApprove ? `${base} minmax(32px, 142px)` : base
 }
 
 /** 对应 inboundGridColumns 的最小总宽（列最小宽 + 10px 列间距 + 左右 16px 内边距），窄屏横向滚动防裁切 */
-export function inboundGridMinWidth(canViewCost: boolean, canApprove: boolean, hasAddress = false): number {
-  const widths = [34, 130, 168, 112, 80, 112]
-  if (hasAddress) widths.push(136)
-  widths.push(118)
-  if (canViewCost) widths.push(128, 104)
+export function inboundGridMinWidth(canViewCost: boolean, canApprove: boolean): number {
+  const widths = [34, 150, 144, 115, 80, 90]
+  if (canViewCost) widths.push(128)
+  widths.push(160, canViewCost ? 140 : 112)
   if (canApprove) widths.push(32)
   const tracks = widths.reduce((sum, w) => sum + w, 0)
   const gaps = (widths.length - 1) * 10

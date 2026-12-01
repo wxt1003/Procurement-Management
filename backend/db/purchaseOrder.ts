@@ -42,6 +42,7 @@ import {
 } from './log'
 import { assertPurchaseFeeNames } from './purchaseFee'
 import { guardLinkedOrderPayment } from './money/purchaseOrderPayments'
+import { isClosingPurchaseDiffReason, isPurchasePaymentDiffReason } from '../../src/domain/accountExpense'
 import { storedColorCode } from './stockAlertRules'
 import { resolveWarehouseId } from './stock'
 import {
@@ -170,7 +171,13 @@ export function getPurchaseOrderStats(db: AppDatabase, filters: PurchaseOrderFil
       COALESCE(SUM(agg.total_amount), 0) AS totalAmount,
       COALESCE(SUM(agg.item_fee_amount), 0)   AS itemFeeAmount,
       COALESCE(SUM(ofee.order_fee_amount), 0) AS orderFeeAmount,
-      COALESCE(SUM(o.pay_amount), 0)     AS paidAmount
+      COALESCE(SUM(o.pay_amount), 0)     AS paidAmount,
+      COALESCE(SUM(CASE
+        WHEN o.pay_status = 1 THEN 0
+        WHEN ROUND(COALESCE(agg.total_amount, 0) + COALESCE(agg.item_fee_amount, 0) + COALESCE(ofee.order_fee_amount, 0) - COALESCE(o.pay_amount, 0), 2) > 0
+          THEN ROUND(COALESCE(agg.total_amount, 0) + COALESCE(agg.item_fee_amount, 0) + COALESCE(ofee.order_fee_amount, 0) - COALESCE(o.pay_amount, 0), 2)
+        ELSE 0
+      END), 0) AS unpaidAmount
 ${PURCHASE_ORDER_JOIN_SQL}
     ${where}`).get(...params) as Record<string, number | null>
 
@@ -202,7 +209,7 @@ ${PURCHASE_ORDER_JOIN_SQL}
     feeAmount,
     payableAmount,
     paidAmount,
-    unpaidAmount: roundMoney(Math.max(0, payableAmount - paidAmount)),
+    unpaidAmount: roundMoney(Number(row.unpaidAmount || 0)),
   }
 }
 
@@ -659,7 +666,7 @@ export function voidPurchaseOrder(db: AppDatabase, id: number) {
     db.prepare('DELETE FROM purchase_records WHERE order_id = ?').run(orderId)
     const now = nowLocal()
     db.prepare(`
-      UPDATE purchase_orders SET status = 'VOID', void_snapshot = ?, voided_at = ?, pay_status = 0, updated_at = ?
+      UPDATE purchase_orders SET status = 'VOID', void_snapshot = ?, voided_at = ?, pay_status = 0, pay_diff_reason = '', pay_diff_note = '', updated_at = ?
       WHERE id = ?`).run(snapshot, now, now, orderId)
     writeLog(
       db,
@@ -879,17 +886,17 @@ export function getPurchaseOrderItemsForExport(db: AppDatabase, filters: Purchas
   }
 }
 
-/** 已付累计 >= 应付即视为结清。应付 = 货款 + 行级费用 + 整单费用，都不单独存在单头上。 */
+/** 已付累计 >= 应付或已按差额原因结清即视为结清。应付 = 货款 + 行级费用 + 整单费用，都不单独存在单头上。 */
 export function syncPurchaseOrderPayStatus(db: AppDatabase, orderId: number) {
   const row = db.prepare(`
-    SELECT o.pay_amount,
+    SELECT o.pay_amount, o.pay_diff_reason,
       COALESCE((SELECT SUM(subtotal + fee_amount) FROM purchase_records WHERE order_id = o.id), 0)
         + COALESCE((SELECT SUM(amount) FROM purchase_order_fees WHERE order_id = o.id), 0) AS payable_amount
-    FROM purchase_orders o WHERE o.id = ?`).get(orderId) as { pay_amount: number; payable_amount: number } | undefined
+    FROM purchase_orders o WHERE o.id = ?`).get(orderId) as { pay_amount: number; pay_diff_reason?: string; payable_amount: number } | undefined
   if (!row) return
   const paid = roundMoney(Number(row.pay_amount ?? 0))
   const total = roundMoney(Number(row.payable_amount ?? 0))
-  const payStatus = total > 0 && paid >= total ? 1 : 0
+  const payStatus = (total > 0 && paid >= total) || isClosingPurchaseDiffReason(row.pay_diff_reason) ? 1 : 0
   db.prepare('UPDATE purchase_orders SET pay_status = ? WHERE id = ?').run(payStatus, orderId)
 }
 
@@ -987,7 +994,7 @@ export function undoPurchaseOrderPayment(db: AppDatabase, id: number) {
     const paidBefore = roundMoney(Number(order.pay_amount ?? 0))
     if (paidBefore <= 0) throw createValidationError('这张单还没有付款，不需要撤销')
 
-    db.prepare('UPDATE purchase_orders SET pay_amount = 0, pay_date = NULL, pay_method = NULL, updated_at = ? WHERE id = ?')
+    db.prepare("UPDATE purchase_orders SET pay_amount = 0, pay_date = NULL, pay_method = NULL, pay_diff_reason = '', pay_diff_note = '', updated_at = ? WHERE id = ?")
       .run(nowLocal(), orderId)
     syncPurchaseOrderPayStatus(db, orderId)
     writeLog(
@@ -1019,7 +1026,10 @@ export function rowToPurchaseOrder(row: Record<string, unknown>) {
     : isVoid ? voidItems.reduce((sum, item) => sum + item.feeAmount, 0) : Number(row.item_fee_amount ?? 0))
   const feeAmount = roundMoney(itemFeeAmount + Number(row.order_fee_amount ?? 0))
   const payableAmount = roundMoney(totalAmount + feeAmount)
+  const payStatus = Number(row.pay_status ?? 0)
   const payAmount = roundMoney(Number(row.pay_amount ?? 0))
+  const payDiffReason = isPurchasePaymentDiffReason(row.pay_diff_reason) ? row.pay_diff_reason : ''
+  const payDiffNote = payDiffReason === 'OTHER' ? String(row.pay_diff_note ?? '').trim() : ''
   return {
     id: Number(row.id),
     /** 草稿的 order_no 是占位的 DRAFT-<id>，对外一律空串：单号开单时才分配 */
@@ -1040,11 +1050,13 @@ export function rowToPurchaseOrder(row: Record<string, unknown>) {
     orderFeeAmount: roundMoney(Number(row.order_fee_amount ?? 0)),
     feeAmount,
     payableAmount,
-    payStatus: Number(row.pay_status ?? 0),
+    payStatus,
     payAmount,
-    unpaidAmount: roundMoney(Math.max(0, payableAmount - payAmount)),
+    unpaidAmount: payStatus === 1 ? 0 : roundMoney(Math.max(0, payableAmount - payAmount)),
     payDate: row.pay_date == null ? null : String(row.pay_date),
     payMethod: row.pay_method == null ? null : String(row.pay_method),
+    payDiffReason,
+    payDiffNote,
     remark: String(row.remark ?? ''),
     createdAt: String(row.created_at ?? ''),
     /** 确认开单的时间；草稿和这一列上线前开的单是空串 */

@@ -947,11 +947,11 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   gap: 6px;
   padding: 0 8px;
   height: 22px;
+  border: none;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
-  border: 1px solid transparent;
   user-select: none;
 }
 
@@ -966,25 +966,21 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .status-pill.draft {
   background: var(--fui-neutral-bg-5);
   color: var(--fui-text-2);
-  border-color: var(--fui-stroke-2);
 }
 
 .status-pill.sent {
   background: var(--fui-info-bg);
   color: var(--fui-info-fg);
-  border-color: var(--fui-info-stroke);
 }
 
 .status-pill.confirmed {
   background: var(--fui-success-bg);
   color: var(--fui-success-fg);
-  border-color: var(--fui-success-stroke);
 }
 
 .status-pill.void {
   background: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
-  border-color: var(--fui-danger-stroke);
 }
 
 /* ── Auto-save indicator (Fluent 2 Semantic Tint) ── */
@@ -994,6 +990,7 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
   gap: 6px;
   padding: 4px 10px;
   height: 26px;
+  border: none;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-sm);
   font-weight: 500;
@@ -1009,20 +1006,17 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .auto-save-status.idle {
   background: var(--fui-brand-subtle);
   color: var(--fui-brand-foreground);
-  border: 1px solid var(--fui-brand-border);
 }
 
 .auto-save-status.saved {
   background: var(--fui-success-bg);
   color: var(--fui-success-fg);
-  border: 1px solid var(--fui-success-stroke);
 }
 
 .auto-save-status.saving,
 .auto-save-status.pending {
   background: var(--fui-brand-subtle);
   color: var(--fui-brand-foreground);
-  border: 1px solid var(--fui-brand-border);
 }
 
 .auto-save-status.saving i {
@@ -1033,13 +1027,11 @@ onBeforeUnmount(() => { if (autoSaveTimer) clearTimeout(autoSaveTimer); if (blan
 .auto-save-status.waiting {
   background: var(--fui-warning-bg);
   color: var(--fui-warning-fg);
-  border: 1px solid var(--fui-warning-stroke);
 }
 
 .auto-save-status.error {
   background: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
-  border: 1px solid var(--fui-danger-stroke);
 }
 
 .header-actions {

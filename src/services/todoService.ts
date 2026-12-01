@@ -1,5 +1,5 @@
 import { apiDelete, apiGet, apiPost, apiPut } from './api'
-import type { TodoFilters, TodoReorderItem, TodoTask, TodoTaskDraft } from '../types'
+import type { TodoAssigneeOption, TodoFilters, TodoReorderItem, TodoTask, TodoTaskDraft } from '../types'
 
 export async function getTodoTasks(filters: TodoFilters = {}): Promise<TodoTask[]> {
   const params = new URLSearchParams()
@@ -13,12 +13,24 @@ export async function getTodoTasks(filters: TodoFilters = {}): Promise<TodoTask[
   return apiGet<TodoTask[]>(`/api/todos${query ? `?${query}` : ''}`)
 }
 
+export async function getTodoAssignees(): Promise<TodoAssigneeOption[]> {
+  return apiGet<TodoAssigneeOption[]>('/api/todos/assignees')
+}
+
 export async function createTodoTask(data: TodoTaskDraft): Promise<TodoTask> {
   return apiPost<TodoTask>('/api/todos', data)
 }
 
 export async function updateTodoTask(id: number, data: Partial<TodoTaskDraft>): Promise<TodoTask> {
   return apiPut<TodoTask>(`/api/todos/${id}`, data)
+}
+
+export async function markTodoTaskRead(id: number): Promise<TodoTask> {
+  return apiPut<TodoTask>(`/api/todos/${id}/read`, {})
+}
+
+export async function markAllTodoTasksRead(): Promise<{ updated: number }> {
+  return apiPut<{ updated: number }>('/api/todos/mark-read', {})
 }
 
 export async function deleteTodoTask(id: number): Promise<void> {

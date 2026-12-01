@@ -281,6 +281,14 @@ export function getPendingInboundStats(db: AppDatabase, warehouseId?: number): P
 /** IN=采购入库 · RETURN=采购退货（CGTHD，库存扣减）· REVERSAL=红冲入库单 */
 export type InboundDocType = 'IN' | 'RETURN' | 'REVERSAL'
 
+/** 入库单列表里用于「入库摘要」列与悬停明细的轻量商品摘要 */
+export interface StockInboundItemSummary {
+  code: string
+  colorCode: string
+  qty: number
+  unit: string
+}
+
 export interface StockInboundOrder {
   id: number
   orderNo: string
@@ -316,6 +324,8 @@ export interface StockInboundOrder {
   diffQty: number
   /** 入库成本合计（实收 × 入库单价）。不能看成本时为 null */
   totalCost: number | null
+  /** 列表和详情均带，按明细录入顺序，供入库摘要列与悬停明细展示 */
+  itemSummaries?: StockInboundItemSummary[]
   items?: StockInboundItem[]
 }
 
@@ -762,6 +772,9 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
            COALESCE(agg.total_qty, 0)  AS total_qty,
            COALESCE(agg.diff_qty, 0)   AS diff_qty,
            COALESCE(agg.total_cost, 0) AS total_cost,
+           (SELECT json_group_array(json_object('code', i.code, 'colorCode', i.color_code, 'qty', i.received_qty, 'unit', i.unit))
+              FROM (SELECT code, color_code, received_qty, unit FROM stock_inbound_items
+                    WHERE order_id = o.id ORDER BY id) i) AS item_summaries_json,
            ${PURCHASE_SOURCE_COLUMNS},
            sup.type AS supplier_type
     FROM stock_inbound_orders o
@@ -825,6 +838,12 @@ export function getInboundOrder(db: AppDatabase, id: number): StockInboundOrder 
 
   const order = rowToInboundOrder(row)
   order.items = items
+  order.itemSummaries = items.map(item => ({
+    code: item.code,
+    colorCode: item.colorCode,
+    qty: item.receivedQty,
+    unit: item.unit,
+  }))
   order.itemCount = items.length
   order.totalQty = roundQty(items.reduce((sum, item) => sum + item.receivedQty, 0))
   order.diffQty = roundQty(items.reduce((sum, item) => sum + item.diffQty, 0))
@@ -906,6 +925,22 @@ function rowToPendingLine(row: Record<string, unknown>, batches: StockBatch[]): 
   }
 }
 
+function parseInboundItemSummaries(value: unknown): StockInboundItemSummary[] {
+  if (typeof value !== 'string' || !value) return []
+  try {
+    const rows = JSON.parse(value) as Array<Record<string, unknown>>
+    if (!Array.isArray(rows)) return []
+    return rows.map(item => ({
+      code: String(item.code ?? ''),
+      colorCode: String(item.colorCode ?? 'DF'),
+      qty: roundQty(Number(item.qty ?? 0)),
+      unit: String(item.unit ?? ''),
+    }))
+  } catch {
+    return []
+  }
+}
+
 export function rowToInboundOrder(row: Record<string, unknown>): StockInboundOrder {
   return {
     id: Number(row.id),
@@ -935,6 +970,7 @@ export function rowToInboundOrder(row: Record<string, unknown>): StockInboundOrd
     totalQty: roundQty(Number(row.total_qty ?? 0)),
     diffQty: roundQty(Number(row.diff_qty ?? 0)),
     totalCost: roundMoney(Number(row.total_cost ?? 0)),
+    itemSummaries: parseInboundItemSummaries(row.item_summaries_json),
   }
 }
 

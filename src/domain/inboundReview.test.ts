@@ -10,6 +10,8 @@ import {
   describeQueueDay,
   effectiveLocation,
   inboundGridColumns,
+  inboundGridMinWidth,
+  inboundItemSummaryView,
   addSplit,
   checkSplit,
   endSplit,
@@ -247,18 +249,69 @@ assert.deepEqual(describeQueueDay('2026-09-22', '2026-09-23'), { label: '昨天 
 assert.deepEqual(describeQueueDay('2026-09-21', '2026-09-23'), { label: '9月21日 周一', age: 2 })
 
 assert.equal(
-  inboundGridColumns(true, true, false),
-  '34px minmax(130px, 1fr) 168px 112px 80px 112px minmax(118px, .8fr) 128px 104px 32px',
-  '无地址时不占地址列',
+  inboundGridColumns(true, true),
+  '34px minmax(150px, 220px) 144px 115px 80px 90px 128px minmax(160px, 1fr) 140px minmax(32px, 142px)',
+  '地址列始终展示并吸收余宽，入库成本单价及前列紧凑定宽且位置恒定，收货差异在宽屏下往左收拢 110px',
 )
 assert.equal(
-  inboundGridColumns(true, true, true),
-  '34px minmax(130px, 1fr) 168px 112px 80px 112px minmax(136px, .9fr) minmax(118px, .8fr) 128px 104px 32px',
-  '有调货地址时紧跟实收数量之后',
+  inboundGridColumns(false, false),
+  '34px minmax(150px, 220px) 144px 115px 80px 90px minmax(160px, 1fr) 112px',
 )
-assert.equal(
-  inboundGridColumns(false, false, true),
-  '34px minmax(130px, 1fr) 168px 112px 80px 112px minmax(136px, .9fr) 118px',
+assert.equal(inboundGridMinWidth(true, true), 1195)
+assert.equal(inboundGridMinWidth(false, false), 987)
+
+/* ── 入库单历史「入库摘要」：前 2 个不重复编号 + 「等共 N 项商品」 ── */
+assert.deepEqual(inboundItemSummaryView({ itemCount: 0, itemSummaries: [] }), {
+  codes: '', countText: '', truncated: false, title: '',
+})
+assert.deepEqual(
+  inboundItemSummaryView({
+    itemCount: 1,
+    itemSummaries: [{ code: '1261', colorCode: 'DF', qty: 30, unit: '片' }],
+  }),
+  { codes: '1261', countText: '共1项商品', truncated: false, title: '1261 × 30片' },
+)
+assert.deepEqual(
+  inboundItemSummaryView({
+    itemCount: 6,
+    itemSummaries: [
+      { code: '1261', colorCode: 'DF', qty: 10, unit: '片' },
+      { code: '2507', colorCode: 'A1', qty: 20, unit: '片' },
+      { code: '3308', colorCode: 'DF', qty: 5, unit: '片' },
+      { code: '4102', colorCode: 'DF', qty: 8, unit: '片' },
+      { code: '5190', colorCode: 'B2', qty: 4, unit: '箱' },
+      { code: '6011', colorCode: 'DF', qty: 2, unit: '箱' },
+    ],
+  }),
+  {
+    codes: '1261、2507',
+    countText: '等共6项商品',
+    truncated: true,
+    title: '1261 × 10片\n2507（A1）× 20片\n3308 × 5片\n4102 × 8片\n5190（B2）× 4箱\n6011 × 2箱',
+  },
+  '超过 2 个不重复编号时展示前 2 个 + 等共N项商品',
+)
+assert.deepEqual(
+  inboundItemSummaryView({
+    itemCount: 3,
+    itemSummaries: [
+      { code: '1261', colorCode: 'A1', qty: 10, unit: '片' },
+      { code: '1261', colorCode: 'A2', qty: 12, unit: '片' },
+      { code: '2507', colorCode: 'DF', qty: 5, unit: '片' },
+    ],
+  }),
+  {
+    codes: '1261、2507',
+    countText: '共3项商品',
+    truncated: false,
+    title: '1261（A1）× 10片\n1261（A2）× 12片\n2507 × 5片',
+  },
+  '同编号不同色号去重展示，不加「等」',
+)
+assert.deepEqual(
+  inboundItemSummaryView({ itemCount: 4 }),
+  { codes: '', countText: '共4项商品', truncated: false, title: '' },
+  '缺少明细摘要数据时退化展示总项数',
 )
 
-console.log('待入库审核（默认单价、批次匹配、行与整车校验、过账数据、库位、日期分段、列布局）测试通过')
+console.log('待入库审核（默认单价、批次匹配、行与整车校验、过账数据、库位、日期分段、列布局、入库摘要）测试通过')

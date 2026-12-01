@@ -37,7 +37,12 @@ export function reconciliationFingerprint(entry: AccountEntryDraft) {
   return JSON.stringify([
     entry.date, entry.entryType, entry.subject, entry.paymentMethod, moneyToCents(entry.amount),
     expenseSubtypeOf(entry), entry.purchaseRecordId ?? null,
-    (entry.purchaseItems ?? []).map(item => [purchasePaymentItemKey(item), moneyToCents(item.amount)]),
+    (entry.purchaseItems ?? []).map(item => [
+      purchasePaymentItemKey(item),
+      moneyToCents(item.amount),
+      item.diffReason ?? '',
+      item.diffReason === 'OTHER' ? String(item.diffNote ?? '').trim() : '',
+    ]),
     entry.trackingNumbers ?? [], entry.purchasePayment ?? null,
     entry.remark, entry.depositId || null, entry.debtLedgerId || null, entry.linkedDeposit || null,
   ])

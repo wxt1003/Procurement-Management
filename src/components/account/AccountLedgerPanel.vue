@@ -11,7 +11,7 @@ import EntryTypeSplitButton from './EntryTypeSplitButton.vue'
 import AccountMissingEntryBar from './AccountMissingEntryBar.vue'
 import AccountMissingEntryPanel from './AccountMissingEntryPanel.vue'
 import { entryTypeIcon, paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountPresentation'
-import { expenseSubtypeOf } from '../../domain/accountExpense'
+import { expenseSubtypeOf, formatPurchaseDiffReason } from '../../domain/accountExpense'
 import { SALES_PAYMENT_LOCKED_TIP, isSalesPaymentRow, isPurchasePaymentRow } from '../../composables/account/entryRules'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
 import type { TableRow, EntryRow } from '../../composables/useAccountWorkspace'
@@ -168,7 +168,11 @@ function purchaseItemCount(row: EntryRow) {
 function purchaseRowTitle(row: EntryRow) {
   if (!row.purchaseItems?.length) return row.subject
   return row.purchaseItems
-    .map(item => `${item.code || `#${item.purchaseRecordId}`}（${item.amount > 0 ? '+' : item.amount < 0 ? '−' : ''}${formatMoney(Math.abs(item.amount))}）`)
+    .map(item => {
+      const reason = formatPurchaseDiffReason(item.diffReason, item.diffNote)
+      const amountText = `${item.amount > 0 ? '+' : item.amount < 0 ? '−' : ''}${formatMoney(Math.abs(item.amount))}`
+      return `${item.code || `#${item.purchaseRecordId}`}（${reason ? `${amountText} · ${reason}` : amountText}）`
+    })
     .join('、')
 }
 

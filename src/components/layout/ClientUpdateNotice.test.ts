@@ -3,121 +3,187 @@ import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import { createRequire } from 'node:module'
-import { computed, ref } from 'vue'
-import type { ClientUpdateDownload } from '../../../electron/remoteConfigContract'
+import { computed, reactive, ref, watch } from 'vue'
+import type { VpsReleaseInfo } from '../../../electron/remoteConfigContract'
 
-// 运行真实 SFC 脚本，仅替换服务和生命周期，不需要启动浏览器或安装程序。
 const { transformSync } = createRequire(path.resolve('package.json'))('esbuild') as typeof import('esbuild')
 const source = fs.readFileSync('src/components/layout/ClientUpdateNotice.vue', 'utf8')
   .match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1]
-const code = transformSync(`${source}\nglobalThis.harness = {check, retry, phase, errorText};`, {
-  loader: 'ts', format: 'cjs',
-}).code
+const code = transformSync(
+  `${source}\nglobalThis.harness = { check, retry, install, postpone, dismissForLater, visible, countdown, shouldAutoCountdown };`,
+  { loader: 'ts', format: 'cjs' },
+).code
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (error: Error) => void
-  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no })
-  return { promise, resolve, reject }
+const sampleRelease: VpsReleaseInfo = {
+  version: '9.9.9',
+  channel: 'stable',
+  platform: 'win-x64',
+  fileName: 'AIO DataCenter-Windows-9.9.9-Setup.exe',
+  size: 1024 * 1024,
+  sha512: 'test-sha512',
+  signature: 'test-sig',
+  releaseNotes: '1. 测试更新说明',
+  forceUpdate: false,
+  minSupportedVersion: null,
+  publishedAt: '2026-12-01T00:00:00Z',
+  downloadPath: '/api/v1/releases/9.9.9/download',
 }
 
-const pkg: ClientUpdateDownload = { version: '9.9.9', sha512: 'test-hash', size: 100 }
-const info = { serverVersion: pkg.version, package: pkg }
+function createHarness(opts: { isRemote: boolean, routePath?: string, serverVersion?: string }) {
+  const state = reactive({
+    phase: 'idle',
+    role: opts.isRemote ? 'remote' : 'host',
+    currentVersion: '1.0.0',
+    hostVersion: opts.serverVersion ?? '',
+    hasUpdate: false,
+    forceUpdate: false,
+    installOnExit: false,
+    aheadOfHost: false,
+    yanked: false,
+    previousAttemptFailed: false,
+    release: null as VpsReleaseInfo | null,
+    downloaded: false,
+    received: 0,
+    total: 0,
+    speedBytesPerSec: 0,
+    resumed: false,
+    errorText: '',
+    checkedAt: '',
+  })
+  const serverStatus = reactive({
+    isRemote: opts.isRemote,
+    serverVersion: opts.serverVersion ?? '',
+  })
+  const route = reactive({
+    path: opts.routePath ?? '/analytics',
+    meta: { public: opts.routePath === '/login' },
+  })
 
-function createHarness() {
-  const requests: ReturnType<typeof deferred<typeof info>>[] = []
-  const downloads: ReturnType<typeof deferred<void>>[] = []
+  const checkCalls: unknown[] = []
+  let retryCalls = 0
+  let installCalls = 0
   const mounts: Array<() => void> = []
-  const watchers: Array<(version: string) => void> = []
-  const intervals = new Map<number, number>()
+  const intervals = new Map<number, { cb: () => void, ms: number }>()
   let timerId = 0
-  const storage = new Map<string, string>()
+
   const context: Record<string, any> = {
     module: { exports: {} },
-    localStorage: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-    },
     window: {
-      setInterval: (_callback: () => void, ms: number) => { intervals.set(++timerId, ms); return timerId },
+      setInterval: (cb: () => void, ms: number) => { intervals.set(++timerId, { cb, ms }); return timerId },
       clearInterval: (id: number) => intervals.delete(id),
+      setTimeout: (cb: () => void, ms: number) => { intervals.set(++timerId, { cb, ms }); return timerId },
+      clearTimeout: (id: number) => intervals.delete(id),
     },
     require: (name: string) => {
-      if (name === 'vue') return {
-        computed, ref,
-        onMounted: (callback: () => void) => mounts.push(callback),
-        onBeforeUnmount: () => {},
-        watch: (_getter: () => string, callback: (version: string) => void) => watchers.push(callback),
+      if (name === 'vue') {
+        return {
+          computed,
+          ref,
+          watch,
+          onMounted: (cb: () => void) => mounts.push(cb),
+          onBeforeUnmount: () => {},
+        }
       }
-      if (name.endsWith('package.json')) return { version: '1.0.0' }
-      if (name.endsWith('/serverStatus')) return { serverStatus: { isRemote: true } }
-      if (name.endsWith('/clientUpdateService')) return {
-        canAutoUpdate: () => true,
-        compareVersions: () => 1,
-        getClientUpdateInfo: () => { const request = deferred<typeof info>(); requests.push(request); return request.promise },
-        downloadClientUpdate: () => { const download = deferred<void>(); downloads.push(download); return download.promise },
-        onClientUpdateProgress: () => () => {},
+      if (name === 'vue-router') {
+        return { useRoute: () => route }
       }
-      if (name.endsWith('/errors')) return { errMsg: (error: Error) => error.message }
+      if (name.endsWith('/serverStatus')) return { serverStatus }
+      if (name.endsWith('/clientUpdateService')) {
+        return {
+          appUpdateState: state,
+          canAutoUpdate: () => true,
+          compareVersions: (a: string, b: string) => (a === b ? 0 : a > b ? 1 : -1),
+          formatBytes: (n: number) => `${n} B`,
+          formatSpeed: (n: number) => (n ? `${n} B/s` : ''),
+          runUpdateCheck: async (req: unknown) => { checkCalls.push(req); return null },
+          cancelAppUpdateDownload: async () => {},
+          retryUpdateFlow: async () => { retryCalls++ },
+          triggerInstallReadyUpdate: async () => { installCalls++ },
+        }
+      }
       throw new Error(`Unexpected import: ${name}`)
     },
   }
   vm.runInNewContext(code, context)
-  return { requests, downloads, mounts, watchers, intervals, api: context.harness as {
-    check: () => Promise<void>, retry: () => void,
-    phase: { value: string }, errorText: { value: string },
-  } }
+  return {
+    state,
+    serverStatus,
+    route,
+    checkCalls,
+    mounts,
+    intervals,
+    get retryCalls() { return retryCalls },
+    get installCalls() { return installCalls },
+    api: context.harness as {
+      check: () => Promise<void>
+      retry: () => Promise<void>
+      install: () => Promise<void>
+      postpone: () => void
+      dismissForLater: () => void
+      visible: { value: boolean }
+      countdown: { value: number }
+      shouldAutoCountdown: { value: boolean }
+    },
+  }
 }
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve))
 
 async function main() {
-  const first = createHarness()
-  first.mounts[0]()
-  first.watchers[0](pkg.version)
-  const checking = first.api.check()
-  assert.equal(first.requests.length, 1, '挂载、版本变化、轮询只能发起一次检查')
-  first.requests[0].resolve(info)
+  // 1. 远程客户端：落后主机时自动检查，就绪后自动启动 15 秒倒计时，可推迟
+  const remote = createHarness({ isRemote: true, routePath: '/login', serverVersion: '9.9.9' })
+  remote.mounts[0]()
+  assert.equal(remote.checkCalls.length, 1)
+  remote.state.hasUpdate = true
+  remote.state.forceUpdate = true
+  remote.state.release = sampleRelease
+  remote.state.phase = 'ready'
   await flush()
-  assert.equal(first.downloads.length, 1)
-  assert.equal(first.api.check(), checking, '下载未完成时仍应共用同一个检查结果')
-  first.downloads[0].resolve()
-  await checking
-  assert.equal(first.api.phase.value, 'ready')
-  assert.equal([...first.intervals.values()].filter(ms => ms === 1000).length, 1, '只启动一次安装倒计时')
-  await first.api.check()
-  assert.equal(first.requests.length, 1, '等待安装时不能重新下载')
+  assert.equal(remote.api.visible.value, true)
+  assert.equal(remote.api.shouldAutoCountdown.value, true)
+  assert.equal(remote.api.countdown.value, 15, '远程客户端就绪后应启动 15 秒自动安装倒计时')
+  remote.api.postpone()
+  assert.equal(remote.api.countdown.value, 0, '点稍后应暂停倒计时')
 
-  const failedCheck = createHarness()
-  const unavailable = failedCheck.api.check()
-  failedCheck.requests[0].reject(new Error('offline'))
-  await unavailable
-  const recovered = failedCheck.api.check()
-  assert.equal(failedCheck.requests.length, 2, '检查失败后必须释放锁，允许重试')
-  failedCheck.requests[1].resolve({ ...info, serverVersion: '1.0.0' })
-  await recovered
-  assert.equal(failedCheck.downloads.length, 0)
+  // 2. 主机普通更新：下载期间静默不打扰；就绪后显示且不自动倒计时，点“退出时自动升级”后可关闭提示
+  const hostNormal = createHarness({ isRemote: false, routePath: '/analytics' })
+  hostNormal.mounts[0]()
+  hostNormal.state.hasUpdate = true
+  hostNormal.state.forceUpdate = false
+  hostNormal.state.release = sampleRelease
+  hostNormal.state.phase = 'downloading'
+  await flush()
+  assert.equal(hostNormal.api.visible.value, false, '主机普通更新后台预下载时不应弹出打扰开单')
+  hostNormal.state.phase = 'ready'
+  await flush()
+  assert.equal(hostNormal.api.visible.value, true, '主机下载就绪后应柔和提示')
+  assert.equal(hostNormal.api.shouldAutoCountdown.value, false, '主机普通更新绝不能自动倒计时强退')
+  hostNormal.api.dismissForLater()
+  assert.equal(hostNormal.api.visible.value, false, '点退出时自动升级后应隐藏本版本提示')
 
-  const failedDownload = createHarness()
-  const downloading = failedDownload.api.check()
-  failedDownload.requests[0].resolve(info)
+  // 3. 主机强制更新：工作台内不强杀（不自动倒计时），登录页才自动倒计时
+  const hostForceWork = createHarness({ isRemote: false, routePath: '/analytics' })
+  hostForceWork.state.hasUpdate = true
+  hostForceWork.state.forceUpdate = true
+  hostForceWork.state.release = { ...sampleRelease, forceUpdate: true }
+  hostForceWork.state.phase = 'ready'
   await flush()
-  failedDownload.downloads[0].reject(new Error('download failed'))
-  await downloading
-  assert.equal(failedDownload.api.phase.value, 'error')
-  assert.equal(failedDownload.api.errorText.value, 'download failed')
-  assert.equal(failedDownload.intervals.size, 0, '下载失败不能留下安装倒计时')
-  failedDownload.api.retry()
-  assert.equal(failedDownload.requests.length, 2, '下载失败后重试能够重新检查')
-  failedDownload.requests[1].resolve(info)
+  assert.equal(hostForceWork.api.visible.value, true)
+  assert.equal(hostForceWork.api.shouldAutoCountdown.value, false, '已登录工作台的主机不自动倒计时强杀')
+
+  const hostForceLogin = createHarness({ isRemote: false, routePath: '/login' })
+  hostForceLogin.state.hasUpdate = true
+  hostForceLogin.state.forceUpdate = true
+  hostForceLogin.state.release = { ...sampleRelease, forceUpdate: true }
+  hostForceLogin.state.phase = 'ready'
   await flush()
-  assert.equal(failedDownload.downloads.length, 2)
-  const retried = failedDownload.api.check()
-  failedDownload.downloads[1].resolve()
-  await retried
-  assert.equal(failedDownload.api.phase.value, 'ready')
-  console.log('✓ 更新组件：检查合并、单次倒计时、失败后重试通过')
+  assert.equal(hostForceLogin.api.shouldAutoCountdown.value, true, '登录页遇到强制升级应自动倒计时安装')
+  assert.equal(hostForceLogin.api.countdown.value, 15)
+
+  await hostForceLogin.api.retry()
+  assert.equal(hostForceLogin.retryCalls, 1)
+
+  console.log('✓ 更新提示组件：远程同步倒计时、主机后台预下载与退出升级、强制升级边界通过')
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1 })

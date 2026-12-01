@@ -6,14 +6,19 @@ import {
   deleteOrganization,
   getManagedWarehouses,
   getOrganizations,
+  getUserById,
   getUserByUsername,
   getUserPermissions,
+  getUserPushConfig,
   getUsers,
   getWarehouses,
   createUser,
+  normalizePushPlusChannel,
+  normalizePushPlusToken,
   revokeSession,
   setUserPassword,
   setUserPermissions,
+  setUserPushConfig,
   setUserStatus,
   updateOrganization,
   updateUser,
@@ -22,10 +27,25 @@ import {
 import { getStore, listStores, storeDbExists, storeIdOfUser } from '../db/stores'
 import { hashPassword, validatePassword, verifyPassword } from '../auth'
 import { httpError } from '../apiContext'
+import { formatTestMemoPush, sendPushPlusMessage } from '../pushplus'
 import type { RouteDef } from '../router'
 
 function validationError(message: string | undefined) {
   return httpError(422, 'VALIDATION_ERROR', message ?? '参数无效')
+}
+
+async function sendTestPushForUser(db: Parameters<typeof getUserPushConfig>[0], userId: number, rawBody: any) {
+  const targetUser = getUserById(db, userId)
+  if (!targetUser) throw validationError('用户不存在')
+  const saved = getUserPushConfig(db, userId)
+  const token = rawBody?.token !== undefined ? normalizePushPlusToken(rawBody.token) : saved.token
+  const channel = rawBody?.channel !== undefined ? normalizePushPlusChannel(rawBody.channel) : saved.channel
+  if (!token) throw validationError('请先填写 PushPlus Token')
+  const result = await sendPushPlusMessage({ token, channel }, formatTestMemoPush(targetUser.displayName, channel))
+  if (!result.ok) {
+    throw httpError(502, 'PUSHPLUS_SEND_FAILED', `PushPlus 推送失败：${result.error || '请检查 Token 与渠道配置'}`)
+  }
+  return { success: true, messageId: result.messageId ?? '', channel }
 }
 
 /**
@@ -81,6 +101,20 @@ export const identityRoutes: RouteDef[] = [
       if (avatar.length > 200_000) throw validationError('头像图片太大，请换一张小一点的')
       return updateUser(db, user.id, { displayName, avatar })
     },
+  },
+
+  /* ── 个人微信推送配置（PushPlus）：仅本人读写与发测试，不混入 /api/auth/me 本地会话缓存 ── */
+  {
+    method: 'GET', path: '/api/auth/push-config', auth: 'user', versionCheck: false,
+    handler: ({ db, user }) => getUserPushConfig(db, user.id),
+  },
+  {
+    method: 'PUT', path: '/api/auth/push-config', auth: 'user', versionCheck: false,
+    handler: async ({ body, db, user }) => setUserPushConfig(db, user.id, (await body()) ?? {}),
+  },
+  {
+    method: 'POST', path: '/api/auth/push-config/test', auth: 'user', versionCheck: false,
+    handler: async ({ body, db, user }) => sendTestPushForUser(db, user.id, await body()),
   },
 
   /* ── 组织（= 门店） ── */
@@ -147,6 +181,18 @@ export const identityRoutes: RouteDef[] = [
       const data = await body()
       return setUserPermissions(db, targetId, data?.permissions)
     },
+  },
+  {
+    method: 'GET', path: '/api/users/:id/push-config', auth: 'admin', versionCheck: false,
+    handler: ({ db, id }) => getUserPushConfig(db, id()),
+  },
+  {
+    method: 'PUT', path: '/api/users/:id/push-config', auth: 'admin', versionCheck: false,
+    handler: async ({ body, db, id }) => setUserPushConfig(db, id(), (await body()) ?? {}),
+  },
+  {
+    method: 'POST', path: '/api/users/:id/push-config/test', auth: 'admin', versionCheck: false,
+    handler: async ({ body, db, id }) => sendTestPushForUser(db, id(), await body()),
   },
   {
     method: 'PUT', path: '/api/users/:id', auth: 'admin', versionCheck: false,

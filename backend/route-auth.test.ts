@@ -40,6 +40,7 @@ const USER_WRITE_ROUTES = [
   'POST /api/attendance/employees',
   'POST /api/attendance/salary/access',
   'POST /api/auth/logout',
+  'POST /api/auth/push-config/test',
   'POST /api/debt/customers',
   'POST /api/debt/customers/with-ledger',
   'POST /api/debt/ledgers',
@@ -72,6 +73,7 @@ const USER_WRITE_ROUTES = [
   'PUT /api/auth/password',
   // 只改自己的显示名称、头像（门店、管理员身份不认）
   'PUT /api/auth/profile',
+  'PUT /api/auth/push-config',
   'PUT /api/debt/customers/:id',
   'PUT /api/debt/customers/:id/active',
   'PUT /api/debt/ledgers/:id',
@@ -99,6 +101,8 @@ const USER_WRITE_ROUTES = [
   'PUT /api/supplier-types/*name',
   'PUT /api/suppliers/:id',
   'PUT /api/todos/:id',
+  'PUT /api/todos/:id/read',
+  'PUT /api/todos/mark-read',
   'PUT /api/todos/reorder',
 ]
 
@@ -121,6 +125,9 @@ const ADMIN_ROUTES = [
   'PUT /api/users/:id/status',
   'POST /api/users/:id/password',
   'PUT /api/users/:id/permissions',
+  'GET /api/users/:id/push-config',
+  'PUT /api/users/:id/push-config',
+  'POST /api/users/:id/push-config/test',
 ]
 
 // 客户端升级的两个只读接口：版本不一致时登录不进去，只能不要登录（见 server.ts）

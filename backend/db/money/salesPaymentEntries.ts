@@ -166,7 +166,7 @@ export function revertSalesPayments(db: AppDatabase, orderIds: number[], cause: 
       cause === 'reversal'
         ? `红冲 <strong>${escapeHtml(order.order_no)}</strong>：删除它在每日流水里的${isReturn ? '退款' : '收款'}，清掉${isReturn ? '退款' : '付款'}登记`
         : `删除每日流水里的${isReturn ? '退款' : '收款'}：<strong>${escapeHtml(order.order_no)}</strong> 退回「${isReturn ? '未退款' : '未付款'}」`,
-      'other',
+      cause === 'reversal' ? 'other' : 'account',
     )
   }
   for (const date of dates) incrementAccountDayRevision(db, date)

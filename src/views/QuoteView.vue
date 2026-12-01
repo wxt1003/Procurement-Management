@@ -495,11 +495,11 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
   gap: 6px;
   padding: 0 8px;
   height: 22px;
+  border: none;
   border-radius: var(--fui-radius-full);
   font-size: var(--fui-fs-xs);
   font-weight: 600;
   line-height: 1;
-  border: 1px solid transparent;
   user-select: none;
 }
 
@@ -514,31 +514,26 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
 .status-pill.draft {
   background: var(--fui-neutral-bg-5);
   color: var(--fui-text-2);
-  border-color: var(--fui-stroke-2);
 }
 
 .status-pill.sent {
   background: var(--fui-info-bg);
   color: var(--fui-info-fg);
-  border-color: var(--fui-info-stroke);
 }
 
 .status-pill.confirmed {
   background: var(--fui-success-bg);
   color: var(--fui-success-fg);
-  border-color: var(--fui-success-stroke);
 }
 
 .status-pill.expired {
   background: var(--fui-neutral-bg-5);
   color: var(--fui-text-disabled);
-  border-color: var(--fui-stroke-2);
 }
 
 .status-pill.void {
   background: var(--fui-danger-bg);
   color: var(--fui-danger-fg);
-  border-color: var(--fui-danger-stroke);
 }
 
 /* ── 状态 SplitButton：主按钮推进到下一状态，右侧菜单可直接指定状态 ── */

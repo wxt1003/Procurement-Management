@@ -149,6 +149,7 @@ async function openReconciliationExpense(entry: ReconciliationRow['entry'], subt
       reconciliation.markDeleted([syncKey])
     },
     getRows: () => rows.value.filter(row => !row.deleted).map(row => row.entry),
+    getBaselineRows: () => baseline.value,
     deletedSyncKeys: rows.value.filter(row => row.deleted).map(row => String(row.entry.syncKey)),
   })
 }

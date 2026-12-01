@@ -7,6 +7,7 @@ import { computed } from 'vue'
 import Button from 'primevue/button'
 import Pagination from '../layout/Pagination.vue'
 import PurchasePaymentStatus from './PurchasePaymentStatus.vue'
+import { formatPurchaseDiffReason } from '../../domain/accountExpense'
 import { supplierTypeLabel } from '../../domain/purchasePresentation'
 import type { PurchaseOrder } from '../../types'
 import type { PurchaseOrderFilterState } from '../../composables/purchase/usePurchaseOrders'
@@ -253,9 +254,10 @@ const pageTotals = computed(() => {
                   :payable="order.payableAmount"
                   :paid="order.payAmount"
                   :recorded="order.payAmount > 0"
+                  :reason="formatPurchaseDiffReason(order.payDiffReason, order.payDiffNote)"
                 >
-                  <span class="pl-ind" :class="order.payStatus === 1 ? 'pl-ind--green' : 'pl-ind--orange'">
-                    {{ order.payStatus === 1 ? '已结清' : '未结清' }}
+                  <span class="pl-ind" :class="order.payStatus === 1 ? 'pl-ind--green' : order.payAmount > 0 ? 'pl-ind--blue' : 'pl-ind--orange'">
+                    {{ order.payStatus === 1 ? '已结清' : order.payAmount > 0 ? '部分付款' : '未结清' }}
                   </span>
                 </PurchasePaymentStatus>
                 <span

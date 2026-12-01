@@ -338,9 +338,8 @@ const todayQty = computed(() => todayOrders.value.reduce((sum, order) => sum + o
 const allCollapsed = computed(() => visibleGroups.value.length > 0 && visibleGroups.value.every(group => collapsed.has(group.key)))
 
 /**
- * 各车卡片共用一套列宽，上下对齐；看不到成本时少两列，不能审核时没有末尾的修改列。
- * 看不到成本时「收货差异」用固定宽度：以前是 minmax(118px, 1fr)，把成本两列空出来的宽度全吃掉，
- * 差异数字被推到最右边，和实收数量之间空出一大段（无审核权限的用户看到的就是这样）
+ * 各车卡片共用一套列宽，上下对齐；地址列始终展示并吸收宽屏剩余空间，保证入库成本单价等列位置恒定。
+ * 看不到成本时少「入库成本单价」一列，不能审核时没有末尾的修改列
  */
 const columns = computed(() => inboundGridColumns(canViewCost.value, canApproveInbound.value))
 

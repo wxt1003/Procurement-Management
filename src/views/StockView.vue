@@ -966,7 +966,6 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                 <th style="width: 110px">品牌</th>
                 <th style="width: 110px">规格</th>
                 <th style="width: 124px" class="ctr">色号</th>
-                <th style="width: 100px">仓库</th>
                 <th style="width: 104px" :title="canApproveInbound ? '这批货放在哪；分放几处时一处一行。点一下可修改，改成同色号已有的库位会询问是否合并' : '这批货放在哪；分放几处时一处一行'">库位</th>
                 <th
                   style="width: 100px" class="num"
@@ -985,6 +984,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                 </th>
                 <th v-if="canViewCost" scope="col" class="num nowrap" style="width: 110px" :title="unitCostTooltip">成本单价</th>
                 <th v-if="canViewCost" class="num sk-value-col" :title="amountTooltip">库存金额</th>
+                <th style="width: 100px">仓库</th>
                 <th style="width: 150px">最后变动</th>
                 <th v-if="showActions" style="width: 56px" class="ctr">操作</th>
               </tr>
@@ -1013,7 +1013,6 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                     <span v-if="group.first.isNew" class="sk-new-tag" title="登记的新色号，还没有任何进出">新色号</span>
                     <span v-if="group.first.disabled" class="sk-off-tag" title="这批不会再到货，采购入库时不再列出">已禁用</span>
                   </td>
-                  <td class="muted">{{ group.first.warehouseName }}</td>
                   <td>
                     <StockLocationCell
                       :row="group.first" :locations="locations" :editable="canApproveInbound"
@@ -1036,6 +1035,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                   <td v-if="canViewCost" class="num sk-value-col">
                     <StockValueCell :value-cents="group.first.valueCents" :missing-rows="group.first.qty !== 0 && group.first.valueCents == null ? 1 : 0" />
                   </td>
+                  <td class="muted">{{ group.first.warehouseName }}</td>
                   <td class="muted tnum">{{ group.first.updatedAt }}</td>
                   <td v-if="showActions" class="ctr">
                     <button
@@ -1090,7 +1090,6 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                         {{ group.colorCount }} 个色号<template v-if="group.soldOutColorCount"> · {{ group.soldOutColorCount }} 已出完</template>
                       </span>
                     </td>
-                    <td class="muted">{{ group.warehouseCount === 1 ? group.first.warehouseName : `${group.warehouseCount} 个仓库` }}</td>
                     <td class="muted">{{ group.locationNames.length === 1 ? (group.locationNames[0] || '—') : `${group.locationNames.length} 个库位` }}</td>
                     <td class="num nowrap">
                       <button
@@ -1109,6 +1108,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                     <td v-if="canViewCost" class="num sk-value-col">
                       <StockValueCell :value-cents="group.value.valueCents" :missing-rows="group.value.costMissingRows" />
                     </td>
+                    <td class="muted">{{ group.warehouseCount === 1 ? group.first.warehouseName : `${group.warehouseCount} 个仓库` }}</td>
                     <td class="muted tnum">{{ group.updatedAt }}</td>
                     <td v-if="showActions" class="ctr">
                       <button
@@ -1138,7 +1138,6 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                         <span v-if="cell.isNew" class="sk-new-tag" title="登记的新色号，还没有任何进出">新色号</span>
                         <span v-if="cell.disabled" class="sk-off-tag" title="这批不会再到货，采购入库时不再列出">已禁用</span>
                       </td>
-                      <td class="muted">{{ cell.warehouseName }}</td>
                       <td>
                         <StockLocationCell
                           :row="cell" :locations="locations" :editable="canApproveInbound"
@@ -1161,6 +1160,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
                       <td v-if="canViewCost" class="num sk-value-col">
                         <StockValueCell :value-cents="cell.valueCents" :missing-rows="cell.qty !== 0 && cell.valueCents == null ? 1 : 0" />
                       </td>
+                      <td class="muted">{{ cell.warehouseName }}</td>
                       <td class="muted tnum">{{ cell.updatedAt }}</td>
                       <td v-if="showActions" class="ctr">
                         <button

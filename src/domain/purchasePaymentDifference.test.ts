@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { purchasePaymentDifference as difference } from './purchasePaymentDifference'
+import { allowedPurchaseDiffReasons, formatPurchaseDiffReason, isClosingPurchaseDiffReason } from './accountExpense'
 
 assert.equal(difference(100, 80, true), '少付 ¥20.00')
+assert.equal(difference(100, 80, true, false, '优惠/抹零'), '少付 ¥20.00（优惠/抹零）')
 assert.equal(difference(100, 120, true), '多付 ¥20.00')
 assert.equal(difference(100, 100, true), null)
 assert.equal(difference(100, 0, true), '少付 ¥100.00')
@@ -12,8 +14,21 @@ assert.equal(difference(0.1 + 0.2, 0.3, true), null, '浮点误差不能产生�
 assert.equal(difference(100.01, 100, true), '少付 ¥0.01')
 assert.equal(difference(100, 100.01, true), '多付 ¥0.01')
 assert.equal(difference(-100, -80, true, true), '少退 ¥20.00')
+assert.equal(difference(-100, -80, true, true, '其他：包装破损扣款'), '少退 ¥20.00（其他：包装破损扣款）')
 assert.equal(difference(-100, -120, true, true), '多退 ¥20.00')
 assert.equal(difference(-100, -100, true, true), null)
 assert.equal(difference(100, Number.NaN, true), null)
 assert.equal(difference(Number.POSITIVE_INFINITY, 100, true), null)
-console.log('采购付款差额、退款方向、分币精度与历史空金额测试通过')
+
+assert.deepEqual(allowedPurchaseDiffReasons({ isOrder: true, diffCents: 0 }), [])
+assert.deepEqual(allowedPurchaseDiffReasons({ isOrder: true, diffCents: -100 }), ['DISCOUNT', 'PRICE_ERROR', 'QTY_ERROR', 'OTHER', 'PARTIAL_PAYMENT'])
+assert.deepEqual(allowedPurchaseDiffReasons({ isOrder: false, diffCents: -100 }), ['DISCOUNT', 'PRICE_ERROR', 'QTY_ERROR', 'OTHER'])
+assert.deepEqual(allowedPurchaseDiffReasons({ isOrder: true, diffCents: 100 }), ['PRICE_ERROR', 'QTY_ERROR', 'OTHER'])
+assert.deepEqual(allowedPurchaseDiffReasons({ isOrder: false, diffCents: 100 }), ['PRICE_ERROR', 'QTY_ERROR', 'OTHER'])
+assert.equal(isClosingPurchaseDiffReason('DISCOUNT'), true)
+assert.equal(isClosingPurchaseDiffReason('PARTIAL_PAYMENT'), false)
+assert.equal(formatPurchaseDiffReason('DISCOUNT'), '优惠/抹零')
+assert.equal(formatPurchaseDiffReason('OTHER', '厂家抹零'), '其他：厂家抹零')
+assert.equal(formatPurchaseDiffReason('OTHER', '  '), '其他')
+assert.equal(formatPurchaseDiffReason(''), '')
+console.log('采购付款差额、差异原因规则、退款方向、分币精度与历史空金额测试通过')

@@ -4,11 +4,9 @@
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Button from 'primevue/button'
-import Menu from 'primevue/menu'
 import Pagination from '../layout/Pagination.vue'
-import PurchaseDetailDrawer from './PurchaseDetailDrawer.vue'
 import PurchasePaymentStatus from './PurchasePaymentStatus.vue'
-import type { IconMenuItem, IconName } from '../common/icons'
+import { formatPurchaseDiffReason } from '../../domain/accountExpense'
 import {
   formatPurchaseInboundStatus,
   formatPurchasePayStatus,
@@ -20,7 +18,6 @@ import {
   formatSignedCurrency,
 } from '../../domain/purchasePresentation'
 import type { PurchaseRecord } from '../../types'
-import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
 import { DF_CODE, useColorLabel } from '../../composables/useColorLabel'
 
 const { colorLabel, dfLabel } = useColorLabel()
@@ -39,20 +36,15 @@ const props = defineProps<{
   exporting?: boolean
   exportTitle?: string
   formatSpecDisplay: (spec: string, specUnit?: string | null) => string
-  /** 阶段 4a：只读换算展示。返回 null 表示这一行算不出来，直接不显示 */
-  describeConversion: (row: ConvertibleRow) => ConversionDisplay | null
   formatSignedNumber: (value: number, digits?: number) => string
   copyPurchaseCell: (value: unknown, label: string) => void | Promise<void>
-  /** 只有「查看进货管理」权限：付款状态只显示不能点，没有编辑 / 删除菜单 */
+  /** 只有「查看进货管理」权限：付款状态只显示不能点，不显示编辑 / 删除操作列 */
   readonly?: boolean
   /** 付款状态独立授权，不影响普通编辑、删除。 */
   paymentReadonly?: boolean
 }>()
 
-const detailRecord = ref<PurchaseRecord | null>(null)
 const showColumnSettings = ref(false)
-const rowMenu = ref<InstanceType<typeof Menu> | null>(null)
-const rowMenuTarget = ref<PurchaseRecord | null>(null)
 
 type OptionalColumn = 'spec' | 'colorCode' | 'unit' | 'price' | 'address' | 'remark'
 // v2 键名启用原型新默认列（色号、进货单价、收货地址默认开启）
@@ -169,62 +161,6 @@ function isRowSelected(row: PurchaseRecord) {
   return props.selected.some(r => r.id === row.id)
 }
 
-function openDetails(row: PurchaseRecord) {
-  showColumnSettings.value = false
-  rowMenu.value?.hide()
-  rowMenuTarget.value = null
-  detailRecord.value = row
-}
-
-function closeDetails() {
-  detailRecord.value = null
-}
-
-function onDrawerEdit(row: PurchaseRecord) {
-  closeDetails()
-  emit('edit', row)
-}
-
-defineExpose({ openDetails, isDetailsOpen: () => detailRecord.value != null })
-
-type PurchaseRowMenuItem = IconMenuItem & { title?: string }
-
-const rowMenuItems = computed<PurchaseRowMenuItem[]>(() => {
-  const row = rowMenuTarget.value
-  if (!row) return []
-  return [
-    isRecordEditable(row)
-      ? { label: '编辑记录', icon: 'edit', command: () => editRow(row) }
-      : { label: `${recordLockReason(row)}不可编辑`, icon: 'lock', disabled: true, title: `${recordLockReason(row)}状态下不可直接编辑` },
-    isRecordDeletable(row)
-      ? { label: '删除记录', icon: 'delete', command: () => removeRow(row) }
-      : {
-          label: '已入库不可删除',
-          icon: 'lock',
-          disabled: true,
-          title: '已入库的记录不能删除，库存已经按它记过账了。如需更正请到「采购入库 › 已入库」走采购退货或红冲',
-        },
-  ]
-})
-
-function toggleActionMenu(row: PurchaseRecord, event: MouseEvent) {
-  showColumnSettings.value = false
-  const switching = rowMenuTarget.value != null && rowMenuTarget.value.id !== row.id
-  rowMenuTarget.value = row
-  if (switching) rowMenu.value?.show(event)
-  else rowMenu.value?.toggle(event)
-}
-
-function editRow(row: PurchaseRecord) {
-  rowMenuTarget.value = null
-  emit('edit', row)
-}
-
-function removeRow(row: PurchaseRecord) {
-  rowMenuTarget.value = null
-  emit('remove', row)
-}
-
 function handleDocumentClick() {
   showColumnSettings.value = false
 }
@@ -286,11 +222,13 @@ function getPaymentTooltipConfig(r: PurchaseRecord) {
   const formattedAmount = '¥' + Number(amountVal || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
   if (isPaid) {
+    const diffReasonText = formatPurchaseDiffReason(r.payDiffReason, r.payDiffNote)
     const body = [
       `<div class="tt-title">${isReturn ? '已退款' : '已付款'}</div>`,
       ttRow(isReturn ? '退款金额' : '付款金额', formattedAmount, true),
       ttRow(isReturn ? '退款方式' : '付款方式', r.payMethod || '未记录'),
       ttRow(isReturn ? '退款时间' : '付款时间', r.payDate || r.date || '未记录', true),
+      diffReasonText ? ttRow('差异原因', diffReasonText) : '',
       `<div class="tt-hint">${isReturn ? '点击状态徽标可撤销退款' : '点击状态徽标可撤销付款'}</div>`,
     ].join('')
     return richTooltip(body)
@@ -372,7 +310,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             aria-haspopup="menu"
             :aria-expanded="showColumnSettings"
             aria-label="设置列表字段"
-            @click="showColumnSettings = !showColumnSettings; rowMenu?.hide()"
+            @click="showColumnSettings = !showColumnSettings"
           >
             <FluentIcon name="grid" :size="14" aria-hidden="true" />
             <span>字段</span>
@@ -452,7 +390,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
             <th scope="col" class="pr-col-status">付款状态</th>
             <th v-if="optionalColumns.address" scope="col" class="pr-col-address">收货地址</th>
             <th v-if="optionalColumns.remark" scope="col" class="pr-col-remark">备注说明</th>
-            <th scope="col" class="pr-col-actions">操作</th>
+            <th v-if="!readonly" scope="col" class="pr-col-actions">操作</th>
           </tr>
         </thead>
         <tbody>
@@ -611,6 +549,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                 :paid="r.payAmount"
                 :recorded="r.payStatus === 1"
                 :refund="r.qty < 0"
+                :reason="formatPurchaseDiffReason(r.payDiffReason, r.payDiffNote)"
               >
                 <span
                   v-if="readonly || paymentReadonly"
@@ -661,28 +600,27 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
               </div>
             </td>
 
-            <td class="pr-col-actions">
-              <div class="pr-menu-anchor pr-actions">
+            <td v-if="!readonly" class="pr-col-actions">
+              <div class="pr-actions">
                 <button
                   type="button"
                   class="pr-icon-btn"
-                  title="查看详情"
-                  :aria-label="`查看 ${r.code} 的进货详情`"
-                  @click.stop="openDetails(r)"
+                  :disabled="!isRecordEditable(r)"
+                  :title="isRecordEditable(r) ? '编辑记录' : `${recordLockReason(r)}状态下不可直接编辑`"
+                  :aria-label="`编辑 ${r.code} 的调货记录`"
+                  @click.stop="emit('edit', r)"
                 >
-                  <FluentIcon name="eye" :size="14" />
+                  <FluentIcon name="edit" :size="14" />
                 </button>
                 <button
-                  v-if="!readonly"
                   type="button"
-                  class="pr-icon-btn"
-                  title="更多操作"
-                  aria-haspopup="menu"
-                  :aria-expanded="rowMenuTarget?.id === r.id"
-                  :aria-label="`打开 ${r.code} 的更多操作`"
-                  @click.stop="toggleActionMenu(r, $event)"
+                  class="pr-icon-btn is-danger"
+                  :disabled="!isRecordDeletable(r)"
+                  :title="isRecordDeletable(r) ? '删除记录' : '已入库的记录不能删除，库存已经按它记过账了。如需更正请到「采购入库 › 已入库」走采购退货或红冲'"
+                  :aria-label="`删除 ${r.code} 的调货记录`"
+                  @click.stop="emit('remove', r)"
                 >
-                  <FluentIcon name="more-horizontal" :size="14" />
+                  <FluentIcon name="delete" :size="14" />
                 </button>
               </div>
             </td>
@@ -690,33 +628,6 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
         </tbody>
       </table>
     </div>
-
-    <Menu ref="rowMenu" :model="rowMenuItems" popup class="pr-row-menu-pop" @hide="rowMenuTarget = null">
-      <template #item="{ item, props: itemProps }">
-        <a
-          v-bind="itemProps.action"
-          class="p-menu-item-link pr-row-menu-link"
-          :class="{ 'is-danger': item.icon === 'delete' }"
-          :title="item.title"
-        >
-          <FluentIcon v-if="item.icon" :name="(item.icon as IconName)" :size="14" class="p-menu-item-icon" />
-          <span class="p-menu-item-label">{{ item.label }}</span>
-        </a>
-      </template>
-    </Menu>
-
-    <PurchaseDetailDrawer
-      :visible="detailRecord !== null"
-      :record="detailRecord"
-      :readonly="readonly"
-      :format-spec-display="formatSpecDisplay"
-      :describe-conversion="describeConversion"
-      :format-signed-number="formatSignedNumber"
-      :copy-purchase-cell="copyPurchaseCell"
-      @update:visible="value => { if (!value) closeDetails() }"
-      @close="closeDetails"
-      @edit="onDrawerEdit"
-    />
 
     <Pagination
       class="pl-pagination"
@@ -950,12 +861,22 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
   transition: background-color 120ms ease, color 120ms ease;
 }
 
-.pr-icon-btn:hover,
-.pr-icon-btn:focus-visible,
-.pr-icon-btn[aria-expanded='true'] {
+.pr-icon-btn:hover:not(:disabled),
+.pr-icon-btn:focus-visible:not(:disabled) {
   background-color: var(--fui-neutral-bg-3);
   color: var(--fui-brand);
   outline: none;
+}
+
+.pr-icon-btn.is-danger:hover:not(:disabled),
+.pr-icon-btn.is-danger:focus-visible:not(:disabled) {
+  background-color: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+}
+
+.pr-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 /* 字段设置下拉 */
@@ -1013,16 +934,6 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
   height: 14px;
   margin: 0;
   accent-color: var(--fui-brand);
-}
-
-.pr-row-menu-pop {
-  min-width: 140px;
-}
-
-.pr-row-menu-link.is-danger,
-.pr-row-menu-link.is-danger .p-menu-item-icon,
-.pr-row-menu-link.is-danger .p-menu-item-label {
-  color: var(--fui-danger-fg);
 }
 
 @media (prefers-reduced-motion: reduce) {

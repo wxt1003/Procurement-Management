@@ -358,9 +358,11 @@ try {
   assert.deepEqual(dayOrder, [stillDraft.id, builtFirst.id, builtSecond.id, voidedDraft.id], '草稿置顶、单号大的在前、作废单最后')
   deleteSalesOrder(database, stillDraft.id) // 后面的统计断言要求没有草稿
 
-  const paged = getSalesOrders(database, { page: 1, pageSize: 2 }) as { rows: unknown[]; total: number }
+  const paged = getSalesOrders(database, { page: 1, pageSize: 2 }) as { rows: Array<{ itemCount: number; itemSummaries?: Array<{ code: string; colorCode: string; qty: number; unit: string }> }>; total: number }
   assert.equal(paged.rows.length, 2)
   assert.equal(paged.total >= 4, true)
+  assert.equal(paged.rows[0].itemSummaries?.length, paged.rows[0].itemCount, '列表应返回与行数一致的商品摘要明细')
+  assert.ok(paged.rows[0].itemSummaries?.[0]?.code, '商品摘要应包含商品编号')
 
   const stats = getSalesStats(database, '2026-09') // 单据日期写死在 9 月，统计也钉在 9 月，不随运行日期漂
   assert.equal(stats.monthOrders, 4, '9 月已过账 4 单')

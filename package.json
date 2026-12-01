@@ -1,7 +1,7 @@
 {
   "name": "procurement-management",
   "private": true,
-  "version": "0.4.37",
+  "version": "0.4.39",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
     "audit:stock-consistency": "node scripts/audit-stock-consistency.mjs",
     "audit:style": "node scripts/audit-style.mjs",
     "build": "vue-tsc && vite build && electron-builder",
+    "release:publish": "updater-server\\.venv\\Scripts\\python.exe updater-server\\scripts\\publish_release.py",
     "postinstall": "electron-builder install-app-deps",
     "preview": "vite preview"
   },

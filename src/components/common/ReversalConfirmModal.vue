@@ -9,7 +9,7 @@
  * 1. 会生成哪张反向单、原单会变成什么状态（永久只读）；
  * 2. 每一行的库存变动；采购侧还要给出当前结存与「会不会转负」——
  *    **货已卖出后冲销入库单必然打负，这是最容易被忽略的一种**；
- * 3. 原单若已关联欠款或每日流水，**那边不会自动撤销**，列出来让人工处理。
+ * 3. 销售单红冲时会撤销的欠款与每日流水。
  *
  * 红冲只能整单冲，所以这里没有选行这回事。
  */
@@ -48,6 +48,7 @@ const props = withDefaults(defineProps<{
   partyName?: string
   stockLines: ReversalStockLine[]
   linkedDebts?: ReversalLinkedDebt[]
+  hasPaymentEntries?: boolean
   /** 冲销后会转负的行数。> 0 时整个弹窗转为警告态 */
   negativeLineCount?: number
   busy?: boolean
@@ -145,8 +146,10 @@ function onUpdateVisible(v: boolean) {
             如果货真的出去过又回来了，该用的是<strong>退货</strong>而不是红冲。
           </li>
           <li v-if="linkedDebts.length > 0">
-            原单已关联 {{ linkedDebts.length }} 笔欠款流水，
-            <strong>那边不会自动撤销</strong>，需要你手工处理（见下方列表）。
+            将撤销地址账本中关联原单的 <strong>{{ linkedDebts.length }} 笔欠款流水</strong>，并重算余额。
+          </li>
+          <li v-if="hasPaymentEntries">
+            将删除原单在每日流水中生成的{{ kind === 'salesReturn' ? '退款' : '收款' }}记录。
           </li>
         </ul>
       </div>
@@ -198,9 +201,8 @@ function onUpdateVisible(v: boolean) {
         </table>
       </div>
 
-      <!-- 关联欠款。为什么不自动撤销，写在下面 -->
       <div v-if="linkedDebts.length > 0" class="rv-block">
-        <div class="rv-block-head">关联的欠款流水 · 需要你手工处理</div>
+        <div class="rv-block-head">将撤销的欠款流水</div>
         <table class="rv-table">
           <thead>
             <tr>
@@ -217,10 +219,6 @@ function onUpdateVisible(v: boolean) {
             </tr>
           </tbody>
         </table>
-        <div class="rv-note">
-          <strong>为什么不自动撤销</strong>：这笔欠款可能已经被部分收款核销过，
-          自动撤销会破坏已完成的收款记录。红冲完请到「地址账本」里自行处理。
-        </div>
       </div>
 
       <!-- 原因必填 -->
@@ -311,11 +309,6 @@ function onUpdateVisible(v: boolean) {
   padding: 8px 12px; font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-2);
   background: var(--fui-neutral-bg-2);
   border-bottom: 1px solid var(--fui-stroke-2);
-}
-.rv-note {
-  padding: 8px 12px; font-size: var(--fui-fs-xs); line-height: 1.7; color: var(--fui-text-3);
-  background: var(--fui-neutral-bg-2);
-  border-top: 1px solid var(--fui-stroke-subtle);
 }
 
 .rv-table { width: 100%; border-collapse: collapse; font-size: var(--fui-fs-sm); }

@@ -9,7 +9,6 @@ import { useRouter, useRoute } from 'vue-router'
 import { getApiHealthStatus, type ApiHealthStatus } from '../../services/api'
 import { getAuthUser, isSystemAdmin as checkIsAdmin } from '../../services/authSession'
 import { logout } from '../../services/authService'
-import { getTodoTasks } from '../../services/todoService'
 import LockScreenOverlay from './LockScreenOverlay.vue'
 import ProfileDialog from '../user/ProfileDialog.vue'
 import { SETTINGS_NAV, visibleNavSections, type NavSection } from '../../config/navigation'
@@ -28,7 +27,6 @@ const apiOnline = ref<boolean | null>(null)
 const apiChecking = ref(false)
 const apiHealth = ref<ApiHealthStatus | null>(null)
 let apiHealthTimer: number | null = null
-let todoTimer: number | null = null
 const appVersion = __APP_VERSION__
 
 const currentUser = ref(getAuthUser())
@@ -143,29 +141,6 @@ function hideTooltip() {
   tooltip.visible = false
 }
 
-// ── 待办角标：未完成的任务数 ──
-const openTodoCount = ref(0)
-
-async function refreshTodoCount() {
-  try {
-    const tasks = await getTodoTasks()
-    openTodoCount.value = tasks.filter(task => task.status !== 'DONE').length
-  } catch {
-    // 取不到就不显示角标，不打扰
-    openTodoCount.value = 0
-  }
-}
-
-function badgeFor(path: string) {
-  if (path !== '/todo' || openTodoCount.value <= 0) return ''
-  return openTodoCount.value > 99 ? '99+' : String(openTodoCount.value)
-}
-
-// 从待办页切走时任务可能刚改过，顺手刷新
-watch(() => route.path, (_path, oldPath) => {
-  if (oldPath === '/todo' || oldPath?.startsWith('/todo/')) void refreshTodoCount()
-})
-
 // ── 状态栏 ──
 const systemStatus = computed(() => {
   if (apiChecking.value && apiOnline.value == null) {
@@ -257,9 +232,7 @@ function handleKeydown(e: KeyboardEvent) {
 
 onMounted(() => {
   refreshApiHealth()
-  refreshTodoCount()
   apiHealthTimer = window.setInterval(refreshApiHealth, 15_000)
-  todoTimer = window.setInterval(refreshTodoCount, 60_000)
   window.addEventListener('click', closeUserMenu)
   window.addEventListener('keydown', handleKeydown)
   window.addEventListener('auth:user-updated', handleUserUpdate)
@@ -270,10 +243,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (apiHealthTimer) window.clearInterval(apiHealthTimer)
-  if (todoTimer) window.clearInterval(todoTimer)
   if (indicatorTimer) window.clearTimeout(indicatorTimer)
   apiHealthTimer = null
-  todoTimer = null
   window.removeEventListener('click', closeUserMenu)
   window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('auth:user-updated', handleUserUpdate)
@@ -332,7 +303,7 @@ onBeforeUnmount(() => {
               :key="item.path"
               type="button"
               class="sb-item"
-              :class="{ 'is-active': matches(item.path), 'has-badge': !!badgeFor(item.path) }"
+              :class="{ 'is-active': matches(item.path) }"
               @click="router.push(item.path)"
               @mouseenter="showTooltip($event, item.label)"
               @mouseleave="hideTooltip"
@@ -344,7 +315,6 @@ onBeforeUnmount(() => {
                 class="sb-item-icon"
               />
               <span class="sb-item-label">{{ item.label }}</span>
-              <span v-if="badgeFor(item.path)" class="sb-badge">{{ badgeFor(item.path) }}</span>
             </button>
           </div>
         </div>
@@ -842,42 +812,8 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.sidebar.is-collapsed .sb-item-label,
-.sidebar.is-collapsed .sb-badge {
+.sidebar.is-collapsed .sb-item-label {
   display: none;
-}
-
-/* 待办数角标 */
-.sb-badge {
-  height: 17px;
-  min-width: 17px;
-  padding: 0 6px;
-  border-radius: var(--fui-radius-full);
-  background: var(--fui-danger-bg);
-  color: var(--fui-danger-fg);
-  font-family: var(--fui-font-number);
-  font-size: var(--fui-fs-xs);
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  transition: transform 180ms ease;
-}
-.sb-item:hover .sb-badge {
-  transform: scale(1.06);
-}
-/* 窄栏时角标收成右上角小红点 */
-.sidebar.is-collapsed .sb-item.has-badge::after {
-  content: '';
-  position: absolute;
-  top: 6px;
-  right: 14px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--fui-danger-fg);
-  box-shadow: 0 0 0 1.5px var(--fui-neutral-bg-1);
 }
 
 /* ── Footer ── */

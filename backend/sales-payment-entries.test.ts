@@ -14,6 +14,7 @@ import path from 'node:path'
 import {
   createDebtCustomer,
   createDebtLedger,
+  createDebtTransaction,
   createGoods,
   createSalesOrder,
   createSalesReturn,
@@ -176,6 +177,7 @@ try {
   /* ── 8. 红冲：删收款流水，只能红冲当天的单 ─────────────── */
   const toReverse = postSalesOrder(database, draft({ payments: [{ method, amountCents: 30000 }, { method: method2, amountCents: 30000 }] }).id).order
   assert.equal(salesRows(today).filter(row => row.subject === toReverse.orderNo).length, 2)
+  assert.equal(previewSalesReversal(database, toReverse.id).hasPaymentEntries, true)
   const reversed = reverseSalesOrder(database, toReverse.id, { reason: '开错客户' })
   assert.deepEqual(reversed.paymentDates, [today], '结果带回删了流水的日期')
   assert.equal(salesRows(today).filter(row => row.subject === toReverse.orderNo).length, 0, '红冲删掉它的收款流水')
@@ -184,7 +186,17 @@ try {
   assert.equal(salesRows(today).filter(row => row.subject === reversed.reversal.orderNo).length, 0, '冲销单自己不写流水')
 
   const unpaidReverse = postSalesOrder(database, draft().id).order
-  assert.deepEqual(reverseSalesOrder(database, unpaidReverse.id, { reason: '开错客户' }).paymentDates, [], '没收款的单照常红冲')
+  const debt = createDebtTransaction(database, { ledgerId: ledger.id, type: 'DEBT', orderNo: unpaidReverse.orderNo, date: today, amount: 600 })
+  const receipt = createDebtTransaction(database, { ledgerId: ledger.id, type: 'PAYMENT', method, date: today, amount: 100 })
+  const debtPreview = previewSalesReversal(database, unpaidReverse.id)
+  assert.deepEqual(debtPreview.linkedDebts.map(row => row.id), [Number(debt.id)])
+  assert.equal(debtPreview.hasPaymentEntries, false)
+  const debtReversal = reverseSalesOrder(database, unpaidReverse.id, { reason: '开错客户' })
+  assert.deepEqual(debtReversal.paymentDates, [])
+  assert.equal(debtReversal.deletedDebtCount, 1)
+  assert.equal(debtReversal.original.debtState, 'na')
+  assert.deepEqual(database.prepare("SELECT balance_cents FROM debt_transactions WHERE id = ? AND deleted_at = ''").get(receipt.id),
+    { balance_cents: -10000 }, '独立收款保留，流水余额随原欠款撤销重算')
 
   // 老单：不是今天过账的，预检和红冲都拦
   const oldOrder = postSalesOrder(database, draft().id).order

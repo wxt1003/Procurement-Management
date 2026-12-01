@@ -36,7 +36,11 @@ import {
   getSalesFeeNames,
   getStorageLocationUsageMap,
   getStorageLocations,
+  getTodoAssignees,
+  getTodoTask,
   getTodoTasks,
+  markAllTodoTasksRead,
+  markTodoTaskRead,
   rebuildDatabase,
   reorderPaymentMethods,
   setPaymentMethodActive,
@@ -59,6 +63,8 @@ import {
 } from '../db'
 import { readLogFilters, readTodoFilters } from '../requestFilters'
 import { backupAllStores, openStoreContext } from '../apiContext'
+import { getStore } from '../db/stores'
+import { notifyAssignedMemo } from '../pushplus'
 import type { RouteDef } from '../router'
 
 export const systemRoutes: RouteDef[] = [
@@ -174,16 +180,47 @@ export const systemRoutes: RouteDef[] = [
   },
   { method: 'DELETE', path: '/api/logs', auth: 'admin', handler: async ({ body, db }) => clearLogs(db, (await body())?.password) },
 
-  /* ── 待办 ── */
-  /* ── 待办：只看、只改自己创建的（user 就是 TodoOwner：id + isSystemAdmin） ── */
+  /* ── 备忘录：创建人与被推送负责人可见；负责人仅可标已读与完成/恢复 ── */
+  {
+    method: 'GET', path: '/api/todos/assignees', auth: 'user',
+    handler: ({ db, req, user }) => {
+      const storeId = (user.isSystemAdmin ? Number(req.headers['x-store-id'] ?? 0) : 0) || user.organizationId || 0
+      return getTodoAssignees(db, storeId)
+    },
+  },
   { method: 'GET', path: '/api/todos', auth: 'user', handler: ({ db, url, user }) => getTodoTasks(db, user, readTodoFilters(url)) },
-  { method: 'POST', path: '/api/todos', auth: 'user', handler: async ({ body, db, user }) => createTodoTask(db, user, await body()) },
+  {
+    method: 'POST', path: '/api/todos', auth: 'user',
+    handler: async ({ body, context, db, req, user }) => {
+      const storeId = (user.isSystemAdmin ? Number(req.headers['x-store-id'] ?? 0) : 0) || user.organizationId || 0
+      const created = createTodoTask(db, user, await body(), storeId)
+      if (created.assigneeUserId > 0 && created.status !== 'DONE') {
+        const storeName = getStore(context.shared.accountsDb, storeId)?.name ?? ''
+        void notifyAssignedMemo(context.shared.accountsDb, created, storeName)
+      }
+      return created
+    },
+  },
   { method: 'PUT', path: '/api/todos/reorder', auth: 'user', handler: async ({ body, db, user }) => reorderTodoTasks(db, user, (await body())?.tasks) },
+  { method: 'PUT', path: '/api/todos/mark-read', auth: 'user', handler: ({ db, user }) => markAllTodoTasksRead(db, user) },
+  { method: 'PUT', path: '/api/todos/:id/read', auth: 'user', handler: ({ db, id, user }) => markTodoTaskRead(db, user, id()) },
   {
     method: 'PUT', path: '/api/todos/:id', auth: 'user',
-    handler: async ({ body, db, id, user }) => {
+    handler: async ({ body, context, db, id, req, user }) => {
       const taskId = id()
-      return updateTodoTask(db, user, taskId, await body())
+      const storeId = (user.isSystemAdmin ? Number(req.headers['x-store-id'] ?? 0) : 0) || user.organizationId || 0
+      let previousAssigneeUserId = 0
+      try {
+        previousAssigneeUserId = getTodoTask(db, user, taskId).assigneeUserId
+      } catch {
+        previousAssigneeUserId = 0
+      }
+      const updated = updateTodoTask(db, user, taskId, await body(), storeId)
+      if (updated.assigneeUserId > 0 && updated.assigneeUserId !== previousAssigneeUserId && updated.status !== 'DONE') {
+        const storeName = getStore(context.shared.accountsDb, storeId)?.name ?? ''
+        void notifyAssignedMemo(context.shared.accountsDb, updated, storeName)
+      }
+      return updated
     },
   },
   { method: 'DELETE', path: '/api/todos/:id', auth: 'user', handler: ({ db, id, user }) => deleteTodoTask(db, user, id()) },

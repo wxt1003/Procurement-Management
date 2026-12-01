@@ -41,6 +41,25 @@ export const WINDOW_CONTROL_CHANNELS = {
   setTheme: 'window-control:set-theme',
 } as const
 
+/** Windows 桌面系统通知 + 任务栏闪烁（备忘录到点/同事推送提醒） */
+export const DESKTOP_NOTIFICATION_CHANNELS = {
+  show: 'desktop-notification:show',
+  onClick: 'desktop-notification:click',
+} as const
+
+export interface DesktopNotificationPayload {
+  title: string
+  body: string
+  /** 点击通知后原样回传给渲染进程，用于打开对应备忘并高亮定位 */
+  tag?: string
+  /** 窗口未聚焦或最小化时闪烁任务栏图标（默认 true） */
+  flashTaskbar?: boolean
+  /** 是否静音（默认 false，使用系统默认通知音） */
+  silent?: boolean
+  /** critical 用于到期提醒（Windows 延长停留时间），normal 用于常规推送 */
+  urgency?: 'normal' | 'critical'
+}
+
 export type WindowTheme = 'light' | 'dark'
 
 /**
@@ -83,23 +102,90 @@ export const LEGACY_WINDOW_CHANNELS = {
 } as const
 
 /**
- * 自动升级（2026-10-27，见 electron/clientUpdater.ts）：主机导入微信发来的安装包并分发，
- * 客户端发现服务端版本变了就从主机下载、静默安装。
+ * 在线自动升级（VPS 更新后台，见 electron/clientUpdater.ts）：
+ * 主机直连 VPS 检查最新版本（支持强制升级与退出程序自动升级）；
+ * 远程客户端按主机当前版本号直连 VPS 下载一致版本，保证主从版本严格同步。
  */
 export const CLIENT_UPDATE_CHANNELS = {
-  /** 主机：本机是否主机、已导入的安装包 */
-  hostState: 'client-update:host-state',
-  /** 主机：选文件导入安装包 */
-  importPackage: 'client-update:import',
-  /** 主机：用导入的安装包升级本机（退出后静默安装） */
-  installHost: 'client-update:install-host',
-  /** 客户端：从服务端下载安装包 */
+  /** 获取更新器运行时状态（角色、当前版本、已预下载版本等） */
+  getStatus: 'client-update:status',
+  /** 检查更新（主机查 VPS latest；远程客户端按主机版本查 VPS 精确版本） */
+  check: 'client-update:check',
+  /** 从 VPS 断点续传下载并校验（Ed25519 签名 + SHA-512 + PE 版本资源） */
   download: 'client-update:download',
-  /** 客户端：安装下载好的安装包 */
+  /** 取消正在进行的下载（保留临时分片以便下次续传） */
+  cancelDownload: 'client-update:cancel-download',
+  /** 安装已下载完成的安装包（退出软件走完关服备份后静默安装并重新打开） */
   installDownloaded: 'client-update:install-downloaded',
-  /** 主进程 → 窗口：下载进度（已收字节、总字节） */
+  /** 清除本地防死循环的“上次尝试版本”记录（手动重试时使用） */
+  clearAttempt: 'client-update:clear-attempt',
+  /** 主进程 → 窗口：下载进度（已收字节、总字节、实时速率、是否续传） */
   onProgress: 'client-update:on-progress',
+  /** 兼容旧版主机离线导入通道（保留作应急） */
+  hostState: 'client-update:host-state',
+  importPackage: 'client-update:import',
+  installHost: 'client-update:install-host',
 } as const
+
+export type UpdateRole = 'host' | 'remote'
+export type UpdateChannel = 'stable' | 'beta'
+
+export interface VpsReleaseInfo {
+  version: string
+  channel: UpdateChannel
+  platform: string
+  fileName: string
+  size: number
+  sha512: string
+  signature: string
+  releaseNotes: string
+  forceUpdate: boolean
+  minSupportedVersion: string | null
+  publishedAt: string | null
+  downloadPath: string
+}
+
+export interface UpdateCheckRequest {
+  /** 远程客户端传入其连接的主机版本号；主机模式忽略 */
+  hostVersion?: string
+}
+
+export interface UpdateCheckResult {
+  role: UpdateRole
+  currentVersion: string
+  hostVersion: string
+  hasUpdate: boolean
+  forceUpdate: boolean
+  /** 主机检测到新版本：可在正常退出程序时自动静默升级 */
+  installOnExit: boolean
+  /** 客户端版本反而高于主机（仅远程模式） */
+  aheadOfHost: boolean
+  /** 远程客户端需要的主机版本在 VPS 已被撤回 */
+  yanked: boolean
+  release: VpsReleaseInfo | null
+  /** 该目标版本是否已在本地下载并校验完成 */
+  downloaded: boolean
+  /** 上次自动安装该版本后重开仍是旧版（用于阻止无限重试死循环） */
+  previousAttemptFailed: boolean
+  checkedAt: string
+}
+
+export interface ClientUpdateProgress {
+  version: string
+  received: number
+  total: number
+  speedBytesPerSec: number
+  resumed: boolean
+}
+
+export interface UpdaterRuntimeStatus {
+  isHost: boolean
+  currentVersion: string
+  updateServerUrl: string
+  channel: UpdateChannel
+  downloadedVersion: string | null
+  lastAttemptVersion: string | null
+}
 
 export interface ClientUpdatePackage {
   version: string
@@ -121,11 +207,13 @@ export interface ClientUpdateImportResult {
   needsInstall: boolean
 }
 
-/** 客户端要下载的那份安装包（服务端 /api/client-update 给的） */
+/** 兼容旧类型名，供历史测试引用 */
 export interface ClientUpdateDownload {
   version: string
   size: number
   sha512: string
+  signature?: string
+  downloadPath?: string
 }
 
 /** 开单页交给浮窗的匹配条件 */
@@ -236,15 +324,22 @@ export interface DesktopBridge {
   toggleLegacyMaximize?(): Promise<boolean>
   closeLegacySelf?(): Promise<void>
   onLegacyContext?(callback: (context: LegacyWindowContext) => void): () => void
-  /** 自动升级：主机导入安装包、升级本机 */
+  /** 在线自动升级（VPS 更新后台） */
+  getUpdaterStatus?(): Promise<UpdaterRuntimeStatus>
+  checkAppUpdate?(request?: UpdateCheckRequest): Promise<UpdateCheckResult>
+  downloadAppUpdate?(release: VpsReleaseInfo): Promise<void>
+  cancelAppUpdateDownload?(): Promise<void>
+  installDownloadedUpdate?(version: string): Promise<void>
+  clearUpdateAttempt?(): Promise<void>
+  onClientUpdateProgress?(callback: (progress: ClientUpdateProgress) => void): () => void
+  /** 兼容旧版主机离线导入接口 */
   getHostUpdateState?(): Promise<ClientUpdateHostState>
-  /** 弹选择文件框，取消返回 null */
   importUpdatePackage?(): Promise<ClientUpdateImportResult | null>
   installHostUpdate?(): Promise<void>
-  /** 自动升级：客户端从服务端下载、安装 */
-  downloadClientUpdate?(expected: ClientUpdateDownload): Promise<void>
-  installDownloadedUpdate?(version: string): Promise<void>
-  onClientUpdateProgress?(callback: (received: number, total: number) => void): () => void
+  /** 弹出 Windows 桌面系统通知并在窗口未聚焦时闪烁任务栏 */
+  showDesktopNotification?(payload: DesktopNotificationPayload): Promise<boolean>
+  /** 点击系统桌面通知后由主进程拉起窗口并回调 tag */
+  onDesktopNotificationClick?(callback: (tag: string) => void): () => void
 }
 
 /**
@@ -266,4 +361,27 @@ export function normalizeApiBaseUrl(value: string): string {
 
   const port = parsed.port ? `:${parsed.port}` : ''
   return `${parsed.protocol}//${parsed.hostname}${port}`
+}
+
+export interface NormalizedDesktopNotification {
+  title: string
+  body: string
+  tag: string
+  flashTaskbar: boolean
+  silent: boolean
+  urgency: 'normal' | 'critical'
+}
+
+/** 规范化桌面通知入参：过滤空标题，收敛长度，默认开启任务栏闪烁。 */
+export function sanitizeDesktopNotificationPayload(raw: unknown): NormalizedDesktopNotification | null {
+  if (!raw || typeof raw !== 'object') return null
+  const input = raw as Partial<DesktopNotificationPayload>
+  const title = String(input.title ?? '').trim().slice(0, 120)
+  if (!title) return null
+  const body = String(input.body ?? '').trim().slice(0, 400)
+  const tag = String(input.tag ?? '').trim().slice(0, 80)
+  const flashTaskbar = input.flashTaskbar !== false
+  const silent = Boolean(input.silent)
+  const urgency = input.urgency === 'critical' ? 'critical' : 'normal'
+  return { title, body, tag, flashTaskbar, silent, urgency }
 }

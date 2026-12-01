@@ -25,9 +25,8 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: '工作台',
     items: [
-      // 登录后的首页
+      // 登录后的首页（备忘录已移至顶栏右侧抽屉，不占侧边栏一级入口）
       { path: '/analytics', label: '数据分析', icon: 'chart' },
-      { path: '/todo', label: '待办事项', icon: 'checklist' },
       { path: '/quote', label: '客户报价', icon: 'document-pdf' },
     ],
   },
@@ -54,8 +53,8 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: '基础资料',
     items: [
+      // 商品档案与规格换算是同一页的两个页签
       { path: '/goods', label: '商品资料库', icon: 'tag' },
-      { path: '/spec-profiles', label: '规格换算', icon: 'ruler' },
       { path: '/supplier', label: '供货商档案', icon: 'building-shop' },
     ],
   },

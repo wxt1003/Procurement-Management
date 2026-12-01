@@ -63,7 +63,7 @@ import {
   normalizeColorCode,
 } from './stock'
 import { displayColorCode } from './stockAlertRules'
-import { isWalkInLedgerId } from './money/debt'
+import { deleteDebtTransaction, isWalkInLedgerId } from './money/debt'
 
 /* ── 按地址准备退货 ───────────────────────────────────────── */
 
@@ -468,11 +468,18 @@ export interface SalesReversalPreview {
   stockLines: Array<{ code: string; colorCode: string; qty: number; balanceQty?: number; willGoNegative?: boolean }>
   /** 冲销后会转负的行数（只有冲退货单才可能 > 0） */
   negativeLineCount: number
-  /**
-   * 原单关联到的欠款流水。**不会被自动撤销**——欠款可能已经被部分收款核销过，
-   * 自动撤销会破坏已完成的收款记录。这里只负责列出来让人工处理。
-   */
+  hasPaymentEntries: boolean
+  /** 红冲时从原地址账本撤销的欠款或退货冲减。 */
   linkedDebts: Array<{ id: number; ledgerId: number; address: string; amountCents: number; date: string }>
+}
+
+function linkedSalesDebts(db: AppDatabase, order: SalesOrder): SalesReversalPreview['linkedDebts'] {
+  return db.prepare(`
+    SELECT t.id, t.ledger_id AS ledgerId, t.amount_cents AS amountCents, t.date, l.address
+    FROM debt_transactions t JOIN debt_ledgers l ON l.id = t.ledger_id
+    WHERE t.ledger_id = ? AND t.order_no = ? AND t.type = 'DEBT' AND COALESCE(t.deleted_at, '') = ''
+    ORDER BY t.id
+  `).all(order.ledgerId, order.orderNo) as SalesReversalPreview['linkedDebts']
 }
 
 /**
@@ -481,19 +488,6 @@ export interface SalesReversalPreview {
 export function previewSalesReversal(db: AppDatabase, orderId: number): SalesReversalPreview {
   const order = getSalesOrder(db, orderId)
   assertReversableOrder(db, order)
-
-  const linkedDebts = (db.prepare(`
-    SELECT t.id, t.ledger_id, t.amount_cents, t.date, l.address
-    FROM debt_transactions t
-    LEFT JOIN debt_ledgers l ON l.id = t.ledger_id
-    WHERE t.order_no = ? AND COALESCE(t.deleted_at, '') = ''
-  `).all(order.orderNo) as Record<string, unknown>[]).map(row => ({
-    id: Number(row.id),
-    ledgerId: Number(row.ledger_id ?? 0),
-    address: String(row.address ?? ''),
-    amountCents: Number(row.amount_cents ?? 0),
-    date: String(row.date ?? ''),
-  }))
 
   const deducts = order.docType === 'RETURN'
   // 同一「编号 × 色号」可以有几行（按库位分，或同一处开了几行）：按行的先后累计扣，
@@ -513,7 +507,8 @@ export function previewSalesReversal(db: AppDatabase, orderId: number): SalesRev
     order,
     stockLines,
     negativeLineCount: stockLines.filter(line => line.willGoNegative).length,
-    linkedDebts,
+    hasPaymentEntries: salesPaymentEntryDates(db, order.id).length > 0,
+    linkedDebts: linkedSalesDebts(db, order),
   }
 }
 
@@ -533,7 +528,7 @@ export function reverseSalesOrder(
   orderId: number,
   input: SalesReversalInput,
   operatorId?: number,
-): { reversal: SalesOrder; original: SalesOrder; paymentDates: string[] } {
+): { reversal: SalesOrder; original: SalesOrder; paymentDates: string[]; deletedDebtCount: number } {
   const reverse = db.transaction((id: number, data: SalesReversalInput) => {
     const order = getSalesOrder(db, id)
     assertReversableOrder(db, order)
@@ -603,7 +598,11 @@ export function reverseSalesOrder(
     // 没生成过的（这个功能之前登记的老单）不动，那时的收款是手工记的流水
     const paymentDates = salesPaymentEntryDates(db, id).length ? revertSalesPayments(db, [id], 'reversal').dates : []
 
-    return { reversalId, orderNo: order.orderNo, docType: order.docType, customerName: order.customerName, reason, paymentDates }
+    const debts = linkedSalesDebts(db, order)
+    for (const debt of debts) {
+      deleteDebtTransaction(db, debt.ledgerId, debt.id, operatorId)
+    }
+    return { reversalId, orderNo: order.orderNo, docType: order.docType, customerName: order.customerName, reason, paymentDates, deletedDebtCount: debts.length }
   })
 
   // 建冲销单与过账放在同一个事务里：冲退货单是扣库存，严格禁止负库存时过账会被拒，
@@ -620,7 +619,7 @@ export function reverseSalesOrder(
     + `（${escapeHtml(staged.customerName)}），原因：${escapeHtml(staged.reason)}`,
     'other',
   )
-  return { reversal: posted, original: getSalesOrder(db, orderId), paymentDates: staged.paymentDates }
+  return { reversal: posted, original: getSalesOrder(db, orderId), paymentDates: staged.paymentDates, deletedDebtCount: staged.deletedDebtCount }
 }
 
 /* ── 内部 ─────────────────────────────────────────────────── */

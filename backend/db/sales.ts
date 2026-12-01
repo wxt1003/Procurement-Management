@@ -203,6 +203,13 @@ export interface SalesReturnSource {
  */
 export type SalesDebtState = 'done' | 'none' | 'paid' | 'hanging' | 'wrong' | 'na'
 
+export interface SalesOrderItemSummary {
+  code: string
+  colorCode: string
+  qty: number
+  unit: string
+}
+
 export interface SalesOrder extends SalesMoreInfo {
   id: number
   orderNo: string
@@ -271,6 +278,8 @@ export interface SalesOrder extends SalesMoreInfo {
   createdAt: string
   updatedAt: string
   itemCount: number
+  /** 列表和详情均带，按明细录入顺序，供列表商品摘要列与悬停明细展示 */
+  itemSummaries?: SalesOrderItemSummary[]
   /** 退货单：各行无出货记录的数量合计（老系统时期卖的货等）；其余单据为 0 */
   untrackedQty: number
   items?: SalesOrderItem[]
@@ -326,6 +335,9 @@ function salesOrderRowsSql(whereSql: string, light = false) {
          JOIN sales_orders so ON so.id = s.source_order_id
         WHERE ri.order_id = o.id) AS return_source_nos,
       (SELECT COUNT(*) FROM sales_order_items i WHERE i.order_id = o.id) AS item_count,
+      (SELECT json_group_array(json_object('code', i.code, 'colorCode', i.color_code, 'qty', i.qty, 'unit', i.unit))
+         FROM (SELECT code, color_code, qty, unit FROM sales_order_items
+               WHERE order_id = o.id ORDER BY id) i) AS item_summaries_json,
       (SELECT COALESCE(SUM(i.untracked_qty), 0) FROM sales_order_items i WHERE i.order_id = o.id) AS untracked_qty,
       ${SALES_ORDER_DEPOSIT_CENTS_SQL} AS deposit_cents,
       (SELECT json_group_array(json_object('name', f.name, 'amountCents', f.amount_cents))
@@ -1571,6 +1583,7 @@ export function rowToOrder(row: Record<string, unknown>): SalesOrder {
     createdAt: String(row.created_at ?? ''),
     updatedAt: String(row.updated_at ?? ''),
     itemCount: Number(row.item_count ?? 0),
+    itemSummaries: JSON.parse(String(row.item_summaries_json ?? '[]')) as SalesOrderItemSummary[],
     untrackedQty: Number(row.untracked_qty ?? 0),
     ...rowToMoreInfo(row),
   }

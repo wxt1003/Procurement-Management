@@ -210,11 +210,13 @@ export function getMissingAccountEntries(db: AppDatabase): { pending: MissingAcc
 
 function getMissingAccountRow(db: AppDatabase, txId: number) {
   return db.prepare(`
-    SELECT t.id, t.amount_cents, t.date, t.reviewed_at, l.address AS ledger_address,
+    SELECT t.id, t.amount_cents, t.date, t.method, t.remark, t.reviewed_at,
+      l.address AS ledger_address, c.name AS customer_name,
       (${DEBT_RECEIPT_ACCOUNT_KEY_SQL}) AS linked_account_key,
       CASE WHEN ${DEBT_PAYMENT_MISSING_ACCOUNT_SQL} THEN 1 ELSE 0 END AS missing
     FROM debt_transactions t
     JOIN debt_ledgers l ON l.id = t.ledger_id
+    LEFT JOIN debt_customers c ON c.id = l.customer_id
     WHERE t.id = ? AND COALESCE(t.deleted_at, '') = ''
   `).get(...debtMissingAccountParams(db), txId) as Record<string, unknown> | undefined
 }
@@ -236,11 +238,14 @@ export function ignoreMissingAccountEntry(db: AppDatabase, txId: number, note: u
     if (row.linked_account_key) throw createConflictError('请核对关联收款或补记缺失的记录', 'DEBT_RECEIPT_RECONCILIATION_REQUIRED')
     db.prepare('UPDATE debt_transactions SET reviewed_at = ?, reviewed_by = ?, review_note = ? WHERE id = ?')
       .run(nowLocal(), operatorName, cleanNote, txId)
+    const ledgerText = [String(row.customer_name ?? '').trim(), String(row.ledger_address ?? '').trim()].filter(Boolean).join(' · ')
+    const methodText = String(row.method ?? '').trim()
+    const amountText = centsToMoney(Number(row.amount_cents ?? 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     writeLog(
       db,
-      `忽略每日流水缺失提醒：<strong>${escapeHtml(String(row.ledger_address ?? ''))}</strong> ${escapeHtml(String(row.date ?? ''))} `
-        + `收款 ¥${centsToMoney(Number(row.amount_cents ?? 0))}${cleanNote ? `（${escapeHtml(cleanNote)}）` : ''}`,
-      'other',
+      `忽略每日流水缺失提醒：<strong>${escapeHtml(ledgerText)}</strong> · ${escapeHtml(String(row.date ?? ''))} · `
+        + `收款 <strong>+¥${amountText}</strong>${methodText ? ` · 支付方式：${escapeHtml(methodText)}` : ''}${cleanNote ? `（原因：${escapeHtml(cleanNote)}）` : ''}`,
+      'account',
     )
     return { transactionId: txId }
   })()
@@ -255,11 +260,14 @@ export function restoreMissingAccountEntry(db: AppDatabase, txId: number) {
       throw createConflictError('这笔收款没有被忽略，请刷新后查看', 'MISSING_ACCOUNT_NOT_IGNORED')
     }
     db.prepare("UPDATE debt_transactions SET reviewed_at = '', reviewed_by = '', review_note = '' WHERE id = ?").run(txId)
+    const ledgerText = [String(row.customer_name ?? '').trim(), String(row.ledger_address ?? '').trim()].filter(Boolean).join(' · ')
+    const methodText = String(row.method ?? '').trim()
+    const amountText = centsToMoney(Number(row.amount_cents ?? 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     writeLog(
       db,
-      `恢复每日流水缺失提醒：<strong>${escapeHtml(String(row.ledger_address ?? ''))}</strong> ${escapeHtml(String(row.date ?? ''))} `
-        + `收款 ¥${centsToMoney(Number(row.amount_cents ?? 0))}`,
-      'other',
+      `恢复每日流水缺失提醒：<strong>${escapeHtml(ledgerText)}</strong> · ${escapeHtml(String(row.date ?? ''))} · `
+        + `收款 <strong>+¥${amountText}</strong>${methodText ? ` · 支付方式：${escapeHtml(methodText)}` : ''}`,
+      'account',
     )
     return { transactionId: txId }
   })()

@@ -28,6 +28,48 @@ export function salesExtraFeesText(order: Pick<SalesOrder, 'fees' | 'roundOffCen
   ].join('\n')
 }
 
+export interface SalesItemSummaryView {
+  /** 前两个不重复商品编号，如「21568、455014」；无明细时为空串 */
+  codes: string
+  /** 尾部计数，如「等共4项商品」或「共2项商品」；无明细时为空串 */
+  countText: string
+  /** 是否有未展示的商品编号（已加「等」字，无需额外间距） */
+  truncated: boolean
+  /** 悬停完整明细（每行一个商品） */
+  title: string
+}
+
+const ITEM_SUMMARY_LIMIT = 2
+
+/** 销售/退货列表商品摘要：展示前 2 个不重复编号 + 「等共 N 项商品」；悬停看全部明细 */
+export function salesItemSummaryView(
+  order: Pick<SalesOrder, 'itemCount' | 'itemSummaries'>,
+): SalesItemSummaryView {
+  const items = order.itemSummaries ?? []
+  const totalCount = order.itemCount || items.length
+  if (totalCount <= 0) return { codes: '', countText: '', truncated: false, title: '' }
+
+  const uniqueCodes: string[] = []
+  const seen = new Set<string>()
+  for (const item of items) {
+    const code = item.code.trim()
+    if (code && !seen.has(code)) {
+      seen.add(code)
+      uniqueCodes.push(code)
+    }
+  }
+  const truncated = uniqueCodes.length > ITEM_SUMMARY_LIMIT
+  const codes = uniqueCodes.slice(0, ITEM_SUMMARY_LIMIT).join('、')
+  const countText = `${truncated ? '等' : ''}共${totalCount}项商品`
+  const title = items
+    .map((item) => {
+      const color = item.colorCode && item.colorCode !== 'DF' ? `（${item.colorCode}）` : ''
+      return `${item.code}${color}${color ? '' : ' '}× ${item.qty}${item.unit}`
+    })
+    .join('\n')
+  return { codes, countText, truncated, title }
+}
+
 /** 界面上的状态：已红冲的原单与红冲单本身都算「红」，与列表的状态筛选口径一致 */
 export function salesStatusView(order: Pick<SalesOrder, 'status' | 'docType' | 'reversedById'>) {
   if (order.status === 'DRAFT') return { label: '草稿', tone: 'draft' as SalesStatusTone }
@@ -72,7 +114,7 @@ export function salesDebtView(
       return {
         label: '需人工处理',
         tone: 'wrong' as SalesDebtTone,
-        title: '原单已红冲，但欠款流水还在——红冲不会自动撤销欠款，请到地址账本手工处理',
+        title: '已红冲单据仍有关联欠款，请到地址账本核对',
       }
     case 'wrong':
       return isReturn
