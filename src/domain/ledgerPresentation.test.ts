@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { isDepositDeductionTx, debtTransactionMetaText } from './ledgerPresentation'
+import { isDepositDeductionTx, debtTransactionMetaText, resolveActiveSalesOrderDeleteTarget } from './ledgerPresentation'
 import type { DebtTransaction } from '../types'
 
 // Case 1: Normal DEBT transaction displays orderNo or '欠款记录'
@@ -81,5 +81,77 @@ const depositDeductionTx2: DebtTransaction = {
 }
 assert.equal(isDepositDeductionTx(depositDeductionTx2), true)
 assert.equal(debtTransactionMetaText(depositDeductionTx2), '定金抵扣')
+
+// Case 4: Active (non-reversed) sales order / return deletion prompt detection
+assert.deepEqual(
+  resolveActiveSalesOrderDeleteTarget(
+    { ...debtTx1, salesOrderId: 101, salesOrderDocType: 'OUT', salesOrderActive: true },
+    {
+      found: true,
+      order: { id: 101, orderNo: 'XSCKD-20260801-0001', docType: 'OUT', ledgerId: 10, status: 'POSTED', reversedById: 0 },
+    },
+  ),
+  { orderId: 101, orderNo: 'XSCKD-20260801-0001', docType: 'OUT' },
+  '已过账未红冲的销售出库单命中提示',
+)
+const returnDebtTx: DebtTransaction = {
+  ...debtTx1,
+  amount: -200,
+  orderNo: 'XSTHD-20260801-0001',
+  salesOrderId: 102,
+  salesOrderDocType: 'RETURN',
+  salesOrderActive: true,
+}
+assert.deepEqual(
+  resolveActiveSalesOrderDeleteTarget(
+    returnDebtTx,
+    {
+      found: true,
+      order: { id: 102, orderNo: 'XSTHD-20260801-0001', docType: 'RETURN', ledgerId: 10, status: 'POSTED', reversedById: 0 },
+    },
+  ),
+  { orderId: 102, orderNo: 'XSTHD-20260801-0001', docType: 'RETURN' },
+  '已过账未红冲的销售退货单命中提示',
+)
+assert.equal(
+  resolveActiveSalesOrderDeleteTarget(
+    { ...debtTx1, salesOrderId: 101, salesOrderDocType: 'OUT', salesOrderActive: true },
+    {
+      found: true,
+      order: { id: 101, orderNo: 'XSCKD-20260801-0001', docType: 'OUT', ledgerId: 10, status: 'POSTED', reversedById: 205 },
+    },
+  ),
+  null,
+  '已红冲的销售单不触发正常单提示（即使旧缓存标过 active）',
+)
+assert.equal(
+  resolveActiveSalesOrderDeleteTarget(debtTx1, { found: false }),
+  null,
+  '老系统外部单号查不到本系统销售单时不触发提示',
+)
+assert.equal(
+  resolveActiveSalesOrderDeleteTarget(
+    { ...debtTx1, orderNo: '[运费]' },
+    {
+      found: true,
+      order: { id: 101, orderNo: '[运费]', docType: 'OUT', ledgerId: 10, status: 'POSTED', reversedById: 0 },
+    },
+  ),
+  null,
+  '费用类型欠款不触发提示',
+)
+assert.equal(
+  resolveActiveSalesOrderDeleteTarget(paymentTx1, null),
+  null,
+  '收款流水不触发提示',
+)
+assert.deepEqual(
+  resolveActiveSalesOrderDeleteTarget(
+    { ...debtTx1, salesOrderId: 101, salesOrderDocType: 'OUT', salesOrderActive: true },
+    null,
+  ),
+  { orderId: 101, orderNo: 'XSCKD-20260801-0001', docType: 'OUT' },
+  '实时查询失败时回退到流水自带的关联状态',
+)
 
 console.log('欠款账本流水明细定金抵扣文案展示规则测试通过')

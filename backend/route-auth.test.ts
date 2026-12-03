@@ -119,6 +119,10 @@ const ADMIN_ROUTES = [
   'POST /api/settings/database-backup',
   'GET /api/settings/database-backup/config',
   'POST /api/settings/database-backup/config',
+  'GET /api/settings/upgrade-reconcile',
+  'POST /api/settings/upgrade-reconcile/snapshots',
+  'DELETE /api/settings/upgrade-reconcile/snapshots/:snapshotKey',
+  'POST /api/settings/upgrade-reconcile/reports/:reportKey/acknowledge',
   'GET /api/users',
   'POST /api/users',
   'PUT /api/users/:id',
@@ -216,6 +220,10 @@ async function checkHttp() {
       ['POST', '/api/settings/database-backup'],
       ['GET', '/api/settings/database-backup/config'],
       ['POST', '/api/settings/database-backup/config', { dir: tempDir }],
+      ['GET', '/api/settings/upgrade-reconcile'],
+      ['POST', '/api/settings/upgrade-reconcile/snapshots', { note: '无权拍快照' }],
+      ['DELETE', '/api/settings/upgrade-reconcile/snapshots/snap_test'],
+      ['POST', '/api/settings/upgrade-reconcile/reports/rep_test/acknowledge'],
     ]
     for (const [method, url, body] of forbidden) {
       const response = await fetch(`${base}${url}`, {

@@ -302,7 +302,7 @@
           <template v-else-if="appUpdateState.phase === 'ready' && appUpdateState.release">
             v{{ appUpdateState.release.version }}（{{ formatBytes(appUpdateState.release.size) }}）已通过数字签名与完整性校验。
             <template v-if="!serverStatus.isRemote && !appUpdateState.forceUpdate">
-              可以立即重启升级，也可以在退出程序时自动静默完成升级。
+              可以点击「立即升级」重启安装，也可以先登录继续使用。
             </template>
             <template v-else>
               点击「立即升级」将关闭软件并自动完成静默安装与重启。
@@ -325,7 +325,7 @@
           </template>
           <template v-else>
             当前已是最新可用版本（v{{ appVersion }}）。
-            <template v-if="!serverStatus.isRemote">后续检测到新版本时将在后台自动准备，并在退出程序时静默升级。</template>
+            <template v-if="!serverStatus.isRemote">每次启动软件时会自动检测新版本并下载，也可随时点击「重新检查」。</template>
           </template>
         </p>
 

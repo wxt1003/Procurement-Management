@@ -45,6 +45,18 @@ const DEBT_DEPOSIT_BALANCE_SELECT = `d.deposit_amount_cents AS deposit_total_cen
   d.deposit_amount_cents - COALESCE((SELECT SUM(dt.amount_cents) FROM debt_transactions dt
     WHERE dt.deposit_id = t.deposit_id AND COALESCE(dt.deleted_at, '') = ''), 0) AS deposit_remaining_cents`
 
+const DEBT_LINKED_SALES_SELECT = `so.id AS linked_sales_order_id,
+  so.doc_type AS linked_sales_doc_type,
+  so.status AS linked_sales_status,
+  so.reversed_by_id AS linked_sales_reversed_by_id`
+
+const DEBT_LINKED_SALES_JOIN = `LEFT JOIN sales_orders so
+  ON t.type = 'DEBT'
+ AND COALESCE(t.order_no, '') <> ''
+ AND so.order_no = t.order_no
+ AND so.ledger_id = t.ledger_id
+ AND so.doc_type IN ('OUT', 'RETURN')`
+
 /* ── 账本复核（防私收） ──────────────────────────────────────────────────
  *
  * 实际收款现在同时登记地址账本与每日流水。历史缺少资金记录的收款继续走补录或核对。
@@ -413,11 +425,12 @@ export function getDebtLedgersByCustomer(db: AppDatabase, customerId: number) {
 
 export function getDebtLedgerTransactions(db: AppDatabase, ledgerId: number) {
   return (db.prepare(`
-    SELECT t.*, d.version AS deposit_version, ${DEBT_DEPOSIT_BALANCE_SELECT},
+    SELECT t.*, d.version AS deposit_version, ${DEBT_DEPOSIT_BALANCE_SELECT}, ${DEBT_LINKED_SALES_SELECT},
       CASE WHEN ${DEBT_TX_NEEDS_REVIEW_SQL} THEN 1 ELSE 0 END AS needs_review,
       CASE WHEN t.reviewed_at = '' AND ${DEBT_PAYMENT_MISSING_ACCOUNT_SQL} THEN 1 ELSE 0 END AS missing_account_entry
     FROM debt_transactions t
     LEFT JOIN deposit_records d ON d.id = t.deposit_id
+    ${DEBT_LINKED_SALES_JOIN}
     WHERE t.ledger_id = ? AND COALESCE(t.deleted_at, '') = ''
     ORDER BY t.date DESC, t.id DESC
   `).all(...debtReviewParams(db), ...debtMissingAccountParams(db), ledgerId) as Record<string, unknown>[]).map(rowToDebtTx)
@@ -1526,11 +1539,12 @@ function recomputeReceiptLedger(db: AppDatabase, ledgerId: number) {
 
 export function getDebtTransactionRow(db: AppDatabase, id: number) {
   return db.prepare(`
-    SELECT t.*, d.version AS deposit_version, ${DEBT_DEPOSIT_BALANCE_SELECT},
+    SELECT t.*, d.version AS deposit_version, ${DEBT_DEPOSIT_BALANCE_SELECT}, ${DEBT_LINKED_SALES_SELECT},
       CASE WHEN ${DEBT_TX_NEEDS_REVIEW_SQL} THEN 1 ELSE 0 END AS needs_review,
       CASE WHEN t.reviewed_at = '' AND ${DEBT_PAYMENT_MISSING_ACCOUNT_SQL} THEN 1 ELSE 0 END AS missing_account_entry
     FROM debt_transactions t
     LEFT JOIN deposit_records d ON d.id = t.deposit_id
+    ${DEBT_LINKED_SALES_JOIN}
     WHERE t.id = ? AND COALESCE(t.deleted_at, '') = ''
   `).get(...debtReviewParams(db), ...debtMissingAccountParams(db), id) as Record<string, unknown>
 }
@@ -1737,6 +1751,18 @@ export function rowToDebtTx(row: Record<string, unknown>) {
   const depositId = readPositiveInteger(row.deposit_id)
   const depositVersion = readPositiveInteger(row.deposit_version)
   const needsReview = Number(row.needs_review ?? 0) === 1
+  const salesOrderId = readPositiveInteger(row.linked_sales_order_id)
+  const salesOrderDocType = row.linked_sales_doc_type === 'RETURN'
+    ? 'RETURN' as const
+    : row.linked_sales_doc_type === 'OUT'
+      ? 'OUT' as const
+      : undefined
+  const salesOrderActive = Boolean(
+    salesOrderId
+    && salesOrderDocType
+    && String(row.linked_sales_status ?? '') === 'POSTED'
+    && Number(row.linked_sales_reversed_by_id ?? 0) === 0,
+  )
   return {
     id: Number(row.id),
     ledgerId: Number(row.ledger_id ?? 0),
@@ -1768,6 +1794,11 @@ export function rowToDebtTx(row: Record<string, unknown>) {
       reviewedAt: String(row.reviewed_at),
       reviewedBy: String(row.reviewed_by ?? ''),
       reviewNote: String(row.review_note ?? ''),
+    } : {}),
+    ...(salesOrderId && salesOrderDocType ? {
+      salesOrderId,
+      salesOrderDocType,
+      salesOrderActive,
     } : {}),
   }
 }

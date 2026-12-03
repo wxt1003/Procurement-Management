@@ -70,6 +70,7 @@ import {
 import { backfillSalesItemCosts } from './salesCost'
 import { backfillVoidOrderNos } from './sales'
 import { backfillLocationMovements, migrateBatchLocationsToSplits } from './stockLocation'
+import { runPostUpgradeAutoCheck } from './upgradeSnapshot'
 
 /**
  * 账号和业务建在同一个文件里（单元测试、老的单店库）。服务端不再用它：
@@ -89,6 +90,14 @@ export function openAppDatabase(dbPath: string) {
     runApiMigrations(db, dbPath, existingSchemaVersion, migrationBackupPath)
     rotateDatabaseGeneration(db)
     setSetting(db, 'schema_version', String(CURRENT_SCHEMA_VERSION))
+    try {
+      runPostUpgradeAutoCheck(db, {
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        migrationBackupPath,
+      })
+    } catch (error) {
+      console.warn('[upgrade-reconcile] post-upgrade auto check failed:', error)
+    }
     return db
   } catch (error) {
     db.close()
@@ -198,6 +207,14 @@ export function openStoreDatabase(dbPath: string, accountsPath: string, options:
     })
     rotateDatabaseGeneration(db)
     setSetting(db, 'schema_version', String(CURRENT_SCHEMA_VERSION))
+    try {
+      runPostUpgradeAutoCheck(db, {
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        migrationBackupPath,
+      })
+    } catch (error) {
+      console.warn('[upgrade-reconcile] post-upgrade auto check failed:', error)
+    }
     return db
   } catch (error) {
     db.close()

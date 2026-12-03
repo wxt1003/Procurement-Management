@@ -432,6 +432,40 @@ try {
   assert.deepEqual(goodsTotals(getStockBalances(database, { sort: 'qty_desc' }) as QtyRow[]), descTotals, '导出和台账同一个顺序')
   const smallest = (getStockBalances(database, { groupBy: 'goods', sort: 'qty_asc', page: 1, pageSize: 1 }) as { rows: QtyRow[] }).rows
   assert.equal(goodsTotals(smallest)[0], Math.min(...descTotals), '从少到多：第一页第一个是合计最少的编号')
+
+  // 按最后变动时间倒序：比的是整个编号的最新变动时间；分页与导出顺序一致，同一编号下最新变动的色号在前
+  const updA = createGoods(database, { code: 'UPD-A', spec: '600*600', unit: '片', price: 20 })
+  const updB = createGoods(database, { code: 'UPD-B', spec: '600*600', unit: '片', price: 20 })
+  const updC = createGoods(database, { code: 'UPD-C', spec: '600*600', unit: '片', price: 20 })
+  postStockMovement(database, { date: '2026-09-12', type: 'MANUAL_ADJUST', goodsId: updA.id, colorCode: 'C1', qty: 5, warehouseId })
+  postStockMovement(database, { date: '2026-09-12', type: 'MANUAL_ADJUST', goodsId: updB.id, colorCode: 'C1', qty: 5, warehouseId })
+  postStockMovement(database, { date: '2026-09-12', type: 'MANUAL_ADJUST', goodsId: updB.id, colorCode: 'C2', qty: 5, warehouseId })
+  postStockMovement(database, { date: '2026-09-12', type: 'MANUAL_ADJUST', goodsId: updC.id, colorCode: 'C1', qty: 5, warehouseId })
+  const setUpdatedAt = database.prepare('UPDATE stock_balances SET updated_at = ? WHERE goods_id = ? AND color_code = ? AND warehouse_id = ?')
+  setUpdatedAt.run('2026-09-10 08:00:00', updA.id, 'C1', warehouseId)
+  setUpdatedAt.run('2026-09-09 08:00:00', updB.id, 'C1', warehouseId)
+  setUpdatedAt.run('2026-09-12 18:30:00', updB.id, 'C2', warehouseId) // updB 最新（取各色号最大值）
+  setUpdatedAt.run('2026-09-11 12:00:00', updC.id, 'C1', warehouseId)
+  type UpdRow = { goodsId: number; code: string; colorCode: string; updatedAt: string }
+  const byUpdatedPaged = (getStockBalances(database, {
+    search: 'UPD-', groupBy: 'goods', sort: 'updated_desc', page: 1, pageSize: 2,
+  }) as { rows: UpdRow[] }).rows
+  assert.deepEqual(
+    byUpdatedPaged.map(r => `${r.code}:${r.colorCode}`),
+    ['UPD-B:C2', 'UPD-B:C1', 'UPD-C:C1'],
+    '第一页排前两个最新变动的编号（UPD-B > UPD-C），且同编号内最新变动的色号在前',
+  )
+  const byUpdatedPage2 = (getStockBalances(database, {
+    search: 'UPD-', groupBy: 'goods', sort: 'updated_desc', page: 2, pageSize: 2,
+  }) as { rows: UpdRow[] }).rows
+  assert.deepEqual(byUpdatedPage2.map(r => `${r.code}:${r.colorCode}`), ['UPD-A:C1'], '第二页排最早变动的编号')
+  const byUpdatedExport = getStockBalances(database, { search: 'UPD-', sort: 'updated_desc' }) as UpdRow[]
+  assert.deepEqual(
+    byUpdatedExport.map(r => `${r.code}:${r.colorCode}`),
+    ['UPD-B:C2', 'UPD-B:C1', 'UPD-C:C1', 'UPD-A:C1'],
+    '按最后变动倒序时导出与台账分页顺序一致',
+  )
+
   const byColor = getStockBalances(database, { search: 'X2' }) as Array<{ colorCode: string }>
   assert.deepEqual(byColor.map(r => r.colorCode), ['X2'], '综合搜索应能按色号命中')
 

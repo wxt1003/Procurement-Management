@@ -11,14 +11,26 @@ import { FbCommandPalette } from './components/frappe'
 import LegacyWindowPill from './components/legacy/LegacyWindowPill.vue'
 import ClientUpdateNotice from './components/layout/ClientUpdateNotice.vue'
 import MemoDrawer from './components/layout/MemoDrawer.vue'
+import LockScreenOverlay from './components/layout/LockScreenOverlay.vue'
 import { useCommandPalette } from './composables/useCommandPalette'
 import { registerMemoToast, startMemoMonitor, stopMemoMonitor, toggleMemoDrawer } from './composables/useMemoDrawer'
 import { useCurrentWarehouse } from './composables/useCurrentWarehouse'
 import { prefetchRouteComponents } from './router'
 import { isPrintOnlyMode, setPrintOnlyMode } from './services/printOnlyMode'
-import { clearAuthSession } from './services/authSession'
+import { clearAuthSession, isSystemAdmin } from './services/authSession'
 import { stopDataSync } from './services/dataSync'
 import { closeLegacyWindow } from './services/legacyWindow'
+import { acknowledgeUpgradeReport, getUpgradeReconcileOverview } from './services/settingsService'
+import {
+  isScreenLocked,
+  resetScreenLockState,
+  screenLockReason,
+  startAutoLockMonitor,
+  startSecondaryActivityReporter,
+  stopAutoLockMonitor,
+  stopSecondaryActivityReporter,
+  unlockScreen,
+} from './services/screenLock'
 
 const PrintOnlyView = defineAsyncComponent(() => import('./views/PrintOnlyView.vue'))
 const router = useRouter()
@@ -31,7 +43,37 @@ watch(isPrintOnlyMode, active => {
 }, { immediate: true, flush: 'sync' })
 
 const { paletteOpen: isPaletteOpen } = useCommandPalette()
-registerMemoToast(useToast())
+const appToast = useToast()
+registerMemoToast(appToast)
+
+let upgradeReportCheckedForSession = false
+async function checkUpgradeReconcileOnEnter() {
+  if (upgradeReportCheckedForSession || !isSystemAdmin()) return
+  upgradeReportCheckedForSession = true
+  try {
+    const data = await getUpgradeReconcileOverview()
+    const report = data.latestAutoReport
+    if (!report || report.acknowledgedAt) return
+    if (report.status === 'DIFF') {
+      appToast.add({
+        severity: 'warn',
+        summary: `升级后账目核对发现 ${report.diffCount} 项差异`,
+        detail: `v${report.baselineAppVersion} → v${report.currentAppVersion}，请打开「参数设置 → 升级数据核对」查看明细`,
+        life: 10_000,
+      })
+    } else {
+      appToast.add({
+        severity: 'success',
+        summary: '升级后核心账目核对一致',
+        detail: `v${report.baselineAppVersion} → v${report.currentAppVersion}（共 ${report.totalChecked} 项零差异）`,
+        life: 5000,
+      })
+      void acknowledgeUpgradeReport(report.id).catch(() => {})
+    }
+  } catch {
+    upgradeReportCheckedForSession = false
+  }
+}
 /** 当前门店没有启用的仓库：页面只会显示空表，所以在顶栏下统一说清楚 */
 const { noWarehouse } = useCurrentWarehouse(!isPrintOnlyMode.value)
 const route = useRoute()
@@ -40,15 +82,34 @@ const isAuthView = computed(() => Boolean(route.meta?.public || route.path === '
 const isBareView = computed(() => Boolean(route.meta?.bare))
 // 进了主界面（已登录）才预取各页面代码，登录页阶段不抢带宽；浮窗只用一个页面，不预取
 watch([isAuthView, isBareView], ([auth, bare]) => { if (!auth && !bare) prefetchRouteComponents() }, { immediate: true })
-// 进主界面启动备忘录实时监听与到点提醒；退出登录或进入打单模式时自动停止
+// 进主界面启动备忘录实时监听、到点提醒与 20 分钟无操作自动锁屏；退出登录或进入打单模式时自动停止
 watch(
   [isPrintOnlyMode, isAuthView, isBareView],
   ([printOnly, auth, bare]) => {
-    if (!printOnly && !auth && !bare) startMemoMonitor()
-    else stopMemoMonitor()
+    if (!printOnly && !auth && !bare) {
+      startMemoMonitor()
+      stopSecondaryActivityReporter()
+      startAutoLockMonitor()
+      void checkUpgradeReconcileOnEnter()
+    } else if (!printOnly && !auth && bare) {
+      stopMemoMonitor()
+      stopAutoLockMonitor()
+      resetScreenLockState()
+      startSecondaryActivityReporter()
+    } else {
+      upgradeReportCheckedForSession = false
+      stopMemoMonitor()
+      stopAutoLockMonitor()
+      stopSecondaryActivityReporter()
+      resetScreenLockState()
+    }
   },
   { immediate: true },
 )
+
+watch(isScreenLocked, (locked) => {
+  if (locked) isPaletteOpen.value = false
+})
 
 const cachedViews = [
   'AnalyticsView',
@@ -87,6 +148,16 @@ function clearPointerPatch() {
 }
 
 function handleGlobalKeydown(e: KeyboardEvent) {
+  if (isScreenLocked.value) {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+    }
+    if (e.key === 'Tab' || e.key.startsWith('Arrow')) {
+      clearPointerPatch()
+      document.documentElement.dataset.pointer = 'false'
+    }
+    return
+  }
   if (e.key === 'F5' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
     e.preventDefault()
     e.stopImmediatePropagation()
@@ -169,6 +240,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopMemoMonitor()
+  stopAutoLockMonitor()
+  stopSecondaryActivityReporter()
   clearPointerPatch()
   focusGuardStyle?.remove()
   focusGuardStyle = null
@@ -232,6 +305,13 @@ onBeforeUnmount(() => {
   <LegacyWindowPill v-if="!isPrintOnlyMode && !isAuthView && !isBareView" />
   <!-- 客户端自动升级：登录页上也要显示（版本不一致时登录不进去） -->
   <ClientUpdateNotice v-if="!isPrintOnlyMode && !isBareView" />
+  <!-- 全局锁屏顶层模态：支持侧栏手动锁屏与 20 分钟无操作自动锁屏 -->
+  <LockScreenOverlay
+    v-if="isScreenLocked && !isPrintOnlyMode && !isAuthView && !isBareView"
+    :reason="screenLockReason ?? 'manual'"
+    @unlock="unlockScreen"
+    @logout="resetScreenLockState"
+  />
 </template>
 
 <style scoped>

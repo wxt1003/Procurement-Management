@@ -385,6 +385,21 @@ try {
   assert.equal(Math.round((costMethod.closing - costMethod.opening) * 100), -57560)
   assert.deepEqual(getDailyReport(db, '2027-04-14').costs, [])
 
+  /* ── 向上抹零（round_off_cents < 0）：按实收/实退入流水，不产生欠款或未退款 ── */
+  const roundUpDay = '2027-05-10'
+  order({ no: 'XSCKD-20270510-0001', date: roundUpDay, ledgerId: ledgerA, address: '甲小区1栋', total: 31.6, payments: [['现金', 32]], roundOff: -0.4 })
+  order({ no: 'XSTHD-20270510-0001', date: roundUpDay, ledgerId: ledgerA, type: 'RETURN', address: '甲小区1栋', total: 31.6, payments: [['微信', 32]], roundOff: -0.4 })
+  entry(roundUpDay, '销售单', 'XSCKD-20270510-0001', '现金', 32, { remark: '向上抹零 ¥0.40' })
+  entry(roundUpDay, '销售单', 'XSTHD-20270510-0001', '微信', -32, { remark: '向上抹零 ¥0.40' })
+  const roundUpReport = getDailyReport(db, roundUpDay)
+  assert.deepEqual(roundUpReport.orders.map(row => [row.orderNo, row.via, row.amount]), [
+    ['XSCKD-20270510-0001', '现金', 32],
+    ['XSTHD-20270510-0001', '微信', -32],
+  ], '向上抹零单据按实际收付列明细，不会产生多余的欠款或未退款行')
+  assert.equal(roundUpReport.salesToday, 0, '销售额按单据合计 31.60 − 31.60 = 0，不受向上抹零影响')
+  assert.equal(roundUpReport.debtToday, 0)
+  assert.equal(roundUpReport.unrefundedToday, 0)
+
   console.log('daily-report: ok')
 } finally {
   db.close()

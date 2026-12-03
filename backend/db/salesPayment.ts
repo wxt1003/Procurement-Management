@@ -1,11 +1,13 @@
 /**
- * 销售单收银台的收款明细：组合支付 + 抹零（2026-10-07 用户定）。
+ * 销售单收银台的收款明细：组合支付 + 抹零（2026-10-07 用户定；2026-12-02 支持向上抹零）。
  *
  * 一张单「已付款（已退款）」时，钱是怎么收的逐笔记在 `sales_order_payments`，每笔一种付款方式；
- * 没收齐的差额只能显式记成抹零（`sales_orders.round_off_cents`），不设上限。
+ * 实收与单据合计的差额必须显式记成抹零（`sales_orders.round_off_cents`），不设上限：
+ * · `roundOffCents > 0`：正常抹零（少收 / 少退，如 31.60 实收 31.00，记 +60）
+ * · `roundOffCents < 0`：向上抹零（多收 / 多退，如 31.60 实收 32.00，记 -40）
  *
- * 硬约束：**各笔之和 + 抹零 = 单据合计**——不能少收（差额要么补上、要么记抹零），也不能多收。
- * 出库单、退货单同一套规则（退货单也可以抹零）。
+ * 硬约束：**各笔之和 + 抹零 = 单据合计**——差额无论是少收还是多收，都必须显式记成抹零，
+ * 不能悄悄不平。出库单、退货单同一套规则（退货单同样支持正常抹零和向上抹零）。
  *
  * 单头上的两列保留，作汇总用，现有的欠款状态、「未记账」统计都不用改：
  * · `payment_method`：空串 = 未付款；一种方式 = 方式名；多种 = 「组合」
@@ -23,9 +25,9 @@ export const COMBINED_PAYMENT_METHOD = '组合'
 export interface SalesPaymentFields {
   /** 新接口：逐笔收款 [{ method, amountCents }]；空数组 = 未付款 */
   payments?: unknown
-  /** 抹零金额（整数分，≥ 0），只和 payments 一起用 */
+  /** 抹零金额（整数分，正数为正常抹零，负数为向上抹零），只和 payments 一起用 */
   roundOffCents?: unknown
-  /** 老接口：一种付款方式 + 实收金额，少于合计的差额按抹零。新前端不再用 */
+  /** 老接口：一种付款方式 + 实收金额，差额按抹零（少收为正、多收为负）。新前端不再用 */
   paymentMethod?: unknown
   paidCents?: unknown
 }
@@ -42,13 +44,15 @@ export function getOrderPayments(db: AppDatabase, orderId: number): SalesOrderPa
 }
 
 function yuan(cents: number) {
-  return `¥${(cents / 100).toFixed(2)}`
+  return `¥${(Math.abs(cents) / 100).toFixed(2)}`
 }
 
-/** 操作日志用：「微信 ¥3000.00 + 现金 ¥3368.00，抹零 ¥0.50」 */
+/** 操作日志用：「微信 ¥3000.00 + 现金 ¥3368.00，抹零 ¥0.50」或「微信 ¥32.00，向上抹零 ¥0.40」 */
 export function describePayments(payments: SalesOrderPayment[], roundOffCents: number) {
   const parts = payments.map(payment => `${payment.method} ${yuan(payment.amountCents)}`).join(' + ')
-  return roundOffCents > 0 ? `${parts}，抹零 ${yuan(roundOffCents)}` : parts
+  if (roundOffCents > 0) return `${parts}，抹零 ${yuan(roundOffCents)}`
+  if (roundOffCents < 0) return `${parts}，向上抹零 ${yuan(roundOffCents)}`
+  return parts
 }
 
 function readCents(value: unknown, message: string): number {
@@ -77,7 +81,7 @@ function readPaymentPlan(data: SalesPaymentFields, totalCents: number, isReturn:
     const paid = hasAmount ? Number(data.paidCents) : totalCents
     if (!Number.isFinite(paid) || paid < 0) throw createValidationError('实收金额不能为负数')
     const amountCents = Math.round(paid)
-    return { payments: [{ method, amountCents }], roundOffCents: Math.max(0, totalCents - amountCents) }
+    return { payments: [{ method, amountCents }], roundOffCents: totalCents - amountCents }
   }
   return undefined
 }
@@ -87,6 +91,9 @@ function validatePlan(db: AppDatabase, plan: PaymentPlan, totalCents: number, is
   if (plan.payments.length === 0) {
     plan.roundOffCents = 0
     return
+  }
+  if (!(totalCents > 0)) {
+    throw createValidationError(`单据合计为 0，不能登记${word}`)
   }
   const known = new Set(getPaymentMethods(db))
   const seen = new Set<string>()
@@ -99,14 +106,19 @@ function validatePlan(db: AppDatabase, plan: PaymentPlan, totalCents: number, is
     seen.add(payment.method)
     if (!(payment.amountCents > 0)) throw createValidationError(`「${payment.method}」的${word}金额要大于 0`)
   }
-  if (plan.roundOffCents < 0) throw createValidationError('抹零金额不能为负数')
 
   const paid = plan.payments.reduce((sum, payment) => sum + payment.amountCents, 0)
   const settled = paid + plan.roundOffCents
   if (settled > totalCents) {
+    const roundOffNote = plan.roundOffCents > 0
+      ? ` 加抹零 ${yuan(plan.roundOffCents)}`
+      : plan.roundOffCents < 0
+        ? ` 减向上抹零 ${yuan(plan.roundOffCents)}`
+        : ''
     throw createValidationError(
-      `${word}合计 ${yuan(paid)}${plan.roundOffCents ? ` 加抹零 ${yuan(plan.roundOffCents)}` : ''}`
-      + ` 超过了单据合计 ${yuan(totalCents)}，不能多${isReturn ? '退' : '收'}`,
+      `${word}合计 ${yuan(paid)}${roundOffNote}`
+      + ` 超过了单据合计 ${yuan(totalCents)}（多${isReturn ? '退' : '收'} ${yuan(settled - totalCents)}）：`
+      + `请核对${word}金额，或者把差额记成向上抹零`,
     )
   }
   if (settled < totalCents) {
@@ -140,8 +152,8 @@ export function applyOrderPayments(
     if (current.length === 0) return
     const roundOff = Number(row.round_off_cents ?? 0)
     const paid = current.reduce((sum, payment) => sum + payment.amountCents, 0)
-    if (paid + roundOff === totalCents) return
-    plan = current.length === 1 && totalCents - roundOff > 0
+    if (totalCents > 0 && paid + roundOff === totalCents) return
+    plan = current.length === 1 && totalCents > 0 && totalCents - roundOff > 0
       ? { payments: [{ method: current[0].method, amountCents: totalCents - roundOff }], roundOffCents: roundOff }
       : { payments: [], roundOffCents: 0 }
   }

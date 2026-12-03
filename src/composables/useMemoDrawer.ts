@@ -18,6 +18,7 @@ import {
 } from '../services/todoService'
 import { getAuthUser, isAuthenticated } from '../services/authSession'
 import { subscribeDataChanges } from '../services/dataSync'
+import { isScreenLocked } from '../services/screenLock'
 import { storeScopedKey } from '../services/storeSession'
 import { readStorage, writeStorage } from '../utils/safeStorage'
 import { errMsg } from '../utils/errors'
@@ -149,6 +150,7 @@ function notifyDesktop(payload: DesktopNotificationPayload) {
 }
 
 function handleDesktopNotificationClick(tag: string) {
+  if (isScreenLocked.value) return
   const target = parseMemoNotificationTag(tag)
   if (!target) return
   let tab: MemoDrawerTab = target.tab
@@ -441,6 +443,7 @@ async function deleteMemo(task: TodoTask): Promise<boolean> {
 }
 
 export function openMemoDrawer(options: { tab?: MemoDrawerTab; highlightId?: number } = {}) {
+  if (isScreenLocked.value) return
   if (options.tab) activeTab.value = options.tab
   drawerVisible.value = true
   if (options.highlightId) {

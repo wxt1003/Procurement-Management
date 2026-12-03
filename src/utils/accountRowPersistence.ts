@@ -17,20 +17,24 @@ export function accountEntryBusinessSnapshot(entry: AccountEntryDraft) {
   return JSON.stringify(business)
 }
 
+function isDeferredSyncKey(syncKey: string, deferred?: string | ReadonlySet<string> | null) {
+  if (!deferred || !syncKey) return false
+  return typeof deferred === 'string' ? deferred === syncKey : deferred.has(syncKey)
+}
+
 export function planAccountRowPersistence(
   currentEntries: AccountEntryDraft[],
   savedEntries: AccountEntryDraft[],
-  deferredSyncKey?: string | null,
+  deferredSyncKey?: string | ReadonlySet<string> | null,
 ): AccountRowPersistenceResult {
   const currentByKey = new Map(currentEntries.map(entry => [String(entry.syncKey ?? ''), entry]))
   const savedByKey = new Map(savedEntries.map(entry => [String(entry.syncKey ?? ''), entry]))
-  const deferKey = String(deferredSyncKey ?? '')
   let deferred = false
 
   for (const baseline of savedEntries) {
     const syncKey = String(baseline.syncKey ?? '')
     if (currentByKey.has(syncKey)) continue
-    if (deferKey && syncKey === deferKey) {
+    if (isDeferredSyncKey(syncKey, deferredSyncKey)) {
       deferred = true
       continue
     }
@@ -42,7 +46,7 @@ export function planAccountRowPersistence(
     const baseline = savedByKey.get(syncKey)
     const snapshot = accountEntryBusinessSnapshot(entry)
     if (baseline && snapshot === accountEntryBusinessSnapshot(baseline)) continue
-    if (deferKey && syncKey === deferKey) {
+    if (isDeferredSyncKey(syncKey, deferredSyncKey)) {
       deferred = true
       continue
     }

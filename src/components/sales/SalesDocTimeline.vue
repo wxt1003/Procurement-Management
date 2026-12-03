@@ -143,7 +143,8 @@ const rows = computed(() => shown.value.map((event, index) => ({
 
               <template v-else-if="row.event.kind === 'PAID'">
                 · {{ row.event.methods.join(' + ') }} <span class="sdt-amt">{{ yuan(row.event.amountCents) }}</span>
-                <template v-if="row.event.roundOffCents"> · 抹零 {{ yuan(row.event.roundOffCents) }}</template>
+                <template v-if="row.event.roundOffCents > 0"> · 抹零 {{ yuan(row.event.roundOffCents) }}</template>
+                <template v-else-if="row.event.roundOffCents < 0"> · 向上抹零 {{ yuan(-row.event.roundOffCents) }}</template>
                 <template v-if="row.event.paidDate"> · {{ row.event.doc?.docType === 'RETURN' ? '退款' : '付款' }}日期 {{ row.event.paidDate }}</template>
                 <template v-if="row.event.daysAfterPost"> · 过账后 {{ row.event.daysAfterPost }} 天</template>
               </template>

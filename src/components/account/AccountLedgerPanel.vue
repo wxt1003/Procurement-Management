@@ -28,6 +28,9 @@ const {
   debtOrderDialogVisible,
   depositDialogVisible,
   destructiveEditSyncKey,
+  negativeBalanceConfirming,
+  pausedNegativeBalanceCount,
+  confirmAndSavePausedNegativeRows,
   initialBalanceLocked,
   loading,
   saving,
@@ -195,7 +198,7 @@ onBeforeUnmount(() => {
             icon-display="input"
             class="grid-date-picker fui-datepicker"
             aria-label="选择日期"
-            :disabled="expenseEditorVisible || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey)"
+            :disabled="expenseEditorVisible || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey) || negativeBalanceConfirming"
           />
         </div>
         <Select
@@ -262,7 +265,7 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="balance-strip-config"
-              :disabled="expenseEditorVisible || loading || saving || reconciliation.opening.value || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey)"
+              :disabled="expenseEditorVisible || loading || saving || reconciliation.opening.value || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey) || negativeBalanceConfirming"
               @click="openReportDialog()"
             >
               <FluentIcon name="document-text" :size="14" />
@@ -271,7 +274,7 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="balance-strip-config"
-              :disabled="expenseEditorVisible || loading || saving || reconciliation.opening.value || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey)"
+              :disabled="expenseEditorVisible || loading || saving || reconciliation.opening.value || depositDialogVisible || debtOrderDialogVisible || Boolean(destructiveEditSyncKey) || negativeBalanceConfirming"
               @click="reconciliation.open()"
             >
               <FluentIcon name="scales" :size="14" />
@@ -317,6 +320,22 @@ onBeforeUnmount(() => {
     </div>
 
     <AccountMissingEntryBar />
+
+    <div v-if="pausedNegativeBalanceCount > 0 && !saveError && !readOnly" class="account-state-notice account-state-notice--conflict" role="status">
+      <FluentIcon name="warning" :size="16" />
+      <div>
+        <strong>有 {{ pausedNegativeBalanceCount }} 笔支出将使账户余额为负，已暂缓保存</strong>
+        <span>可修改金额或支付方式，确认无误后也可直接继续保存。</span>
+      </div>
+      <button
+        type="button"
+        class="account-state-notice-action account-state-notice-action--primary"
+        :disabled="saving || negativeBalanceConfirming"
+        @click="confirmAndSavePausedNegativeRows"
+      >
+        确认并保存
+      </button>
+    </div>
 
     <div
       v-if="saveError"

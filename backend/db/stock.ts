@@ -315,9 +315,20 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
   }
 
   const whereSql = where.join(' AND ')
-  // 按结存排序时比的是整个编号（筛选范围内各格子）的合计，和台账汇总行显示的数一致
+  // 按结存排序时比的是整个编号（筛选范围内各格子）的合计；按最后变动倒序时比的是整个编号的最新变动时间，和台账汇总行显示的数一致
   const qtyDirection = filters.sort === 'qty_desc' ? 'DESC' : filters.sort === 'qty_asc' ? 'ASC' : ''
-  const goodsOrderSql = qtyDirection ? `goods_qty ${qtyDirection}, ` : ''
+  const sortByUpdated = filters.sort === 'updated_desc'
+  const goodsOrderSql = qtyDirection
+    ? `goods_qty ${qtyDirection}, `
+    : sortByUpdated
+      ? 'goods_updated_at DESC, '
+      : ''
+  const cellOrderSql = sortByUpdated ? 'b.updated_at DESC, ' : ''
+  const groupPageOrderSql = qtyDirection
+    ? `SUM(b.qty) ${qtyDirection}, `
+    : sortByUpdated
+      ? 'MAX(b.updated_at) DESC, '
+      : ''
   // 最近一笔入库的成本：相关子查询而不是 JOIN 聚合，因为它只在分页后的
   // 几十行上求值，比先把全表的入库流水聚合一遍便宜得多
   const selectSql = (extraWhere = '') => `
@@ -342,7 +353,8 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
         WHERE nm.goods_id = b.goods_id AND nm.color_code = b.color_code AND nm.warehouse_id = b.warehouse_id
       )) AS is_new,
       ${IDLE_SINCE_SQL} AS idle_since,
-      SUM(b.qty) OVER (PARTITION BY b.goods_id) AS goods_qty
+      SUM(b.qty) OVER (PARTITION BY b.goods_id) AS goods_qty,
+      MAX(b.updated_at) OVER (PARTITION BY b.goods_id) AS goods_updated_at
     FROM ${fromSql}
     JOIN goods g ON g.id = b.goods_id
     LEFT JOIN suppliers s ON s.id = g.supplier_id
@@ -352,7 +364,7 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
     LEFT JOIN stock_batch_registry reg
       ON reg.goods_id = b.goods_id AND reg.color_code = b.color_code AND reg.warehouse_id = b.warehouse_id
     WHERE ${whereSql}${extraWhere}
-    ORDER BY ${goodsOrderSql}g.code, b.goods_id, (b.qty = 0), b.warehouse_id, b.color_code`
+    ORDER BY ${goodsOrderSql}g.code, b.goods_id, (b.qty = 0), ${cellOrderSql}b.warehouse_id, b.color_code`
   const countSql = `
     SELECT COUNT(*) AS total, COUNT(DISTINCT b.goods_id) AS goods_total
     FROM ${fromSql}
@@ -407,7 +419,7 @@ export function getStockBalances(db: AppDatabase, filters: StockBalanceFilters =
         LEFT JOIN suppliers s ON s.id = g.supplier_id
         WHERE ${whereSql}
         GROUP BY b.goods_id
-        ORDER BY ${qtyDirection ? `SUM(b.qty) ${qtyDirection}, ` : ''}MIN(g.code), b.goods_id
+        ORDER BY ${groupPageOrderSql}MIN(g.code), b.goods_id
         LIMIT ? OFFSET ?
       `).all(...params, pageSize, (page - 1) * pageSize) as { goods_id: number }[]).map(r => r.goods_id)
       const rows = ids.length === 0

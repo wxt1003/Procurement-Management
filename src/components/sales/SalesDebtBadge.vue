@@ -8,7 +8,8 @@ import { salesDebtView } from '../../domain/salesPresentation'
 import type { SalesOrder } from '../../types'
 
 const props = defineProps<{
-  order: Pick<SalesOrder, 'debtState' | 'docType'> & Partial<Pick<SalesOrder, 'paymentMethod' | 'paymentMethods' | 'ledgerSettled'>>
+  order: Pick<SalesOrder, 'debtState' | 'docType'>
+    & Partial<Pick<SalesOrder, 'paymentMethod' | 'paymentMethods' | 'ledgerSettled' | 'totalCents' | 'status' | 'reversedById'>>
   chip?: boolean
 }>()
 const view = computed(() => salesDebtView(props.order))

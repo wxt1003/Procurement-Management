@@ -5,6 +5,7 @@ import DebtTxFormModal from './DebtTxFormModal.vue'
 import DepositPickerDialog from '../common/DepositPickerDialog.vue'
 import LedgerReminderIgnoreDialog from './LedgerReminderIgnoreDialog.vue'
 import LedgerReviewDialog from './LedgerReviewDialog.vue'
+import LedgerSalesOrderDeleteDialog from './LedgerSalesOrderDeleteDialog.vue'
 import { useLedgerWorkspace } from '../../composables/useLedgerWorkspace'
 
 const {
@@ -55,6 +56,11 @@ const {
   reviewSaving,
   closeReviewDialog,
   confirmReview,
+  salesOrderDeleteTarget,
+  salesOrderDeleteBusy,
+  closeSalesOrderDeleteDialog,
+  openSalesOrderFromDeleteDialog,
+  confirmSalesOrderDelete,
 } = useLedgerWorkspace()
 </script>
 
@@ -112,5 +118,12 @@ const {
     :busy="reviewSaving"
     @close="closeReviewDialog"
     @confirm="confirmReview"
+  />
+  <LedgerSalesOrderDeleteDialog
+    :target="salesOrderDeleteTarget"
+    :busy="salesOrderDeleteBusy"
+    @close="closeSalesOrderDeleteDialog"
+    @open-order="openSalesOrderFromDeleteDialog"
+    @confirm="confirmSalesOrderDelete"
   />
 </template>

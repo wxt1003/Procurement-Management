@@ -5,12 +5,14 @@
  * - 右侧画布直接铺开当前分组配置，消除双列瀑布流跨列跳动与盲盒式手风琴折叠；
  * - 「基础字典与价位」采用方案 A1（统一面板 · 左标题右胶囊行），每行高度完全贴合自身胶囊数，零留白。
  */
-import { ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   getAllPaymentMethods, addPaymentMethod, deletePaymentMethod, getPaymentMethodUsage, reorderPaymentMethods, setPaymentMethodActive,
   getStorageLocations, addStorageLocation, deleteStorageLocation, reorderStorageLocations, getStorageLocationUsage,
   getSalesFeeNames, addSalesFeeName, deleteSalesFeeName, reorderSalesFeeNames, getSalesFeeNameUsage,
   getPurchaseFeeNames, addPurchaseFeeName, deletePurchaseFeeName, reorderPurchaseFeeNames, getPurchaseFeeNameUsage,
+  getUpgradeReconcileOverview,
 } from '../services/settingsService'
 import { isSystemAdmin } from '../services/authSession'
 import InventorySettingsPanel from '../components/stock/InventorySettingsPanel.vue'
@@ -25,12 +27,43 @@ import DebtWriteOffSection from '../components/settings/DebtWriteOffSection.vue'
 import DictionarySection, { type DictionaryApi } from '../components/settings/DictionarySection.vue'
 import DatabaseBackupSection from '../components/settings/DatabaseBackupSection.vue'
 import DatabaseMaintenanceSection from '../components/settings/DatabaseMaintenanceSection.vue'
+import UpgradeReconcileSection from '../components/settings/UpgradeReconcileSection.vue'
 import { sortStorageLocations } from '../domain/storageLocationOrder'
 
-type SettingsPanelKey = 'dict' | 'rules' | 'print' | 'system' | 'ai' | 'db'
+type SettingsPanelKey = 'dict' | 'rules' | 'print' | 'system' | 'ai' | 'db' | 'reconcile'
 
+const VALID_PANELS: ReadonlySet<string> = new Set(['dict', 'rules', 'print', 'system', 'ai', 'db', 'reconcile'])
+const ADMIN_PANELS: ReadonlySet<string> = new Set(['rules', 'ai', 'db', 'reconcile'])
+
+const route = useRoute()
 const isAdmin = isSystemAdmin()
-const activePanel = ref<SettingsPanelKey>('dict')
+const hasUnackedUpgradeDiff = ref(false)
+
+function resolveInitialPanel(raw: unknown): SettingsPanelKey {
+  const key = typeof raw === 'string' ? raw : ''
+  if (VALID_PANELS.has(key) && (isAdmin || !ADMIN_PANELS.has(key))) {
+    return key as SettingsPanelKey
+  }
+  return 'dict'
+}
+
+const activePanel = ref<SettingsPanelKey>(resolveInitialPanel(route.query.panel))
+
+watch(() => route.query.panel, (next) => {
+  if (typeof next === 'string') {
+    activePanel.value = resolveInitialPanel(next)
+  }
+})
+
+onMounted(() => {
+  if (!isAdmin) return
+  void getUpgradeReconcileOverview()
+    .then(data => {
+      const latest = data.latestAutoReport
+      hasUnackedUpgradeDiff.value = Boolean(latest && latest.status === 'DIFF' && !latest.acknowledgedAt)
+    })
+    .catch(() => {})
+})
 
 const paymentMethodApi: DictionaryApi = {
   // 设置页要看到停用的，才能重新启用
@@ -163,6 +196,22 @@ const purchaseFeeNameApi: DictionaryApi = {
               <span>数据库备份与维护</span>
             </span>
             <span class="s1-nav-count">备份</span>
+          </button>
+
+          <button
+            v-if="isAdmin"
+            type="button"
+            class="s1-nav-item"
+            :class="{ active: activePanel === 'reconcile' }"
+            @click="activePanel = 'reconcile'"
+          >
+            <span class="s1-nav-item-main">
+              <FluentIcon name="shield" :size="15" />
+              <span>升级数据核对</span>
+            </span>
+            <span class="s1-nav-count" :class="{ 'is-danger': hasUnackedUpgradeDiff }">
+              {{ hasUnackedUpgradeDiff ? '有差异' : '快照' }}
+            </span>
           </button>
         </div>
       </aside>
@@ -317,6 +366,19 @@ const purchaseFeeNameApi: DictionaryApi = {
           <DatabaseBackupSection />
           <DatabaseMaintenanceSection />
         </div>
+
+        <!-- Panel 7: 升级数据核对 -->
+        <div v-else-if="activePanel === 'reconcile' && isAdmin" class="s1-panel">
+          <div class="s1-panel-header">
+            <div>
+              <h1 class="s1-panel-title">升级数据核对</h1>
+              <p class="s1-panel-desc">自动留存升级前后的欠款总额、销售额、各账户余额与库存金额快照，新版本启动即自动比对，避免升级引入静默账目偏差。</p>
+            </div>
+            <span class="s1-status-badge">退出与备份前自动快照 · 升级后自动核对</span>
+          </div>
+
+          <UpgradeReconcileSection @status-change="hasUnackedUpgradeDiff = $event.hasUnackedDiff" />
+        </div>
       </main>
     </div>
   </div>
@@ -431,6 +493,14 @@ const purchaseFeeNameApi: DictionaryApi = {
 
 .s1-nav-item.active .s1-nav-count {
   color: var(--fui-brand);
+}
+
+.s1-nav-count.is-danger {
+  padding: 2px 6px;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-danger-bg);
+  color: var(--fui-danger-fg);
+  font-weight: 600;
 }
 
 /* ── 右侧直展设置画布 ───────────────────────────────────────────────── */

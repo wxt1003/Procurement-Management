@@ -142,6 +142,19 @@ try {
   assert.equal(statusOf(d1.id), 'DEDUCTED')
   deleteSalesOrder(database, again.id)
 
+  /* ── 6.5 定金全额抵扣使应付金额为 0：过账后付款状态为已付清 ───── */
+  const fullDeposit = newDeposit('DJ-FULL', 500)
+  const fullDraft = createSalesOrder(database, {
+    date: today, ledgerId: ledger.id, items,
+    fees: [{ name: '定金抵扣', amountCents: 0, depositId: fullDeposit.id }],
+  })
+  assert.equal(fullDraft.totalCents, 0)
+  assert.equal(fullDraft.debtState, 'na', '定金全额抵扣的草稿未过账时仍为 na')
+  const fullPosted = postSalesOrder(database, fullDraft.id).order
+  assert.equal(fullPosted.totalCents, 0)
+  assert.equal(fullPosted.depositCents, 50000)
+  assert.equal(fullPosted.debtState, 'paid', '定金全额抵扣致应付金额为 0 的已过账销售单状态为 paid（已付清）')
+
   /* ── 7. 退货单不能挂定金；保留名不能进字典 ─────────────────── */
   postSalesOrder(database, createSalesOrder(database, { date: today, ledgerId: ledger.id, items }).id)
   expectError(() => createSalesReturn(database, {

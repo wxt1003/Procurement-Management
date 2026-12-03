@@ -17,7 +17,7 @@
  *
  * 筛选栏与销售业务列表同一套：左边已生效的标签 +「＋ 添加筛选」（仓库 / 色号 / 结存），右边搜索。
  * 「结存」一项：在库（默认）/ 含已出完 / 仅负库存 / 仅呆滞；默认值不出标签。
- * 点「结存」表头按编号的结存合计排序（2026-10-24）：从多到少 → 从少到多 → 回到按编号。排序不算筛选，清除筛选不动它。
+ * 默认按最后变动时间倒序排列（最新变动在前）；点「结存」表头按编号的结存合计排序（2026-10-24）：从多到少 → 从少到多 → 回到按最后变动倒序。排序不算筛选，清除筛选不动它。
  *
  * 预警（M6）：「库存预警」页签集中看负库存、呆滞、DF 混池、低库存，规则也在那里改（2026-10-01 用户定）；
  * 台账顶部的「负库存」「呆滞」两项提示保留，点一下在台账里筛——日常看库存顺带就看到。
@@ -213,7 +213,7 @@ const qtySort = ref<QtySort>(undefined)
 const QTY_SORT_NEXT: Record<string, QtySort> = { none: 'qty_desc', qty_desc: 'qty_asc', qty_asc: undefined }
 const qtySortTitle = computed(() => {
   if (qtySort.value === 'qty_desc') return '按结存从多到少（点一下改为从少到多）'
-  if (qtySort.value === 'qty_asc') return '按结存从少到多（点一下恢复按编号）'
+  if (qtySort.value === 'qty_asc') return '按结存从少到多（点一下恢复按最后变动倒序）'
   return '点一下按结存从多到少排序'
 })
 function toggleQtySort() {
@@ -259,7 +259,7 @@ const {
   load: async params => {
     const { includeSoldOut: _, ...query } = params
     return await getStockBalancesPaged({
-      ...query, includeValue: true, search: toColorCode(params.search), groupBy: 'goods', soldOut: soldOutParam(params), sort: qtySort.value,
+      ...query, includeValue: true, search: toColorCode(params.search), groupBy: 'goods', soldOut: soldOutParam(params), sort: qtySort.value ?? 'updated_desc',
     })
   },
   onLoaded: result => {
@@ -666,7 +666,7 @@ async function exportExcel() {
     const { search, warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale, onlyLowCover, onlyRemnant } = filters.value
     const rows = await getStockBalances({
       includeValue: true, search: toColorCode(search), warehouseId, colorScope, onlyNonZero, onlyNegative, onlyStale, onlyLowCover, onlyRemnant,
-      soldOut: soldOutParam(filters.value), sort: qtySort.value,
+      soldOut: soldOutParam(filters.value), sort: qtySort.value ?? 'updated_desc',
     })
     if (rows.length === 0) {
       appToast.warn('没有可导出的库存数据', undefined, 2000)

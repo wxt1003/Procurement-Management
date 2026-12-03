@@ -588,11 +588,19 @@ async function onQuickCreated(ledger: Ledger) {
 const draftTotals = computed(() => {
   const goodsCents = items.value.reduce((sum, item) => sum + lineCents(item), 0)
   const feeCents = feeTotalCents(fees.value)
+  // 定金抵扣行（depositId 非空）金额为负数；加回定金后即为含普通费用的「金额合计」
+  const depositFeeCents = feeTotalCents(fees.value.filter(fee => Boolean(fee.depositId)))
+  const depositCents = depositFeeCents === 0 ? 0 : -depositFeeCents
+  const cents = goodsCents + feeCents
   return {
     qty: Math.round(items.value.reduce((sum, item) => sum + (Number(item.qty) || 0), 0) * 10000) / 10000,
     goodsCents,
     feeCents,
-    cents: goodsCents + feeCents,
+    depositCents,
+    /** 金额合计：货款 + 费用（不扣定金） */
+    actualCents: cents + depositCents,
+    /** 应付金额：金额合计 − 定金 */
+    cents,
   }
 })
 
@@ -644,7 +652,7 @@ async function save(silent = false, leaving = false): Promise<boolean> {
     return false
   }
   if (draftTotals.value.cents < 0) {
-    appToast.warn('金额合计不能为负', '费用扣减后超过了货款，请检查费用金额', 3500)
+    appToast.warn('应付金额不能为负', '费用扣减后超过了货款，请检查费用金额', 3500)
     return false
   }
   // 散客未付款也能存草稿（先存着、回头再收款）；「必须当场收款」只在过账时拦，见 confirmPost
@@ -681,7 +689,7 @@ async function save(silent = false, leaving = false): Promise<boolean> {
   }
 }
 
-/** 页头胶囊、「金额合计」下一行用的收银台状态；还没有金额时不显示 */
+/** 页头胶囊、「应付金额」下一行用的收银台状态；还没有应付金额时不显示 */
 const draftPay = computed(() => draftTotals.value.cents > 0
   ? payStatusView('OUT', form.cashier, draftTotals.value.cents)
   : null)
@@ -1085,6 +1093,10 @@ function editReturn() {
 }
 
 /* ── 查看态的派生数据 ── */
+/** 商品货款（分）：不扣费用、定金之前的商品合计 */
+const orderGoodsCents = computed(() => (order.value ? order.value.totalCents - order.value.feeCents : 0))
+/** 金额合计（分）：货款 + 费用（不扣定金），应付金额 = 金额合计 − 定金 */
+const orderActualCents = computed(() => (order.value ? order.value.totalCents + (order.value.depositCents ?? 0) : 0))
 /** 退货单各行来源快照的并集，按出现顺序去重 */
 const returnSources = computed(() => {
   const seen = new Map<number, { orderId: number; orderNo: string; date: string }>()
@@ -1492,8 +1504,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <div>
                 <div class="sd-t-row"><span>货款</span><span class="val">{{ yuan(draftTotals.goodsCents) }}</span></div>
                 <SalesFeeEditor v-model="fees" doc-type="OUT" :deposit="depositOptions" />
-                <div class="sd-t-row is-grand">
+                <div class="sd-t-row is-summary">
                   <span>金额合计</span>
+                  <span class="val" :class="{ 'is-err-text': draftTotals.actualCents < 0 }">{{ yuan(draftTotals.actualCents) }}</span>
+                </div>
+                <div class="sd-t-row is-grand">
+                  <span>应付金额</span>
                   <span class="val" :class="{ 'is-err-text': draftTotals.cents < 0 }">{{ yuan(draftTotals.cents) }}</span>
                 </div>
                 <div class="sd-in-words">{{ draftTotals.cents < 0 ? '费用扣减后超过了货款' : `大写：${rmbUpper(draftTotals.cents)}` }}</div>
@@ -1696,7 +1712,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <!-- 货款一直显示；费用逐条列在货款下面，和编辑态同一个位置 -->
                 <div class="sd-t-row">
                   <span>{{ order.docType === 'RETURN' ? '货款退款' : '货款' }}</span>
-                  <span class="val">{{ order.docType === 'RETURN' ? '−' : '' }}{{ yuan(order.totalCents - order.feeCents) }}</span>
+                  <span class="val">{{ order.docType === 'RETURN' ? '−' : '' }}{{ yuan(orderGoodsCents) }}</span>
                 </div>
                 <div v-for="(fee, index) in order.fees ?? []" :key="index" class="sd-t-row">
                   <span class="sd-fee-name">
@@ -1705,13 +1721,28 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                   </span>
                   <span class="val">{{ signedYuan(fee.amountCents) }}</span>
                 </div>
-                <div class="sd-t-row is-grand">
-                  <span>{{ order.docType === 'OUT' ? (order.reversedById ? '金额合计（已红冲）' : '金额合计') : order.docType === 'RETURN' ? '退款合计' : '冲销金额' }}</span>
+                <template v-if="order.docType === 'OUT'">
+                  <div class="sd-t-row is-summary">
+                    <span>金额合计</span>
+                    <span class="val">
+                      <s v-if="order.reversedById">{{ yuan(orderActualCents) }}</s>
+                      <template v-else>{{ yuan(orderActualCents) }}</template>
+                    </span>
+                  </div>
+                  <div class="sd-t-row is-grand">
+                    <span>{{ order.reversedById ? '应付金额（已红冲）' : '应付金额' }}</span>
+                    <span class="val">
+                      <s v-if="order.reversedById">{{ yuan(order.totalCents) }}</s>
+                      <template v-else>{{ yuan(order.totalCents) }}</template>
+                    </span>
+                  </div>
+                </template>
+                <div v-else class="sd-t-row is-grand">
+                  <span>{{ order.docType === 'RETURN' ? '退款合计' : '冲销金额' }}</span>
                   <span class="val">
                     <s v-if="order.reversedById">¥{{ formatMoney(order.totalCents / 100) }}</s>
                     <template v-else-if="order.docType === 'RETURN'">−¥{{ formatMoney(order.totalCents / 100) }}</template>
-                    <span v-else-if="order.docType === 'REVERSAL'" class="muted">(¥{{ formatMoney(order.totalCents / 100) }})</span>
-                    <template v-else>¥{{ formatMoney(order.totalCents / 100) }}</template>
+                    <span v-else class="muted">(¥{{ formatMoney(order.totalCents / 100) }})</span>
                   </span>
                 </div>
                 <div class="sd-in-words">{{ order.docType === 'REVERSAL' ? '不计入销售统计' : `大写：${rmbUpper(order.totalCents)}` }}</div>
@@ -1791,4 +1822,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .sd-legacy { display: flex; }
 .sd-legacy:empty { display: none; }
 .sd-val-legacy { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* 金额合计（含费用、不扣定金）在应付金额上方，与上方费用区用分割线隔开；紧接其下的应付金额不再重复画线 */
+.sd-t-row.is-summary {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fui-stroke-2);
+  font-size: var(--fui-fs-md);
+  font-weight: 500;
+  color: var(--fui-text-2);
+}
+.sd-t-row.is-summary .val { font-size: var(--fui-fs-lg); font-weight: 600; }
+.sd-t-row.is-summary + .sd-t-row.is-grand { margin-top: 0; padding-top: 4px; border-top: none; }
+.sd-t-row .val.is-err-text { color: var(--fui-danger-fg); }
 </style>

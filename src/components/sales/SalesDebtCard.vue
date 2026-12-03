@@ -46,7 +46,7 @@ function yuan(cents: number) {
 </script>
 
 <template>
-  <details class="sd-conn-card" :open="order.debtState === 'none' || order.debtState === 'paid'">
+  <details class="sd-conn-card" :open="order.debtState === 'none' || (order.debtState === 'paid' && payments.length > 0)">
     <summary>
       <h4><span>收银台</span><SalesDebtBadge :order="order" /></h4>
     </summary>
@@ -58,16 +58,20 @@ function yuan(cents: number) {
       <span class="muted">当前地址欠款</span>
       <span class="tnum strong">{{ yuan(Math.round(ledgerBalance * 100)) }}</span>
     </div>
+    <!-- 已付款（已退款）：应付为 0 且无收款明细时直接说明，避免显示「收款明细 · 0 笔」 -->
+    <div v-if="order.debtState === 'paid' && !payments.length && order.totalCents <= 0" class="sd-conn-empty">
+      应付金额为 ¥0.00，无需收款，不涉及欠款
+    </div>
     <!-- 已付款（已退款）：逐笔列出当时怎么收的，供回查；不涉及欠款，不给记账入口 -->
-    <div v-if="order.debtState === 'paid'" class="dc-receipt">
+    <div v-else-if="order.debtState === 'paid'" class="dc-receipt">
       <div class="dc-line">
         <span>单据合计</span>
         <span class="tnum">{{ yuan(order.totalCents) }}</span>
       </div>
-      <template v-if="order.roundOffCents > 0">
+      <template v-if="order.roundOffCents !== 0">
         <div class="dc-line is-round-off">
-          <span>抹零</span>
-          <span class="tnum">−{{ yuan(order.roundOffCents) }}</span>
+          <span>{{ order.roundOffCents > 0 ? '抹零' : '向上抹零' }}</span>
+          <span class="tnum">{{ order.roundOffCents > 0 ? '−' : '+' }}{{ yuan(Math.abs(order.roundOffCents)) }}</span>
         </div>
         <div class="dc-line">
           <span>{{ isReturn ? '应退' : '应收' }}</span>
@@ -103,14 +107,16 @@ function yuan(cents: number) {
         </Button>
         <!-- 客户晚点才付款、不用记欠款：补登收款，不写地址账本 -->
         <Button
-          v-if="methods?.length" size="small" severity="secondary" outlined :disabled="order.totalCents <= 0 || !canPay"
+          v-if="methods?.length" size="small" severity="success" outlined class="dc-pay-btn"
+          :disabled="order.totalCents <= 0 || !canPay"
           :title="!canPay
             ? (order.docType === 'RETURN' ? '需要「审核采购入库」权限才能登记退款' : '需要「开销售出库单」权限才能登记收款')
             : order.docType === 'RETURN' ? '已经把钱退给客户了，不用冲减欠款' : '客户已经付了钱，不用记欠款'"
           aria-haspopup="dialog"
           @click="payPopover?.show($event, $event.currentTarget as HTMLElement)"
         >
-          {{ order.docType === 'RETURN' ? '已退款' : '已付款' }}
+          <FluentIcon name="checkmark" :size="14" />
+          <span>{{ order.docType === 'RETURN' ? '登记退款' : '登记付款' }}</span>
         </Button>
       </div>
       <SalesPayPopover
@@ -161,4 +167,31 @@ function yuan(cents: number) {
   line-height: 1.6;
 }
 .dc-meta b { color: var(--fui-text-2); font-weight: 500; }
+
+/* 「已付款 / 已退款」补登按钮：用浅绿语义底 + 绿边 + 正绿字和勾选图标，与禁用态和主按钮清晰区分 */
+.sd-conn-actions :deep(.p-button.dc-pay-btn) {
+  gap: 6px;
+  background: var(--fui-success-bg);
+  border-color: color-mix(in srgb, var(--fui-success-fg) 30%, var(--fui-success-stroke));
+  color: var(--fui-success-fg);
+}
+.sd-conn-actions :deep(.p-button.dc-pay-btn:not(:disabled):hover) {
+  background: color-mix(in srgb, var(--fui-success-fg) 14%, var(--fui-success-bg));
+  border-color: var(--fui-success-fg);
+  color: var(--fui-success-fg);
+}
+.sd-conn-actions :deep(.p-button.dc-pay-btn:not(:disabled):active) {
+  background: color-mix(in srgb, var(--fui-success-fg) 22%, var(--fui-success-bg));
+  border-color: var(--fui-success-fg);
+  color: var(--fui-success-fg);
+}
+.sd-conn-actions :deep(.p-button.dc-pay-btn:focus-visible) {
+  outline-color: var(--fui-success-fg);
+}
+.sd-conn-actions :deep(.p-button.dc-pay-btn:disabled) {
+  background: var(--fui-neutral-bg-2);
+  border-color: var(--fui-stroke-2);
+  color: var(--fui-text-disabled);
+  cursor: not-allowed;
+}
 </style>

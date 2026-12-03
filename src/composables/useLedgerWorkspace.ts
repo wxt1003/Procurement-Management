@@ -1,6 +1,6 @@
 import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch, inject, provide } from 'vue'
 import type { InjectionKey } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import type { ToastMessageOptions } from 'primevue/toast'
 import { useConfirm } from 'primevue/useconfirm'
@@ -8,7 +8,10 @@ import {
   getLedgers, getLedgerTransactions, createDebtTransaction, updateDebtTransaction,
   deleteDebtTransaction, archiveLedger, getAccountPaymentReminders, getDebtStats,
   ignoreAccountPaymentReminder, linkExistingDebtReceipt, restoreAccountPaymentReminder, getPendingDebtReviews, reviewDebtTransaction,
+  lookupDebtSalesOrder,
 } from '../services/debtService'
+import { resolveActiveSalesOrderDeleteTarget } from '../domain/ledgerPresentation'
+import type { SalesOrderDeletePrompt } from '../components/debt/LedgerSalesOrderDeleteDialog.vue'
 import { ApiError } from '../services/api'
 import { getDeposits } from '../services/depositService'
 import { errMsg } from '../utils/errors'
@@ -34,6 +37,7 @@ interface MonthGroup { month: string; items: DebtTransaction[] }
 
 function createLedgerWorkspaceController() {
   const route   = useRoute()
+  const router  = useRouter()
   const toast   = useToast()
   const LEDGER_TOAST_LIFE = 3000
   function showToast(message: ToastMessageOptions) {
@@ -224,6 +228,7 @@ function createLedgerWorkspaceController() {
   function closeInline() {
     inlineTxRequest.invalidate()
     clearFocusedTx()
+    if (!salesOrderDeleteBusy.value) salesOrderDeleteTarget.value = null
     inlineLedger.value = null
     inlineTx.value = []
     inlineTxLoading.value = false
@@ -824,6 +829,59 @@ function createLedgerWorkspaceController() {
     }
   }
 
+  const salesOrderDeleteTarget = ref<SalesOrderDeletePrompt | null>(null)
+  const salesOrderDeleteBusy = ref(false)
+  let checkingDeleteTxId: number | string | null = null
+
+  async function executeDeleteTx(ledger: Ledger, tx: DebtTransaction, orphanedAccountSource: boolean) {
+    const linkedReceipt = tx.sourceType === 'LINKED_DEBT_RECEIPT'
+    try {
+      const result = await deleteDebtTransaction(ledger.id, tx.id, tx.version, orphanedAccountSource)
+      const summary = result?.ledgerReopened
+        ? (result.deletedWriteOffCount ? '收款及附带减免已撤销，账本已恢复' : '收款已撤销，账本已恢复')
+        : linkedReceipt
+          ? (result?.deletedWriteOffCount ? '已撤销收款、每日流水及附带减免' : '已撤销收款和每日流水')
+          : (result?.deletedWriteOffCount ? '已删除流水及附带减免' : '流水已删除')
+      showToast({ severity: 'success', summary, life: 2200 })
+      await load()
+      if (inlineLedger.value) {
+        const refreshed = ledgers.value.find(l => l.id === inlineLedger.value!.id)
+        if (refreshed) await openInline(refreshed)
+      }
+    } catch (error) {
+      showToast({ severity: 'error', summary: '删除失败', detail: errMsg(error), life: 3500 })
+      if (error instanceof ApiError && error.status === 409) {
+        await load()
+        if (inlineLedger.value?.id === ledger.id) await openInline(inlineLedger.value)
+      }
+    }
+  }
+
+  function closeSalesOrderDeleteDialog() {
+    if (salesOrderDeleteBusy.value) return
+    salesOrderDeleteTarget.value = null
+  }
+
+  function openSalesOrderFromDeleteDialog() {
+    const target = salesOrderDeleteTarget.value
+    if (!target || salesOrderDeleteBusy.value) return
+    salesOrderDeleteTarget.value = null
+    void router.push(`/sales-orders/${target.order.orderId}`)
+  }
+
+  async function confirmSalesOrderDelete() {
+    const target = salesOrderDeleteTarget.value
+    const ledger = inlineLedger.value
+    if (!target || !ledger || ledger.id !== target.tx.ledgerId || salesOrderDeleteBusy.value) return
+    salesOrderDeleteBusy.value = true
+    try {
+      await executeDeleteTx(ledger, target.tx, false)
+      salesOrderDeleteTarget.value = null
+    } finally {
+      salesOrderDeleteBusy.value = false
+    }
+  }
+
   async function onDeleteTx(tx: DebtTransaction, options: { orphanedAccountSource?: boolean } = {}) {
     const ledger = inlineLedger.value
     const orphanedAccountSource = options.orphanedAccountSource === true
@@ -851,6 +909,28 @@ function createLedgerWorkspaceController() {
       }
       return
     }
+    // 关联本系统「已过账且未红冲」销售单 / 销售退货单的欠款流水：先核对最新单据状态，命中则弹强提示二次确认
+    const orderNo = (tx.orderNo ?? '').trim()
+    if (!orphanedAccountSource && tx.type === 'DEBT' && orderNo && !orderNo.startsWith('[')) {
+      if (checkingDeleteTxId !== null || salesOrderDeleteBusy.value) return
+      checkingDeleteTxId = tx.id
+      let lookup = null
+      try {
+        lookup = await lookupDebtSalesOrder(orderNo, ledger.id).catch(() => null)
+      } finally {
+        checkingDeleteTxId = null
+      }
+      if (inlineLedger.value?.id !== ledger.id) return
+      const activeSalesOrder = resolveActiveSalesOrderDeleteTarget(tx, lookup)
+      if (activeSalesOrder) {
+        salesOrderDeleteTarget.value = {
+          ledgerAddress: ledger.address,
+          tx,
+          order: activeSalesOrder,
+        }
+        return
+      }
+    }
     const hasLinkedWriteOff = tx.type === 'PAYMENT' && inlineTx.value.some(item => item.linkedPaymentId === Number(tx.id))
     const linkedWriteOffNote = hasLinkedWriteOff ? '（一并登记的减免也将同时撤销）' : ''
     confirm.require({
@@ -863,28 +943,7 @@ function createLedgerWorkspaceController() {
       rejectLabel: '取消',
       acceptLabel: orphanedAccountSource ? '撤销收款' : '删除',
       acceptClass: 'p-button-danger',
-      accept: async () => {
-        try {
-          const result = await deleteDebtTransaction(ledger.id, tx.id, tx.version, orphanedAccountSource)
-          const summary = result?.ledgerReopened
-            ? (result.deletedWriteOffCount ? '收款及附带减免已撤销，账本已恢复' : '收款已撤销，账本已恢复')
-            : linkedReceipt
-              ? (result?.deletedWriteOffCount ? '已撤销收款、每日流水及附带减免' : '已撤销收款和每日流水')
-              : (result?.deletedWriteOffCount ? '已删除流水及附带减免' : '流水已删除')
-          showToast({ severity: 'success', summary, life: 2200 })
-          await load()
-          if (inlineLedger.value) {
-            const refreshed = ledgers.value.find(l => l.id === inlineLedger.value!.id)
-            if (refreshed) await openInline(refreshed)
-          }
-        } catch (error) {
-          showToast({ severity: 'error', summary: '删除失败', detail: errMsg(error), life: 3500 })
-          if (error instanceof ApiError && error.status === 409) {
-            await load()
-            if (inlineLedger.value?.id === ledger.id) await openInline(inlineLedger.value)
-          }
-        }
-      },
+      accept: () => executeDeleteTx(ledger, tx, orphanedAccountSource),
     })
   }
 
@@ -1053,6 +1112,11 @@ function createLedgerWorkspaceController() {
     discardPendingTxCommand,
     onSaveTx,
     onDeleteTx,
+    salesOrderDeleteTarget,
+    salesOrderDeleteBusy,
+    closeSalesOrderDeleteDialog,
+    openSalesOrderFromDeleteDialog,
+    confirmSalesOrderDelete,
     // Review
     reviewDialogItem,
     reviewSaving,

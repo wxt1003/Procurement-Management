@@ -1374,7 +1374,7 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'sales_orders', column: 'paid_cents', definition: 'INTEGER NOT NULL DEFAULT 0' },
   // 付款时间：paid_date = 客户实际付款的日期（补登时可选，过账时默认当天），paid_at / paid_by = 系统登记的时间和人。
   // 草稿期间不填，过账或补登「已付款」时才写；老单据留空（当时没记）
-  // 抹零金额（整数分，≥ 0，不设上限，2026-10-07 用户定）：收款明细之和 + 抹零 = 单据合计。
+  // 抹零金额（整数分，正数为正常抹零，负数为向上抹零，不设上限）：收款明细之和 + 抹零 = 单据合计。
   // 未付款时恒为 0。老单据实收少于合计的差额（当时就算优惠 / 抹零）启动时回填，见 backfillSalesOrderPayments
   { table: 'sales_orders', column: 'round_off_cents', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'sales_orders', column: 'paid_date', definition: "TEXT NOT NULL DEFAULT ''" },

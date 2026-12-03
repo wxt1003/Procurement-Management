@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /**
- * 销售单的收款面板（退货单是退款面板）：组合支付 + 抹零（2026-10-07 用户定）。
+ * 销售单的收款面板（退货单是退款面板）：组合支付 + 抹零（2026-10-07 用户定；2026-12-02 支持向上抹零）。
  * 收银台卡片（新建单）和查看页收银台卡片（补登已付款）共用。
  *
  * · 列出系统里全部付款方式，点一下加一笔、再点一下去掉；同一种方式只能记一笔。
  * · 点的第一种方式，金额默认 = 本单合计；再加的方式金额由用户自己填，
  *   **第一笔自动 = 合计 − 抹零 − 其余各笔**。直接改第一笔不联动别的笔。
- * · 各笔之和小于合计：下方出现「¥差额 抹零」，点了才把差额记成抹零，不设上限。
- * · 必须正好收齐（各笔 + 抹零 = 合计）才能确认，不能多收。出库单、退货单同一套。
+ * · 各笔之和小于合计：下方出现「¥差额 抹零」，点了才把差额记成抹零（正数），不设上限。
+ * · 各笔之和大于合计（且每笔都大于 0）：下方出现「¥差额 向上抹零」，点了才把差额记成向上抹零（负数），不设上限。
+ * · 必须正好结平（各笔 + 抹零 = 合计）才能确认。出库单、退货单同一套。
  *
  * 后端（salesPayment.ts）按同一规则再校验一遍。
  */
@@ -36,8 +37,8 @@ const emit = defineEmits<{ confirm: [payload: SalesCashierValue & { paidDate?: s
 
 const isReturn = computed(() => props.docType === 'RETURN')
 const text = computed(() => isReturn.value
-  ? { due: '应退', pay: '退款', methodLabel: '退款方式', settle: '退齐', got: '退款' }
-  : { due: '应收', pay: '收款', methodLabel: '付款方式', settle: '收齐', got: '收款' })
+  ? { due: '应退', pay: '退款', methodLabel: '退款方式', settle: '退齐', got: '退款', extra: '多退' }
+  : { due: '应收', pay: '收款', methodLabel: '付款方式', settle: '收齐', got: '收款', extra: '多收' })
 
 function yuan(cents: number) {
   return `¥${formatMoney(Math.abs(cents) / 100)}`
@@ -56,10 +57,12 @@ const draftDate = ref(today)
 
 const rowCents = (row: DraftRow) => tryMoneyToCents(row.amount ?? 0) ?? 0
 const sumCents = computed(() => rows.value.reduce((sum, row) => sum + rowCents(row), 0))
+const hasEmptyRow = computed(() => rows.value.some(row => rowCents(row) <= 0))
 /** >0 还差，<0 超出 */
 const diffCents = computed(() => props.totalCents - roundOffCents.value - sumCents.value)
+const canApplyRoundOff = computed(() => diffCents.value !== 0 && !hasEmptyRow.value)
 const canSubmit = computed(() => rows.value.length > 0
-  && rows.value.every(row => rowCents(row) > 0)
+  && !hasEmptyRow.value
   && diffCents.value === 0)
 
 /** 第一笔 = 合计 − 抹零 − 其余各笔（不够扣时为 0，此时显示超出） */
@@ -100,7 +103,8 @@ function toggleMethod(method: string) {
   const index = rows.value.findIndex(row => row.method === method)
   if (index >= 0) {
     rows.value.splice(index, 1)
-    rebalance()
+    if (!rows.value.length) roundOffCents.value = 0
+    else rebalance()
     return
   }
   if (!rows.value.length) {
@@ -113,24 +117,33 @@ function toggleMethod(method: string) {
 
 function removeRow(index: number) {
   rows.value.splice(index, 1)
-  rebalance()
+  if (!rows.value.length) roundOffCents.value = 0
+  else rebalance()
 }
 
 /** InputNumber 默认失焦才更新 v-model；第一笔要边输边跟着算，靠 input 事件 */
 function onAmountInput(index: number, event: InputNumberInputEvent) {
-  rows.value[index].amount = typeof event.value === 'number' ? event.value : null
+  const next = typeof event.value === 'number' ? event.value : null
+  const changed = rows.value[index].amount !== next
+  rows.value[index].amount = next
   popError.value = ''
-  // 改的是第二笔及以后：第一笔自动补足；改第一笔本身不联动（少了就出「抹零」）
+  // 改的是第二笔及以后：第一笔自动补足；改第一笔本身不联动（改实收时先清掉旧抹零，按新差额重新确认抹零 / 向上抹零）
   if (index > 0) rebalance()
+  else if (changed && roundOffCents.value !== 0) roundOffCents.value = 0
 }
 
 function applyRoundOff() {
-  if (diffCents.value > 0) roundOffCents.value += diffCents.value
+  if (!canApplyRoundOff.value) return
+  roundOffCents.value = props.totalCents - sumCents.value
 }
 
 function undoRoundOff() {
   roundOffCents.value = 0
   rebalance()
+}
+
+function onEnter(event: KeyboardEvent) {
+  if (!event.isComposing && canSubmit.value) confirmPay()
 }
 
 function onShow() {
@@ -191,7 +204,7 @@ function confirmPay() {
         <div v-if="rows.length" class="pp-rows">
           <div v-for="(row, index) in rows" :key="row.method" class="pp-row">
             <span class="pp-row-name">{{ row.method }}</span>
-            <div class="pp-amount" :class="{ 'is-over': diffCents < 0 && index > 0 }">
+            <div class="pp-amount" :class="{ 'is-over': diffCents < 0 && hasEmptyRow && index > 0 }">
               <span class="pp-amount-prefix">¥</span>
               <InputNumber
                 v-model="row.amount"
@@ -200,38 +213,50 @@ function confirmPay() {
                 class="pp-amount-control"
                 :aria-label="`${row.method}${text.pay}金额`"
                 @input="onAmountInput(index, $event)"
-                @keyup.enter="canSubmit && confirmPay()"
+                @keyup.enter="onEnter"
               />
             </div>
             <button type="button" class="pp-x" :title="`去掉${row.method}`" :aria-label="`去掉${row.method}`" @click="removeRow(index)">
               <FluentIcon name="dismiss" :size="12" />
             </button>
           </div>
-          <div v-if="roundOffCents > 0" class="pp-row is-round-off">
-            <span class="pp-row-name">抹零</span>
-            <span class="pp-round-off tnum">{{ yuan(roundOffCents) }}</span>
+          <div v-if="roundOffCents !== 0" class="pp-row is-round-off">
+            <span class="pp-row-name">{{ roundOffCents > 0 ? '抹零' : '向上抹零' }}</span>
+            <span class="pp-round-off tnum">{{ roundOffCents > 0 ? '−' : '+' }}{{ yuan(roundOffCents) }}</span>
             <button type="button" class="sc-link" @click="undoRoundOff">撤销</button>
           </div>
         </div>
         <p v-else class="pp-empty">点上面的{{ text.methodLabel }}，金额默认是{{ text.due }}全额</p>
       </section>
 
-      <div v-if="rows.length" class="pp-status" :class="diffCents === 0 ? 'is-ok' : diffCents > 0 ? 'is-short' : 'is-over'" role="status">
+      <div
+        v-if="rows.length"
+        class="pp-status"
+        :class="diffCents === 0 ? 'is-ok' : (diffCents > 0 || !hasEmptyRow) ? 'is-short' : 'is-over'"
+        role="status"
+      >
         <template v-if="diffCents === 0">
           <span>
             <FluentIcon name="checkmark" :size="12" />
-            {{ text.got }}已齐 · {{ rows.length > 1 ? `${rows.length} 种方式` : rows[0].method }}{{ roundOffCents ? ' · 含抹零' : '' }}
+            {{ text.got }}已齐 · {{ rows.length > 1 ? `${rows.length} 种方式` : rows[0].method }}{{ roundOffCents > 0 ? ' · 含抹零' : roundOffCents < 0 ? ' · 含向上抹零' : '' }}
           </span>
           <span class="tnum strong">{{ yuan(sumCents) }}</span>
         </template>
         <template v-else-if="diffCents > 0">
           <span>还差 <strong class="tnum">{{ yuan(diffCents) }}</strong></span>
-          <span class="pp-status-act">
+          <span v-if="canApplyRoundOff" class="pp-status-act">
             <span class="tnum">{{ yuan(diffCents) }}</span>
             <button type="button" class="sc-link strong" @click="applyRoundOff">抹零</button>
           </span>
         </template>
-        <span v-else>超出{{ text.due }} <strong class="tnum">{{ yuan(-diffCents) }}</strong>，不能超过单据金额</span>
+        <template v-else-if="!hasEmptyRow">
+          <span>{{ text.extra }} <strong class="tnum">{{ yuan(-diffCents) }}</strong></span>
+          <span class="pp-status-act">
+            <span class="tnum">{{ yuan(-diffCents) }}</span>
+            <button type="button" class="sc-link strong" @click="applyRoundOff">向上抹零</button>
+          </span>
+        </template>
+        <span v-else>超出{{ text.due }} <strong class="tnum">{{ yuan(-diffCents) }}</strong>，请调小金额或去掉多余方式</span>
       </div>
 
       <p v-if="popError" class="pp-error" role="alert">{{ popError }}</p>

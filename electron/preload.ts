@@ -7,6 +7,7 @@ import {
   PRINT_CHANNELS,
   PRINT_ONLY_INFO_CHANNELS,
   REMOTE_CONFIG_CHANNELS,
+  SCREEN_LOCK_CHANNELS,
   WINDOW_CONTROL_CHANNELS,
   type ClientUpdateHostState,
   type ClientUpdateImportResult,
@@ -111,6 +112,22 @@ const bridge: DesktopBridge = {
     ipcRenderer.on(DESKTOP_NOTIFICATION_CHANNELS.onClick, listener)
     return () => {
       ipcRenderer.removeListener(DESKTOP_NOTIFICATION_CHANNELS.onClick, listener)
+    }
+  },
+  setScreenLocked: (locked: boolean) => ipcRenderer.invoke(SCREEN_LOCK_CHANNELS.setLocked, locked) as Promise<void>,
+  reportUserActivity: () => ipcRenderer.invoke(SCREEN_LOCK_CHANNELS.reportActivity) as Promise<void>,
+  onSecondaryWindowActivity: (callback: () => void) => {
+    const listener = () => callback()
+    ipcRenderer.on(SCREEN_LOCK_CHANNELS.onActivity, listener)
+    return () => {
+      ipcRenderer.removeListener(SCREEN_LOCK_CHANNELS.onActivity, listener)
+    }
+  },
+  onSystemResume: (callback: () => void) => {
+    const listener = () => callback()
+    ipcRenderer.on(SCREEN_LOCK_CHANNELS.onSystemResume, listener)
+    return () => {
+      ipcRenderer.removeListener(SCREEN_LOCK_CHANNELS.onSystemResume, listener)
     }
   },
 }

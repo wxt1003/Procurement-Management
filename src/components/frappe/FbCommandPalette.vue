@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import type { IconName } from '../common/icons'
 import { isPrintOnlyMode, setPrintOnlyMode } from '../../services/printOnlyMode'
+import { isScreenLocked } from '../../services/screenLock'
 import { toggleTheme } from '../../services/themeService'
 import { openMemoDrawer } from '../../composables/useMemoDrawer'
 
@@ -98,7 +99,7 @@ function handleSelect(item: CommandItem) {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (isPrintOnlyMode.value || e.altKey || e.shiftKey) return
+  if (isScreenLocked.value || isPrintOnlyMode.value || e.altKey || e.shiftKey) return
   if (!props.visible) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault()

@@ -1,5 +1,6 @@
 /** 系统设置、字典、操作日志、待办、考勤、数据库备份与重建 */
 import {
+  acknowledgeUpgradeReport,
   addLog,
   addPaymentMethod,
   addPurchaseFeeName,
@@ -9,18 +10,21 @@ import {
   clearLogs,
   createAttendanceEmployee,
   createTodoTask,
+  createUpgradeSnapshot,
   deleteAttendanceEmployee,
   deletePaymentMethod,
   deletePurchaseFeeName,
   deleteSalesFeeName,
   deleteStorageLocation,
   deleteTodoTask,
+  deleteUpgradeSnapshot,
   getAttendanceEmployees,
   getAttendanceRecords,
   getAttendanceSalaryAccessStatus,
   getAttendanceSalaryConfigs,
   getDatabaseBackupConfig,
   getDatabaseRebuildStatus,
+  getUpgradeReconcileOverview,
   deleteDotMatrixPreset,
   getDocPrintSettings,
   getDotMatrixLayout,
@@ -304,5 +308,39 @@ export const systemRoutes: RouteDef[] = [
       const primary = openStoreContext(context.shared, context.shared.primaryDbPath)
       return setDatabaseBackupConfig(primary.db, primary.dbPath, data ?? {})
     },
+  },
+
+  /* ── 升级数据核对快照：只给管理员，按当前门店独立保存与比对 ── */
+  {
+    method: 'GET', path: '/api/settings/upgrade-reconcile', auth: 'admin',
+    handler: ({ db, query }) => getUpgradeReconcileOverview(db, {
+      baselineId: query('baselineId') ?? undefined,
+    }),
+  },
+  {
+    method: 'POST', path: '/api/settings/upgrade-reconcile/snapshots', auth: 'admin',
+    handler: async ({ body, db, user }) => {
+      const data = (await body()) ?? {}
+      const snapshot = createUpgradeSnapshot(db, {
+        trigger: 'manual',
+        note: data?.note,
+        createdBy: user.displayName || user.username,
+      })
+      return {
+        snapshot,
+        overview: getUpgradeReconcileOverview(db, { baselineId: snapshot.id }),
+      }
+    },
+  },
+  {
+    method: 'DELETE', path: '/api/settings/upgrade-reconcile/snapshots/:snapshotKey', auth: 'admin',
+    handler: ({ db, params }) => {
+      deleteUpgradeSnapshot(db, params.snapshotKey)
+      return getUpgradeReconcileOverview(db)
+    },
+  },
+  {
+    method: 'POST', path: '/api/settings/upgrade-reconcile/reports/:reportKey/acknowledge', auth: 'admin',
+    handler: ({ db, params }) => acknowledgeUpgradeReport(db, params.reportKey),
   },
 ]

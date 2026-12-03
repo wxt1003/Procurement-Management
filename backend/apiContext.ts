@@ -8,6 +8,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { URL } from 'node:url'
 import {
   backupDatabase,
+  createUpgradeSnapshot,
   getDatabaseBackupConfig,
   getLatestDataChangeSequence,
   type AppDatabase,
@@ -140,6 +141,16 @@ export async function backupAllStores(shared: ServerShared, mode: 'manual' | 'au
   if (includeUnopened) {
     for (const store of listStores(shared.accountsDb)) {
       if (storeDbExists(shared.primaryDbPath, store)) storeContextFor(shared, store.id)
+    }
+  }
+  // 备份与关服（含退出静默升级）前自动拍摄核心账目快照，供新版本启动后自动逐项核对
+  const snapshotTrigger = mode === 'manual' ? 'backup' : 'auto-shutdown'
+  const snapshotNote = mode === 'manual' ? '手动备份前自动记录' : '关闭软件前自动记录'
+  for (const context of shared.contexts.values()) {
+    try {
+      createUpgradeSnapshot(context.db, { trigger: snapshotTrigger, note: snapshotNote })
+    } catch (error) {
+      console.warn('[upgrade-reconcile] pre-backup snapshot failed:', error)
     }
   }
   const result = await backupDatabase(primary.db, shared.primaryDbPath, mode)

@@ -35,9 +35,9 @@ async function main() {
   const {isPurchasePaymentRow}=await import('./entryRules')
   const ordinary=(key:string):EntryRow=>({id:key,syncKey:key,date:'2026-11-15',entryType:'费用',expenseSubtype:'DAILY',subject:'开支',direction:'EXPENSE',paymentMethod:'现金',amount:-10,remark:''})
   const rows=ref([ordinary('target')]), scope=effectScope()
-  let changed=0,flushed=0,committed=0
+  let changed=0,flushed=0,committed=0,cancelCommit=false
   const commands:string[]=[], payloads:unknown[]=[], revoked:string[]=[]
-  const state=scope.run(()=>createAccountExpenses({readOnly:ref(false),canEditPurchase:ref(true),rows,paymentMethods:ref(['现金']),flush:async()=>{flushed++},changed:()=>{changed++},onClose(){},commitPayments:async(entries,key)=>{committed++;commands.push(key);payloads.push(JSON.stringify(entries));if(committed===1)throw Error('response lost')},revokePayment:async(row)=>{revoked.push(String(row.syncKey ?? ''))}}))!
+  const state=scope.run(()=>createAccountExpenses({readOnly:ref(false),canEditPurchase:ref(true),rows,paymentMethods:ref(['现金']),flush:async()=>{flushed++},changed:()=>{changed++},onClose(){},commitPayments:async(entries,key)=>{if(cancelCommit)return false;committed++;commands.push(key);payloads.push(JSON.stringify(entries));if(committed===1)throw Error('response lost')},revokePayment:async(row)=>{revoked.push(String(row.syncKey ?? ''))}}))!
   try {
     await state.openExpenseEditor(rows.value[0],'LOGISTICS')
     assert.equal(state.expenseTracking.value.length, 0, '新建物流单号弹窗不再默认生成多余空输入框')
@@ -414,6 +414,22 @@ async function main() {
     assert.equal(state.expenseError.value, '', '旧版迁移未结清采购单同日追加尾款不能被前端拦截')
     assert.equal(legacyTailDrafts.length, 1)
     assert.equal(legacyTailDrafts[0].amount, -20)
+
+    // 负余额二次确认选择「返回修改」时（commitPayments 返回 false），弹窗保持打开、不冻结、不报红错
+    cancelCommit = true
+    const cancelTarget = ordinary('cancel-neg-balance')
+    rows.value.push(cancelTarget)
+    await state.openExpenseEditor(cancelTarget, 'PURCHASE')
+    state.pickExpenseSupplier('供货商')
+    await state.loadExpenseCandidates()
+    state.toggleExpensePurchase(state.expenseCandidates.value[0])
+    await state.saveExpenseEditor()
+    assert.equal(state.expenseEditorVisible.value, true, '取消提交后货款弹窗应保持打开以便修改')
+    assert.equal(state.expenseFrozen.value, false, '取消提交不应冻结弹窗')
+    assert.equal(state.expenseError.value, '', '取消提交不应显示错误提示')
+    cancelCommit = false
+    state.closeExpenseEditor()
+
     console.log('费用编辑草稿隔离、失焦查重、乱序响应、调货与整单合并/分批/差异原因及幂等重试测试通过')
   } finally {scope.stop()}
 }

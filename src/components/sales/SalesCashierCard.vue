@@ -3,7 +3,7 @@
  * 销售单据侧栏的「收银台」：出库单记客户当场付没付、怎么付的；退货单记当场退没退、怎么退的。
  *
  * 只有两种状态：未付款（退货 = 未退款）/ 已付款（已退款）。点「已付款」弹出收款面板（SalesPayPopover）：
- * 可以多种方式组合，没收齐的差额只能显式记成抹零，必须正好收齐（2026-10-07 用户定）。
+ * 可以多种方式组合，差额只能显式记成抹零或向上抹零，必须正好结平（2026-10-07 用户定；2026-12-02 支持向上抹零）。
  * 卡片上逐笔列出收了什么、抹了多少。
  *
  * 过账后**不再询问、也不自动记 / 冲欠款**：未付款的单到查看页的收银台卡片里再记，
@@ -123,16 +123,16 @@ function markUnpaid() {
         <span class="sc-method">{{ payment.method }}</span>
         <span class="tnum">{{ yuan(payment.amountCents) }}</span>
       </div>
-      <div v-if="cashier.roundOffCents > 0" class="sc-line is-round-off">
-        <span>抹零</span>
-        <span class="tnum">{{ yuan(cashier.roundOffCents) }}</span>
+      <div v-if="cashier.roundOffCents !== 0" class="sc-line is-round-off">
+        <span>{{ cashier.roundOffCents > 0 ? '抹零' : '向上抹零' }}</span>
+        <span class="tnum">{{ cashier.roundOffCents > 0 ? '−' : '+' }}{{ yuan(cashier.roundOffCents) }}</span>
       </div>
       <div class="sc-line is-sum">
         <span>{{ text.got }}</span>
         <span class="tnum">{{ yuan(paidSum(cashier.payments)) }}</span>
       </div>
       <div class="sc-foot">
-        <span>{{ cashier.payments.length > 1 ? `组合${text.pay}` : `单一方式` }}{{ cashier.roundOffCents ? ' · 含抹零' : '' }}</span>
+        <span>{{ cashier.payments.length > 1 ? `组合${text.pay}` : `单一方式` }}{{ cashier.roundOffCents > 0 ? ' · 含抹零' : cashier.roundOffCents < 0 ? ' · 含向上抹零' : '' }}</span>
         <button type="button" class="sc-link" @click="openPopover">修改</button>
       </div>
     </div>

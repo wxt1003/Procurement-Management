@@ -94,4 +94,12 @@ const reorderedAndChanged = [
 ]
 assert.equal(planAccountRowPersistence(reorderedAndChanged, saved, 'row-a'), 'deferred')
 
+// 支持一次顺延多行（如编辑中的行 + 暂缓确认的负余额行），不阻断其余行保存
+const threeChanged = [...structuredClone(bothChanged), row('row-c', 0, 2, 30)]
+assert.equal(
+  (planAccountRowPersistence(threeChanged, saved, new Set(['row-a', 'row-b'])) as { syncKey: string }).syncKey,
+  'row-c',
+)
+assert.equal(planAccountRowPersistence(bothChanged, saved, new Set(['row-a', 'row-b'])), 'deferred')
+
 console.log('账户前端行级保存规划测试通过')

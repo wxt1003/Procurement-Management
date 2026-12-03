@@ -37,6 +37,8 @@ const MIN_HEIGHT = 320
 let legacy: BrowserWindow | null = null
 let auth: LegacyWindowAuth | null = null
 let lastLabel = ''
+let screenLocked = false
+let hiddenByLock = false
 
 const boundsFile = () => path.join(app.getPath('userData'), 'legacy-window-v2.json')
 
@@ -124,7 +126,7 @@ export function registerLegacyWindowIpc(options: LegacyWindowOptions) {
   }
 
   ipcMain.handle(LEGACY_WINDOW_CHANNELS.open, async (event, rawAuth: unknown, rawContext: unknown) => {
-    if (!isMain(event.sender)) return
+    if (!isMain(event.sender) || screenLocked) return
     const value = (rawAuth ?? {}) as Partial<LegacyWindowAuth>
     if (!value.token) throw new Error('没有登录，打不开老系统单据')
     auth = { token: String(value.token), user: value.user ?? null }
@@ -157,10 +159,20 @@ export function registerLegacyWindowIpc(options: LegacyWindowOptions) {
     applyWindowTheme(target)
     // 标题固定，不跟页面的 <title> 变
     target.on('page-title-updated', e => e.preventDefault())
-    target.once('ready-to-show', () => { target.show(); notifyMain('shown') })
+    target.once('ready-to-show', () => {
+      if (screenLocked) {
+        hiddenByLock = true
+        return
+      }
+      target.show()
+      notifyMain('shown')
+    })
     target.on('close', saveBounds)
     target.on('closed', () => {
-      if (legacy === target) legacy = null
+      if (legacy === target) {
+        legacy = null
+        hiddenByLock = false
+      }
       notifyMain('closed')
     })
     await options.load(target, contextHash(context))
@@ -172,16 +184,17 @@ export function registerLegacyWindowIpc(options: LegacyWindowOptions) {
     lastLabel = context.label ?? lastLabel
     legacy.webContents.send(LEGACY_WINDOW_CHANNELS.onContext, { ...context, source: 'push' })
     // 收起时小条上的称呼和张数跟着换
-    if (!legacy.isVisible()) notifyMain('hidden')
+    if (!legacy.isVisible() && !hiddenByLock) notifyMain('hidden')
   })
 
   ipcMain.handle(LEGACY_WINDOW_CHANNELS.show, event => {
-    if (isMain(event.sender)) reveal()
+    if (isMain(event.sender) && !screenLocked) reveal()
   })
 
   ipcMain.handle(LEGACY_WINDOW_CHANNELS.close, event => {
     if (!isMain(event.sender)) return
     auth = null
+    hiddenByLock = false
     legacy?.close()
   })
 
@@ -202,8 +215,31 @@ export function registerLegacyWindowIpc(options: LegacyWindowOptions) {
     if (!isLegacy(event.sender) || !legacy) return
     if (label) lastLabel = String(label).slice(0, 60)
     saveBounds()
+    hiddenByLock = false
     legacy.hide()
     notifyMain('hidden')
     options.getMainWindow()?.focus()
   })
+
+  return {
+    isLegacySender: isLegacy,
+    setLocked(nextLocked: boolean) {
+      screenLocked = nextLocked
+      if (nextLocked) {
+        if (legacy && !legacy.isDestroyed() && legacy.isVisible()) {
+          saveBounds()
+          hiddenByLock = true
+          legacy.hide()
+        }
+        return
+      }
+      if (hiddenByLock) {
+        hiddenByLock = false
+        if (legacy && !legacy.isDestroyed()) {
+          legacy.showInactive()
+          notifyMain('shown')
+        }
+      }
+    },
+  }
 }

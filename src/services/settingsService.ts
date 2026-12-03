@@ -278,3 +278,138 @@ export async function getDatabaseBackupConfig(): Promise<DatabaseBackupConfig> {
 export async function saveDatabaseBackupConfig(input: { dir?: string; keep?: number }): Promise<DatabaseBackupConfig> {
   return apiPost<DatabaseBackupConfig>('/api/settings/database-backup/config', input)
 }
+
+/* ── 升级数据核对快照（仅系统管理员） ── */
+
+export type UpgradeSnapshotTrigger = 'manual' | 'backup' | 'auto-shutdown'
+export type UpgradeDiffKind = 'money' | 'qty' | 'count'
+export type UpgradeDiffGroup = 'debt' | 'sales' | 'accounts' | 'stock' | 'deposits' | 'counts'
+
+export interface UpgradeSnapshotAccountItem {
+  name: string
+  balanceCents: number
+  active: boolean
+}
+
+export interface UpgradeSnapshotMetrics {
+  businessDate: string
+  businessMonth: string
+  debt: {
+    totalDebtCents: number
+    totalCreditCents: number
+    netDebtCents: number
+    debtorLedgerCount: number
+    activeTxCount: number
+  }
+  sales: {
+    dayNetCents: number
+    dayOutOrderCount: number
+    monthNetCents: number
+    monthOutOrderCount: number
+    allTimeNetCents: number
+    allTimeOutOrderCount: number
+    allTimeReturnOrderCount: number
+  }
+  accounts: {
+    totalBalanceCents: number
+    entriesCount: number
+    entriesNetCents: number
+    items: UpgradeSnapshotAccountItem[]
+  }
+  stock: {
+    positiveValueCents: number | null
+    positiveCostedRows: number
+    positiveCostMissingRows: number
+    totalQty: number
+    activeGoodsCount: number
+    activeBalanceRows: number
+    negativeRows: number
+    movementCount: number
+  }
+  deposits: {
+    pendingRemainingCents: number
+    pendingCount: number
+  }
+  counts: {
+    goodsCount: number
+    customerCount: number
+    purchaseRecordCount: number
+    purchaseOrderCount: number
+  }
+}
+
+export interface UpgradeReconcileSnapshot {
+  id: string
+  createdAt: string
+  appVersion: string
+  schemaVersion: number
+  trigger: UpgradeSnapshotTrigger
+  note: string
+  createdBy: string
+  metrics: UpgradeSnapshotMetrics
+}
+
+export interface UpgradeDiffItem {
+  key: string
+  group: UpgradeDiffGroup
+  label: string
+  kind: UpgradeDiffKind
+  before: number | null
+  after: number | null
+  diff: number | null
+  matched: boolean
+}
+
+export interface UpgradeCompareResult {
+  baselineId: string
+  baselineCreatedAt: string
+  baselineAppVersion: string
+  baselineSchemaVersion: number
+  baselineTrigger: UpgradeSnapshotTrigger
+  baselineNote: string
+  businessDate: string
+  businessMonth: string
+  comparedAt: string
+  currentAppVersion: string
+  currentSchemaVersion: number
+  status: 'MATCH' | 'DIFF'
+  diffCount: number
+  totalChecked: number
+  items: UpgradeDiffItem[]
+}
+
+export interface UpgradeReconcileReport extends UpgradeCompareResult {
+  id: string
+  migrationBackupPath: string | null
+  acknowledgedAt: string
+}
+
+export interface UpgradeReconcileOverview {
+  currentAppVersion: string
+  currentSchemaVersion: number
+  live: UpgradeSnapshotMetrics
+  latestAutoReport: UpgradeReconcileReport | null
+  reports: UpgradeReconcileReport[]
+  snapshots: UpgradeReconcileSnapshot[]
+  liveComparison: UpgradeCompareResult | null
+}
+
+export async function getUpgradeReconcileOverview(baselineId?: string): Promise<UpgradeReconcileOverview> {
+  const qs = baselineId ? `?baselineId=${encodeURIComponent(baselineId)}` : ''
+  return apiGet<UpgradeReconcileOverview>(`/api/settings/upgrade-reconcile${qs}`)
+}
+
+export async function createUpgradeSnapshot(note = ''): Promise<{
+  snapshot: UpgradeReconcileSnapshot
+  overview: UpgradeReconcileOverview
+}> {
+  return apiPost('/api/settings/upgrade-reconcile/snapshots', { note })
+}
+
+export async function deleteUpgradeSnapshot(snapshotId: string): Promise<UpgradeReconcileOverview> {
+  return apiDelete<UpgradeReconcileOverview>(`/api/settings/upgrade-reconcile/snapshots/${encodeURIComponent(snapshotId)}`)
+}
+
+export async function acknowledgeUpgradeReport(reportId: string): Promise<UpgradeReconcileReport> {
+  return apiPost<UpgradeReconcileReport>(`/api/settings/upgrade-reconcile/reports/${encodeURIComponent(reportId)}/acknowledge`)
+}

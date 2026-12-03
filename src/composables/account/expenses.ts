@@ -42,7 +42,7 @@ interface Deps {
   paymentMethods: Ref<string[]>
   flush: () => Promise<void>
   changed: () => void
-  commitPayments: (entries: AccountEntryDraft[], commandId: string) => Promise<void>
+  commitPayments: (entries: AccountEntryDraft[], commandId: string) => Promise<boolean | void>
   revokePayment?: (row: EntryRow) => Promise<void>
   onClose: () => void
 }
@@ -659,8 +659,9 @@ export function createAccountExpenses(deps: Deps) {
           expensePendingRequest.value={entries:[draft],commandId:createCommandId()}
         }
         const request=expensePendingRequest.value!
-        await deps.commitPayments(request.entries,request.commandId)
+        const committed = await deps.commitPayments(request.entries,request.commandId)
         expensePendingRequest.value=null
+        if (committed === false) return
       }
       expenseBusy.value=false;closeExpenseEditor()
     } catch(error){

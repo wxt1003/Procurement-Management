@@ -79,10 +79,12 @@ export interface StockBalanceFilters {
    */
   groupBy?: 'goods' | string
   /**
-   * 按编号的结存合计排序：'qty_desc' 从多到少、'qty_asc' 从少到多（负库存排最前）；
-   * 不传 = 按编号。同一编号的格子总是挨在一起，分页、导出都按这个顺序
+   * 排序方式：
+   * · 'qty_desc' / 'qty_asc'：按编号的结存合计从多到少 / 从少到多（负库存排最前）；
+   * · 'updated_desc'：按编号的最后变动时间倒序（最新变动排最前），同时间按编号；
+   * · 不传 = 按编号。同一编号的格子总是挨在一起，分页、导出都按这个顺序
    */
-  sort?: 'qty_desc' | 'qty_asc' | string
+  sort?: 'qty_desc' | 'qty_asc' | 'updated_desc' | string
   page?: number
   pageSize?: number
 }
@@ -236,7 +238,7 @@ export interface SalesOrderPayment {
 export interface SalesCashierInput {
   /** [{ method, amountCents }]，空数组 = 未付款 / 未退款 */
   payments?: unknown
-  /** 抹零金额（整数分，≥ 0），不设上限 */
+  /** 抹零金额（整数分，正数为正常抹零，负数为向上抹零），不设上限 */
   roundOffCents?: unknown
   paymentMethod?: unknown
   paidCents?: unknown

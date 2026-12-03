@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /**
- * 设置页「软件版本与在线更新」面板（全员直连 VPS 版）：
- * - 主机（本机直连模式）：从更新服务器检查最新正式版，展示更新日志、下载进度与一键升级，
- *   并在未主动重启时支持“退出程序后自动静默升级”。
+ * 设置页「软件版本与在线更新」面板（启动检测 + 手动检查版）：
+ * - 主机（本机直连模式）：仅在软件启动时自动检测一次，也可在此手动检查、下载与立即升级；使用中不轮询、退出时不自动升级。
  * - 远程客户端（远程节点模式）：严格跟随主机当前版本号，从更新服务器直连同步对应安装包。
  */
 import { computed, onMounted, ref } from 'vue'
@@ -110,7 +109,7 @@ onMounted(loadStatus)
         <span>软件在线更新</span>
         <span class="erp-panel-box-sub">
           <template v-if="isRemote">自动与主机版本保持一致，从更新服务器直接下载同步</template>
-          <template v-else>从更新服务器检测新版本并后台预下载，退出软件时可自动静默升级</template>
+          <template v-else>软件启动时自动检测新版本并下载，也可在此手动检查更新与立即升级</template>
         </span>
       </h2>
       <div class="cu-badges">
@@ -156,7 +155,7 @@ onMounted(loadStatus)
             正在从更新服务器下载 v{{ release?.version }}：{{ percent }}%（{{ formatBytes(appUpdateState.received) }} / {{ formatBytes(appUpdateState.total) }}<template v-if="speedText"> · {{ speedText }}</template>）<template v-if="appUpdateState.resumed"> · 断点续传</template>
           </template>
           <template v-else-if="isReady && !isRemote">
-            安装包已通过 Ed25519 签名与 SHA-512 校验。可立即重启升级，或在正常关闭软件时自动静默完成升级。
+            安装包已通过 Ed25519 签名与 SHA-512 校验，可随时点击「立即升级」重启安装。
           </template>
           <template v-else-if="isReady && isRemote">
             与主机一致的 v{{ release?.version }} 安装包已下载完成，点击「立即升级」重启后即可恢复同步。
@@ -171,7 +170,7 @@ onMounted(loadStatus)
             客户端版本高于主机时禁止向旧主机写入，请先在主机上执行在线升级。
           </template>
           <template v-else-if="!isRemote">
-            检测到新版本后会自动在后台预下载；即使未点击立即升级，正常退出程序也会在关服自动备份后静默安装新版本。
+            仅在每次启动软件时自动检测新版本并下载，使用期间不会打断当前操作，退出软件也不会自动升级。
           </template>
           <template v-else>
             远程客户端始终以主机当前版本为准，避免提前升级导致无法连接主机。
@@ -253,7 +252,7 @@ onMounted(loadStatus)
         </p>
       </div>
       <template #footer>
-        <Button size="small" label="稍后（退出时自动升级）" severity="secondary" text :disabled="isInstalling" @click="confirmVisible = false" />
+        <Button size="small" label="稍后再说" severity="secondary" text :disabled="isInstalling" @click="confirmVisible = false" />
         <Button size="small" :loading="isInstalling" :disabled="isInstalling" @click="handleInstallNow">
           <FluentIcon name="arrow-clockwise" :size="14" />
           <span>立即升级</span>

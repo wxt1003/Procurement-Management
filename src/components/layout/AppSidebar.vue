@@ -9,7 +9,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { getApiHealthStatus, type ApiHealthStatus } from '../../services/api'
 import { getAuthUser, isSystemAdmin as checkIsAdmin } from '../../services/authSession'
 import { logout } from '../../services/authService'
-import LockScreenOverlay from './LockScreenOverlay.vue'
+import { AUTO_LOCK_IDLE_MINUTES, isScreenLocked, lockScreen } from '../../services/screenLock'
 import ProfileDialog from '../user/ProfileDialog.vue'
 import { SETTINGS_NAV, visibleNavSections, type NavSection } from '../../config/navigation'
 import { getLegacyStatus } from '../../services/legacyService'
@@ -39,7 +39,6 @@ function handleUserUpdate() {
 const showUserMenu = ref(false)
 /** 状态行点开的「在线用户」名单 */
 const showOnlineUsers = ref(false)
-const isLocked = ref(false)
 /** 「个人信息」弹窗：改自己的显示名称、头像、密码 */
 const showProfile = ref(false)
 
@@ -203,7 +202,7 @@ function handleProfile() {
 
 function handleLockScreen() {
   showUserMenu.value = false
-  isLocked.value = true
+  lockScreen('manual')
 }
 
 async function handleLogout() {
@@ -223,7 +222,7 @@ function closeUserMenu() {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (isLocked.value) return
+  if (isScreenLocked.value) return
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
     e.preventDefault()
     toggleCollapsed()
@@ -357,7 +356,12 @@ onBeforeUnmount(() => {
               <FluentIcon name="person-settings" :size="15" />
               <span>个人信息</span>
             </button>
-            <button type="button" class="sb-popover-item" @click="handleLockScreen">
+            <button
+              type="button"
+              class="sb-popover-item"
+              :title="`立即锁定屏幕（${AUTO_LOCK_IDLE_MINUTES} 分钟无操作也会自动锁定）`"
+              @click="handleLockScreen"
+            >
               <FluentIcon name="lock" :size="15" />
               <span>锁定屏幕</span>
             </button>
@@ -412,9 +416,6 @@ onBeforeUnmount(() => {
     <div class="sb-tooltip" :class="{ 'is-visible': tooltip.visible }" :style="{ top: `${tooltip.top}px` }">
       {{ tooltip.text }}
     </div>
-
-    <!-- Lock Screen Overlay -->
-    <LockScreenOverlay v-if="isLocked" @unlock="isLocked = false" />
 
     <ProfileDialog :visible="showProfile" @close="showProfile = false" />
   </aside>

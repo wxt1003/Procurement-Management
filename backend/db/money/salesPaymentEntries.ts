@@ -9,7 +9,7 @@
  *   除备注外不许改；客户端也不能自己造这种标识的新行。
  * · 删掉其中任意一条 = 这笔钱没收到：同一张单的其余几条一起删，单据退回「未付款」。
  *
- * 只依赖 core，sales.ts 和 account.ts 都从这里取，不互相 import。
+ * 只依赖 core、log 与 debt 常量，sales.ts 和 account.ts 都从这里取，不互相 import。
  */
 import {
   type AppDatabase,
@@ -20,6 +20,7 @@ import {
 } from '../core'
 import { writeLog } from '../log'
 import type { NormalizedAccountEntry } from './accountEntry'
+import { WALK_IN_LEDGER_ADDRESS } from './debt'
 
 const SYNC_KEY_PREFIX = 'sales-pay:'
 const SYNC_KEY_PATTERN = /^sales-pay:(\d+):\d+$/
@@ -55,8 +56,12 @@ export function salesPaymentEntryDates(db: AppDatabase, orderId: number) {
  */
 export function writeSalesPaymentEntries(db: AppDatabase, orderId: number): string[] {
   const order = db.prepare(`
-    SELECT order_no, doc_type, status, customer_name, paid_date, paid_at, round_off_cents
-    FROM sales_orders WHERE id = ?
+    SELECT o.order_no, o.doc_type, o.status, o.address, o.recipient_phone,
+           o.paid_date, o.paid_at, o.round_off_cents,
+           COALESCE(c.is_walk_in, 0) AS is_walk_in
+    FROM sales_orders o
+    LEFT JOIN debt_customers c ON c.id = o.customer_id
+    WHERE o.id = ?
   `).get(orderId) as Record<string, unknown> | undefined
   if (!order) return []
   const dates = new Set<string>()
@@ -74,7 +79,12 @@ export function writeSalesPaymentEntries(db: AppDatabase, orderId: number): stri
   if (String(order.status) === 'POSTED' && (docType === 'OUT' || docType === 'RETURN') && paidDate && payments.length) {
     const sign = docType === 'RETURN' ? -1 : 1
     const now = nowLocal()
-    const customer = String(order.customer_name ?? '').trim()
+    const isWalkIn = Number(order.is_walk_in ?? 0) === 1
+    const rawAddress = String(order.address ?? '').trim()
+    // 以前的老散客单地址会落成内置占位「零售（散客）」，按没有送货地址处理
+    const address = isWalkIn && rawAddress === WALK_IN_LEDGER_ADDRESS ? '' : rawAddress
+    const phone = String(order.recipient_phone ?? '').trim()
+    const target = address || (isWalkIn ? phone : '')
     const roundOff = Number(order.round_off_cents ?? 0)
     let sortOrder = Number((db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM account_entries WHERE date = ?')
       .get(entryDate) as { m: number }).m) + 1
@@ -85,11 +95,15 @@ export function writeSalesPaymentEntries(db: AppDatabase, orderId: number): stri
       VALUES (?, ?, ?, '销售单', ?, ?, ?, ?, 1, ?, ?, ?)
     `)
     payments.forEach((payment, index) => {
-      // 备注只是初始内容，用户可以改：客户名；付款日期不是登记当天的写明；抹零记在第一条上
+      // 备注只是初始内容，用户可以改：送货地址（散客没有送货地址时用联系电话）；付款日期不是登记当天的写明；抹零记在第一条上
       const remark = [
-        customer,
+        target,
         paidDate !== entryDate ? `付款日期 ${paidDate}` : '',
-        index === 0 && roundOff > 0 ? `抹零 ${yuan(roundOff)}` : '',
+        index === 0 && roundOff > 0
+          ? `抹零 ${yuan(roundOff)}`
+          : index === 0 && roundOff < 0
+            ? `向上抹零 ${yuan(-roundOff)}`
+            : '',
       ].filter(Boolean).join('；')
       insert.run(
         salesPaymentSyncKey(orderId, index), entryDate, sign > 0 ? 'INCOME' : 'EXPENSE',

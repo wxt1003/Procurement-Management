@@ -1145,8 +1145,8 @@ export interface StockBalanceFilters {
   soldOut?: 'cells' | 'all'
   /** 'goods' = 按编号分页，同一编号的格子不会被切到两页 */
   groupBy?: 'goods'
-  /** 按编号的结存合计排序；不传 = 按编号 */
-  sort?: 'qty_desc' | 'qty_asc'
+  /** 排序：按编号的结存合计（qty_desc / qty_asc）或按最后变动时间倒序（updated_desc）；不传 = 按编号 */
+  sort?: 'qty_desc' | 'qty_asc' | 'updated_desc'
   page?: number
   pageSize?: number
 }
@@ -1664,7 +1664,7 @@ export interface SalesReturnSource {
 /**
  * 欠款状态只陈述事实，后端算好：
  * done 已记账 / 已冲减 · none 未记账 / 未冲减（不算待办）
- * · paid 没有欠款流水、开单时在收银台结清了 = 已付清 / 已退款
+ * · paid 没有欠款流水、开单时在收银台结清了（或销售出库单应付金额为 0）= 已付清 / 已退款
  * · hanging 原单已红冲、欠款流水还在 · wrong 退货单关联了正数欠款 · na 不适用
  */
 export type SalesDebtState = 'done' | 'none' | 'paid' | 'hanging' | 'wrong' | 'na'
@@ -1784,7 +1784,7 @@ export interface SalesOrder extends SalesMoreInfo {
   paymentMethods: string[]
   /** 实收 / 实退金额（分）= 收款明细之和；没付款时为 0 */
   paidCents: number
-  /** 抹零（分，≥ 0）：收款明细之和 + 抹零 = 合计。抹零不算欠款 */
+  /** 抹零（分，正数为正常抹零，负数为向上抹零）：收款明细之和 + 抹零 = 合计。抹零不算欠款 */
   roundOffCents: number
   /** 逐笔收款明细，详情才带 */
   payments?: SalesPayment[]
@@ -2271,6 +2271,12 @@ export interface DebtTransaction {
   reviewedAt?: string
   reviewedBy?: string
   reviewNote?: string
+  /** 关联本系统销售单 / 销售退货单 ID（仅同地址 DEBT 流水匹配时存在） */
+  salesOrderId?: number
+  /** 关联单据类型：出库单或退货单 */
+  salesOrderDocType?: 'OUT' | 'RETURN'
+  /** 关联单据是否处于已过账且未红冲的正常状态 */
+  salesOrderActive?: boolean
 }
 
 /** 待复核的账本流水（跨地址，含已归档地址） */

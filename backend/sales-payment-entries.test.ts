@@ -25,6 +25,7 @@ import {
   getDefaultWarehouseId,
   getPaymentMethods,
   getSalesOrder,
+  getWalkInLedger,
   markSalesOrderPaid,
   openAppDatabase,
   patchAccountEntry,
@@ -86,7 +87,8 @@ try {
     ['销售单', combo.orderNo, method, 300],
     ['销售单', combo.orderNo, method2, 299.5],
   ])
-  assert.ok(comboRows[0].remark.includes('唐老师') && comboRows[0].remark.includes('抹零 ¥0.50'), '备注带客户名，抹零记在第一条')
+  assert.equal(comboRows[0].remark, '城东工地 3 号楼；抹零 ¥0.50', '备注带送货地址，抹零记在第一条')
+  assert.equal(comboRows[1].remark, '城东工地 3 号楼', '第二条同样带送货地址，不重复记抹零')
 
   /* ── 2. 未付款过账不写；补登付款记在登记当天，不插进往日 ──── */
   const unpaid = postSalesOrder(database, draft().id).order
@@ -99,10 +101,10 @@ try {
   const lateRows = salesRows(today).filter(row => row.subject === unpaid.orderNo)
   assert.equal(lateRows.length, 1, '补登付款：记在登记当天')
   assert.equal(lateRows[0].amount, 600)
-  assert.ok(lateRows[0].remark.includes(`付款日期 ${paidDate}`), '备注写明实际付款日期')
+  assert.equal(lateRows[0].remark, `城东工地 3 号楼；付款日期 ${paidDate}`, '备注带送货地址并写明实际付款日期')
   assert.equal(getSalesOrder(database, unpaid.id).paidDate, paidDate, '单据上的付款日期照旧是用户选的那天')
 
-  /* ── 3. 退货单记支出 ───────────────────────────────────────── */
+  /* ── 3. 退货单记支出；向上抹零按实收/实退记流水并在备注注明 ── */
   const ret = createSalesReturn(database, {
     date: today, ledgerId: ledger.id, paymentMethod: method,
     lines: [{ goodsId: tile.id, colorCode: '2605', qty: 10, priceCents: 600 }],
@@ -112,6 +114,93 @@ try {
   assert.ok(returnRow, '退货单退款也写流水')
   assert.equal(returnRow!.amount, -60, '退货记支出（负数）')
   assert.equal(returnRow!.direction, 'EXPENSE')
+  assert.equal(returnRow!.remark, '城东工地 3 号楼', '退货备注带送货地址')
+
+  const roundUpOut = postSalesOrder(database, createSalesOrder(database, {
+    date: today, ledgerId: ledger.id,
+    items: [{ goodsId: tile.id, colorCode: '2605', qty: 1, priceCents: 3160 }],
+    payments: [{ method, amountCents: 3200 }],
+    roundOffCents: -40,
+  }).id).order
+  const roundUpOutRow = salesRows(today).find(row => row.subject === roundUpOut.orderNo)
+  assert.ok(roundUpOutRow, '销售单向上抹零写流水')
+  assert.equal(roundUpOutRow!.amount, 32, '流水记实际收款 32.00')
+  assert.equal(roundUpOutRow!.remark, '城东工地 3 号楼；向上抹零 ¥0.40', '备注带送货地址并写明向上抹零')
+
+  const roundUpRet = postSalesOrder(database, createSalesReturn(database, {
+    date: today, ledgerId: ledger.id,
+    lines: [{ goodsId: tile.id, colorCode: '2605', qty: 1, priceCents: 3160 }],
+    payments: [{ method, amountCents: 3200 }],
+    roundOffCents: -40,
+  }).id).order
+  const roundUpRetRow = salesRows(today).find(row => row.subject === roundUpRet.orderNo)
+  assert.ok(roundUpRetRow, '退货单向上抹零写流水')
+  assert.equal(roundUpRetRow!.amount, -32, '退货流水记实际退款 -32.00')
+  assert.equal(roundUpRetRow!.remark, '城东工地 3 号楼；向上抹零 ¥0.40', '退货备注带送货地址并写明向上抹零')
+
+  /* ── 3b. 散客单备注：有送货地址填送货地址，没填送货地址填联系电话 ── */
+  const walkIn = getWalkInLedger(database)
+  const walkInWithAddr = postSalesOrder(database, createSalesOrder(database, {
+    date: today, ledgerId: walkIn.id, address: '幸福小区 2 栋', recipientPhone: '13900001111',
+    items: [{ goodsId: tile.id, colorCode: '2605', qty: 1, priceCents: 3160 }],
+    payments: [{ method, amountCents: 3100 }],
+    roundOffCents: 60,
+  }).id).order
+  assert.equal(
+    salesRows(today).find(row => row.subject === walkInWithAddr.orderNo)?.remark,
+    '幸福小区 2 栋；抹零 ¥0.60',
+    '散客销售单填了送货地址时用送货地址',
+  )
+
+  const walkInNoAddr = postSalesOrder(database, createSalesOrder(database, {
+    date: today, ledgerId: walkIn.id, address: '', recipientPhone: '13900002222',
+    items: [{ goodsId: tile.id, colorCode: '2605', qty: 1, priceCents: 3160 }],
+    payments: [{ method, amountCents: 3200 }],
+    roundOffCents: -40,
+  }).id).order
+  assert.equal(
+    salesRows(today).find(row => row.subject === walkInNoAddr.orderNo)?.remark,
+    '13900002222；向上抹零 ¥0.40',
+    '散客销售单没有送货地址时用联系电话',
+  )
+
+  const walkInRetNoAddr = postSalesOrder(database, createSalesReturn(database, {
+    date: today, ledgerId: walkIn.id, address: '', recipientPhone: '13900003333',
+    lines: [{ goodsId: tile.id, colorCode: '2605', qty: 1, priceCents: 3160 }],
+    payments: [{ method, amountCents: 3200 }],
+    roundOffCents: -40,
+  }).id).order
+  assert.equal(
+    salesRows(today).find(row => row.subject === walkInRetNoAddr.orderNo)?.remark,
+    '13900003333；向上抹零 ¥0.40',
+    '散客退货单没有送货地址时用联系电话',
+  )
+
+  const walkInRetWithAddr = postSalesOrder(database, createSalesReturn(database, {
+    date: today, ledgerId: walkIn.id, address: '西湖苑 8 栋', recipientPhone: '13900004444',
+    lines: [{ goodsId: tile.id, colorCode: '2605', qty: 1, priceCents: 3160 }],
+    payments: [{ method, amountCents: 3100 }],
+    roundOffCents: 60,
+  }).id).order
+  assert.equal(
+    salesRows(today).find(row => row.subject === walkInRetWithAddr.orderNo)?.remark,
+    '西湖苑 8 栋；抹零 ¥0.60',
+    '散客退货单填了送货地址时用送货地址',
+  )
+
+  // 老散客单如果库里还留着内置占位地址「零售（散客）」，同样按没有送货地址处理，回退到联系电话
+  const walkInLegacyAddr = createSalesOrder(database, {
+    date: today, ledgerId: walkIn.id, address: '', recipientPhone: '13900005555',
+    items: [{ goodsId: tile.id, colorCode: '2605', qty: 1, priceCents: 600 }],
+    payments: [{ method, amountCents: 600 }],
+  })
+  database.prepare("UPDATE sales_orders SET address = '零售（散客）' WHERE id = ?").run(walkInLegacyAddr.id)
+  const walkInLegacyPosted = postSalesOrder(database, walkInLegacyAddr.id).order
+  assert.equal(
+    salesRows(today).find(row => row.subject === walkInLegacyPosted.orderNo)?.remark,
+    '13900005555',
+    '散客占位地址不当成真实送货地址，回退到联系电话',
+  )
 
   /* ── 4. 只能改备注 ─────────────────────────────────────────── */
   const target = salesRows(today)[0]

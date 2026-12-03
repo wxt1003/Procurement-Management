@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, screen, session, shell, safeStorage } from 'electron'
+import { app, BrowserWindow, Menu, dialog, ipcMain, powerMonitor, screen, session, shell, safeStorage } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -8,6 +8,7 @@ import {
   PRINT_ONLY_INFO_CHANNELS,
   LOCAL_API_BASE_URL,
   REMOTE_CONFIG_CHANNELS,
+  SCREEN_LOCK_CHANNELS,
   WINDOW_CONTROL_CHANNELS,
   normalizeApiBaseUrl,
   type RemoteConfigSource,
@@ -18,7 +19,7 @@ import { createConnectionCredentials } from './connectionCredentials'
 import { registerPrintIpc } from './printIpc'
 import { readPrintOnlyInfoFile, savePrintOnlyInfoFile } from './printOnlyInfoFile'
 import { registerLegacyWindowIpc } from './legacyWindow'
-import { launchPendingInstaller, prepareHostExitUpdate, registerClientUpdateIpc, resolveUpdatesDir } from './clientUpdater'
+import { launchPendingInstaller, registerClientUpdateIpc, resolveUpdatesDir } from './clientUpdater'
 import { registerDesktopNotificationIpc } from './desktopNotification'
 import { applyWindowTheme, initializeWindowTheme, registerWindowThemeIpc, windowBackgroundColor } from './windowTheme'
 
@@ -113,15 +114,14 @@ app.on('before-quit', event => {
   event.preventDefault()
   if (quitCleanupStarted) return
   quitCleanupStarted = true
-  // 先等关服自动备份完成，再做主机退出自动升级探测/下载并拉起安装程序，最后真正退出。
+  // 先等关服自动备份完成，再拉起主动触发的待安装程序，最后真正退出（普通关闭不做检测或自动安装）。
   const cleanup = apiServer?.close() ?? Promise.resolve()
   void cleanup
     .catch(error => console.error('[api] close failed:', error))
     .then(() => {
       apiServer = null
-      return prepareHostExitUpdate()
+      return launchPendingInstaller()
     })
-    .then(() => launchPendingInstaller())
     .catch(error => console.error('[update] shutdown failed:', error))
     .finally(() => {
       quitAfterCleanup = true
@@ -452,7 +452,24 @@ app.whenReady().then(async () => {
     registerPrintIpc()
     ipcMain.handle(PRINT_ONLY_INFO_CHANNELS.get, () => readPrintOnlyInfoFile(resolveRuntimeDir()))
     ipcMain.handle(PRINT_ONLY_INFO_CHANNELS.save, (_event, info: unknown) => savePrintOnlyInfoFile(resolveRuntimeDir(), info))
-    registerLegacyWindowIpc({ getMainWindow: () => win, load: loadRenderer, preload: preloadPath(), icon: appIconPath() })
+    const legacyWindowController = registerLegacyWindowIpc({ getMainWindow: () => win, load: loadRenderer, preload: preloadPath(), icon: appIconPath() })
+    ipcMain.handle(SCREEN_LOCK_CHANNELS.setLocked, (event, rawLocked: unknown) => {
+      if (!win || event.sender !== win.webContents) return
+      legacyWindowController.setLocked(Boolean(rawLocked))
+    })
+    ipcMain.handle(SCREEN_LOCK_CHANNELS.reportActivity, (event) => {
+      if (!legacyWindowController.isLegacySender(event.sender)) return
+      if (win && !win.isDestroyed()) {
+        win.webContents.send(SCREEN_LOCK_CHANNELS.onActivity)
+      }
+    })
+    const notifySystemResume = () => {
+      if (win && !win.isDestroyed()) {
+        win.webContents.send(SCREEN_LOCK_CHANNELS.onSystemResume)
+      }
+    }
+    powerMonitor.on('resume', notifySystemResume)
+    powerMonitor.on('unlock-screen', notifySystemResume)
     const updateOverrides = readOptionalUpdateOverrides()
     registerClientUpdateIpc({
       getMainWindow: () => win,

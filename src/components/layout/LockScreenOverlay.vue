@@ -1,5 +1,16 @@
 <template>
-  <div class="lock-screen">
+  <!-- 原生顶层模态 <dialog>：置于 Top Layer 最高层（可压住备忘录/配置弹窗等原生模态并自动将底层置为 inert）；
+       closedby="none" + Escape keydown + cancel + close 三重拦截确保无法绕过锁屏 -->
+  <dialog
+    ref="dialogRef"
+    class="lock-screen"
+    closedby="none"
+    :aria-labelledby="titleId"
+    :aria-describedby="statusId"
+    @cancel.prevent
+    @close="handleNativeClose"
+    @keydown="handleDialogKeydown"
+  >
     <!-- 方案一背景层：科技细网格 + 十字节点 + 径向遮罩 + 弥散极光 + 抽象机柜线框（与登录页同源） -->
     <div class="lock-backdrop" aria-hidden="true">
       <div class="theme-aurora-bg"></div>
@@ -25,7 +36,7 @@
         <img :src="appIconUrl" class="titlebar-logo" alt="" draggable="false" />
         <span class="titlebar-name">AIO DataCenter</span>
         <span class="titlebar-sep">·</span>
-        <span class="titlebar-sub">会话已锁定</span>
+        <span class="titlebar-sub">{{ isAutoLocked ? '无操作自动锁定' : '会话已锁定' }}</span>
       </div>
 
       <div class="titlebar-controls" aria-label="窗口控制">
@@ -84,7 +95,7 @@
             </div>
 
             <div class="identity-name-row">
-              <h2>{{ user?.displayName || '系统用户' }}</h2>
+              <h1 :id="titleId">{{ user?.displayName || '系统用户' }}</h1>
               <span class="identity-role-badge">
                 {{ user?.isSystemAdmin ? '管理员' : '操作员' }}
               </span>
@@ -102,7 +113,7 @@
           <form class="lock-form" novalidate @submit.prevent="handleUnlock">
             <div class="field">
               <div class="field-header">
-                <label for="lock-password">解锁密码</label>
+                <label :for="passwordId">解锁密码</label>
                 <span v-if="capsLockOn" class="capslock-hint" role="status">
                   <FluentIcon name="warning" :size="12" />
                   <span>大写锁定已开启</span>
@@ -117,13 +128,18 @@
                   <FluentIcon name="key" :size="16" />
                 </span>
                 <input
-                  id="lock-password"
+                  :id="passwordId"
                   ref="passwordEl"
                   v-model="password"
+                  name="password"
                   class="field-input"
                   :type="showPassword ? 'text' : 'password'"
                   placeholder="输入登录密码以恢复会话"
                   autocomplete="current-password"
+                  autofocus
+                  required
+                  :aria-invalid="errorMessage ? 'true' : undefined"
+                  :aria-describedby="errorMessage ? errorId : undefined"
                   :disabled="loading"
                   @input="errorMessage = ''"
                   @keydown="checkCapsLock"
@@ -133,9 +149,9 @@
                 <button
                   type="button"
                   class="affix-button"
-                  tabindex="-1"
                   :title="showPassword ? '隐藏密码' : '显示密码'"
                   :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                  :aria-pressed="showPassword"
                   @click="showPassword = !showPassword"
                 >
                   <FluentIcon :name="showPassword ? 'eye-off' : 'eye'" :size="16" />
@@ -144,7 +160,7 @@
             </div>
 
             <transition name="lock-fade">
-              <div v-if="errorMessage" class="lock-error" role="alert">
+              <div v-if="errorMessage" :id="errorId" class="lock-error" role="alert">
                 <FluentIcon name="error-circle" :size="14" class="error-icon" />
                 <span>{{ errorMessage }}</span>
               </div>
@@ -164,10 +180,10 @@
 
         <!-- 卡片下方：扁平化锁定状态与切换账号条（对应登录页遥测条） -->
         <div class="lock-status-strip">
-          <div class="status-indicator">
+          <div :id="statusId" class="status-indicator">
             <span class="status-dot"></span>
-            <span class="status-label">工作台已锁定</span>
-            <span class="status-sub">· 会话与草稿保持中</span>
+            <span class="status-label">{{ isAutoLocked ? '无操作自动锁定' : '工作台已锁定' }}</span>
+            <span class="status-sub">{{ isAutoLocked ? `· 已超过 ${AUTO_LOCK_IDLE_MINUTES} 分钟无操作` : '· 会话与草稿保持中' }}</span>
           </div>
 
           <button type="button" class="switch-account" @click="handleLogout">
@@ -179,23 +195,38 @@
         <p class="footer-meta-note">后台数据同步与未保存单据已在锁定期间保持</p>
       </div>
     </main>
-  </div>
+  </dialog>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, useId } from 'vue'
 import { useRouter } from 'vue-router'
 import { getAuthUser } from '../../services/authSession'
 import { login, logout } from '../../services/authService'
+import { AUTO_LOCK_IDLE_MINUTES, type ScreenLockReason } from '../../services/screenLock'
 import appIconUrl from '../../../build/icon.ico'
+
+const props = withDefaults(defineProps<{
+  reason?: ScreenLockReason
+}>(), {
+  reason: 'manual',
+})
 
 const emit = defineEmits<{
   (e: 'unlock'): void
+  (e: 'logout'): void
 }>()
 
 const router = useRouter()
-const user = computed(() => getAuthUser())
+const user = ref(getAuthUser())
+const isAutoLocked = computed(() => props.reason === 'idle')
 
+const titleId = useId()
+const statusId = useId()
+const passwordId = useId()
+const errorId = useId()
+
+const dialogRef = ref<HTMLDialogElement | null>(null)
 const password = ref('')
 const showPassword = ref(false)
 const capsLockOn = ref(false)
@@ -205,6 +236,7 @@ const passwordEl = ref<HTMLInputElement | null>(null)
 
 const isMaximized = ref(false)
 let unsubscribeMaximize: (() => void) | undefined
+let allowDialogClose = false
 
 const now = ref(new Date())
 let clockTimer = 0
@@ -215,8 +247,46 @@ const dateText = computed(() =>
   now.value.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }),
 )
 
-onMounted(async () => {
+function openLockDialog() {
+  const el = dialogRef.value
+  if (!el) return
+  if (!el.open && typeof el.showModal === 'function') {
+    el.showModal()
+  }
   passwordEl.value?.focus()
+}
+
+function closeDialogSafely() {
+  allowDialogClose = true
+  const el = dialogRef.value
+  if (el?.open) {
+    el.close()
+  }
+}
+
+function handleNativeClose() {
+  if (allowDialogClose) return
+  // Electron 30 / Chromium 124 尚未支持 closedby="none"，连续 Esc 可能绕过 cancel 强制触发 close，
+  // 立即重新顶层打开确保无法通过键盘逃逸锁屏。
+  openLockDialog()
+}
+
+function handleDialogKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    e.preventDefault()
+  }
+  // 阻止事件冒泡到 window/document，避免锁屏期间触发底层单据页快捷键（Ctrl+S/Ctrl+K/Alt+M 等）
+  e.stopPropagation()
+}
+
+function syncUser() {
+  user.value = getAuthUser()
+}
+
+onMounted(async () => {
+  allowDialogClose = false
+  openLockDialog()
+  window.addEventListener('auth:user-updated', syncUser)
   clockTimer = window.setInterval(() => {
     now.value = new Date()
   }, 1000)
@@ -235,9 +305,11 @@ onMounted(async () => {
   }
 })
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
   window.clearInterval(clockTimer)
+  window.removeEventListener('auth:user-updated', syncUser)
   unsubscribeMaximize?.()
+  closeDialogSafely()
 })
 
 function handleMinimize() {
@@ -280,6 +352,7 @@ async function handleUnlock() {
       username: user.value.username,
       password: password.value,
     })
+    closeDialogSafely()
     emit('unlock')
   } catch (err: any) {
     console.error('解锁失败:', err)
@@ -302,8 +375,9 @@ async function handleLogout() {
   } catch (err) {
     console.error('退出异常:', err)
   } finally {
-    emit('unlock')
-    router.push('/login')
+    closeDialogSafely()
+    emit('logout')
+    void router.push('/login')
   }
 }
 </script>
@@ -312,14 +386,34 @@ async function handleLogout() {
 .lock-screen {
   position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
   z-index: var(--fui-z-lock);
-  display: flex;
-  flex-direction: column;
   background: var(--fui-neutral-bg-2);
   font-family: var(--fui-font-base);
   color: var(--fui-text-1);
   overflow: auto;
   user-select: none;
+}
+
+.lock-screen[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.lock-screen:modal {
+  overscroll-behavior: contain;
+}
+
+.lock-screen::backdrop {
+  background: var(--fui-neutral-bg-2);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 /* ── 方案一背景：科技细网格 + 十字节点 + 径向遮罩 + 弥散极光 ── */
@@ -612,7 +706,7 @@ async function handleLogout() {
   gap: 8px;
 }
 
-.identity-name-row h2 {
+.identity-name-row h1 {
   margin: 0;
   font-size: var(--fui-fs-lg);
   font-weight: 600;
@@ -778,6 +872,11 @@ async function handleLogout() {
 .affix-button:hover {
   background: var(--fui-neutral-hover);
   color: var(--fui-text-1);
+}
+
+.affix-button:focus-visible {
+  outline: 2px solid var(--fui-stroke-focus-1);
+  outline-offset: -2px;
 }
 
 .lock-error {

@@ -2,10 +2,10 @@
  * 在线自动升级主进程引擎（VPS 更新后台版）。
  *
  * 架构原则：
- * 1. 全员直连 VPS：
- *    - 主机（本地模式）：查 VPS `/api/v1/releases/latest` 获取最新版本，支持强制升级、后台预下载，
- *      以及正常退出程序时检测/完成下载并在关服自动备份后静默安装。
- *    - 远程客户端（远程模式）：绝不抢跑超过主机版本；先取得主机当前版本 `serverVersion`，
+ * 1. 全员直连 VPS，仅在软件启动时自动检测版本（以及用户手动点击检查更新），使用期间不定时轮询、退出软件时不做任何检测与安装：
+ *    - 主机（本地模式）：启动时查 VPS `/api/v1/releases/latest` 获取最新版本，发现新版本自动下载；
+ *      强制升级在登录页拦截并倒计时安装，普通更新下载就绪后由用户选择立即升级或继续使用。
+ *    - 远程客户端（远程模式）：绝不抢跑超过主机版本；启动时取得主机当前版本 `serverVersion`，
  *      若 `serverVersion > currentVersion`，直接向 VPS 查精确版本 `/api/v1/releases/{serverVersion}` 并下载。
  * 2. 四重安全防线：
  *    - 仅允许 HTTPS 更新地址（本地开发/测试放行 127.0.0.1 / localhost），且禁用重定向防密钥泄漏；
@@ -14,10 +14,10 @@
  *    - Windows PE 版本资源校验（ProductName === 'AIO DataCenter' 且 ProductVersion 匹配）。
  * 3. 支持 HTTP Range 断点续传、下载取消、速率回报、以及持久化防死循环记录。
  * 4. 关服备份安全：所有安装都在 `main.ts` 的 `before-quit` 中等待 `apiServer.close()`（含 SQLite 关服自动备份）
- *    完成后才拉起安装程序。主动点「立即升级」传 `/S --updated --force-run`（装完重启）；
- *    主机正常关闭退出时的静默升级传 `/S --updated`（静默装完不强行弹窗）。
+ *    完成后才拉起安装程序。仅在用户主动点「立即升级」或登录页强更倒计时触发时拉起 `/S --updated --force-run`（装完重启）；
+ *    普通关闭退出软件不检查、不下载、不安装。
  */
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, type BrowserWindow, dialog, ipcMain } from 'electron'
 import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -53,10 +53,8 @@ export const DEFAULT_UPDATE_CHANNEL: UpdateChannel = 'stable'
 const VERSION_RE = /^\d+\.\d+\.\d+$/
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
 const CHECK_TIMEOUT_MS = 8_000
-const EXIT_CHECK_TIMEOUT_MS = 3_500
 const DOWNLOAD_CONNECT_TIMEOUT_MS = 20_000
 const DOWNLOAD_STALL_TIMEOUT_MS = 45_000
-const EXIT_CHECK_CACHE_TTL_MS = 60_000
 
 export interface ClientUpdaterOptions {
   getMainWindow: () => BrowserWindow | null
@@ -72,14 +70,12 @@ export interface ClientUpdaterOptions {
   getEd25519PublicKey?: () => string
   /** 退出软件（走正常的关服、备份流程） */
   quit: () => void
-  /** 仅在测试中用于禁用退出时的可视化进度窗 */
-  disableExitWindow?: boolean
 }
 
 interface PendingInstall {
   filePath: string
   version: string
-  /** true: 装完立即重开软件（主动升级/强更）；false: 静默装完保持退出（主机正常关闭时升级） */
+  /** true: 装完立即重开软件（主动升级/强更）；false: 静默装完保持退出 */
   relaunch: boolean
 }
 
@@ -112,13 +108,9 @@ interface PartMeta {
   sha512: string
 }
 
-let registeredOptions: ClientUpdaterOptions | null = null
 let pendingInstaller: PendingInstall | null = null
 let downloadedInstaller: DownloadedInstaller | null = null
 let activeDownload: ActiveDownload | null = null
-let lastCheckResult: UpdateCheckResult | null = null
-let lastCheckAtMs = 0
-let progressListeners = new Set<(progress: ClientUpdateProgress) => void>()
 
 export function resolveUpdatesDir() {
   return path.join(app.getPath('userData'), 'client-updates')
@@ -281,9 +273,6 @@ function emitProgress(options: ClientUpdaterOptions, progress: ClientUpdateProgr
   } catch {
     // 窗口已销毁时忽略
   }
-  for (const listener of progressListeners) {
-    try { listener(progress) } catch { /* ignore */ }
-  }
 }
 
 function assertValidReleaseMetadata(release: VpsReleaseInfo, publicKey: string) {
@@ -431,7 +420,7 @@ export async function checkForUpdates(
       hostVersion: '',
       hasUpdate,
       forceUpdate: hasUpdate && Boolean(payload.data.forceUpdate),
-      installOnExit: hasUpdate && payload.data.installOnExit !== false,
+      installOnExit: false,
       aheadOfHost: false,
       yanked: false,
       release: hasUpdate ? latest : null,
@@ -439,8 +428,6 @@ export async function checkForUpdates(
       previousAttemptFailed: Boolean(hasUpdate && latest && state.lastAttemptVersion === latest.version),
       checkedAt,
     }
-    lastCheckResult = result
-    lastCheckAtMs = Date.now()
     return result
   }
 
@@ -461,8 +448,6 @@ export async function checkForUpdates(
       previousAttemptFailed: false,
       checkedAt,
     }
-    lastCheckResult = result
-    lastCheckAtMs = Date.now()
     return result
   }
 
@@ -481,8 +466,6 @@ export async function checkForUpdates(
       previousAttemptFailed: false,
       checkedAt,
     }
-    lastCheckResult = result
-    lastCheckAtMs = Date.now()
     return result
   }
 
@@ -519,8 +502,6 @@ export async function checkForUpdates(
       previousAttemptFailed: false,
       checkedAt,
     }
-    lastCheckResult = result
-    lastCheckAtMs = Date.now()
     return result
   }
 
@@ -539,8 +520,6 @@ export async function checkForUpdates(
       previousAttemptFailed: false,
       checkedAt,
     }
-    lastCheckResult = result
-    lastCheckAtMs = Date.now()
     return result
   }
 
@@ -568,8 +547,6 @@ export async function checkForUpdates(
     previousAttemptFailed: state.lastAttemptVersion === release.version,
     checkedAt,
   }
-  lastCheckResult = result
-  lastCheckAtMs = Date.now()
   return result
 }
 
@@ -794,9 +771,6 @@ async function performDownload(
     signature: release.signature,
     forceUpdate: release.forceUpdate,
   }
-  if (lastCheckResult?.release?.version === detectedVersion) {
-    lastCheckResult = { ...lastCheckResult, downloaded: true }
-  }
   emitProgress(options, {
     version: detectedVersion,
     received: actualSize,
@@ -833,171 +807,12 @@ function scheduleInstall(filePath: string, version: string, relaunch: boolean, q
   quit?.()
 }
 
-function createExitProgressWindow(version: string, onSkip: () => void): {
-  update: (progress: ClientUpdateProgress) => void
-  close: () => void
-} {
-  if (typeof BrowserWindow !== 'function') {
-    return { update: () => {}, close: () => {} }
-  }
-  let closed = false
-  const win = new BrowserWindow({
-    width: 420,
-    height: 176,
-    resizable: false,
-    minimizable: false,
-    maximizable: false,
-    frame: false,
-    alwaysOnTop: true,
-    center: true,
-    show: true,
-    title: '正在更新 AIO DataCenter',
-    backgroundColor: '#f5f7fa',
-    webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-    },
-  })
-
-  const html = `<!doctype html>
-<html lang="zh-CN">
-<head><meta charset="utf-8"><style>
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 18px 20px; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; background: #f5f7fa; color: #1f2937; border: 1px solid #d1d5db; height: 100vh; display: flex; flex-direction: column; justify-content: space-between; user-select: none; }
-  .title { font-size: 14px; font-weight: 600; margin: 0 0 6px; }
-  .desc { font-size: 12px; color: #4b5563; margin: 0; }
-  .bar { width: 100%; height: 6px; border-radius: 99px; background: #e5e7eb; overflow: hidden; margin: 12px 0 8px; }
-  .fill { height: 100%; width: 0%; background: #0f6cbd; transition: width 180ms ease; }
-  .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .stat { font-size: 12px; color: #6b7280; font-variant-numeric: tabular-nums; }
-  button { height: 28px; padding: 0 12px; border-radius: 6px; border: 1px solid #d1d5db; background: #ffffff; color: #374151; font-size: 12px; cursor: pointer; }
-  button:hover { background: #f3f4f6; }
-</style></head>
-<body>
-  <div>
-    <p class="title">检测到新版本 v${version}，正在下载更新…</p>
-    <p class="desc">数据服务已安全关闭并完成备份，下载完成后将自动静默升级。</p>
-    <div class="bar"><div id="fill" class="fill"></div></div>
-  </div>
-  <div class="foot">
-    <span id="stat" class="stat">正在连接更新服务器…</span>
-    <button id="skip" type="button">跳过并退出</button>
-  </div>
-  <script>
-    document.getElementById('skip').addEventListener('click', () => window.close());
-  </script>
-</body></html>`
-
-  win.on('closed', () => {
-    if (!closed) {
-      closed = true
-      onSkip()
-    }
-  })
-  void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => {})
-
-  const formatMb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
-  return {
-    update: (p: ClientUpdateProgress) => {
-      if (closed || win.isDestroyed()) return
-      const pct = p.total > 0 ? Math.min(100, Math.round((p.received / p.total) * 100)) : 0
-      const speed = p.speedBytesPerSec > 0 ? ` · ${formatMb(p.speedBytesPerSec)}/s` : ''
-      const text = `${pct}%（${formatMb(p.received)} / ${formatMb(p.total)}${speed}）`
-      void win.webContents.executeJavaScript(
-        `document.getElementById('fill').style.width='${pct}%';document.getElementById('stat').textContent=${JSON.stringify(text)};`,
-      ).catch(() => {})
-    },
-    close: () => {
-      if (closed) return
-      closed = true
-      if (!win.isDestroyed()) win.close()
-    },
-  }
-}
-
-/**
- * 主机退出程序时的自动升级钩子（由 main.ts 在 apiServer.close() 关服备份完成后调用）：
- * - 若已有用户主动触发的 pendingInstaller，直接放行；
- * - 若当前主机后台已预下载好新版，立即排入静默安装（不重开窗口）；
- * - 若尚未下载，快速向 VPS 探测一次（3.5s 超时，断网不卡退出）；检测到新版本则下载完成后静默安装。
- */
-export async function prepareHostExitUpdate(): Promise<void> {
-  if (pendingInstaller || !registeredOptions) return
-  if (!registeredOptions.isHost()) return
-
-  const options = registeredOptions
-  const currentVersion = app.getVersion()
-  const state = syncAttemptStateWithCurrentVersion()
-
-  // 1. 后台已经下好并校验通过：0 等待直接安排退出后静默安装
-  if (
-    downloadedInstaller
-    && fs.existsSync(downloadedInstaller.filePath)
-    && compareVersions(downloadedInstaller.version, currentVersion) > 0
-    && state.lastAttemptVersion !== downloadedInstaller.version
-  ) {
-    pendingInstaller = {
-      filePath: downloadedInstaller.filePath,
-      version: downloadedInstaller.version,
-      relaunch: false,
-    }
+/** main.ts 在数据服务关掉并完成备份后调用：仅拉起主动触发的待安装程序；普通退出时若有未完下载则直接中止 */
+export async function launchPendingInstaller(): Promise<void> {
+  if (!pendingInstaller) {
+    activeDownload?.controller.abort(new Error('应用正在退出'))
     return
   }
-
-  // 2. 没有现成安装包：短超时检查 VPS（或复用最近 60 秒内已查到的结果）
-  let check: UpdateCheckResult | null = null
-  if (lastCheckResult?.role === 'host' && Date.now() - lastCheckAtMs < EXIT_CHECK_CACHE_TTL_MS) {
-    check = lastCheckResult
-  } else {
-    try {
-      check = await checkForUpdates(options, {}, EXIT_CHECK_TIMEOUT_MS)
-    } catch (error) {
-      console.error('[update] host exit check skipped:', error instanceof Error ? error.message : error)
-      return
-    }
-  }
-
-  if (!check || !check.hasUpdate || !check.installOnExit || !check.release) return
-  if (state.lastAttemptVersion === check.release.version) return
-
-  const release = check.release
-  let skippedByUser = false
-  const progressWin = options.disableExitWindow
-    ? { update: () => {}, close: () => {} }
-    : createExitProgressWindow(release.version, () => {
-        skippedByUser = true
-        activeDownload?.controller.abort(new Error('用户跳过本次退出更新'))
-      })
-
-  const listener = (p: ClientUpdateProgress) => {
-    if (p.version === release.version) progressWin.update(p)
-  }
-  progressListeners.add(listener)
-
-  try {
-    await downloadRelease(options, release)
-    if (!skippedByUser && downloadedInstaller && downloadedInstaller.version === release.version && fs.existsSync(downloadedInstaller.filePath)) {
-      pendingInstaller = {
-        filePath: downloadedInstaller.filePath,
-        version: downloadedInstaller.version,
-        relaunch: false,
-      }
-    }
-  } catch (error) {
-    if (!skippedByUser) {
-      const message = error instanceof Error ? error.message : String(error)
-      console.error('[update] host exit download failed:', message)
-      appendUpdateLog({ stage: 'host-exit-download', version: release.version, message })
-    }
-  } finally {
-    progressListeners.delete(listener)
-    progressWin.close()
-  }
-}
-
-/** main.ts 在数据服务关掉并执行完 prepareHostExitUpdate 后调用。 */
-export async function launchPendingInstaller(): Promise<void> {
-  if (!pendingInstaller) return
   const pending = pendingInstaller
   pendingInstaller = null
   recordInstallAttempt(pending.version)
@@ -1036,7 +851,6 @@ export async function launchPendingInstaller(): Promise<void> {
 }
 
 export function registerClientUpdateIpc(options: ClientUpdaterOptions) {
-  registeredOptions = options
 
   const hostState = (): ClientUpdateHostState => ({
     isHost: options.isHost(),

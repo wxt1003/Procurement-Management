@@ -15,10 +15,11 @@ export const SALES_DOC_LABEL: Record<SalesDocType, string> = {
 
 export type SalesStatusTone = 'draft' | 'posted' | 'danger' | 'void'
 
-/** 费用按明细判断，正负相抵为零的单也要提示；抹零属于货款以外的抵减。 */
+/** 费用按明细判断，正负相抵为零的单也要提示；抹零（正数抵减 / 向上抹零增加）属于货款以外的差额。 */
 export function salesExtraFeesText(order: Pick<SalesOrder, 'fees' | 'roundOffCents' | 'docType' | 'sourceDocType'>) {
   const rows = (order.fees ?? []).map(fee => ({ name: fee.name, amountCents: fee.amountCents }))
   if (order.roundOffCents > 0) rows.push({ name: '抹零', amountCents: -order.roundOffCents })
+  else if (order.roundOffCents < 0) rows.push({ name: '向上抹零', amountCents: -order.roundOffCents })
   if (!rows.length) return ''
   const isReturn = order.docType === 'RETURN' || (order.docType === 'REVERSAL' && order.sourceDocType === 'RETURN')
   return [
@@ -83,7 +84,8 @@ export function salesStatusView(order: Pick<SalesOrder, 'status' | 'docType' | '
 export type SalesDebtTone = 'done' | 'booked' | 'none' | 'wrong' | 'na'
 
 export function salesDebtView(
-  order: Pick<SalesOrder, 'debtState' | 'docType'> & Partial<Pick<SalesOrder, 'paymentMethod' | 'paymentMethods' | 'ledgerSettled'>>,
+  order: Pick<SalesOrder, 'debtState' | 'docType'>
+    & Partial<Pick<SalesOrder, 'paymentMethod' | 'paymentMethods' | 'ledgerSettled' | 'totalCents' | 'status' | 'reversedById'>>,
 ) {
   const isReturn = order.docType === 'RETURN'
   switch (order.debtState) {
@@ -94,14 +96,16 @@ export function salesDebtView(
       }
       return { label: isReturn ? '已冲减' : '已记账', tone: 'booked' as SalesDebtTone, title: '' }
     case 'paid': {
-      // 在收银台登记了「已付款」，不涉及欠款（抹零也不算欠款），别说成「未记账」
+      // 在收银台登记了「已付款」，或销售出库单应付金额为 0，不涉及欠款（抹零也不算欠款），别说成「未记账」
       const methods = paymentLabel(order.paymentMethods?.length ? order.paymentMethods : [order.paymentMethod ?? ''])
       return {
         label: isReturn ? '已退款' : '已付清',
         tone: 'done' as SalesDebtTone,
         title: methods
           ? `已用${methods}${isReturn ? '退款' : '付清'}，不涉及欠款`
-          : `已${isReturn ? '退款' : '付清'}，不涉及欠款`,
+          : !isReturn && order.totalCents != null && order.totalCents <= 0
+            ? '应付金额为 ¥0.00，无需付款，不涉及欠款'
+            : `已${isReturn ? '退款' : '付清'}，不涉及欠款`,
       }
     }
     case 'none':
@@ -129,6 +133,9 @@ export function salesDebtView(
             title: '账本记入的欠款金额与本销售单金额不一致，请到地址账本核对更正',
           }
     default:
+      if (order.docType === 'OUT' && order.status === 'POSTED' && !order.reversedById && order.totalCents != null && order.totalCents <= 0) {
+        return { label: '已付清', tone: 'done' as SalesDebtTone, title: '应付金额为 ¥0.00，无需付款，不涉及欠款' }
+      }
       return { label: '—', tone: 'na' as SalesDebtTone, title: '' }
   }
 }
@@ -157,8 +164,8 @@ export function paymentLabel(methods: string[]) {
  */
 export function cashierAfterTotalChange(value: SalesCashierValue, totalCents: number): SalesCashierValue {
   if (!value.payments.length) return value
-  if (paidSum(value.payments) + value.roundOffCents === totalCents) return value
-  if (value.payments.length === 1 && totalCents - value.roundOffCents > 0) {
+  if (totalCents > 0 && paidSum(value.payments) + value.roundOffCents === totalCents) return value
+  if (value.payments.length === 1 && totalCents > 0 && totalCents - value.roundOffCents > 0) {
     return {
       payments: [{ method: value.payments[0].method, amountCents: totalCents - value.roundOffCents }],
       roundOffCents: value.roundOffCents,
@@ -184,7 +191,11 @@ export function payStatusView(docType: SalesDocType, value: SalesCashierValue, t
     }
   }
   const methods = paymentLabel(value.payments.map(payment => payment.method))
-  const roundOff = value.roundOffCents > 0 ? `，抹零 ${cents(value.roundOffCents)}` : ''
+  const roundOff = value.roundOffCents > 0
+    ? `，抹零 ${cents(value.roundOffCents)}`
+    : value.roundOffCents < 0
+      ? `，向上抹零 ${cents(value.roundOffCents)}`
+      : ''
   const head = isReturn ? '已退款' : '已付款'
   return {
     paid: true,

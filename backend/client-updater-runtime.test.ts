@@ -150,7 +150,6 @@ function createRuntime(root: string, opts: { isHost?: boolean, currentVersion?: 
     getUpdateClientKey: () => 'TestClientKey_2026',
     getEd25519PublicKey: () => publicKeyPem,
     quit: () => { quitCalls++ },
-    disableExitWindow: true,
   })
 
   return {
@@ -164,7 +163,6 @@ function createRuntime(root: string, opts: { isHost?: boolean, currentVersion?: 
     download: (release = makeRelease('9.9.9', bytes)) => handlers.get('client-update:download')!({}, release) as Promise<void>,
     install: (version = '9.9.9') => handlers.get('client-update:install-downloaded')!({}, version),
     clearAttempt: () => handlers.get('client-update:clear-attempt')!({}),
-    prepareExit: () => module.exports.prepareHostExitUpdate() as Promise<void>,
     launch: () => module.exports.launchPendingInstaller() as Promise<void>,
     get downloads() { return calls.filter(c => c.url.includes('/download')).length },
     get quitCalls() { return quitCalls },
@@ -173,11 +171,9 @@ function createRuntime(root: string, opts: { isHost?: boolean, currentVersion?: 
 
 function createShutdown() {
   const listeners = new Map<string, (...args: any[]) => void>()
-  const exitPrepare = deferred<void>()
   const start = deferred<void>()
   const order: string[] = []
   let launches = 0
-  let exitPrepares = 0
   let quits = 0
   const module = { exports: {} }
   const context: Record<string, any> = {
@@ -200,7 +196,6 @@ function createShutdown() {
       }
       if (name === './clientUpdater') {
         return {
-          prepareHostExitUpdate: () => { order.push('prepareExit'); exitPrepares++; return exitPrepare.promise },
           launchPendingInstaller: () => { order.push('launch'); launches++; return start.promise },
         }
       }
@@ -213,11 +208,9 @@ function createShutdown() {
   return {
     setServer: context.setServer as (server: { close: () => Promise<void> }) => void,
     beforeQuit: () => listeners.get('before-quit')!({ preventDefault: () => { prevented++ } }),
-    exitPrepare,
     start,
     order,
     get launches() { return launches },
-    get exitPrepares() { return exitPrepares },
     get quits() { return quits },
     get prevented() { return prevented },
   }
@@ -299,7 +292,7 @@ async function main() {
     assert.equal(hostResult.role, 'host')
     assert.equal(hostResult.hasUpdate, true)
     assert.equal(hostResult.forceUpdate, true)
-    assert.equal(hostResult.installOnExit, true)
+    assert.equal(hostResult.installOnExit, false, '已取消退出自动升级，installOnExit 应为 false')
 
     const remoteCheck = createRuntime(root, { isHost: false, currentVersion: '0.4.38' })
     remoteCheck.setFetcher(async url => {
@@ -313,31 +306,16 @@ async function main() {
     assert.equal(aheadResult.aheadOfHost, true)
     assert.equal(aheadResult.hasUpdate, false)
 
-    // 6. 主机正常退出自动检测并静默安装（传 /S --updated，不带 --force-run，避免下班关机又弹窗）
+    // 6. 普通退出程序时不做任何检测、下载或静默安装（哪怕已经下载了安装包，未主动触发安装也不拉起）
     const hostExit = createRuntime(root, { isHost: true, currentVersion: '0.4.38' })
     const exitBytes = fakeInstaller('0.4.39', 5)
     const exitRel = makeRelease('0.4.39', exitBytes)
-    hostExit.setFetcher(async url => {
-      if (url.includes('/releases/latest')) {
-        return new Response(JSON.stringify({
-          ok: true,
-          data: { hasUpdate: true, forceUpdate: false, installOnExit: true, latest: exitRel },
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-      }
-      return new Response(exitBytes, { status: 200 })
-    })
-    await hostExit.prepareExit()
-    const exitLaunch = hostExit.launch()
-    await flush()
-    assert.equal(hostExit.launches.length, 1, '主机退出检测到新版本后应自动拉起安装程序')
-    assert.deepEqual(Array.from(hostExit.launches[0].args), ['/S', '--updated'], '正常退出静默升级不应附带 --force-run')
-    hostExit.launches[0].child.emit('spawn')
-    await exitLaunch
-
-    // 防死循环：同一版本刚尝试过且重启后仍是旧版，不再自动触发退出安装
-    await hostExit.prepareExit()
+    hostExit.setFetcher(async () => new Response(exitBytes, { status: 200 }))
+    await hostExit.download(exitRel)
+    const callsBeforeQuit = hostExit.calls.length
     await hostExit.launch()
-    assert.equal(hostExit.launches.length, 1, '同版本上次安装未生效时不能无限循环触发退出安装')
+    assert.equal(hostExit.calls.length, callsBeforeQuit, '普通退出绝不能发起联网检测或下载')
+    assert.equal(hostExit.launches.length, 0, '未主动触发安装时，普通退出绝不能自动拉起安装程序')
 
     // 7. 主动点击立即升级：传 /S --updated --force-run，并处理启动失败错误框与日志
     runtime.install('9.9.9')
@@ -356,7 +334,7 @@ async function main() {
     const log = JSON.parse(fs.readFileSync(logPath, 'utf8').trim())
     assert.equal(log.code, 'EACCES')
 
-    // 8. main.ts before-quit 严格顺序：apiServer.close() -> prepareHostExitUpdate() -> launchPendingInstaller() -> app.quit()
+    // 8. main.ts before-quit 严格顺序：apiServer.close() -> launchPendingInstaller() -> app.quit()（退出不再做联网探测）
     const hostShutdown = createShutdown()
     const backup = deferred<void>()
     let closes = 0
@@ -370,22 +348,17 @@ async function main() {
     hostShutdown.beforeQuit()
     hostShutdown.beforeQuit()
     assert.equal(closes, 1, '关服备份只能执行一次')
-    assert.equal(hostShutdown.exitPrepares, 0, '关服备份结束前不能开始退出更新')
     assert.equal(hostShutdown.launches, 0, '关服备份结束前不能启动安装程序')
     backup.resolve()
-    await flush()
-    assert.equal(hostShutdown.exitPrepares, 1)
-    assert.equal(hostShutdown.launches, 0, '退出更新准备结束前不能启动安装程序')
-    hostShutdown.exitPrepare.resolve()
     await flush()
     assert.equal(hostShutdown.launches, 1)
     assert.equal(hostShutdown.quits, 0)
     hostShutdown.start.resolve()
     await flush()
     assert.equal(hostShutdown.quits, 1)
-    assert.deepEqual(hostShutdown.order, ['close', 'prepareExit', 'launch', 'quit'])
+    assert.deepEqual(hostShutdown.order, ['close', 'launch', 'quit'])
 
-    console.log('✓ VPS 更新主进程：Ed25519 验签、Range 断点续传、主机退出升级、关服与退出顺序全部通过')
+    console.log('✓ VPS 更新主进程：Ed25519 验签、Range 断点续传、退出不自动升级、关服与退出顺序全部通过')
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

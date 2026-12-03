@@ -71,3 +71,49 @@ export function ledgerContactPhone(ledger: Ledger): string {
   return usesCustomerContact(ledger) ? ledger.phone : (ledger.recipientPhone || '')
 }
 
+export interface ActiveSalesOrderDeleteTarget {
+  orderId: number
+  orderNo: string
+  docType: 'OUT' | 'RETURN'
+}
+
+/**
+ * 判断一条地址账本流水是否对应本系统「已过账且未红冲」的正常销售单 / 销售退货单。
+ * 若传入最新查询结果（lookup），优先以最新结果为准；否则回退到流水自带的关联信息。
+ */
+export function resolveActiveSalesOrderDeleteTarget(
+  tx: Pick<DebtTransaction, 'type' | 'ledgerId' | 'orderNo' | 'salesOrderId' | 'salesOrderDocType' | 'salesOrderActive'>,
+  lookup?: {
+    found: boolean
+    order?: {
+      id: number
+      orderNo: string
+      docType: 'OUT' | 'RETURN' | 'REVERSAL'
+      ledgerId: number
+      status: string
+      reversedById: number
+    }
+  } | null,
+): ActiveSalesOrderDeleteTarget | null {
+  if (tx.type !== 'DEBT') return null
+  const orderNo = (tx.orderNo ?? '').trim()
+  if (!orderNo || orderNo.startsWith('[')) return null
+  if (lookup) {
+    const order = lookup.found ? lookup.order : undefined
+    if (
+      order
+      && order.ledgerId === tx.ledgerId
+      && order.status === 'POSTED'
+      && order.reversedById === 0
+      && (order.docType === 'OUT' || order.docType === 'RETURN')
+    ) {
+      return { orderId: order.id, orderNo: order.orderNo, docType: order.docType }
+    }
+    return null
+  }
+  if (tx.salesOrderActive && tx.salesOrderId && tx.salesOrderDocType) {
+    return { orderId: tx.salesOrderId, orderNo, docType: tx.salesOrderDocType }
+  }
+  return null
+}
+

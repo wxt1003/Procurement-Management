@@ -195,9 +195,9 @@ export interface SalesReturnSource {
 /**
  * 欠款状态只陈述事实：
  * done 已记账（出库）/ 已冲减（退货）· none 未记账 / 未冲减，也没在收银台结清——不算待办
- * · paid 没有欠款流水，开单时在收银台选了付款方式 = 已付清（出库）/ 已退款（退货）
+ * · paid 没有欠款流水，开单时在收银台选了付款方式，或销售出库单应付金额为 0 = 已付清（出库）/ 已退款（退货）
  * · hanging 原单已红冲，但欠款流水还在，要人工处理 · wrong 退货单关联的欠款是正数（方向记反）
- * · na 不适用（草稿、作废、红冲单、金额为 0）
+ * · na 不适用（草稿、作废、红冲单、退货金额为 0）
  *
  * 有欠款流水时一律按流水算（done / wrong），收银台的选择只在没有流水时起作用。
  */
@@ -261,7 +261,7 @@ export interface SalesOrder extends SalesMoreInfo {
   paymentMethods: string[]
   /** 实收 / 实退金额（整数分）= 收款明细之和；没有付款方式时为 0 */
   paidCents: number
-  /** 抹零（整数分，≥ 0）：收款明细之和 + 抹零 = 合计 */
+  /** 抹零（整数分，正数为正常抹零，负数为向上抹零）：收款明细之和 + 抹零 = 合计 */
   roundOffCents: number
   /** 逐笔收款明细，详情才带 */
   payments?: SalesOrderPayment[]
@@ -310,7 +310,7 @@ const DEBT_STATE_SQL = `
       WHEN (doc_type = 'RETURN' AND debt_cents >= 0) OR (doc_type = 'OUT' AND debt_cents <> total_cents) THEN 'wrong'
       ELSE 'done'
     END
-    WHEN total_cents <= 0 THEN 'na'
+    WHEN total_cents <= 0 THEN CASE WHEN doc_type = 'OUT' THEN 'paid' ELSE 'na' END
     WHEN COALESCE(payment_method, '') <> '' THEN 'paid'
     ELSE 'none'
   END`
@@ -1023,6 +1023,7 @@ export function markSalesOrderPaid(
     if (order.reversedById > 0) throw createValidationError('这张单已被红冲，不能再登记付款')
     const isReturn = order.docType === 'RETURN'
     if (order.paymentMethod) throw createValidationError(`这张单已经登记过${isReturn ? '退款' : '付款'}`)
+    if (order.totalCents <= 0) throw createValidationError(`单据${isReturn ? '退款' : '应付'}金额为 0，无需登记${isReturn ? '退款' : '付款'}`)
     if (order.debtState !== 'none') {
       throw createValidationError(`这张单已经记过欠款，${isReturn ? '退款' : '收款'}请到地址账本里处理`)
     }

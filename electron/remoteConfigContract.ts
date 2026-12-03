@@ -47,6 +47,18 @@ export const DESKTOP_NOTIFICATION_CHANNELS = {
   onClick: 'desktop-notification:click',
 } as const
 
+/** 屏幕锁定与无操作自动锁屏（系统休眠唤醒校验、老系统浮窗锁定期间暂隐与活动上报） */
+export const SCREEN_LOCK_CHANNELS = {
+  /** 主窗口通知主进程锁屏状态变化（锁定时暂隐老系统单据浮窗，解锁后恢复） */
+  setLocked: 'screen-lock:set-locked',
+  /** 辅助窗口（老系统单据浮窗）上报真实用户操作 */
+  reportActivity: 'screen-lock:report-activity',
+  /** 主进程 → 主窗口：辅助窗口发生了用户操作 */
+  onActivity: 'screen-lock:on-activity',
+  /** 主进程 → 主窗口：系统从休眠恢复或系统解锁，立即核对无操作时长 */
+  onSystemResume: 'screen-lock:on-system-resume',
+} as const
+
 export interface DesktopNotificationPayload {
   title: string
   body: string
@@ -156,7 +168,7 @@ export interface UpdateCheckResult {
   hostVersion: string
   hasUpdate: boolean
   forceUpdate: boolean
-  /** 主机检测到新版本：可在正常退出程序时自动静默升级 */
+  /** 兼容保留字段（已取消退出自动升级，固定返回 false） */
   installOnExit: boolean
   /** 客户端版本反而高于主机（仅远程模式） */
   aheadOfHost: boolean
@@ -340,6 +352,14 @@ export interface DesktopBridge {
   showDesktopNotification?(payload: DesktopNotificationPayload): Promise<boolean>
   /** 点击系统桌面通知后由主进程拉起窗口并回调 tag */
   onDesktopNotificationClick?(callback: (tag: string) => void): () => void
+  /** 同步锁屏状态给主进程（锁屏期间暂隐老系统单据浮窗，解锁后恢复） */
+  setScreenLocked?(locked: boolean): Promise<void>
+  /** 辅助窗口（老系统单据浮窗）上报用户操作，用于重置主窗口 20 分钟无操作计时 */
+  reportUserActivity?(): Promise<void>
+  /** 主窗口监听辅助窗口上报的用户操作 */
+  onSecondaryWindowActivity?(callback: () => void): () => void
+  /** 主窗口监听系统休眠恢复 / 系统解锁事件，及时校验无操作超时 */
+  onSystemResume?(callback: () => void): () => void
 }
 
 /**

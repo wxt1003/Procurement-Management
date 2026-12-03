@@ -35,6 +35,12 @@ import { moneyToCents, sumMoney } from '../utils/money'
 import { useDataSyncRefresh } from '../composables/useDataSyncRefresh'
 import type { DataChangeEvent } from '../services/dataSync'
 import { ACCOUNT_ENTRY_TYPE_OPTIONS, depositStatusLabel, displayBillSubject, normalizeDepositStatus } from '../domain/accountPresentation'
+import {
+  detectNegativeBalanceExpense,
+  formatNegativeBalanceMessage,
+  NegativeBalanceCancelledError,
+  type NegativeBalanceAlert,
+} from '../domain/accountNegativeBalance'
 import type { AccountDirection, AccountEntry, AccountEntryDraft, AccountEntrySummary, AccountEntryType, DebtReceiptAccountMatch, DepositRecord, MissingAccountEntry } from '../types'
 
 export type { EntryRow, AddRowEntry, PaymentGroupEntry, TableRow, AccountSubView, DepositFormDraft, EntryCellField } from './account/types'
@@ -79,6 +85,10 @@ const reportDialogVisible = ref(false)
 const rows = ref<EntryRow[]>([])
 const paymentMethods = ref<string[]>([])
 const destructiveEditSyncKey = ref<string | null>(null)
+const negativeBalanceConfirming = ref(false)
+const pausedNegativeBalanceRows = ref<Record<string, string>>({})
+const pausedNegativeBalanceCount = computed(() => Object.keys(pausedNegativeBalanceRows.value).length)
+const confirmedNegativeBalanceRows = new Map<string, string>()
 const {
   salesSettlementPopover,
   salesSettlementLoading,
@@ -277,10 +287,32 @@ function handleExpenseSubtypeChange(row: EntryRow, subtype: ExpenseSubtype) {
     confirm.require({header:'更改定金类型',message:'更改类型后将同步删除这条流水对应的待抵扣定金，确认继续？',accept:apply,rejectLabel:'取消',acceptLabel:'确认更改'})
   } else apply()
 }
-async function commitExpensePayments(drafts: AccountEntryDraft[], commandId: string) {
+async function commitExpensePayments(drafts: AccountEntryDraft[], commandId: string): Promise<boolean> {
   const date = activeDate.value
-  await flushAutoSave(true)
+  try {
+    await flushAutoSave(true)
+  } catch (error) {
+    if (error instanceof NegativeBalanceCancelledError) return false
+    throw error
+  }
+  let cancelled = false
   await saveQueue.run(date, async () => {
+    const simulated = new Map(savedRowsByKey)
+    for (const draft of drafts) {
+      const alert = detectNegativeBalanceExpense(inheritedBalances.value, simulated.values(), draft)
+      if (alert) {
+        const accepted = await confirmNegativeBalance(alert)
+        if (!accepted) {
+          cancelled = true
+          return
+        }
+      }
+      simulated.set(String(draft.syncKey ?? ''), draft)
+    }
+    if (activeDate.value !== date) {
+      cancelled = true
+      return
+    }
     const existingSaved = savedRowsByKey.get(String(drafts[0]?.syncKey ?? ''))
     const wasPurchaseEdit = Boolean(existingSaved && expenseSubtypeOf(existingSaved) === 'PURCHASE')
     const saved = await saveAccountPurchasePayments(date, drafts, commandId, accountDatabaseGeneration.value)
@@ -297,6 +329,7 @@ async function commitExpensePayments(drafts: AccountEntryDraft[], commandId: str
       life: 3000,
     })
   }, () => false)
+  return !cancelled
 }
 async function revokePurchasePayment(target: EntryRow) {
   if (readOnly.value) return
@@ -356,6 +389,7 @@ const saveStatusText = computed(() => {
   if (saving.value) return `自动保存中...${incompleteStatusText.value}`
   if (hasSaveConflict.value) return `保存冲突，已保留本地修改${incompleteStatusText.value}`
   if (saveError.value) return `自动保存失败，已保留未保存修改${incompleteStatusText.value}`
+  if (pausedNegativeBalanceCount.value > 0) return `有 ${pausedNegativeBalanceCount.value} 笔负余额支出待确认`
   if (hasPendingChanges.value) return `编辑中..完成后将自动保存${incompleteStatusText.value}`
   if (lastSavedAt.value) {
     const hh = String(lastSavedAt.value.getHours()).padStart(2, '0')
@@ -683,7 +717,95 @@ async function backupAndReloadAccount() {
 async function retryAccountSave() {
   saveError.value = ''
   saveErrorCode.value = ''
-  await flushAutoSave(true)
+  try {
+    await flushAutoSave(true)
+  } catch (error) {
+    if (error instanceof NegativeBalanceCancelledError) return
+    throw error
+  }
+}
+
+async function confirmAndSavePausedNegativeRows() {
+  if (readOnly.value || saving.value || negativeBalanceConfirming.value) return
+  try {
+    await flushAutoSave(true)
+  } catch (error) {
+    if (error instanceof NegativeBalanceCancelledError) return
+    throw error
+  }
+}
+
+function clearNegativeBalanceTracking() {
+  if (Object.keys(pausedNegativeBalanceRows.value).length) pausedNegativeBalanceRows.value = {}
+  confirmedNegativeBalanceRows.clear()
+}
+
+function pruneNegativeBalanceTracking(date = activeDate.value) {
+  const paused = pausedNegativeBalanceRows.value
+  const pausedKeys = Object.keys(paused)
+  if (!pausedKeys.length && !confirmedNegativeBalanceRows.size) return false
+  const currentByKey = new Map(buildEntries(date).map(entry => [String(entry.syncKey ?? ''), entry]))
+  let removedPaused = false
+  let nextPaused: Record<string, string> | null = null
+  for (const syncKey of pausedKeys) {
+    const entry = currentByKey.get(syncKey)
+    const alert = entry ? detectNegativeBalanceExpense(inheritedBalances.value, savedRowsByKey.values(), entry) : null
+    if (!alert || alert.signature !== paused[syncKey]) {
+      if (!nextPaused) nextPaused = { ...paused }
+      delete nextPaused[syncKey]
+      removedPaused = true
+    }
+  }
+  if (removedPaused && nextPaused) pausedNegativeBalanceRows.value = nextPaused
+  for (const [syncKey, sig] of confirmedNegativeBalanceRows.entries()) {
+    const entry = currentByKey.get(syncKey)
+    const alert = entry ? detectNegativeBalanceExpense(inheritedBalances.value, savedRowsByKey.values(), entry) : null
+    if (!alert || alert.signature !== sig) confirmedNegativeBalanceRows.delete(syncKey)
+  }
+  return removedPaused
+}
+
+async function confirmNegativeBalance(alert: NegativeBalanceAlert): Promise<boolean> {
+  negativeBalanceConfirming.value = true
+  try {
+    return await askConfirm({
+      header: '账户余额将为负数',
+      message: formatNegativeBalanceMessage(alert),
+      acceptLabel: '继续保存',
+      rejectLabel: '返回修改',
+      defaultFocus: 'reject',
+    })
+  } finally {
+    negativeBalanceConfirming.value = false
+  }
+}
+
+function focusNegativeBalanceRow(syncKey: string) {
+  const row = findRowBySyncKey(syncKey)
+  if (!row) return
+  revealRowInCurrentGroup(row)
+  if (flashTimer) {
+    clearTimeout(flashTimer)
+    flashTimer = null
+  }
+  flashingRowId.value = null
+  nextTick(() => {
+    requestAnimationFrame(() => {
+      flashingRowId.value = row.id
+      nextTick(() => {
+        const targetRow = document.querySelector('.account-table .p-datatable-tbody > tr.row-empty-flash') as HTMLTableRowElement | null
+        targetRow?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+        if (row.entryType !== '定金' && !isSalesPaymentRow(row) && !isPurchasePaymentRow(row)) {
+          activeEntryCell.value = { rowId: row.id, field: 'amount', editing: true }
+          nextTick(() => { focusInputInRow(targetRow, 'amount') })
+        }
+      })
+      flashTimer = setTimeout(() => {
+        if (flashingRowId.value === row.id) flashingRowId.value = null
+        flashTimer = null
+      }, 2000)
+    })
+  })
 }
 
 function replaceRows(nextRows: EntryRow[], date: string, markSaved: boolean) {
@@ -693,6 +815,7 @@ function replaceRows(nextRows: EntryRow[], date: string, markSaved: boolean) {
   rows.value = nextRows
   ensureBlankRow()
   if (markSaved) {
+    clearNegativeBalanceTracking()
     savedRowsByKey = new Map(buildEntries(date).map(entry => [String(entry.syncKey), cloneValue(entry)]))
     commitSavedSnapshot()
     lastSavedAt.value = new Date()
@@ -747,6 +870,15 @@ function deferredSaveSyncKey(includeEditingRow: boolean) {
   return row ? String(row.syncKey ?? '') : null
 }
 
+function deferredSaveSyncKeys(includeEditingRow: boolean, date: string): ReadonlySet<string> | null {
+  pruneNegativeBalanceTracking(date)
+  if (includeEditingRow) return null
+  const deferred = new Set<string>(Object.keys(pausedNegativeBalanceRows.value))
+  const editingKey = deferredSaveSyncKey(false)
+  if (editingKey) deferred.add(editingKey)
+  return deferred.size ? deferred : null
+}
+
 function nextAccountLineRequest(
   date: string,
   includeEditingRow: boolean,
@@ -757,7 +889,7 @@ function nextAccountLineRequest(
   const plan = planAccountRowPersistence(
     currentEntries,
     [...savedRowsByKey.values()],
-    deferredSaveSyncKey(includeEditingRow),
+    deferredSaveSyncKeys(includeEditingRow, date),
   )
   if (!plan) return null
   if (plan === ACCOUNT_ROW_PERSISTENCE_DEFERRED) return plan
@@ -823,6 +955,36 @@ async function persistDay(date: string, includeEditingRow = false): Promise<void
     }
     deferredEditingRow = false
 
+    // 支出使账户余额变为负数时先弹窗提醒，确认后允许继续保存；取消则暂缓该行自动保存并定位回去修改
+    if (request.kind === 'patch') {
+      const alert = detectNegativeBalanceExpense(
+        inheritedBalances.value,
+        savedRowsByKey.values(),
+        request.entry,
+      )
+      if (alert && confirmedNegativeBalanceRows.get(request.syncKey) !== alert.signature) {
+        const accepted = await confirmNegativeBalance(alert)
+        if (!accepted) {
+          pausedNegativeBalanceRows.value = {
+            ...pausedNegativeBalanceRows.value,
+            [request.syncKey]: alert.signature,
+          }
+          retryLineRequests.delete(date)
+          focusNegativeBalanceRow(request.syncKey)
+          if (includeEditingRow) throw new NegativeBalanceCancelledError()
+          deferredEditingRow = true
+          return
+        }
+        confirmedNegativeBalanceRows.set(request.syncKey, alert.signature)
+        if (request.syncKey in pausedNegativeBalanceRows.value) {
+          const next = { ...pausedNegativeBalanceRows.value }
+          delete next[request.syncKey]
+          pausedNegativeBalanceRows.value = next
+        }
+        if (activeDate.value !== date) return
+      }
+    }
+
     saving.value = true
     saveError.value = ''
     saveErrorCode.value = ''
@@ -837,6 +999,7 @@ async function persistDay(date: string, includeEditingRow = false): Promise<void
           request.expectedDatabaseGeneration,
         )
         accountDatabaseGeneration.value = saved.databaseGeneration
+        confirmedNegativeBalanceRows.delete(request.syncKey)
         if (activeDate.value === date) mergeSavedRowIntoDraft(request, saved.row, saved.affectedDeposits ?? [])
       } else if (request.kind === 'delete') {
         const saved = await deleteAccountEntryCommand(
@@ -877,6 +1040,7 @@ async function persistDay(date: string, includeEditingRow = false): Promise<void
       }
       retryLineRequests.delete(date)
       commitSavedSnapshot()
+      pruneNegativeBalanceTracking(date)
       lastSavedAt.value = new Date()
       if (!hasPendingChanges.value) clearAccountRecoveryDraft(date)
       // 保存时后端会把欠款入账和账本里先记的收款接上；自己发的改动不会收到同步事件，这里主动刷一下提醒
@@ -1035,6 +1199,7 @@ async function loadDay(silent = false, background = false) {
       restoredDate = new Date(`${activeDate.value}T00:00:00`)
       selectedDate.value = restoredDate
     }
+    if (error instanceof NegativeBalanceCancelledError) return
     if (!silent) toast.add({ severity: 'error', summary: '加载流水失败', detail: errMsg(error), life: 3500 })
     if (silent) throw error
   } finally {
@@ -1106,21 +1271,31 @@ function waitUntil(predicate: () => boolean, timeoutMs: number) {
 
 /** 打开日报预览弹窗前先落盘当前流水改动，保证日报反映最新数据 */
 async function openReportDialog() {
-  if (expenseEditorVisible.value || reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
+  if (expenseEditorVisible.value || reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value || negativeBalanceConfirming.value) {
     toast.add({ severity: 'warn', summary: '请先完成或取消当前编辑', life: 2600 })
     return
   }
-  await flushAutoSave(true)
+  try {
+    await flushAutoSave(true)
+  } catch (error) {
+    if (error instanceof NegativeBalanceCancelledError) return
+    throw error
+  }
   reportDialogVisible.value = true
 }
 
 /** 日报对账入口：只打开并定位原流水，补记仍由用户在现有提醒里处理。 */
 async function openReportAccountEntry(date: string, entryId: number | null) {
-  if (expenseEditorVisible.value || reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
+  if (expenseEditorVisible.value || reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value || negativeBalanceConfirming.value) {
     toast.add({ severity: 'warn', summary: '请先完成或取消当前编辑', life: 2600 })
     return false
   }
-  await flushAutoSave(true)
+  try {
+    await flushAutoSave(true)
+  } catch (error) {
+    if (error instanceof NegativeBalanceCancelledError) return false
+    throw error
+  }
   reportDialogVisible.value = false
   accountSubView.value = 'entries'
   subjectSearch.value = ''
@@ -1165,7 +1340,7 @@ watch(linkedReceiptTarget, target => {
 async function fillMissingAccountEntry(item: MissingAccountEntry, match?: DebtReceiptAccountMatch) {
   if (readOnly.value) return false
   if (expenseEditorVisible.value || reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value
-    || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
+    || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value || negativeBalanceConfirming.value) {
     toast.add({ severity: 'warn', summary: '请先完成或取消当前编辑', life: 2600 })
     return false
   }
@@ -1360,7 +1535,8 @@ function handleBeforeUnload(event: BeforeUnloadEvent) {
     && !depositDialogVisible.value
     && !debtOrderDialogVisible.value
     && !salesSettlementVisible.value
-    && !destructiveEditSyncKey.value) return
+    && !destructiveEditSyncKey.value
+    && !negativeBalanceConfirming.value) return
   event.preventDefault()
   event.returnValue = ''
 }
@@ -1517,6 +1693,7 @@ const accountSync = useDataSyncRefresh(
       && !salesSettlementVisible.value
       && !salesSettlementSaving.value
       && !destructiveEditSyncKey.value
+      && !negativeBalanceConfirming.value
       && !activeEntryCell.value?.editing,
     onChange: handleAccountDataChange,
   },
@@ -1532,7 +1709,7 @@ onBeforeUnmount(() => {
 })
 
 onBeforeRouteLeave(async () => {
-  if (reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value) {
+  if (reconciliation.visible.value || reconciliation.opening.value || depositDialogVisible.value || debtOrderDialogVisible.value || salesSettlementVisible.value || destructiveEditSyncKey.value || negativeBalanceConfirming.value) {
     toast.add({ severity: 'warn', summary: '请先完成或取消当前编辑', life: 2600 })
     return false
   }
@@ -1550,8 +1727,15 @@ onBeforeRouteLeave(async () => {
 
 watch(rows, () => {
   rowRevision++
+  pruneNegativeBalanceTracking()
   if (suppressAutoSave || loading.value || !hasPendingChanges.value) return
   scheduleAutoSave()
+}, { deep: true })
+
+watch(inheritedBalances, () => {
+  if (pruneNegativeBalanceTracking() && !suppressAutoSave && !loading.value && hasPendingChanges.value) {
+    scheduleAutoSave()
+  }
 }, { deep: true })
 
 watch([hasPendingChanges, () => activeEntryCell.value?.editing, saving], ([pending, editing, busy]) => {
@@ -1603,6 +1787,9 @@ watch(accountSubView, (view) => {
     depositStatusReason,
     depositStatusChangeTarget,
     destructiveEditSyncKey,
+    negativeBalanceConfirming,
+    pausedNegativeBalanceCount,
+    confirmAndSavePausedNegativeRows,
     salesSettlementPopover,
     salesSettlementLoading,
     salesSettlementSaving,

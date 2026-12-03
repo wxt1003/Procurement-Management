@@ -317,6 +317,43 @@ try {
   assert.ok(snapAfter.rows.length > 0)
   saveAccountEntriesForDate(database, DAY, snapAfter.rows, snapAfter.revision, 'noop-resave', getDatabaseGeneration(database))
 
+  /* ── 7. 账本流水附带关联销售单/退货单的正常（未红冲）状态 ── */
+  const salesWarnLedger = createDebtLedger(database, { customerId: customer.id, address: '删除提示测试工地' })
+  const activeOut = postSalesOrder(database, createSalesOrder(database, {
+    date: DAY, ledgerId: salesWarnLedger.id,
+    items: [{ goodsId: goods.id, colorCode: 'DF', qty: 2, priceCents: 5000 }],
+  }).id).order
+  const activeOutDebt = createDebtTransaction(database, {
+    ledgerId: salesWarnLedger.id, type: 'DEBT', amount: 100, date: DAY, orderNo: activeOut.orderNo,
+  })
+  const activeRet = postSalesOrder(database, createSalesReturn(database, {
+    date: DAY, ledgerId: salesWarnLedger.id, reason: '余料退货',
+    lines: [{ goodsId: goods.id, colorCode: 'DF', qty: 1, priceCents: 5000 }],
+  }).id).order
+  const activeRetDebt = createDebtTransaction(database, {
+    ledgerId: salesWarnLedger.id, type: 'DEBT', amount: -50, date: DAY, orderNo: activeRet.orderNo,
+  })
+  const expenseRow = createDebtTransaction(database, {
+    ledgerId: salesWarnLedger.id, type: 'DEBT', amount: 20, date: DAY, orderNo: '[运费]',
+  })
+  const warnRows = getDebtLedgerTransactions(database, salesWarnLedger.id)
+  const outRow = warnRows.find(row => row.id === activeOutDebt.id)!
+  assert.equal(outRow.salesOrderId, activeOut.id)
+  assert.equal(outRow.salesOrderDocType, 'OUT')
+  assert.equal(outRow.salesOrderActive, true, '已过账未红冲销售出库单标记为 active')
+  const retRow = warnRows.find(row => row.id === activeRetDebt.id)!
+  assert.equal(retRow.salesOrderId, activeRet.id)
+  assert.equal(retRow.salesOrderDocType, 'RETURN')
+  assert.equal(retRow.salesOrderActive, true, '已过账未红冲销售退货单标记为 active')
+  const expRow = warnRows.find(row => row.id === expenseRow.id)!
+  assert.equal(expRow.salesOrderId, undefined, '费用欠款不带销售单关联')
+  assert.equal(expRow.salesOrderActive, undefined)
+  // 模拟原单被红冲后挂留的旧欠款流水：salesOrderActive 必须为 false
+  database.prepare('UPDATE sales_orders SET reversed_by_id = 9999 WHERE id = ?').run(activeOut.id)
+  const reversedOutRow = getDebtLedgerTransactions(database, salesWarnLedger.id).find(row => row.id === activeOutDebt.id)!
+  assert.equal(reversedOutRow.salesOrderId, activeOut.id)
+  assert.equal(reversedOutRow.salesOrderActive, false, '已红冲销售单标记为非 active')
+
   console.log('✅ 账本漏洞修复全量回归测试通过！')
 } finally {
   db?.close()

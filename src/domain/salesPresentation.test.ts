@@ -36,6 +36,20 @@ assert.equal(salesDebtView({ debtState: 'wrong', docType: 'RETURN' }).tone, 'wro
 assert.equal(salesDebtView({ debtState: 'wrong', docType: 'OUT' }).label, '异常 · 金额不符')
 assert.equal(salesDebtView({ debtState: 'wrong', docType: 'OUT' }).tone, 'wrong')
 assert.equal(salesDebtView({ debtState: 'na', docType: 'REVERSAL' }).label, '—')
+assert.equal(
+  salesDebtView({ debtState: 'paid', docType: 'OUT', totalCents: 0 }).title,
+  '应付金额为 ¥0.00，无需付款，不涉及欠款',
+  '应付金额为 0 的销售出库单显示已付清并说明无需付款',
+)
+assert.deepEqual(
+  salesDebtView({ debtState: 'na', docType: 'OUT', status: 'POSTED', reversedById: 0, totalCents: 0 }),
+  { label: '已付清', tone: 'done', title: '应付金额为 ¥0.00，无需付款，不涉及欠款' },
+  '兜底：已过账且未红冲、应付为 0 的销售出库单即便是 na 也展示为已付清',
+)
+assert.equal(salesDebtView({ debtState: 'na', docType: 'OUT', status: 'DRAFT', reversedById: 0, totalCents: 0 }).label, '—')
+assert.equal(salesDebtView({ debtState: 'na', docType: 'OUT', status: 'VOID', reversedById: 0, totalCents: 0 }).label, '—')
+assert.equal(salesDebtView({ debtState: 'na', docType: 'OUT', status: 'POSTED', reversedById: 9, totalCents: 0 }).label, '—')
+assert.equal(salesDebtView({ debtState: 'na', docType: 'RETURN', status: 'POSTED', reversedById: 0, totalCents: 0 }).label, '—')
 
 assert.equal(
   salesDebtView({ debtState: 'paid', docType: 'OUT', paymentMethod: '组合', paymentMethods: ['微信', '现金'] }).title,
@@ -58,6 +72,10 @@ assert.equal(payStatusView('OUT', { payments: [{ method: '微信', amountCents: 
 assert.equal(payStatusView('OUT', combo, 60000).chip, '已付款 · 组合')
 assert.equal(payStatusView('OUT', combo, 60000).line, '已付款 · 组合 · 微信 + 现金，抹零 ¥0.50')
 assert.ok(payStatusView('RETURN', combo, 60000).chip.startsWith('已退款'))
+const roundUp = { payments: [{ method: '微信', amountCents: 3200 }], roundOffCents: -40 }
+assert.equal(payStatusView('OUT', roundUp, 3160).line, '已付款 · 微信，向上抹零 ¥0.40')
+assert.equal(payStatusView('OUT', roundUp, 3160).note, '微信 ¥32.00，向上抹零 ¥0.40，合计 ¥31.60。不涉及欠款。')
+assert.equal(payStatusView('RETURN', roundUp, 3160).line, '已退款 · 微信，向上抹零 ¥0.40')
 
 /* ── 合计变了：一笔的跟着走（抹零保留），多笔的退回未付款，没变不动 ── */
 assert.equal(cashierAfterTotalChange(combo, 60000), combo, '合计没变：原样')
@@ -65,6 +83,16 @@ assert.deepEqual(cashierAfterTotalChange(combo, 90000), unpaid, '多笔：退回
 assert.deepEqual(
   cashierAfterTotalChange({ payments: [{ method: '微信', amountCents: 59600 }], roundOffCents: 400 }, 90000),
   { payments: [{ method: '微信', amountCents: 89600 }], roundOffCents: 400 },
+)
+assert.deepEqual(
+  cashierAfterTotalChange(roundUp, 5160),
+  { payments: [{ method: '微信', amountCents: 5200 }], roundOffCents: -40 },
+  '向上抹零单笔跟着新合计走',
+)
+assert.deepEqual(
+  cashierAfterTotalChange(roundUp, 0),
+  unpaid,
+  '向上抹零在合计归零时必须退回未付款',
 )
 assert.deepEqual(
   cashierAfterTotalChange({ payments: [{ method: '微信', amountCents: 100 }], roundOffCents: 400 }, 300),
@@ -91,6 +119,8 @@ assert.equal(salesExtraFeesText({ ...noFees, fees: [
   { name: '定金抵扣', amountCents: -5000 },
 ] }), '本单有额外费用\n运费：+¥80.00\n优惠：−¥30.00\n定金抵扣：−¥50.00\n正数增加应收，负数抵减应收', '净费用为零也逐项显示，不能漏定金')
 assert.equal(salesExtraFeesText({ ...noFees, roundOffCents: 50 }), '本单有额外费用\n抹零：−¥0.50\n正数增加应收，负数抵减应收')
+assert.equal(salesExtraFeesText({ ...noFees, roundOffCents: -40 }), '本单有额外费用\n向上抹零：+¥0.40\n正数增加应收，负数抵减应收')
+assert.equal(salesExtraFeesText({ ...noFees, docType: 'RETURN', roundOffCents: -40 }), '本单有额外费用\n向上抹零：+¥0.40\n正数增加退款，负数抵减退款')
 assert.equal(salesExtraFeesText({ ...noFees, docType: 'RETURN', fees: [{ name: '退货运费', amountCents: -1500 }] }),
   '本单有额外费用\n退货运费：−¥15.00\n正数增加退款，负数抵减退款')
 assert.ok(salesExtraFeesText({ ...noFees, docType: 'REVERSAL', sourceDocType: 'RETURN', roundOffCents: 10 }).endsWith('正数增加退款，负数抵减退款'))

@@ -130,10 +130,11 @@ function createHarness(opts: { isRemote: boolean, routePath?: string, serverVers
 const flush = () => new Promise<void>(resolve => setImmediate(resolve))
 
 async function main() {
-  // 1. 远程客户端：落后主机时自动检查，就绪后自动启动 15 秒倒计时，可推迟
+  // 1. 远程客户端：启动在登录页时按主机版本自动检查一次、不注册定时轮询；就绪后自动启动 15 秒倒计时，可推迟
   const remote = createHarness({ isRemote: true, routePath: '/login', serverVersion: '9.9.9' })
   remote.mounts[0]()
-  assert.equal(remote.checkCalls.length, 1)
+  assert.equal(remote.checkCalls.length, 1, '启动时应自动检查一次')
+  assert.equal(remote.intervals.size, 0, '使用期间绝不能注册定时轮询')
   remote.state.hasUpdate = true
   remote.state.forceUpdate = true
   remote.state.release = sampleRelease
@@ -145,23 +146,33 @@ async function main() {
   remote.api.postpone()
   assert.equal(remote.api.countdown.value, 0, '点稍后应暂停倒计时')
 
-  // 2. 主机普通更新：下载期间静默不打扰；就绪后显示且不自动倒计时，点“退出时自动升级”后可关闭提示
-  const hostNormal = createHarness({ isRemote: false, routePath: '/analytics' })
+  // 1.5 远程客户端进入工作台后，即便服务端版本号变化也不在工作台内主动触发检查
+  const remoteWork = createHarness({ isRemote: true, routePath: '/analytics', serverVersion: '1.0.0' })
+  remoteWork.mounts[0]()
+  assert.equal(remoteWork.checkCalls.length, 0)
+  remoteWork.serverStatus.serverVersion = '9.9.9'
+  await flush()
+  assert.equal(remoteWork.checkCalls.length, 0, '使用过程中不主动检测新版本')
+
+  // 2. 主机普通更新：启动时检测一次且不注册定时轮询；下载期间静默不打扰；就绪后柔和提示且不自动倒计时，点“稍后再说”后关闭提示
+  const hostNormal = createHarness({ isRemote: false, routePath: '/login' })
   hostNormal.mounts[0]()
+  assert.equal(hostNormal.checkCalls.length, 1, '主机启动时应自动检测一次版本')
+  assert.equal(hostNormal.intervals.size, 0, '主机使用期间绝不能注册定时轮询')
   hostNormal.state.hasUpdate = true
   hostNormal.state.forceUpdate = false
   hostNormal.state.release = sampleRelease
   hostNormal.state.phase = 'downloading'
   await flush()
-  assert.equal(hostNormal.api.visible.value, false, '主机普通更新后台预下载时不应弹出打扰开单')
+  assert.equal(hostNormal.api.visible.value, false, '主机普通更新后台下载时不应弹出打扰')
   hostNormal.state.phase = 'ready'
   await flush()
   assert.equal(hostNormal.api.visible.value, true, '主机下载就绪后应柔和提示')
   assert.equal(hostNormal.api.shouldAutoCountdown.value, false, '主机普通更新绝不能自动倒计时强退')
   hostNormal.api.dismissForLater()
-  assert.equal(hostNormal.api.visible.value, false, '点退出时自动升级后应隐藏本版本提示')
+  assert.equal(hostNormal.api.visible.value, false, '点稍后再说后应隐藏本版本提示')
 
-  // 3. 主机强制更新：工作台内不强杀（不自动倒计时），登录页才自动倒计时
+  // 3. 主机强制更新：工作台内不强杀（不自动倒计时），登录页启动检测命中时才自动倒计时
   const hostForceWork = createHarness({ isRemote: false, routePath: '/analytics' })
   hostForceWork.state.hasUpdate = true
   hostForceWork.state.forceUpdate = true
@@ -183,7 +194,7 @@ async function main() {
   await hostForceLogin.api.retry()
   assert.equal(hostForceLogin.retryCalls, 1)
 
-  console.log('✓ 更新提示组件：远程同步倒计时、主机后台预下载与退出升级、强制升级边界通过')
+  console.log('✓ 更新提示组件：仅启动时检测、禁止使用期间轮询、强制与普通更新边界通过')
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1 })

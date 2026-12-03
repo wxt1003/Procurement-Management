@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * 全局在线升级浮条（全员直连 VPS 版）：
- * - 远程客户端：主机版本高于本机 → 自动按主机精确版本从 VPS 下载 → 15 秒倒计时自动安装重启（可推迟 5 分钟）。
- * - 主机（强制升级）：检测到强制升级 → 自动从 VPS 下载 → 登录页自动倒计时升级；已登录工作台时不强杀，提示尽快点击或关闭软件时自动升级。
- * - 主机（普通更新）：后台静默预下载 → 下载就绪后显示可关闭提示条（点「退出时升级」隐藏提示，正常关闭软件时自动静默升级）。
+ * 全局在线升级浮条（启动时检测版）：
+ * - 仅在软件启动时检测一次版本号，使用期间不再定时轮询，退出软件也不做任何检测与安装。
+ * - 远程客户端：启动时检测到主机版本高于本机 → 自动按主机精确版本从 VPS 下载 → 15 秒倒计时自动安装重启（可推迟 5 分钟）。
+ * - 主机（强制升级）：启动时检测到强制升级 → 拦在登录页自动下载 → 就绪后自动倒计时升级；已进入工作台时不强杀。
+ * - 主机（普通更新）：启动时后台下载 → 下载就绪后柔和提示，由用户选择「立即升级」或「稍后再说」继续登录使用。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -20,8 +21,6 @@ import {
   triggerInstallReadyUpdate,
 } from '../../services/clientUpdateService'
 
-const HOST_CHECK_INTERVAL_MS = 15 * 60_000
-const REMOTE_CHECK_INTERVAL_MS = 60_000
 const COUNTDOWN_SECONDS = 15
 const POSTPONE_MS = 5 * 60_000
 
@@ -30,10 +29,9 @@ const enabled = canAutoUpdate()
 const isRemote = serverStatus.isRemote
 
 const countdown = ref(0)
-/** 用户点击「退出时升级」或「知道了」后，对同一版本不再重复弹出 */
+/** 用户点击「稍后再说」或「知道了」后，对同一版本不再重复弹出 */
 const dismissedVersion = ref('')
 
-let checkTimer: number | null = null
 let countdownTimer: number | null = null
 let postponeTimer: number | null = null
 
@@ -147,11 +145,11 @@ watch(
   },
 )
 
-// 远程模式：登录页或健康检查一发现主机版本变化就立即触发检查
+// 远程模式：启动登录页健康检查拿到高于本机的主机版本后，触发一次同步检查与下载（使用中不主动轮询）
 watch(
   () => serverStatus.serverVersion,
   version => {
-    if (isRemote && version && version !== appUpdateState.currentVersion) {
+    if (isRemote && isAuthPage.value && version && version !== appUpdateState.currentVersion) {
       void check()
     }
   },
@@ -159,12 +157,11 @@ watch(
 
 onMounted(() => {
   if (!enabled) return
+  // 仅在软件启动时检测一次版本，使用过程中不再定时轮询
   void check()
-  checkTimer = window.setInterval(check, isRemote ? REMOTE_CHECK_INTERVAL_MS : HOST_CHECK_INTERVAL_MS)
 })
 
 onBeforeUnmount(() => {
-  if (checkTimer) window.clearInterval(checkTimer)
   if (postponeTimer) window.clearTimeout(postponeTimer)
   stopCountdown()
 })
@@ -215,10 +212,10 @@ onBeforeUnmount(() => {
             新版本已校验就绪，{{ countdown }} 秒后关闭软件并静默安装，装完会自动重新打开。
           </template>
           <template v-else-if="!isRemote && appUpdateState.forceUpdate">
-            强制升级包已就绪，请保存当前单据后立即升级；关闭软件时也会在自动备份后完成升级。
+            强制升级包已就绪，请保存当前单据后点击「立即升级」完成安装。
           </template>
           <template v-else-if="!isRemote">
-            新版本已下载校验完成，正常退出软件后会自动静默升级，也可以现在立即重启升级。
+            新版本已下载校验完成，可点击「立即升级」重启安装，也可以先继续使用。
           </template>
           <template v-else>
             新版本已下载，5 分钟后再提醒。当前版本与主机不一致，不能保存数据。
@@ -226,7 +223,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="cu-actions">
           <button v-if="countdown > 0" type="button" class="cu-btn" @click="postpone">稍后</button>
-          <button v-else-if="!isRemote && !appUpdateState.forceUpdate" type="button" class="cu-btn" @click="dismissForLater">退出时自动升级</button>
+          <button v-else-if="!isRemote && !appUpdateState.forceUpdate" type="button" class="cu-btn" @click="dismissForLater">稍后再说</button>
           <button type="button" class="cu-btn is-primary" @click="install">立即升级</button>
         </div>
       </template>

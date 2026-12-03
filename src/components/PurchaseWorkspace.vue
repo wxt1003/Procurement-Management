@@ -31,6 +31,7 @@ import { usePurchaseRecordActions } from '../composables/purchase/usePurchaseRec
 import { usePurchaseOrders } from '../composables/purchase/usePurchaseOrders'
 import { usePurchaseOrderItemExport } from '../composables/purchase/usePurchaseOrderItemExport'
 import { formatSignedNumber } from '../domain/purchasePresentation'
+import { isScreenLocked } from '../services/screenLock'
 import type { PurchaseOrder, PurchaseRecord } from '../types'
 
 const toast = useToast()
@@ -344,6 +345,7 @@ function onEditRecord(record: PurchaseRecord) {
 }
 
 async function onPurchaseShortcut(e: KeyboardEvent) {
+  if (isScreenLocked.value) return
   // 录入区仅在「进货管理」页签显示，切到采购管理时不响应 F1/F2
   if (activeTab.value !== 'direct') return
   // Don't fire while any modal is open (payment / picker / quick-add / copy)
