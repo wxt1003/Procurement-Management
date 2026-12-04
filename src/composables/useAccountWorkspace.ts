@@ -1,6 +1,6 @@
 import { createAccountExpenses } from './account/expenses'
 import type { ExpenseDraftOptions } from './account/expenses'
-import { expenseSubtypeOf } from '../domain/accountExpense'
+import { expenseSubtypeOf, typeGroupName } from '../domain/accountExpense'
 import type { ExpenseSubtype } from '../types'
 import { isPurchasePaymentRow } from './account/entryRules'
 import { useWarehouseSwitchGuard } from './useCurrentWarehouse'
@@ -578,7 +578,7 @@ function buildGroupedByTypeRows(): TableRow[] {
   const groups = new Map<string, EntryRow[]>()
 
   for (const row of filteredRows.value) {
-    const type = row.entryType || '其他'
+    const type = typeGroupName(row)
     if (!groups.has(type)) {
       groups.set(type, [])
       order.push(type)
@@ -1224,7 +1224,7 @@ function revealRowInCurrentGroup(row: EntryRow) {
   const groupName = groupMode.value === 'payment'
     ? paymentGroupName(row)
     : groupMode.value === 'type'
-      ? row.entryType || '其他'
+      ? typeGroupName(row)
       : ''
   if (!groupName) return
   collapsedPaymentGroups.value = collapsedPaymentGroups.value.filter(item => item !== groupName)

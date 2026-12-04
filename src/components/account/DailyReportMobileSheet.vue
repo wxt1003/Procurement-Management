@@ -8,7 +8,7 @@ import { computed } from 'vue'
 import { sumMoney } from '../../utils/money'
 import DailyRepaymentReconciliation from './DailyRepaymentReconciliation.vue'
 import type { DailyReport } from '../../types'
-import { UNSETTLED_VIAS, feeGroups as groupFees, feeMetaText, otherGroups as groupOthers, isReturnNo, money, repaymentNote as noteOfRepayment, orderSeqNo, reportDateParts, totalsByVia } from './dailyReportFormat'
+import { UNSETTLED_VIAS, feeGroups as groupFees, feeMetaText, otherGroups as groupOthers, isReturnNo, money, repaymentNote as noteOfRepayment, orderSeqNo, reportDateParts, salesBreakdown as breakdownOfSales, totalsByVia } from './dailyReportFormat'
 
 const props = defineProps<{
   report: DailyReport
@@ -17,6 +17,7 @@ const props = defineProps<{
 
 const dateParts = computed(() => reportDateParts(props.report.date))
 const repaymentNote = computed(() => noteOfRepayment(props.report))
+const salesBreakdown = computed(() => breakdownOfSales(props.report))
 
 /** 销售单按单分块：接口里同一张单的几行是挨着的 */
 const orderBlocks = computed(() => {
@@ -52,6 +53,11 @@ const feeNet = computed(() => sumMoney(feeGroups.value.flatMap(group => group.ro
     <section class="dsm-lead">
       <div class="dsm-k">今日销售额</div>
       <div class="dsm-lead-v dsm-num">{{ money(report.salesToday) }}</div>
+      <div v-if="salesBreakdown" class="dsm-lead-breakdown" :title="salesBreakdown.title">
+        <span class="dsm-lead-part">出货 <span class="dsm-num">{{ salesBreakdown.out }}</span></span>
+        <span class="dsm-lead-sep" aria-hidden="true">/</span>
+        <span class="dsm-lead-part">退货 <span class="dsm-num">{{ salesBreakdown.ret }}</span></span>
+      </div>
       <div class="dsm-lead-s">
         <span>{{ report.orderCount }} 张单</span>
         <span>本月<b class="dsm-num">{{ money(report.salesMonth) }}</b></span>

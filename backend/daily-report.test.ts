@@ -161,6 +161,8 @@ try {
     ['XSTHD-20261018-0001', '微信', -30, ''],
   ])
   assert.equal(report.salesToday, 350 + 80 + 50 + 100 + 60 + 500 + 40 - 30, '按实际销售额减退款：加回定金、保留抹零，不计无销售单的流水')
+  assert.equal(report.salesTodayOut, 350 + 80 + 50 + 100 + 60 + 500 + 40, '今日出货金额：出库单合计加回定金、保留抹零，不计无销售单的流水')
+  assert.equal(report.salesTodayReturn, 30, '今日退货金额：退货单实际合计（正数）')
   assert.equal(report.orderCount, 8)
   assert.equal(report.salesMonth, report.salesToday + 100, '本月：同一口径累计到当天（10-17 那张当天没收款）')
   assert.deepEqual(report.orderNoGaps, ['0008'], '被红冲的、只在流水里的单号都不算断号')
@@ -220,6 +222,8 @@ try {
   /* ── 空的一天、乱填的日期 ── */
   const empty = getDailyReport(db, '2026-11-02')
   assert.equal(empty.salesToday, 0)
+  assert.equal(empty.salesTodayOut, 0)
+  assert.equal(empty.salesTodayReturn, 0)
   assert.equal(empty.salesMonth, 0)
   assert.equal(empty.debtToday, 0)
   assert.equal(empty.debtTodayCount, 0)
@@ -249,6 +253,8 @@ try {
 
   const salesBeforeEntries = getDailyReport(db, salesDay)
   assert.equal(salesBeforeEntries.salesToday, 1165.25, '实际销售额含正负普通费用、加回定金，减去含费用退款；排除红冲和草稿')
+  assert.equal(salesBeforeEntries.salesTodayOut, 1250.37, '今日出货金额含正负普通费用、加回定金；排除红冲和草稿')
+  assert.equal(salesBeforeEntries.salesTodayReturn, 85.12, '今日退货金额含退货单费用；排除被红冲的退货单')
   assert.equal(salesBeforeEntries.salesMonth, 1365.25, '月初累计到所选日：包含月初定金，不含上月或之后日期的单据')
   assert.equal(salesBeforeEntries.debtToday, 80, '已付款单、被红冲单、红冲单、草稿和其他日期单据不计今日欠款，全额定金抵扣后的欠款为 0')
   assert.equal(salesBeforeEntries.unrefundedToday, 85.12, '未退款单独按含费用的单据合计显示，不抵减欠款')
@@ -260,6 +266,8 @@ try {
   debt(ledgerA, 'DEBT', salesDay, 20.37, 'XSCKD-20261215-0001')
   const salesAfterEntries = getDailyReport(db, salesDay)
   assert.equal(salesAfterEntries.salesToday, salesBeforeEntries.salesToday, '实收、抹零、手工流水、补收、红冲流水和账本登记均不改变今日销售额')
+  assert.equal(salesAfterEntries.salesTodayOut, salesBeforeEntries.salesTodayOut, '流水和账本登记不改变今日出货金额')
+  assert.equal(salesAfterEntries.salesTodayReturn, salesBeforeEntries.salesTodayReturn, '流水和账本登记不改变今日退货金额')
   assert.equal(salesAfterEntries.salesMonth, salesBeforeEntries.salesMonth, '流水和账本登记也不改变本月销售额')
   assert.equal(salesAfterEntries.debtToday, salesBeforeEntries.debtToday, '今日欠款只看销售业务付款状态，不因账本和流水金额变化而改变')
   assert.equal(getDailyReport(db, '2026-12-14').salesMonth, 200, '回看历史日报只累计到所选日期')
@@ -348,6 +356,8 @@ try {
     [depositDebtNo, '欠款', 740],
   ])
   assert.equal(depositDebtReport.salesToday, 1740, '含定金的实际销售额仍为 1740')
+  assert.equal(depositDebtReport.salesTodayOut, 1740)
+  assert.equal(depositDebtReport.salesTodayReturn, 0)
   assert.equal(depositDebtReport.debtToday, 740, '今日欠款为定金抵扣后的余款')
   assert.equal(depositDebtReport.orders.filter(row => row.via === '定金抵扣').reduce((sum, row) => sum + row.amount, 0), 1000,
     '今日定金抵扣小计保留 1000')
@@ -379,6 +389,8 @@ try {
     { detail: '成本退款', method: '微信', amount: 50.10, subtype: 'COST' },
   ], '正负成本均单列，并仅取日报当天流水')
   assert.equal(costReport.salesToday, 0, '成本不改变销售额')
+  assert.equal(costReport.salesTodayOut, 0)
+  assert.equal(costReport.salesTodayReturn, 0)
   const costMethod = costReport.methods.find(row => row.method === '微信')!
   assert.equal(costMethod.income, 80.30)
   assert.equal(costMethod.expense, 655.90)
@@ -397,6 +409,8 @@ try {
     ['XSTHD-20270510-0001', '微信', -32],
   ], '向上抹零单据按实际收付列明细，不会产生多余的欠款或未退款行')
   assert.equal(roundUpReport.salesToday, 0, '销售额按单据合计 31.60 − 31.60 = 0，不受向上抹零影响')
+  assert.equal(roundUpReport.salesTodayOut, 31.6, '出货金额按单据合计，不受向上抹零影响')
+  assert.equal(roundUpReport.salesTodayReturn, 31.6, '退货金额按单据合计，不受向上抹零影响')
   assert.equal(roundUpReport.debtToday, 0)
   assert.equal(roundUpReport.unrefundedToday, 0)
 

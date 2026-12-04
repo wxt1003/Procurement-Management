@@ -53,24 +53,7 @@ function rateTrend(cur: number, prev: number, upTone: StatSubTone, downTone: Sta
 const incomeTrend = computed(() => rateTrend(props.incomeTotal, props.prevIncomeTotal, 'good', 'default'))
 const expenseTrend = computed(() => rateTrend(props.expenseTotal, props.prevExpenseTotal, 'bad', 'good'))
 
-const balanceTrend = computed<Trend>(() => {
-  const diff = props.balance - props.prevBalance
-  if (diff === 0) return { text: '与前日持平', tone: 'default' }
-  return diff > 0
-    ? { text: `较前日 +${yuan(diff)}`, tone: 'good' }
-    : { text: `较前日 -${yuan(Math.abs(diff))}`, tone: 'bad' }
-})
-
-// ── 占比与结余率 ──
-const incomeShare = computed(() => {
-  const total = props.incomeTotal + props.expenseTotal
-  return total > 0 ? Math.round((props.incomeTotal / total) * 100) : 0
-})
-const expenseShare = computed(() => {
-  const total = props.incomeTotal + props.expenseTotal
-  return total > 0 ? 100 - incomeShare.value : 0
-})
-
+// ── 结余率 ──
 const balanceRate = computed(() => {
   if (props.incomeTotal <= 0 || props.balance <= 0) return 0
   return Math.min(100, Math.round((props.balance / props.incomeTotal) * 100))
@@ -83,16 +66,6 @@ const balanceRateNote = computed(() => {
 
 // 净结余为负时按会计习惯加括号
 const balanceDisplay = computed(() => (props.balance < 0 ? `(${yuan(Math.abs(props.balance))})` : yuan(props.balance)))
-
-const incomeTooltip = computed(() =>
-  `${props.incomeCount} 笔 · 占收支 ${incomeShare.value}% · 前日 ${yuan(props.prevIncomeTotal)}`,
-)
-const expenseTooltip = computed(() =>
-  `${props.expenseCount} 笔 · 占收支 ${expenseShare.value}% · 前日 ${yuan(props.prevExpenseTotal)}`,
-)
-const balanceTooltip = computed(() =>
-  `${balanceTrend.value.text} · 前日 ${yuan(props.prevBalance)}`,
-)
 
 // ── 当日不同类型的金额合计排行 Top 3 ──
 const typeRanking = computed<StatRankEntry[]>(() => {
@@ -124,8 +97,6 @@ const typeRanking = computed<StatRankEntry[]>(() => {
     tone="success"
     :sub="incomeTrend.text"
     :sub-tone="incomeTrend.tone"
-    hoverable
-    v-tooltip.bottom="incomeTooltip"
   />
 
   <StatBarItem
@@ -134,8 +105,6 @@ const typeRanking = computed<StatRankEntry[]>(() => {
     tone="danger"
     :sub="expenseTrend.text"
     :sub-tone="expenseTrend.tone"
-    hoverable
-    v-tooltip.bottom="expenseTooltip"
   />
 
   <StatBarItem
@@ -144,8 +113,6 @@ const typeRanking = computed<StatRankEntry[]>(() => {
     :tone="balance < 0 ? 'danger' : 'default'"
     :sub="balanceRateNote"
     :sub-tone="balance < 0 ? 'bad' : 'default'"
-    hoverable
-    v-tooltip.bottom="balanceTooltip"
   />
 
   <StatBarItem

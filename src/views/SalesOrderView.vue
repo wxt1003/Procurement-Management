@@ -276,34 +276,7 @@ function openOrder(order: SalesOrder) {
 
 /* ── 顶部统计 ── */
 const monthOrderTotal = computed(() => stats.value.monthOutCount + stats.value.monthReturnCount + stats.value.monthReversalCount)
-/** 「本月单量」悬浮明细：按单据类型拆开；出库单里被红冲的单独注明 */
-const orderTooltip = computed(() => {
-  const s = stats.value
-  const rows = [
-    { label: '销售出库单', count: s.monthOutCount, note: s.monthOutReversedCount ? `其中已红冲 ${s.monthOutReversedCount}` : '' },
-    { label: '销售退货单', count: s.monthReturnCount, note: '' },
-    { label: '红冲单', count: s.monthReversalCount, note: '' },
-  ].map(row => `<div class="stat-tt-row"><span class="stat-tt-label">${row.label}${row.note ? `<span class="stat-tt-empty">（${row.note}）</span>` : ''}</span><span class="stat-tt-count">${row.count}</span></div>`)
-    .join('')
-  return {
-    value: `<div class="stat-tt-card"><div class="stat-tt-title">本月已过账</div>${rows}</div>`,
-    escape: false,
-    class: 'stat-detail-tooltip',
-    showDelay: 120,
-  }
-})
 const showProfit = computed(() => canViewCost.value && stats.value.monthGrossProfitCents !== null)
-const salesAmountTooltip = { value: '未被红冲的出库单合计，含单据费用', showDelay: 120 }
-const refundAmountTooltip = { value: '退货单合计，含单据费用', showDelay: 120 }
-const attentionTooltip = { value: '红冲后欠款流水还挂着、退货欠款记成了正数——点一下筛出来', showDelay: 120 }
-const profitTooltip = computed(() => ({
-  value: [
-    '（货款 − 退货货款）−（出库成本 − 退回货的成本）。成本按过账时的批次加权平均入库成本，单据费用不计；红冲单不计。',
-    stats.value.monthCostMissingLines ? `有 ${stats.value.monthCostMissingLines} 行找不到入库成本，没算进毛利。` : '',
-  ].filter(Boolean).join('\n'),
-  class: 'sales-fee-tooltip',
-  showDelay: 120,
-}))
 const yuan = (cents: number) => `${cents < 0 ? '−' : ''}¥${formatMoney(Math.abs(cents) / 100)}`
 const partyTitle = (order: SalesOrder) => {
   const who = order.isWalkIn ? (order.recipient ? `散客 · ${order.recipient}` : '散客') : order.customerName
@@ -361,15 +334,13 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
   <div class="sk-page">
     <!-- ── 1. 指标、动作，下面是页签 ── -->
     <PageStatBar aria-label="销售业务">
-      <StatBarItem v-tooltip.bottom="orderTooltip" label="本月单量" :value="monthOrderTotal" hoverable />
-      <StatBarItem v-tooltip.bottom="salesAmountTooltip" label="本月销售金额" :value="yuan(stats.monthSalesCents)" tone="brand" hoverable />
-      <StatBarItem v-tooltip.bottom="refundAmountTooltip" label="本月退款金额" :value="yuan(stats.monthRefundCents)" tone="warn" hoverable />
+      <StatBarItem label="本月单量" :value="monthOrderTotal" />
+      <StatBarItem label="本月销售金额" :value="yuan(stats.monthSalesCents)" tone="brand" />
+      <StatBarItem label="本月退款金额" :value="yuan(stats.monthRefundCents)" tone="warn" />
       <StatBarItem
         v-if="showProfit"
-        v-tooltip.bottom="profitTooltip"
         label="本月毛利"
         :tone="(stats.monthGrossProfitCents ?? 0) < 0 ? 'danger' : 'success'"
-        hoverable
       >
         <template #value>
           <span>{{ yuan(stats.monthGrossProfitCents ?? 0) }}</span>
@@ -378,7 +349,6 @@ watch(currentWarehouseId, () => { void Promise.all([applyFilters(), refreshStats
       </StatBarItem>
       <StatBarItem
         v-if="stats.debtAttentionCount > 0"
-        v-tooltip.bottom="attentionTooltip"
         label="欠款需人工处理"
         :value="stats.debtAttentionCount"
         unit="张"

@@ -543,76 +543,12 @@ const positiveValueText = computed(() => {
   return formatYuan(s.positiveValueCents)
 })
 
-const positiveValueTooltip = computed(() => {
-  const s = stats.value
-  const lines = ['当前仓库全部正库存按批次加权平均入库成本合计（不含负库存抵减）。']
-  if (s.positiveCostMissingRows > 0) {
-    lines.push(`另有 ${s.positiveCostMissingRows} 个在库批次缺少入库成本，未计入货值。`)
-  }
-  if (s.staleEnabled && s.staleRows > 0 && s.staleValueCents != null) {
-    const staleYuan = formatYuan(s.staleValueCents, 0)
-    const pct = s.positiveValueCents && s.positiveValueCents > 0
-      ? `（占 ${Math.min(100, Math.round((s.staleValueCents / s.positiveValueCents) * 100))}%）`
-      : ''
-    lines.push(`其中呆滞库存 ${s.staleRows} 项，占用 ${staleYuan}${pct}。`)
-  }
-  return lines.join('\n')
-})
-
 const todayMovementTotal = computed(() => stats.value.todayInCount + stats.value.todayOutCount)
-const todayMovementTooltip = computed(() => {
-  const s = stats.value
-  const day = s.todayDate || todayIso()
-  if (todayMovementTotal.value === 0) {
-    return `${day} 暂无已过账库存流水。点击查看全部流水`
-  }
-  const parts = [
-    s.todayPurchaseInCount ? `采购入库 ${s.todayPurchaseInCount}` : '',
-    s.todaySalesOutCount ? `销售出库 ${s.todaySalesOutCount}` : '',
-    s.todayReturnCount ? `退货 ${s.todayReturnCount}` : '',
-    s.todayAdjustCount ? `盘点/调整 ${s.todayAdjustCount}` : '',
-  ].filter(Boolean)
-  return [
-    `${day} 已过账库存流水共 ${todayMovementTotal.value} 笔（增加 ${s.todayInCount} · 减少 ${s.todayOutCount}）`,
-    parts.length ? parts.join(' · ') : '',
-    '点击跳转到今日流水明细',
-  ].filter(Boolean).join('\n')
-})
 
 function openTodayLedger() {
   const day = stats.value.todayDate || todayIso()
   void router.push({ path: '/stock/ledger', query: { dateFrom: day, dateTo: day } })
 }
-
-const lowCoverTooltip = computed(() => {
-  const s = stats.value
-  if (s.lowCoverRows === 0) {
-    return `按近 30 天日均净出库估算，当前没有可售不足 ${s.lowCoverDays} 天的非零头批次`
-  }
-  const preview = s.lowCoverPreview.map(
-    (item, idx) => `${idx + 1}. ${item.code} · ${colorLabel(item.colorCode)}：剩 ${item.qty}${item.unit}（约 ${item.coverDays} 天）`,
-  )
-  return [
-    `按近 30 天日均净出库估算，可售不足 ${s.lowCoverDays} 天的非零头批次共 ${s.lowCoverRows} 格：`,
-    ...preview,
-    '点击在台账中直接筛选',
-  ].join('\n')
-})
-
-const remnantTooltip = computed(() => {
-  const s = stats.value
-  if (s.remnantRows === 0) {
-    return `同编号仍有大货色号（≥${s.remnantQty}）在库、但某旧色号不足 ${s.remnantQty} 的尾货当前为 0`
-  }
-  const preview = s.remnantPreview.map(
-    (item, idx) => `${idx + 1}. ${item.code} · ${colorLabel(item.colorCode)}：剩 ${item.qty}${item.unit}`,
-  )
-  return [
-    `同编号还有大货色号（≥${s.remnantQty}）在库，以下色号仅剩尾货（<${s.remnantQty}），共 ${s.remnantRows} 格：`,
-    ...preview,
-    '点击在台账中直接筛选',
-  ].join('\n')
-})
 
 function toggleLowCover() {
   setStockScope(stockScope.value === 'lowCover' ? 'nonzero' : 'lowCover')
@@ -760,36 +696,28 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 
       <template v-else-if="tab === 'report' && reportTotals">
         <StatBarItem
-          v-tooltip.bottom="'跨编号相加只是个体量感：不同规格的「片」大小不同'"
           label="期初"
           :value="formatQty(reportTotals.openingQty)"
-          hoverable
         />
         <StatBarItem label="入" :value="`+${formatQty(reportInQty)}`" tone="success" />
         <StatBarItem label="出" :value="`−${formatQty(reportOutQty)}`" tone="danger" />
         <StatBarItem label="期末" :value="formatQty(reportTotals.closingQty)" />
         <StatBarItem
-          v-tooltip.bottom="'出库货款 − 退货货款，不含单据费用；被红冲的单不计'"
           label="销售额"
           :value="formatYuan(reportTotals.salesCents)"
-          hoverable
         />
         <StatBarItem
           v-if="reportTotals.grossProfitCents != null"
-          v-tooltip.bottom="'销售毛利 + 盘盈亏金额。盘亏的损耗计进来，否则会永远藏在账外'"
           label="毛利（含盘盈亏）"
           :value="formatYuan(netProfitCents)"
           :tone="netProfitCents < 0 ? 'danger' : 'default'"
-          hoverable
         />
       </template>
 
       <template v-else-if="tab === 'balances'">
         <StatBarItem
           v-if="canViewCost"
-          v-tooltip.bottom="positiveValueTooltip"
           label="在库货值"
-          hoverable
         >
           <template #value>
             <span>{{ positiveValueText }}</span>
@@ -798,7 +726,6 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
         </StatBarItem>
 
         <StatBarItem
-          v-tooltip.bottom="todayMovementTooltip"
           label="今日变动"
           clickable
           @click="openTodayLedger"
@@ -816,7 +743,6 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
         </StatBarItem>
 
         <StatBarItem
-          v-tooltip.bottom="lowCoverTooltip"
           label="快断货"
           :value="stats.lowCoverRows"
           unit="格"
@@ -828,7 +754,6 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
         />
 
         <StatBarItem
-          v-tooltip.bottom="remnantTooltip"
           label="零头色号"
           :value="stats.remnantRows"
           unit="格"
@@ -847,15 +772,14 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
           tone="danger"
           clickable
           :active="stockScope === 'negative'"
-          title="只看负库存"
           @click="toggleNegative"
         />
       </template>
 
       <template v-else-if="tab === 'merges'">
-        <StatBarItem label="已合并编号数" :value="mergeSummary.mergedGoodsCount" unit="个" title="累计被合并掉的重复商品编号数" />
-        <StatBarItem label="影响编号" :value="mergeSummary.affectedGoodsCount" unit="个" title="参与合并的不重复编号总数（含保留编号与被合并编号）" />
-        <StatBarItem label="共转移批次" :value="mergeSummary.movedBatchCount" unit="个" title="合并过程中转移的库存批次总数（色号 × 仓库）" />
+        <StatBarItem label="已合并编号数" :value="mergeSummary.mergedGoodsCount" unit="个" />
+        <StatBarItem label="影响编号" :value="mergeSummary.affectedGoodsCount" unit="个" />
+        <StatBarItem label="共转移批次" :value="mergeSummary.movedBatchCount" unit="个" />
       </template>
 
       <template #actions>

@@ -66,36 +66,6 @@ const typeOptions = computed(() => [
   ...supplierTypes.value.map(type => ({ label: supplierTypeLabel(type), value: type })),
 ])
 
-/** 按类型统计供应商数量，供「供应商总数」的悬浮明细使用 */
-const typeBreakdown = computed(() => {
-  const counts = new Map<string, number>()
-  for (const s of allSuppliers.value) {
-    const label = supplierTypeLabel(s.type) || '未分类'
-    counts.set(label, (counts.get(label) || 0) + 1)
-  }
-  return [...counts.entries()]
-    .map(([label, count]) => ({ label, count }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'zh-CN'))
-})
-
-function escapeHtml(text: string) {
-  return text.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
-}
-
-const totalTooltip = computed(() => {
-  const rows = typeBreakdown.value.length
-    ? typeBreakdown.value
-        .map(item => `<div class="stat-tt-row"><span class="stat-tt-label">${escapeHtml(item.label)}</span><span class="stat-tt-count">${item.count}</span></div>`)
-        .join('')
-    : '<div class="stat-tt-empty">暂无供应商数据</div>'
-  return {
-    value: `<div class="stat-tt-card"><div class="stat-tt-title">各类型供应商数量</div>${rows}</div>`,
-    escape: false,
-    class: 'stat-detail-tooltip',
-    showDelay: 120,
-  }
-})
-
 function isSelected(supplier: Supplier) {
   return selected.value.some(s => s.id === supplier.id)
 }
@@ -460,8 +430,6 @@ useDataSyncRefresh(['suppliers', 'goods'], async () => {
         label="供应商总数"
         :value="allSuppliers.length"
         unit="家"
-        hoverable
-        v-tooltip.bottom="totalTooltip"
       />
       <template #actions>
         <Button

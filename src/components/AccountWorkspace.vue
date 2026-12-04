@@ -68,19 +68,16 @@ const accountTabs = computed<PageTab<AccountSubView>[]>(() => [
           :value="activeDeposits.length"
           unit="单"
           :tone="activeDeposits.length > 0 ? 'brand' : 'default'"
-          title="当前列表中的待抵扣与部分抵扣定金笔数"
         />
         <StatBarItem
           label="待抵扣合计"
           :value="`¥${formatMoney(depositTotal)}`"
           :tone="depositTotal > 0 ? 'success' : 'default'"
-          title="待抵扣定金剩余可抵扣金额合计"
         />
         <StatBarItem
           label="当前筛选"
           :value="deposits.length"
           unit="条"
-          title="当前筛选条件下展示的定金记录总数"
         />
       </template>
 

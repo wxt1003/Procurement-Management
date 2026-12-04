@@ -7,7 +7,8 @@
  *   地址账本里记在这个单号上的欠款及尚未收款的剩余合并为一行「欠款」。
  *   退货单各行都是负数，没退的剩余记「未退款」。明细用于展示收款拆分。
  *   流水里有、销售业务里没有的单号（2026-10-20 进销存开单之前、或手工记的）照样列出，金额就是流水金额。
- * · 今日 / 本月销售额按销售业务的实际销售金额计算：已过账、未被红冲的出库单（合计加回定金抵扣）减退货单合计。
+ * · 今日 / 本月销售额按销售业务的实际销售金额计算：已过账、未被红冲的出库单（合计加回定金抵扣）减退货单合计；
+ *   同时返回今日出货金额（salesTodayOut）与退货金额（salesTodayReturn）分项供纸面副标题展示。
  *   保留普通单据费用，不扣收款抹零，不受资金流水或账本登记影响；本月从月初累计到所选日期。
  * · 今日欠款 = 所选日期已过账、未被红冲、未登记付款方式的出库单合计（已扣定金，保留普通费用）。
  *   同条件的退货单合计单独作为「未退款」显示，不抵减今日欠款。
@@ -60,6 +61,8 @@ export interface DailyReportMethodRow {
 export interface DailyReport {
   date: string
   salesToday: number
+  salesTodayOut: number
+  salesTodayReturn: number
   salesMonth: number
   orderCount: number
   debtToday: number
@@ -206,17 +209,24 @@ export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport
   // 同 SalesOrderView.saleCents：单据合计已含费用，只加回定金抵扣。
   // 按单据日期统计，避免补收货款、手工流水或账本欠款改变销售额。
   const sales = db.prepare(`
-    SELECT COALESCE(SUM(CASE WHEN date = ? THEN signed_cents ELSE 0 END), 0) AS today,
-           COALESCE(SUM(signed_cents), 0) AS month
+    SELECT COALESCE(SUM(CASE WHEN date = ? THEN (CASE WHEN doc_type = 'RETURN' THEN -actual_cents ELSE actual_cents END) ELSE 0 END), 0) AS today,
+           COALESCE(SUM(CASE WHEN date = ? AND doc_type = 'OUT' THEN actual_cents ELSE 0 END), 0) AS todayOut,
+           COALESCE(SUM(CASE WHEN date = ? AND doc_type = 'RETURN' THEN actual_cents ELSE 0 END), 0) AS todayReturn,
+           COALESCE(SUM(CASE WHEN doc_type = 'RETURN' THEN -actual_cents ELSE actual_cents END), 0) AS month
     FROM (
       SELECT o.date,
-             (CASE WHEN o.doc_type = 'RETURN' THEN -1 ELSE 1 END) *
-             ${SALES_ORDER_ACTUAL_CENTS_SQL} AS signed_cents
+             o.doc_type,
+             ${SALES_ORDER_ACTUAL_CENTS_SQL} AS actual_cents
       FROM sales_orders o
       WHERE o.status = 'POSTED' AND o.doc_type IN ('OUT', 'RETURN') AND o.reversed_by_id = 0
         AND o.date BETWEEN ? AND ?
     )
-  `).get(date, monthStart, date) as { today: number; month: number }
+  `).get(date, date, date, monthStart, date) as {
+    today: number
+    todayOut: number
+    todayReturn: number
+    month: number
+  }
 
   // payment_method 为空即销售业务的未付款 / 未退款；total_cents 已扣定金且包含普通费用。
   const unpaid = db.prepare(`
@@ -332,6 +342,8 @@ export function getDailyReport(db: AppDatabase, dateInput: unknown): DailyReport
   return {
     date,
     salesToday: centsToMoney(sales.today),
+    salesTodayOut: centsToMoney(sales.todayOut),
+    salesTodayReturn: centsToMoney(sales.todayReturn),
     salesMonth: centsToMoney(sales.month),
     orderCount: new Set(orderRows.map(row => row.orderNo)).size,
     debtToday: centsToMoney(unpaidOut.cents),

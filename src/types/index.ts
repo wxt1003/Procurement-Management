@@ -183,6 +183,10 @@ export interface AccountEntrySummary {
 export interface DailyReport {
   date: string
   salesToday: number
+  /** 今日出货（出库单）实际金额合计，含单据费用并加回定金抵扣；兼容尚未返回该字段的旧服务端。 */
+  salesTodayOut?: number
+  /** 今日退货单实际金额合计，正数，含单据费用；兼容尚未返回该字段的旧服务端。 */
+  salesTodayReturn?: number
   salesMonth: number
   orderCount: number
   debtToday: number

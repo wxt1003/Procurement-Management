@@ -10,7 +10,7 @@ import PaymentMethodDropdown from './PaymentMethodDropdown.vue'
 import EntryTypeSplitButton from './EntryTypeSplitButton.vue'
 import AccountMissingEntryBar from './AccountMissingEntryBar.vue'
 import AccountMissingEntryPanel from './AccountMissingEntryPanel.vue'
-import { entryTypeIcon, paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountPresentation'
+import { accountGroupAccent, entryTypeIcon, paymentMethodIcon, paymentMethodPillStyle } from '../../domain/accountPresentation'
 import { expenseSubtypeOf, formatPurchaseDiffReason } from '../../domain/accountExpense'
 import { SALES_PAYMENT_LOCKED_TIP, isSalesPaymentRow, isPurchasePaymentRow } from '../../composables/account/entryRules'
 import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
@@ -413,26 +413,39 @@ onBeforeUnmount(() => {
       <Column v-if="groupMode === 'none' && !readOnly" row-reorder style="width:22px" body-style="text-align:center; padding:0 2px;" />
       <Column header="ID" style="width:68px">
         <template #body="{ data }">
-          <div v-if="isPaymentGroupEntry(data)" class="payment-group-strip">
-            <div class="payment-group-strip-left">
-              <button
-                type="button"
-                class="payment-group-toggle"
-                :aria-label="isPaymentGroupCollapsed(data.paymentMethod) ? '展开分组' : '折叠分组'"
-                @click="togglePaymentGroup(data.paymentMethod)"
-              >
+          <button
+            v-if="isPaymentGroupEntry(data)"
+            type="button"
+            class="payment-group-strip"
+            :class="{ 'is-collapsed': isPaymentGroupCollapsed(data.paymentMethod) }"
+            :style="{ '--group-accent': accountGroupAccent(groupMode === 'type' ? 'type' : 'payment', data.paymentMethod) }"
+            :aria-expanded="!isPaymentGroupCollapsed(data.paymentMethod)"
+            :aria-label="`${isPaymentGroupCollapsed(data.paymentMethod) ? '展开' : '折叠'}${data.paymentMethod}分组`"
+            @click="togglePaymentGroup(data.paymentMethod)"
+          >
+            <span class="payment-group-strip-left">
+              <span class="payment-group-chevron" aria-hidden="true">
                 <FluentIcon :name="isPaymentGroupCollapsed(data.paymentMethod) ? 'chevron-right' : 'chevron-down'" :size="12" />
-              </button>
-              <span class="payment-group-method-pill">
-                <FluentIcon :name="groupMode === 'type' ? entryTypeIcon(data.paymentMethod) : paymentMethodIcon(data.paymentMethod)" :size="12" />
-                <strong>{{ data.paymentMethod }}</strong>
               </span>
+              <span class="payment-group-icon" aria-hidden="true">
+                <FluentIcon :name="groupMode === 'type' ? entryTypeIcon(data.paymentMethod) : paymentMethodIcon(data.paymentMethod)" :size="12" />
+              </span>
+              <strong class="payment-group-name">{{ data.paymentMethod }}</strong>
               <span class="payment-group-count">{{ formatNumber(data.count) }} 条</span>
-            </div>
-          </div>
-          <em v-if="isPaymentGroupEntry(data)" class="payment-group-subtotal">
-            小计 ￥{{ formatMoney(data.total) }}
-          </em>
+            </span>
+            <span class="payment-group-subtotal">
+              <span class="payment-group-subtotal-label">小计</span>
+              <strong
+                class="payment-group-subtotal-value"
+                :class="{
+                  'is-positive': data.total > 0,
+                  'is-negative': data.total < 0,
+                }"
+              >
+                {{ data.total < 0 ? `-￥${formatMoney(Math.abs(data.total))}` : `￥${formatMoney(data.total)}` }}
+              </strong>
+            </span>
+          </button>
           <button v-if="isAddRowEntry(data)" type="button" class="add-row-strip" @click="addRow">
             <FluentIcon name="add" :size="12" />
             <span>点击继续添加</span>

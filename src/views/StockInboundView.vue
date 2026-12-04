@@ -636,7 +636,6 @@ watch(warehouseId, () => { void load(true) })
         unit="行"
         :tone="newBatchLines > 0 ? 'warn' : 'default'"
         :clickable="newBatchLines > 0"
-        :title="newBatchLines > 0 ? '点击快速定位到新批次输入框' : undefined"
         @click="focusFirstNewBatch"
       />
 
@@ -646,7 +645,6 @@ watch(warehouseId, () => { void load(true) })
         unit="单"
         :sub="`${todayQty.toLocaleString()} 片`"
         :clickable="tab === 'pending'"
-        :title="tab === 'pending' ? '点击查看入库单历史' : undefined"
         @click="showLedger()"
       />
 

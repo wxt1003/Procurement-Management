@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { feeGroups, feeMetaText } from './dailyReportFormat'
+import { feeGroups, feeMetaText, salesBreakdown } from './dailyReportFormat'
 import { sumMoney } from '../../utils/money'
 import type { DailyReport } from '../../types'
 
@@ -41,4 +41,29 @@ const legacyFees = [
 assert.deepEqual(feeGroups({ fees: legacyFees, costs }).map(group => [group.title, group.isCost]), [['支出', false], ['收入', false], ['成本', true]], '兼容未返回子类的旧服务端并标记成本项')
 assert.deepEqual(feeGroups({ fees: legacyFees }).map(group => group.title), ['支出', '收入'], '兼容未返回子类的旧服务端')
 assert.equal(feeMetaText({ fees: legacyFees }), '支出 1 笔，收入 1 笔，成本 0 笔', '兼容旧服务端的汇总文案')
-console.log('日报费用四小类分组、汇总与净额测试通过')
+
+assert.deepEqual(
+  salesBreakdown({ salesTodayOut: 1250.37, salesTodayReturn: 85.12 }),
+  {
+    out: '1,250.37',
+    ret: '85.12',
+    text: '出货 1,250.37 / 退货 85.12',
+    title: '出货金额 1,250.37 / 退货金额 85.12',
+  },
+  '今日销售额副标题格式化出货与退货金额',
+)
+assert.deepEqual(
+  salesBreakdown({ salesTodayOut: 0, salesTodayReturn: 0 }),
+  {
+    out: '0.00',
+    ret: '0.00',
+    text: '出货 0.00 / 退货 0.00',
+    title: '出货金额 0.00 / 退货金额 0.00',
+  },
+  '零金额也保持固定格式显示',
+)
+assert.equal(salesBreakdown({}), null, '兼容未返回出货 / 退货分项的旧服务端')
+assert.equal(salesBreakdown({ salesTodayOut: 100 }), null, '缺少任一分项时不展示不完整副标题')
+assert.equal(salesBreakdown({ salesTodayReturn: 20 }), null, '缺少出货分项时不展示不完整副标题')
+
+console.log('日报销售额分项与费用四小类分组、汇总、净额测试通过')

@@ -1,4 +1,6 @@
 /** Shared by the server, ledger and reconciliation drafts. Identifiers stay strings. */
+import { centsToMoney, tryMoneyToCents } from '../utils/money'
+
 export type ExpenseSubtype = 'DAILY' | 'PURCHASE' | 'COST' | 'LOGISTICS'
 export const EXPENSE_SUBTYPES: Array<{ value: ExpenseSubtype, label: string }> = [
   { value: 'DAILY', label: '日常开支' }, { value: 'PURCHASE', label: '货款' },
@@ -11,6 +13,48 @@ export function expenseSubtypeOf(entry: { entryType?: string, expenseSubtype?: s
 }
 export function accountTypeLabel(entry: { entryType?: string, expenseSubtype?: string | null }) {
   return EXPENSE_SUBTYPES.find(item => item.value === expenseSubtypeOf(entry))?.label ?? entry.entryType ?? '费用'
+}
+/** 表格「按类型分组」时的分组名：费用（含旧成本）拆到 4 个子类，其余按 entryType，空值归「其他」。 */
+export function typeGroupName(entry: { entryType?: string, expenseSubtype?: string | null }) {
+  const subtype = expenseSubtypeOf(entry)
+  if (subtype) {
+    return EXPENSE_SUBTYPES.find(item => item.value === subtype)!.label
+  }
+  return entry.entryType || '其他'
+}
+export interface ExpenseSubtypeSummaryItem {
+  subtype: ExpenseSubtype
+  label: string
+  amount: number
+  count: number
+}
+/**
+ * 汇总「费用」大类下 4 个子类（日常开支 / 货款 / 成本 / 物流费）的支出金额（正数）与笔数。
+ * 仅统计金额为负的支出行，与顶部统计条「当日总支出」口径一致；正数收入行归入当日总收入，不抵减支出。
+ */
+export function summarizeExpenseSubtypes(
+  rows: ReadonlyArray<{ entryType?: string, expenseSubtype?: string | null, amount?: unknown }>,
+): ExpenseSubtypeSummaryItem[] {
+  const totals: Record<ExpenseSubtype, { cents: number, count: number }> = {
+    DAILY: { cents: 0, count: 0 },
+    PURCHASE: { cents: 0, count: 0 },
+    COST: { cents: 0, count: 0 },
+    LOGISTICS: { cents: 0, count: 0 },
+  }
+  for (const row of rows) {
+    const subtype = expenseSubtypeOf(row)
+    if (!subtype) continue
+    const cents = tryMoneyToCents(row.amount)
+    if (cents === null || cents >= 0) continue
+    totals[subtype].cents += -cents
+    totals[subtype].count += 1
+  }
+  return EXPENSE_SUBTYPES.map(({ value, label }) => ({
+    subtype: value,
+    label,
+    amount: centsToMoney(totals[value].cents),
+    count: totals[value].count,
+  }))
 }
 export function normalizeTrackingNumber(value: string) {
   return value.normalize('NFKC').trim().toUpperCase().replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-')

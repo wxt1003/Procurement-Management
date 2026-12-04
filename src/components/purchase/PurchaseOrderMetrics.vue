@@ -25,26 +25,22 @@ function formatQty(value: number | undefined | null) {
     :value="formatQty(stats?.pendingQty)"
     :sub="stats?.pendingSupplierCount ? `存 ${stats.pendingSupplierCount} 家` : undefined"
     :tone="(stats?.pendingQty ?? 0) > 0 ? 'warn' : 'default'"
-    :title="`开单 ${formatQty(stats?.totalQty)} · 已提 ${formatQty(stats?.pickedQty)} · 存 ${stats?.pendingSupplierCount ?? 0} 家供货商处`"
   />
 
   <StatBarItem
     label="未提货金额"
     :value="yuan(stats?.pendingAmount)"
-    :title="`开单货款 ${yuan(stats?.totalAmount)}`"
   />
 
   <StatBarItem
     label="待提完单据"
     :value="stats?.pendingOrders ?? 0"
     unit="张"
-    :title="`共 ${stats?.totalOrders ?? 0} 张采购单`"
   />
 
   <StatBarItem
     label="未结清金额"
     :value="yuan(stats?.unpaidAmount)"
     :tone="(stats?.unpaidAmount ?? 0) > 0 ? 'danger' : 'default'"
-    :title="`累计已付 ${yuan(stats?.paidAmount)} / 应付 ${yuan(stats?.payableAmount)}（货款 ${yuan(stats?.totalAmount)} + 费用 ${yuan(stats?.feeAmount)}）`"
   />
 </template>

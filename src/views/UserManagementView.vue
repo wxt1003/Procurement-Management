@@ -191,13 +191,11 @@ onMounted(() => fetchUsers())
         label="用户总数"
         :value="users.length"
         unit="个"
-        title="系统中的用户账号总数"
       />
       <StatBarItem
         label="管理员权限"
         :value="adminCount"
         unit="人"
-        title="系统管理员账号数"
       />
       <template #actions>
         <Button size="small" severity="secondary" outlined title="当前门店的仓库：一个门店对应一个仓库，可以改名" @click="showWarehouseModal = true">

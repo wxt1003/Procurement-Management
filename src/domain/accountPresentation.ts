@@ -52,7 +52,10 @@ export function paymentMethodPillStyle(method: string) {
 }
 
 export function entryTypeIcon(type: AccountEntryType | string): IconName {
-  if ((type === '费用' || type === '成本')) return 'receipt'
+  if (type === '费用' || type === '日常开支') return 'receipt'
+  if (type === '货款') return 'link'
+  if (type === '成本') return 'calculator'
+  if (type === '物流费') return 'vehicle-truck'
   if (type === '销售单') return 'vehicle-truck'
   if (type === '定金') return 'coin-multiple'
   if (type === '欠款入账') return 'book-coins'
@@ -66,6 +69,36 @@ export function entryTypePillStyle(_type?: AccountEntryType | string) {
     '--method-pill-text': 'var(--fui-text-1, #242424)',
     '--method-pill-icon': 'var(--fui-text-2, #616161)',
   }
+}
+
+/**
+ * 流水表格分组标题栏的左侧强调色（仅返回 fluent-tokens.css 中定义的 --fui-* 变量）。
+ * 标题栏保持中性底色，仅用左边框细线与图标底色轻度区分不同分组。
+ */
+export function accountGroupAccent(mode: 'payment' | 'type', name: string): string {
+  if (mode === 'type') {
+    if (name === '销售单') return 'var(--fui-brand)'
+    if (name === '定金') return 'var(--fui-warning-fg)'
+    if (name === '欠款入账') return 'var(--fui-success-fg)'
+    if (name === '日常开支') return 'var(--fui-text-3)'
+    if (name === '货款') return 'var(--fui-chart-2)'
+    if (name === '成本') return 'var(--fui-chart-7)'
+    if (name === '物流费') return 'var(--fui-chart-3)'
+    return 'var(--fui-text-3)'
+  }
+  if (/微信|wechat/i.test(name)) return 'var(--fui-success-fg)'
+  if (/支付宝|alipay/i.test(name)) return 'var(--fui-brand)'
+  if (/现金|备用金|cash/i.test(name)) return 'var(--fui-warning-fg)'
+  if (/银行|银行卡|对公|公户|公账|卡|bank/i.test(name)) return 'var(--fui-chart-7)'
+  const fallbackAccents = [
+    'var(--fui-chart-1)',
+    'var(--fui-chart-3)',
+    'var(--fui-chart-5)',
+    'var(--fui-chart-2)',
+    'var(--fui-chart-7)',
+  ]
+  const hash = Array.from(name).reduce((sum, char) => ((sum << 5) - sum + char.charCodeAt(0)) >>> 0, 0)
+  return fallbackAccents[hash % fallbackAccents.length]
 }
 
 export function normalizeDepositStatus(status: unknown): DepositStatus {

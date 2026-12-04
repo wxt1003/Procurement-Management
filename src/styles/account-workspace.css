@@ -789,15 +789,16 @@
 
 .account-table .p-datatable-tbody > tr.row-payment-group {
   position: relative;
+  height: 36px;
   width: 100%;
 }
 
 .account-table .p-datatable-tbody > tr.row-payment-group > td {
-  height: 34px;
+  height: 36px;
   padding: 0;
   border-color: var(--fui-stroke-2);
   border-right: 0;
-  background: var(--fui-neutral-bg-1);
+  background: var(--fui-neutral-bg-2);
   color: var(--fui-text-2);
 }
 
@@ -806,28 +807,46 @@
   overflow: visible;
 }
 
-.account-table .p-datatable-tbody > tr.row-payment-group > td:nth-child(2) {
-  padding: 0;
-}
-
-.account-table .p-datatable-tbody > tr.row-payment-group > td:nth-child(n+3) {
+.account-table .p-datatable-tbody > tr.row-payment-group > td:nth-child(n+2) {
   padding: 0;
 }
 
 .payment-group-strip {
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
+  inset: 0;
   z-index: 2;
-  width: 308px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  padding: 0 10px;
+  padding: 0 24px 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: var(--fui-neutral-bg-2);
+  box-shadow: inset 3px 0 0 var(--group-accent, var(--fui-brand)), inset 0 -1px 0 var(--fui-stroke-2);
+  color: var(--fui-text-1);
+  font-family: inherit;
   font-size: var(--fui-fs-base);
-  color: var(--fui-on-brand);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .12s ease;
+}
+
+.account-table .p-datatable-tbody > tr.row-payment-group:not(:first-child) .payment-group-strip {
+  box-shadow:
+    inset 3px 0 0 var(--group-accent, var(--fui-brand)),
+    inset 0 1px 0 var(--fui-stroke-2),
+    inset 0 -1px 0 var(--fui-stroke-2);
+}
+
+.payment-group-strip:hover {
+  background: var(--fui-neutral-bg-3);
+}
+
+.payment-group-strip:focus-visible {
+  outline: 1px solid var(--fui-stroke-focus-1);
+  outline-offset: -2px;
 }
 
 .payment-group-strip-left {
@@ -837,73 +856,89 @@
   min-width: 0;
 }
 
-.payment-group-toggle {
+.payment-group-chevron {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fui-text-3);
+  transition: color .12s ease;
+}
+
+.payment-group-strip:hover .payment-group-chevron {
+  color: var(--fui-text-1);
+}
+
+.payment-group-icon {
   width: 22px;
   height: 22px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--fui-on-brand) 18%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--fui-on-brand) 12%, transparent);
-  color: var(--fui-on-brand);
-  cursor: pointer;
-  transition: all .1s ease;
+  border-radius: var(--fui-radius-md);
+  background: color-mix(in srgb, var(--group-accent, var(--fui-brand)) 12%, transparent);
+  color: var(--group-accent, var(--fui-brand));
 }
 
-.payment-group-toggle:hover {
-  border-color: color-mix(in srgb, var(--fui-on-brand) 44%, transparent);
-  background: color-mix(in srgb, var(--fui-on-brand) 20%, transparent);
-}
-
-.payment-group-toggle i { font-size: var(--fui-fs-base); }
-
-.payment-group-method-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--fui-on-brand);
-}
-
-.payment-group-method-pill i {
-  font-size: var(--fui-fs-sm);
-  color: color-mix(in srgb, var(--fui-on-brand) 84%, transparent);
-}
-
-.payment-group-method-pill strong {
+.payment-group-name {
   font-size: var(--fui-fs-base);
   font-weight: 600;
-  color: inherit;
+  color: var(--fui-text-1);
+  white-space: nowrap;
 }
 
 .payment-group-count {
-  font-size: var(--fui-fs-base);
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--fui-radius-full);
+  background: var(--fui-neutral-bg-3);
+  font-size: var(--fui-fs-xs);
   font-weight: 500;
   font-family: var(--fui-font-number);
-  color: color-mix(in srgb, var(--fui-on-brand) 70%, transparent);
+  font-variant-numeric: tabular-nums;
+  color: var(--fui-text-3);
+  white-space: nowrap;
+  transition: background-color .12s ease;
+}
+
+.payment-group-strip:hover .payment-group-count {
+  background: var(--fui-neutral-bg-4);
 }
 
 .payment-group-subtotal {
-  position: absolute;
-  right: 24px;
-  top: 0;
-  bottom: 0;
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
+  gap: 6px;
   font-style: normal;
+  white-space: nowrap;
+}
+
+.payment-group-subtotal-label {
+  font-size: var(--fui-fs-sm);
+  font-weight: 400;
+  color: var(--fui-text-3);
+}
+
+.payment-group-subtotal-value {
   font-size: var(--fui-fs-base);
   font-weight: 600;
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
   color: var(--fui-text-1);
-  white-space: nowrap;
+}
+
+.payment-group-subtotal-value.is-positive {
+  color: var(--fui-success-fg);
+}
+
+.payment-group-subtotal-value.is-negative {
+  color: var(--fui-danger-fg);
 }
 
 .account-table .p-datatable-tbody > tr.row-add-entry {
@@ -4019,11 +4054,6 @@
 .account-table .p-datatable-tbody > tr.p-datatable-dragpoint-top > td,
 .account-table .p-datatable-tbody > tr.p-datatable-dragpoint-bottom > td {
   box-shadow: inset 0 2px 0 var(--fui-brand);
-}
-
-.payment-group-strip {
-  border-radius: var(--fui-radius-md) 0 0 var(--fui-radius-md);
-  background: var(--fui-brand);
 }
 
 .ledger-cell-view {

@@ -73,7 +73,6 @@ const isReturnActive = computed(() =>
     :label="periodTitle"
     :value="yuan(stats?.monthlyAmount)"
     :sub="`${stats?.monthlyRecords ?? 0} 笔`"
-    :title="`全部共 ${stats?.totalRecords ?? 0} 条记录`"
   />
 
   <StatBarItem
@@ -83,7 +82,6 @@ const isReturnActive = computed(() =>
     :tone="(stats?.unpaidAmount ?? 0) > 0 ? 'warn' : 'default'"
     clickable
     :active="isUnpaidActive"
-    title="点击快速筛选：待付款的进货记录"
     @click="emit('quickFilterUnpaid')"
   />
 
@@ -94,7 +92,6 @@ const isReturnActive = computed(() =>
     :tone="(stats?.unrefundedAmount ?? 0) > 0 ? 'danger' : 'default'"
     clickable
     :active="isReturnActive"
-    title="点击快速筛选：退货待退款记录"
     @click="emit('quickFilterReturn')"
   />
 

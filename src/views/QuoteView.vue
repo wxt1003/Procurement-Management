@@ -49,22 +49,6 @@ function recentMonth() {
 const dateRange = ref<{ from?: string; to?: string }>(recentMonth())
 function dateFilters() { return { dateFrom: dateRange.value.from, dateTo: dateRange.value.to } }
 async function load(silent = false) { const showLoading = !silent || !hasLoaded.value; if (showLoading) loading.value = true; try { const result = await getQuotes({ search: search.value, status: status.value, page: page.value, pageSize: pageSize.value, ...dateFilters() }); rows.value = result.rows; total.value = result.total; hasLoaded.value = true } catch (error) { toast.add({ severity:'error', summary:'加载报价单失败', detail:error instanceof Error ? error.message : String(error), life:3000 }) } finally { if (showLoading) loading.value = false } }
-const statusTooltip = computed(() => {
-  const rows = [
-    { label: '草稿', count: stats.value.draft },
-    { label: '已发送', count: stats.value.sent },
-    { label: '已确认', count: stats.value.confirmed },
-    { label: '已作废', count: stats.value.voided },
-  ]
-    .map(item => `<div class="stat-tt-row"><span class="stat-tt-label">${item.label}</span><span class="stat-tt-count">${item.count}</span></div>`)
-    .join('')
-  return {
-    value: `<div class="stat-tt-card"><div class="stat-tt-title">各状态报价单数量</div>${rows}</div>`,
-    escape: false,
-    class: 'stat-detail-tooltip',
-    showDelay: 120,
-  }
-})
 async function loadStats() { try { stats.value = await getQuoteStats() } catch { /* 统计失败不阻塞列表 */ } }
 function applyFilters() { page.value = 1; load() }
 /** 日期默认是「近 30 天」，不是「全部」，所以它偏离默认值也算一个生效中的筛选 */
@@ -115,13 +99,10 @@ useDataSyncRefresh(['quotes'], async () => { await Promise.all([load(true), load
         label="报价单"
         :value="stats.total"
         unit="张"
-        hoverable
-        v-tooltip.bottom="statusTooltip"
       />
       <StatBarItem
         label="本月新增"
         :value="stats.monthNew"
-        title="本月创建的报价单"
       />
       <template #actions>
         <Button

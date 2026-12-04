@@ -122,22 +122,6 @@ const {
 
 const configuredAttributeCount = computed(() => goodsUnits.value.length + goodsSpecs.value.length)
 
-/** 「规格与单位」悬浮明细：拆分展示规格数与单位数 */
-const attributeTooltip = computed(() => {
-  const rows = [
-    { label: '规格', count: goodsSpecs.value.length },
-    { label: '单位', count: goodsUnits.value.length },
-  ]
-    .map(item => `<div class="stat-tt-row"><span class="stat-tt-label">${item.label}</span><span class="stat-tt-count">${item.count}</span></div>`)
-    .join('')
-  return {
-    value: `<div class="stat-tt-card"><div class="stat-tt-title">已配置的商品属性</div>${rows}</div>`,
-    escape: false,
-    class: 'stat-detail-tooltip',
-    showDelay: 120,
-  }
-})
-
 /* 过滤栏（FilterBar，2026-10-16 统一）：供货商用可搜索的 SupplierFilter；规格进「＋ 添加筛选」，后端按规格精确匹配 */
 const filterSupplierId = computed(() => (filters.value.supplierId ? Number(filters.value.supplierId) : null))
 function setSupplier(id: number | null) {
@@ -460,14 +444,11 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           label="商品总数"
           :value="goodsStats.totalGoods"
           unit="件"
-          title="档案库中商品总数"
         />
         <StatBarItem
           label="规格与单位"
           :value="configuredAttributeCount"
           unit="项"
-          hoverable
-          v-tooltip.bottom="attributeTooltip"
         />
       </template>
       <template v-else>
@@ -475,13 +456,11 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           label="已配置尺寸"
           :value="specStats.configuredSizeCount"
           :sub="`/ ${specStats.totalSizeCount}`"
-          title="已经配了换算资料的尺寸数 / 全部尺寸"
         />
         <StatBarItem
           label="已覆盖编号"
           :value="specStats.coveredGoodsCount"
           :sub="`/ ${specStats.totalGoodsCount}`"
-          title="这些编号已经能算出包装数"
         />
         <StatBarItem
           v-if="specStats.ambiguousSizeCount > 0"
@@ -489,7 +468,6 @@ useDataSyncRefresh(['goods', 'suppliers'], async () => {
           :value="specStats.ambiguousSizeCount"
           unit="个尺寸"
           tone="warn"
-          title="这些尺寸有多条换算规则，跟随默认的编号可能需要人工确认"
         />
       </template>
 

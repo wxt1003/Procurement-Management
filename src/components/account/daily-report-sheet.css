@@ -46,7 +46,7 @@
 /* 指标：左边主数，右边五项，分格只用竖细线 */
 .dsr-kpi {
   display: grid;
-  grid-template-columns: 1.4fr repeat(5, minmax(0, 1fr));
+  grid-template-columns: 1.5fr repeat(5, minmax(0, 1fr));
   padding: 20px 0;
   border-bottom: 1px solid var(--fui-stroke-2);
 }
@@ -85,6 +85,33 @@
   color: var(--fui-text-3);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.dsr-s + .dsr-s {
+  margin-top: 2px;
+}
+
+.dsr-kpi-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 4px;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.dsr-kpi-part {
+  white-space: nowrap;
+}
+
+.dsr-kpi-breakdown .dsr-num {
+  color: var(--fui-text-2);
+  font-weight: 500;
+}
+
+.dsr-kpi-sep {
+  color: var(--fui-text-3);
 }
 
 .dsr-sec {
@@ -292,7 +319,7 @@
   /* A4 竖版只有约 186mm 宽：字号在 doc-print.css 里整体缩到 pt 级，这里收紧间距。
      打印视口比 1100px 窄，上面的窄屏规则也会生效，指标和两栏要在这里改回来 */
   .dsr-head { padding-bottom: 10px; }
-  .dsr-kpi { grid-template-columns: 1.3fr repeat(5, minmax(0, 1fr)); padding: 12px 0; }
+  .dsr-kpi { grid-template-columns: 1.5fr repeat(5, minmax(0, 1fr)); padding: 12px 0; }
   .dsr-kpi > div { padding: 0 8px; }
   .dsr-kpi > div:nth-child(3n + 1) { padding-left: 8px; }
   .dsr-kpi > div:first-child { padding-left: 0; border-left: 0; }

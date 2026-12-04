@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { depositStatusChangedDate, depositStatusIcon, depositStatusPillStyle, depositStatusTooltip, displayBillSubject, entryTypeIcon, entryTypePillStyle, paymentMethodIcon } from './accountPresentation'
+import { accountGroupAccent, depositStatusChangedDate, depositStatusIcon, depositStatusPillStyle, depositStatusTooltip, displayBillSubject, entryTypeIcon, entryTypePillStyle, paymentMethodIcon } from './accountPresentation'
 
 assert.equal(paymentMethodIcon('微信'), 'chat')
 assert.equal(paymentMethodIcon('微信支付'), 'chat')
@@ -15,6 +15,10 @@ assert.equal(paymentMethodIcon('其他方式'), 'wallet')
 assert.equal(paymentMethodIcon(null), 'wallet')
 
 assert.equal(entryTypeIcon('费用'), 'receipt')
+assert.equal(entryTypeIcon('日常开支'), 'receipt')
+assert.equal(entryTypeIcon('货款'), 'link')
+assert.equal(entryTypeIcon('成本'), 'calculator')
+assert.equal(entryTypeIcon('物流费'), 'vehicle-truck')
 assert.equal(entryTypeIcon('销售单'), 'vehicle-truck')
 assert.equal(entryTypeIcon('定金'), 'coin-multiple')
 assert.equal(entryTypeIcon('欠款入账'), 'book-coins')
@@ -97,6 +101,19 @@ assert.equal(salesStyle['--method-pill-bg'], feeStyle['--method-pill-bg'])
 assert.equal(depositTypeStyle['--method-pill-bg'], feeStyle['--method-pill-bg'])
 assert.equal(debtTypeStyle['--method-pill-bg'], feeStyle['--method-pill-bg'])
 assert.equal(otherTypeStyle['--method-pill-bg'], feeStyle['--method-pill-bg'])
+
+assert.equal(accountGroupAccent('type', '销售单'), 'var(--fui-brand)')
+assert.equal(accountGroupAccent('type', '定金'), 'var(--fui-warning-fg)')
+assert.equal(accountGroupAccent('type', '欠款入账'), 'var(--fui-success-fg)')
+assert.equal(accountGroupAccent('type', '日常开支'), 'var(--fui-text-3)')
+assert.equal(accountGroupAccent('type', '货款'), 'var(--fui-chart-2)')
+assert.equal(accountGroupAccent('type', '成本'), 'var(--fui-chart-7)')
+assert.equal(accountGroupAccent('type', '物流费'), 'var(--fui-chart-3)')
+assert.equal(accountGroupAccent('payment', '微信'), 'var(--fui-success-fg)')
+assert.equal(accountGroupAccent('payment', '支付宝'), 'var(--fui-brand)')
+assert.equal(accountGroupAccent('payment', '现金'), 'var(--fui-warning-fg)')
+assert.equal(accountGroupAccent('payment', '对公转账'), 'var(--fui-chart-7)')
+assert.match(accountGroupAccent('payment', '自定义账户'), /^var\(--fui-chart-\d+\)$/)
 
 console.log('定金状态变更日期展示规则与单据科目展示规则及状态胶囊色彩测试通过')
 

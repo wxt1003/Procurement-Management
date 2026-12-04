@@ -156,43 +156,6 @@ const dormantStats = computed(() => computeDormantDebtSummary(customers.value, l
 const concentration = computed(() => computeDebtConcentration(customers.value, 5))
 const creditAndGrowth = computed(() => computeCreditAndGrowthSummary(customers.value, currentMonth.value))
 
-const overdueTooltip = computed(() => {
-  const s = overdueStats.value
-  if (s.count === 0) return '当前没有逾期超过 60 天的欠款客户'
-  const severePart = s.severeCount > 0
-    ? `，其中 90 天以上严重逾期 ${s.severeCount} 位（${fmtAmount(s.severeAmount)}）`
-    : ''
-  return `共 ${s.count} 位客户逾期超过 60 天，占总待收 ${s.shareText}${severePart}。点击一键筛选`
-})
-
-const creditTooltip = computed(() => {
-  const s = creditAndGrowth.value
-  const net = `净应收（待收 − 预存）：${fmtAmount(s.netReceivable)}`
-  if (s.creditCount === 0) return `当前没有预存结余客户 · ${net}`
-  return `共 ${s.creditCount} 位客户有预存结余，合计 ${fmtAmount(s.creditAmount)} · ${net}。点击查看明细`
-})
-
-const dormantTooltip = computed(() => {
-  const s = dormantStats.value
-  if (s.count === 0) return `当前没有超过 ${DORMANT_DEBT_DAYS} 天无任何往来的欠款客户`
-  return `有欠款且名下全部账本最近一次往来距今超过 ${DORMANT_DEBT_DAYS} 天（共 ${s.count} 位，占待收 ${s.shareText}）。点击筛选`
-})
-
-const concentrationTooltip = computed(() => {
-  const c = concentration.value
-  if (c.topCount === 0) return '当前暂无欠款客户'
-  const lines = c.topItems.map((item, idx) => `${idx + 1}. ${item.name} · ${fmtAmount(item.amount)}（${item.shareText}）`)
-  return [
-    `前 ${c.topCount} 大欠款客户合计 ${fmtAmount(c.topAmount)}（占待收 ${c.topShareText}）`,
-    ...lines,
-    `欠款户均：${fmtAmount(c.avgDebt)}（共 ${c.debtorCount} 位欠款客户）`,
-  ].join('\n')
-})
-
-const monthNewTooltip = computed(() =>
-  `${currentMonth.value} 新建客户档案 ${creditAndGrowth.value.monthNewCount} 位 · 当前活跃客户共 ${activeCustomers.value.length} 位`,
-)
-
 // 按当前状态、账龄与停动预警过滤后的客户集合
 const scopedByStatusAndBucket = computed(() => {
   const { status, bucket, dormant } = filters.value
@@ -646,7 +609,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
         clickable
         :active="filters.bucket === 'overdue'"
         :disabled="overdueStats.count === 0 && filters.bucket !== 'overdue'"
-        v-tooltip.bottom="overdueTooltip"
         @click="toggleOverdueBucket"
       />
 
@@ -658,15 +620,12 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
         clickable
         :active="filters.dormant"
         :disabled="dormantStats.count === 0 && !filters.dormant"
-        v-tooltip.bottom="dormantTooltip"
         @click="toggleDormant"
       />
 
       <StatBarItem
         :label="`Top ${concentration.topCount || 5} 占比`"
         :value="concentration.topShareText"
-        hoverable
-        v-tooltip.bottom="concentrationTooltip"
       >
         <template v-if="concentration.topCount > 0" #sub>
           <span class="cv-avg-note">户均 {{ fmtAmount(concentration.avgDebt) }}</span>
@@ -681,7 +640,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
         clickable
         :active="filters.status === 'credit'"
         :disabled="creditAndGrowth.creditCount === 0 && filters.status !== 'credit'"
-        v-tooltip.bottom="creditTooltip"
         @click="toggleCreditScope"
       />
 
@@ -689,8 +647,6 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
         label="本月新增"
         :value="creditAndGrowth.monthNewCount"
         unit="位"
-        hoverable
-        v-tooltip.bottom="monthNewTooltip"
       />
 
       <template #actions>

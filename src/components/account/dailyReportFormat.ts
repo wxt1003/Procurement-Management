@@ -46,6 +46,28 @@ export function repaymentNote(report: DailyReport) {
   return `${report.repaymentTodayCount} 笔，含定金抵扣、减免`
 }
 
+export interface DailyReportSalesBreakdown {
+  out: string
+  ret: string
+  text: string
+  title: string
+}
+
+/** 今日销售额的出货 / 退货分项；兼容尚未返回该字段的旧服务端。 */
+export function salesBreakdown(
+  report: Pick<DailyReport, 'salesTodayOut' | 'salesTodayReturn'>,
+): DailyReportSalesBreakdown | null {
+  if (!Number.isFinite(report.salesTodayOut) || !Number.isFinite(report.salesTodayReturn)) return null
+  const out = money(report.salesTodayOut!)
+  const ret = money(report.salesTodayReturn!)
+  return {
+    out,
+    ret,
+    text: `出货 ${out} / 退货 ${ret}`,
+    title: `出货金额 ${out} / 退货金额 ${ret}`,
+  }
+}
+
 /** 回款组保留补收、补退货款和欠款退款，明细仍显示原始类型。 */
 export function otherGroups(report: DailyReport) {
   return [

@@ -342,14 +342,12 @@ onMounted(() => { void refreshAll() })
         label="日志总数"
         :value="allLogsTotal"
         unit="条"
-        title="系统中全部操作日志总数"
       />
       <StatBarItem
         label="今日新增"
         :value="todayLogsCount"
         unit="条"
         :tone="todayLogsCount > 0 ? 'brand' : 'default'"
-        title="今日新增的操作日志条数"
       />
       <template #actions>
         <Button size="small" severity="secondary" outlined :disabled="loading" @click="refreshAll">

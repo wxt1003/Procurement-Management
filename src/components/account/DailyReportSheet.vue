@@ -9,7 +9,7 @@ import type { DailyReport, DailyRepaymentDifference } from '../../types'
 import DailyRepaymentReconciliation from './DailyRepaymentReconciliation.vue'
 import {
   UNSETTLED_VIAS, feeGroups as groupFees, feeMetaText, otherGroups as groupOthers, isReturnNo, money, repaymentNote as noteOfRepayment,
-  reportDateParts, shortOrderNo, totalsByVia,
+  reportDateParts, salesBreakdown as breakdownOfSales, shortOrderNo, totalsByVia,
 } from './dailyReportFormat'
 
 const props = defineProps<{
@@ -35,6 +35,7 @@ const feeGroups = computed(() => groupFees(props.report))
 const feeMeta = computed(() => feeMetaText(props.report))
 const feeNet = computed(() => sumMoney(feeGroups.value.flatMap(group => group.rows.map(row => row.amount))))
 const repaymentNote = computed(() => noteOfRepayment(props.report))
+const salesBreakdown = computed(() => breakdownOfSales(props.report))
 </script>
 
 <template>
@@ -54,6 +55,11 @@ const repaymentNote = computed(() => noteOfRepayment(props.report))
       <div class="dsr-kpi-lead">
         <div class="dsr-k">今日销售额</div>
         <div class="dsr-v dsr-num">{{ money(report.salesToday) }}</div>
+        <div v-if="salesBreakdown" class="dsr-s dsr-kpi-breakdown" :title="salesBreakdown.title">
+          <span class="dsr-kpi-part">出货 <span class="dsr-num">{{ salesBreakdown.out }}</span></span>
+          <span class="dsr-kpi-sep" aria-hidden="true">/</span>
+          <span class="dsr-kpi-part">退货 <span class="dsr-num">{{ salesBreakdown.ret }}</span></span>
+        </div>
         <div class="dsr-s">{{ report.orderCount }} 张单</div>
       </div>
       <div>
