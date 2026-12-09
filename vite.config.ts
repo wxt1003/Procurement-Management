@@ -12,7 +12,9 @@ export default defineConfig({
   // VITE_DEV_SERVER_URL (http://localhost:5173) 时先解析到 IPv4 127.0.0.1，
   // 两边对不上就是 ERR_CONNECTION_REFUSED。显式钉死 IPv4 回环即可。
   server: {
+    port: 5173,
     host: '127.0.0.1',
+    strictPort: true,
   },
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),

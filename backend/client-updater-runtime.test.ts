@@ -86,8 +86,11 @@ const bytes = fakeInstaller('9.9.9', 1)
 const replacement = fakeInstaller('9.9.9', 2)
 const flush = () => new Promise<void>(resolve => setImmediate(resolve))
 
-function createRuntime(root: string, opts: { isHost?: boolean, currentVersion?: string } = {}) {
-  const directory = fs.mkdtempSync(path.join(root, 'runtime-'))
+function createRuntime(
+  root: string,
+  opts: { isHost?: boolean, currentVersion?: string, directory?: string, pid?: number, alivePids?: Set<number> } = {},
+) {
+  const directory = opts.directory ?? fs.mkdtempSync(path.join(root, 'runtime-'))
   const handlers = new Map<string, (...args: any[]) => any>()
   const dialogs: Array<{ title: string, message: string }> = []
   const launches: Array<{ file: string, args: string[], child: EventEmitter, unrefs: number }> = []
@@ -96,11 +99,19 @@ function createRuntime(root: string, opts: { isHost?: boolean, currentVersion?: 
   let quitCalls = 0
   const calls: Array<{ url: string, init?: RequestInit }> = []
   const module = { exports: {} as any }
+  const mockProcess: Record<string, any> = { env: {} }
+  if (typeof opts.pid === 'number') mockProcess.pid = opts.pid
+  if (opts.alivePids) {
+    mockProcess.kill = (pid: number, signal?: number) => {
+      if (signal === 0 && opts.alivePids!.has(pid)) return true
+      throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+    }
+  }
 
   vm.runInNewContext(updaterCode, {
     module,
     exports: module.exports,
-    process: { env: {} },
+    process: mockProcess,
     Buffer,
     Error,
     URL,
@@ -270,13 +281,151 @@ async function main() {
     await resumed.download(relResume)
     assert.ok(fs.readFileSync(path.join(tempDir, 'AIO DataCenter-9.9.9-Setup.exe')).equals(bytes), '续传拼接后的安装包必须字节一致')
 
-    // 4. 下载损坏校验拒绝 + 允许重试
+    // 4. 下载损坏校验拒绝 + 记录 update.log + 允许重试
     const corrupt = createRuntime(root, { isHost: false })
     corrupt.setFetcher(async () => new Response(replacement))
     await assert.rejects(corrupt.download(rel1), /校验不通过/)
+    const corruptLogPath = path.join(corrupt.directory, 'client-updates/update.log')
+    const corruptLogs = fs.readFileSync(corruptLogPath, 'utf8').trim().split('\n').map(line => JSON.parse(line))
+    assert.equal(corruptLogs.at(-1)?.stage, 'verify-download')
+    assert.equal(corruptLogs.at(-1)?.reason, 'sha512-mismatch')
+    assert.equal(corruptLogs.at(-1)?.willRetryFresh, false)
+    assert.equal(corruptLogs.at(-1)?.expectedSha512, rel1.sha512)
+    assert.ok(corruptLogs.at(-1)?.actualSha512 && corruptLogs.at(-1)?.actualSha512 !== rel1.sha512)
     corrupt.setFetcher(async () => new Response(bytes))
     await corrupt.download(rel1)
     assert.equal(corrupt.downloads, 2)
+
+    // 4.1 跨进程多开同时下载同一版本：锁隔离临时文件，绝不互相截断/覆写导致 SHA-512 失败
+    const sharedDir = fs.mkdtempSync(path.join(root, 'shared-multi-proc-'))
+    const alivePids = new Set([41001, 41002])
+    const procA = createRuntime(root, { isHost: false, directory: sharedDir, pid: 41001, alivePids })
+    const procB = createRuntime(root, { isHost: false, directory: sharedDir, pid: 41002, alivePids })
+    const gateA = deferred<void>()
+    const firstChunkWrittenA = deferred<void>()
+    const relShared = makeRelease('9.9.9', bytes)
+    procA.setFetcher(async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        async start(ctrl) {
+          ctrl.enqueue(bytes.subarray(0, 16384))
+          firstChunkWrittenA.resolve()
+          await gateA.promise
+          ctrl.enqueue(bytes.subarray(16384))
+          ctrl.close()
+        },
+      })
+      return new Response(stream, { status: 200 })
+    })
+    procB.setFetcher(async (_url, init) => {
+      const headers = (init?.headers ?? {}) as Record<string, string>
+      assert.equal(headers.Range, undefined, '未拿到共享锁的并发进程应独立从 0 下载，不能续传另一进程正在写的共享分片')
+      return new Response(bytes, { status: 200 })
+    })
+    const dlA = procA.download(relShared)
+    await firstChunkWrittenA.promise
+    await flush()
+    const dlB = procB.download(relShared)
+    await dlB
+    gateA.resolve()
+    await dlA
+    const sharedTempDir = path.join(sharedDir, 'aio-datacenter-update')
+    assert.ok(fs.readFileSync(path.join(sharedTempDir, 'AIO DataCenter-9.9.9-Setup.exe')).equals(bytes), '多进程并发下载后的最终安装包必须完整')
+    assert.equal(fs.existsSync(path.join(sharedTempDir, 'AIO DataCenter-9.9.9-Setup.exe.lock')), false, '下载结束后应释放跨进程锁')
+    const leftovers = fs.readdirSync(sharedTempDir).filter(name => name.endsWith('.downloading'))
+    assert.deepEqual(leftovers, [], '多进程并发下载完成后不应遗留临时 .downloading 文件')
+
+    // 4.2 过期死锁清理：已退出进程残留的 .lock 应被自动回收并继续支持断点续传
+    const staleLockDir = fs.mkdtempSync(path.join(root, 'stale-lock-'))
+    const staleTempDir = path.join(staleLockDir, 'aio-datacenter-update')
+    fs.mkdirSync(staleTempDir, { recursive: true })
+    const relStale = makeRelease('9.9.9', bytes)
+    fs.writeFileSync(
+      path.join(staleTempDir, 'AIO DataCenter-9.9.9-Setup.exe.lock'),
+      JSON.stringify({ pid: 999999, token: 'dead-token', startedAt: Date.now() }),
+    )
+    fs.writeFileSync(path.join(staleTempDir, 'AIO DataCenter-9.9.9-Setup.exe.downloading'), bytes.subarray(0, split))
+    fs.writeFileSync(
+      path.join(staleTempDir, 'AIO DataCenter-9.9.9-Setup.exe.part.json'),
+      JSON.stringify({ version: '9.9.9', size: bytes.length, sha512: relStale.sha512 }),
+    )
+    const staleRuntime = createRuntime(root, { isHost: false, directory: staleLockDir, pid: 42001, alivePids: new Set([42001]) })
+    staleRuntime.setFetcher(async (_url, init) => {
+      const headers = (init?.headers ?? {}) as Record<string, string>
+      assert.equal(headers.Range, `bytes=${split}-`, '清理死锁后应正常接管共享分片并发送 Range 续传')
+      return new Response(bytes.subarray(split), {
+        status: 206,
+        headers: { 'Content-Range': `bytes ${split}-${bytes.length - 1}/${bytes.length}` },
+      })
+    })
+    await staleRuntime.download(relStale)
+    assert.ok(fs.readFileSync(path.join(staleTempDir, 'AIO DataCenter-9.9.9-Setup.exe')).equals(bytes))
+
+    // 4.3 损坏分片续传自愈：前段分片已损坏导致续传后 SHA-512 不匹配时，应自动清理并静默从 0 全量重下一次
+    const healRuntime = createRuntime(root, { isHost: true })
+    const relHeal = makeRelease('9.9.9', bytes)
+    const healTempDir = path.join(healRuntime.directory, 'aio-datacenter-update')
+    fs.mkdirSync(healTempDir, { recursive: true })
+    fs.writeFileSync(path.join(healTempDir, 'AIO DataCenter-9.9.9-Setup.exe.downloading'), replacement.subarray(0, split))
+    fs.writeFileSync(
+      path.join(healTempDir, 'AIO DataCenter-9.9.9-Setup.exe.part.json'),
+      JSON.stringify({ version: '9.9.9', size: bytes.length, sha512: relHeal.sha512 }),
+    )
+    const healRanges: Array<string | undefined> = []
+    healRuntime.setFetcher(async (_url, init) => {
+      const range = ((init?.headers ?? {}) as Record<string, string>).Range
+      healRanges.push(range)
+      if (range === `bytes=${split}-`) {
+        return new Response(bytes.subarray(split), {
+          status: 206,
+          headers: {
+            'Content-Range': `bytes ${split}-${bytes.length - 1}/${bytes.length}`,
+            'X-Update-Sha512': relHeal.sha512,
+          },
+        })
+      }
+      return new Response(bytes, { status: 200, headers: { 'X-Update-Sha512': relHeal.sha512 } })
+    })
+    await healRuntime.download(relHeal)
+    assert.deepEqual(healRanges, [`bytes=${split}-`, undefined], '续传校验失败后应自动发起一次不带 Range 的全量重下')
+    assert.ok(fs.readFileSync(path.join(healTempDir, 'AIO DataCenter-9.9.9-Setup.exe')).equals(bytes))
+    const healLogs = fs.readFileSync(path.join(healRuntime.directory, 'client-updates/update.log'), 'utf8')
+      .trim().split('\n').map(line => JSON.parse(line))
+    assert.equal(healLogs.at(-1)?.reason, 'sha512-mismatch')
+    assert.equal(healLogs.at(-1)?.resumed, true)
+    assert.equal(healLogs.at(-1)?.willRetryFresh, true)
+
+    // 4.4 异常 Content-Range 自动丢弃分片重下 + X-Update-Sha512 响应头不一致立即拦截
+    const badRangeRuntime = createRuntime(root, { isHost: true })
+    const badRangeTempDir = path.join(badRangeRuntime.directory, 'aio-datacenter-update')
+    fs.mkdirSync(badRangeTempDir, { recursive: true })
+    fs.writeFileSync(path.join(badRangeTempDir, 'AIO DataCenter-9.9.9-Setup.exe.downloading'), bytes.subarray(0, split))
+    fs.writeFileSync(
+      path.join(badRangeTempDir, 'AIO DataCenter-9.9.9-Setup.exe.part.json'),
+      JSON.stringify({ version: '9.9.9', size: bytes.length, sha512: relHeal.sha512 }),
+    )
+    let badRangeCalls = 0
+    badRangeRuntime.setFetcher(async (_url, init) => {
+      badRangeCalls += 1
+      const range = ((init?.headers ?? {}) as Record<string, string>).Range
+      if (badRangeCalls === 1) {
+        assert.equal(range, `bytes=${split}-`)
+        return new Response(bytes.subarray(split, split + 1024), {
+          status: 206,
+          headers: { 'Content-Range': `bytes ${split}-${split + 1023}/${bytes.length}` },
+        })
+      }
+      assert.equal(range, undefined, 'Content-Range 异常时应回退到不带 Range 的完整下载')
+      return new Response(bytes, { status: 200 })
+    })
+    await badRangeRuntime.download(relHeal)
+    assert.equal(badRangeCalls, 2)
+
+    const badHeaderRuntime = createRuntime(root, { isHost: false })
+    badHeaderRuntime.setFetcher(async () => new Response(bytes, {
+      status: 200,
+      headers: { 'X-Update-Sha512': 'wrong-header-sha512' },
+    }))
+    await assert.rejects(badHeaderRuntime.download(relHeal), /校验头不一致/)
 
     // 5. 主机 check 与远程客户端精确版本 check（含撤回 410 与超前主机）
     const hostCheck = createRuntime(root, { isHost: true, currentVersion: '0.4.38' })
@@ -358,7 +507,7 @@ async function main() {
     assert.equal(hostShutdown.quits, 1)
     assert.deepEqual(hostShutdown.order, ['close', 'launch', 'quit'])
 
-    console.log('✓ VPS 更新主进程：Ed25519 验签、Range 断点续传、退出不自动升级、关服与退出顺序全部通过')
+    console.log('✓ VPS 更新主进程：Ed25519 验签、跨进程锁隔离、Range 断点续传与损坏自愈、失败日志、退出不自动升级与关服顺序全部通过')
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

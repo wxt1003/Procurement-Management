@@ -28,6 +28,7 @@ import {
   getDebtWriteOffSettings,
   getDebtSalesOrders,
   lookupSalesOrderForDebt,
+  mergeDebtCustomers,
   getDepositRecord,
   getDepositRecords,
   getDepositSourceDates,
@@ -40,6 +41,7 @@ import {
   ignoreMissingAccountEntry,
   ignoreAccountPaymentReminder,
   patchAccountEntry,
+  previewCustomerMerge,
   reorderAccountEntries,
   restoreAccountPaymentReminder,
   restoreMissingAccountEntry,
@@ -436,6 +438,15 @@ export const financeRoutes: RouteDef[] = [
   {
     method: 'POST', path: '/api/debt/customers/with-ledger', auth: 'user',
     handler: async ({ body, db }) => createDebtCustomerWithLedger(db, (await body()) ?? {}),
+  },
+  // 客户合并：管理员或具备「复核地址账本」权限，单事务迁入工地与销售单并删除原档案
+  {
+    method: 'GET', path: '/api/debt/customers/merge-preview', auth: DEBT_REVIEW,
+    handler: ({ db, query }) => previewCustomerMerge(db, query('sourceId'), query('targetId')),
+  },
+  {
+    method: 'POST', path: '/api/debt/customers/merge', auth: DEBT_REVIEW,
+    handler: async ({ body, db }) => mergeDebtCustomers(db, (await body()) ?? {}),
   },
   {
     method: 'PUT', path: '/api/debt/customers/:id/active', auth: 'user',

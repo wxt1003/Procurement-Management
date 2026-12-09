@@ -55,6 +55,9 @@ const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
 const CHECK_TIMEOUT_MS = 8_000
 const DOWNLOAD_CONNECT_TIMEOUT_MS = 20_000
 const DOWNLOAD_STALL_TIMEOUT_MS = 45_000
+const DOWNLOAD_LOCK_MAX_AGE_MS = 30 * 60_000
+const DOWNLOAD_LOCK_UNREADABLE_GRACE_MS = 5_000
+const QUIT_ABORT_WAIT_MS = 1_500
 
 export interface ClientUpdaterOptions {
   getMainWindow: () => BrowserWindow | null
@@ -106,6 +109,20 @@ interface PartMeta {
   version: string
   size: number
   sha512: string
+}
+
+interface DownloadLockHandle {
+  lockPath: string
+  token: string
+}
+
+interface DownloadAttemptMeta {
+  usedExistingPart: boolean
+  resumed: boolean
+  initialOffset: number
+  httpStatus: number | null
+  contentRange: string
+  headerSha512: string
 }
 
 let pendingInstaller: PendingInstall | null = null
@@ -562,12 +579,100 @@ function readPartMeta(partMetaPath: string): PartMeta | null {
   return null
 }
 
+function safeUnlink(targetPath: string) {
+  try {
+    fs.rmSync(targetPath, { force: true })
+  } catch {
+    // Windows 下杀毒软件扫描或另一进程短暂占用时忽略清理异常
+  }
+}
+
+function getCurrentPid(): number {
+  return typeof process !== 'undefined' && typeof process.pid === 'number' && process.pid > 0 ? process.pid : 0
+}
+
+function isProcessAlive(pid: number): boolean | null {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  if (typeof process === 'undefined' || typeof process.kill !== 'function') return null
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException | null)?.code === 'EPERM'
+  }
+}
+
+function isDownloadLockStale(lockPath: string): boolean {
+  let stat: fs.Stats
+  try {
+    stat = fs.statSync(lockPath)
+  } catch {
+    return false
+  }
+  const ageMs = Date.now() - stat.mtimeMs
+  if (ageMs > DOWNLOAD_LOCK_MAX_AGE_MS) return true
+  try {
+    const parsed = JSON.parse(fs.readFileSync(lockPath, 'utf8')) as { pid?: unknown; startedAt?: unknown }
+    if (typeof parsed.startedAt === 'number' && Date.now() - parsed.startedAt > DOWNLOAD_LOCK_MAX_AGE_MS) {
+      return true
+    }
+    if (typeof parsed.pid === 'number' && parsed.pid > 0) {
+      const alive = isProcessAlive(parsed.pid)
+      if (alive !== null) return !alive
+    }
+    return false
+  } catch {
+    return ageMs > DOWNLOAD_LOCK_UNREADABLE_GRACE_MS
+  }
+}
+
+function tryAcquireDownloadLock(lockPath: string): DownloadLockHandle | null {
+  const token = crypto.randomBytes(8).toString('hex')
+  const payload = JSON.stringify({ pid: getCurrentPid(), token, startedAt: Date.now() })
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const fd = fs.openSync(lockPath, 'wx')
+      try {
+        fs.writeFileSync(fd, payload, 'utf8')
+      } finally {
+        fs.closeSync(fd)
+      }
+      return { lockPath, token }
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code
+      if (code !== 'EEXIST') return null
+      if (attempt === 0 && isDownloadLockStale(lockPath)) {
+        safeUnlink(lockPath)
+        continue
+      }
+      return null
+    }
+  }
+  return null
+}
+
+function releaseDownloadLock(handle: DownloadLockHandle | null) {
+  if (!handle) return
+  try {
+    const parsed = JSON.parse(fs.readFileSync(handle.lockPath, 'utf8')) as { token?: unknown }
+    if (parsed.token !== handle.token) return
+    fs.rmSync(handle.lockPath, { force: true })
+  } catch {
+    // 已被清理或损坏时忽略
+  }
+}
+
+function makeIsolatedTempPath(filePath: string): string {
+  const pidTag = getCurrentPid() || 'p'
+  return `${filePath}.${pidTag}-${crypto.randomBytes(4).toString('hex')}.downloading`
+}
+
 function cleanupOldTempInstallers(dir: string, keepFileName: string) {
   try {
     for (const name of fs.readdirSync(dir)) {
-      if (name === keepFileName || name === `${keepFileName}.downloading` || name === `${keepFileName}.part.json`) continue
-      if (/^AIO DataCenter-.*\.exe(\.downloading|\.part\.json)?$/i.test(name)) {
-        try { fs.rmSync(path.join(dir, name), { force: true }) } catch { /* ignore */ }
+      if (name === keepFileName || name.startsWith(`${keepFileName}.`)) continue
+      if (/^AIO DataCenter-.*\.exe(\.[^.]+)*(\.downloading|\.part\.json|\.lock)?$/i.test(name)) {
+        safeUnlink(path.join(dir, name))
       }
     }
   } catch {
@@ -588,8 +693,9 @@ async function performDownload(
   fs.mkdirSync(dir, { recursive: true })
   const fileName = `AIO DataCenter-${release.version}-Setup.exe`
   const filePath = path.join(dir, fileName)
-  const temp = `${filePath}.downloading`
+  const sharedTemp = `${filePath}.downloading`
   const partMetaPath = `${filePath}.part.json`
+  const lockPath = `${filePath}.lock`
 
   if (
     (downloadedInstaller?.key === key && fs.existsSync(downloadedInstaller.filePath))
@@ -617,167 +723,370 @@ async function performDownload(
     : `/api/v1/releases/${encodeURIComponent(release.version)}/download`
   const downloadUrl = `${serverUrl}${downloadPath}?${query.toString()}`
 
-  let attempt = 0
-  while (attempt < 2) {
-    attempt += 1
-    let offset = 0
-    if (fs.existsSync(temp)) {
-      const part = readPartMeta(partMetaPath)
-      const stat = fs.statSync(temp)
-      if (part && part.version === release.version && part.size === release.size && part.sha512 === release.sha512) {
-        offset = stat.size
-      } else {
-        fs.rmSync(temp, { force: true })
-        fs.rmSync(partMetaPath, { force: true })
+  // 跨进程独占锁：单实例正常复用共享 .downloading 支持断点续传；
+  // 若检测到另一活进程正在下载同一版本，则自动隔离到独立临时文件，彻底避免多开互相截断/覆写导致 SHA-512 不匹配。
+  const lockHandle = tryAcquireDownloadLock(lockPath)
+  let usingSharedTemp = lockHandle !== null
+  let temp = usingSharedTemp ? sharedTemp : makeIsolatedTempPath(filePath)
+  const isolatedTemps = usingSharedTemp ? [] : [temp]
+
+  const discardCurrentTemp = () => {
+    safeUnlink(temp)
+    if (usingSharedTemp) safeUnlink(partMetaPath)
+  }
+
+  try {
+    let retriedFreshAfterVerifyFail = false
+
+    while (true) {
+      let attemptMeta: DownloadAttemptMeta = {
+        usedExistingPart: false,
+        resumed: false,
+        initialOffset: 0,
+        httpStatus: null,
+        contentRange: '',
+        headerSha512: '',
       }
-    }
 
-    // 已经落盘到完整字节数时，直接跳过网络下载进入校验
-    if (offset === release.size) {
-      break
-    }
-    if (offset > release.size) {
-      fs.rmSync(temp, { force: true })
-      fs.rmSync(partMetaPath, { force: true })
-      offset = 0
-    }
+      let fetchAttempt = 0
+      while (fetchAttempt < 2) {
+        fetchAttempt += 1
+        let offset = 0
+        if (usingSharedTemp && !retriedFreshAfterVerifyFail && fs.existsSync(temp)) {
+          const part = readPartMeta(partMetaPath)
+          const stat = fs.statSync(temp)
+          if (part && part.version === release.version && part.size === release.size && part.sha512 === release.sha512) {
+            offset = stat.size
+          } else {
+            discardCurrentTemp()
+          }
+        }
 
-    const headers: Record<string, string> = {}
-    if (clientKey) headers['X-Update-Key'] = clientKey
-    if (offset > 0) headers['Range'] = `bytes=${offset}-`
+        // 已经落盘到完整字节数时，直接跳过网络下载进入校验
+        if (offset === release.size) {
+          attemptMeta = {
+            usedExistingPart: true,
+            resumed: false,
+            initialOffset: offset,
+            httpStatus: null,
+            contentRange: '',
+            headerSha512: '',
+          }
+          break
+        }
+        if (offset > release.size) {
+          discardCurrentTemp()
+          offset = 0
+        }
 
-    const connectTimer = setTimeout(() => controller.abort(new Error('连接更新服务器超时')), DOWNLOAD_CONNECT_TIMEOUT_MS)
-    let response: Response
-    try {
-      response = await fetch(downloadUrl, {
-        headers,
-        redirect: 'error',
-        signal: controller.signal,
-      })
-    } finally {
-      clearTimeout(connectTimer)
-    }
+        const headers: Record<string, string> = {}
+        if (clientKey) headers['X-Update-Key'] = clientKey
+        if (offset > 0) headers['Range'] = `bytes=${offset}-`
 
-    if (response.status === 416 && offset > 0) {
-      fs.rmSync(temp, { force: true })
-      fs.rmSync(partMetaPath, { force: true })
-      continue
-    }
+        const connectTimer = setTimeout(() => controller.abort(new Error('连接更新服务器超时')), DOWNLOAD_CONNECT_TIMEOUT_MS)
+        let response: Response
+        try {
+          response = await fetch(downloadUrl, {
+            headers,
+            redirect: 'error',
+            signal: controller.signal,
+          })
+        } finally {
+          clearTimeout(connectTimer)
+        }
 
-    if (response.status === 410) {
-      throw new Error(`版本 ${release.version} 已被更新服务器撤回，无法下载`)
-    }
-    if (!response.ok || !response.body) {
-      throw new Error(`从更新服务器下载失败（HTTP ${response.status}）`)
-    }
+        if (response.status === 416 && offset > 0) {
+          void response.body?.cancel().catch(() => {})
+          discardCurrentTemp()
+          continue
+        }
 
-    let resumed = false
-    let writeFlags: 'w' | 'a' = 'w'
-    let received = 0
-    if (offset > 0 && response.status === 206) {
-      const contentRange = response.headers.get('content-range') || ''
-      if (contentRange.startsWith(`bytes ${offset}-`)) {
-        resumed = true
-        writeFlags = 'a'
-        received = offset
+        if (response.status === 410) {
+          void response.body?.cancel().catch(() => {})
+          throw new Error(`版本 ${release.version} 已被更新服务器撤回，无法下载`)
+        }
+        if (!response.ok || !response.body) {
+          void response.body?.cancel().catch(() => {})
+          throw new Error(`从更新服务器下载失败（HTTP ${response.status}）`)
+        }
+
+        const contentRange = (response.headers.get('content-range') || '').trim()
+        const headerSha512 = (response.headers.get('x-update-sha512') || '').trim()
+        if (headerSha512 && headerSha512 !== release.sha512) {
+          void response.body.cancel().catch(() => {})
+          appendUpdateLog({
+            stage: 'download-response',
+            reason: 'header-sha512-mismatch',
+            version: release.version,
+            currentVersion: app.getVersion(),
+            pid: getCurrentPid(),
+            isolatedTemp: !usingSharedTemp,
+            initialOffset: offset,
+            httpStatus: response.status,
+            contentRange,
+            headerSha512,
+            expectedSha512: release.sha512,
+          })
+          throw new Error('更新服务器返回的安装包校验头不一致，请重新检查更新后重试')
+        }
+
+        let resumed = false
+        let writeFlags: 'w' | 'a' = 'w'
+        let received = 0
+        if (offset > 0 && response.status === 206) {
+          const expectedContentRange = `bytes ${offset}-${release.size - 1}/${release.size}`
+          if (contentRange === expectedContentRange) {
+            resumed = true
+            writeFlags = 'a'
+            received = offset
+          } else {
+            void response.body.cancel().catch(() => {})
+            appendUpdateLog({
+              stage: 'download-response',
+              reason: 'invalid-content-range',
+              version: release.version,
+              currentVersion: app.getVersion(),
+              pid: getCurrentPid(),
+              isolatedTemp: !usingSharedTemp,
+              initialOffset: offset,
+              httpStatus: response.status,
+              contentRange,
+              expectedContentRange,
+              willRetryFresh: fetchAttempt < 2,
+            })
+            discardCurrentTemp()
+            if (fetchAttempt < 2) continue
+            throw new Error('更新服务器返回的断点续传范围异常，请重试')
+          }
+        } else if (offset === 0 && response.status === 206) {
+          void response.body.cancel().catch(() => {})
+          appendUpdateLog({
+            stage: 'download-response',
+            reason: 'unexpected-partial-content',
+            version: release.version,
+            currentVersion: app.getVersion(),
+            pid: getCurrentPid(),
+            isolatedTemp: !usingSharedTemp,
+            initialOffset: offset,
+            httpStatus: response.status,
+            contentRange,
+          })
+          throw new Error('更新服务器返回了意外的分片响应（HTTP 206），请重试')
+        }
+
+        if (usingSharedTemp) {
+          fs.writeFileSync(partMetaPath, JSON.stringify({ version: release.version, size: release.size, sha512: release.sha512 }), 'utf8')
+        }
+
+        const total = release.size
+        let bytesSinceStart = 0
+        const startedAt = Date.now()
+        let lastSent = 0
+        let stallTimer: ReturnType<typeof setTimeout> | null = null
+        const resetStallTimer = () => {
+          if (stallTimer) clearTimeout(stallTimer)
+          stallTimer = setTimeout(() => {
+            controller.abort(new Error('下载长时间无响应，请重试（已保留进度支持断点续传）'))
+          }, DOWNLOAD_STALL_TIMEOUT_MS)
+        }
+
+        emitProgress(options, { version: release.version, received, total, speedBytesPerSec: 0, resumed })
+        resetStallTimer()
+        const body = Readable.fromWeb(response.body as any)
+        body.on('data', (chunk: Buffer) => {
+          received += chunk.length
+          bytesSinceStart += chunk.length
+          resetStallTimer()
+          const now = Date.now()
+          if (now - lastSent < 200 && received < total) return
+          lastSent = now
+          const elapsedSec = Math.max(0.2, (now - startedAt) / 1000)
+          emitProgress(options, {
+            version: release.version,
+            received,
+            total,
+            speedBytesPerSec: Math.round(bytesSinceStart / elapsedSec),
+            resumed,
+          })
+        })
+
+        try {
+          await pipeline(body, fs.createWriteStream(temp, { flags: writeFlags }))
+        } catch (error) {
+          if (controller.signal.aborted) {
+            const reason = controller.signal.reason
+            if (reason instanceof Error) throw reason
+            throw new Error('下载已取消')
+          }
+          throw error
+        } finally {
+          if (stallTimer) clearTimeout(stallTimer)
+        }
+
+        attemptMeta = {
+          usedExistingPart: resumed,
+          resumed,
+          initialOffset: offset,
+          httpStatus: response.status,
+          contentRange,
+          headerSha512,
+        }
+        break
       }
-    }
 
-    fs.writeFileSync(partMetaPath, JSON.stringify({ version: release.version, size: release.size, sha512: release.sha512 }), 'utf8')
+      // 下载完成后执行四重校验：字节大小 + SHA-512 + PE 版本资源 + Ed25519 签名
+      // 若本次复用了旧分片（断点续传或已有完整临时文件）且校验不通过，自动记录日志并静默清空后全量重下一次。
+      let verifyError: { reason: string; message: string; extra: Record<string, unknown> } | null = null
+      let actualSize = 0
+      let actualSha512 = ''
+      let detectedVersion = ''
 
-    const total = release.size
-    let bytesSinceStart = 0
-    const startedAt = Date.now()
-    let lastSent = 0
-    let stallTimer: ReturnType<typeof setTimeout> | null = null
-    const resetStallTimer = () => {
-      if (stallTimer) clearTimeout(stallTimer)
-      stallTimer = setTimeout(() => {
-        controller.abort(new Error('下载长时间无响应，请重试（已保留进度支持断点续传）'))
-      }, DOWNLOAD_STALL_TIMEOUT_MS)
-    }
+      try {
+        actualSize = fs.statSync(temp).size
+      } catch (error) {
+        verifyError = {
+          reason: 'temp-missing',
+          message: '下载的安装包临时文件异常丢失，请重试',
+          extra: { error: error instanceof Error ? error.message : String(error) },
+        }
+      }
 
-    emitProgress(options, { version: release.version, received, total, speedBytesPerSec: 0, resumed })
-    resetStallTimer()
-    const body = Readable.fromWeb(response.body as any)
-    body.on('data', (chunk: Buffer) => {
-      received += chunk.length
-      bytesSinceStart += chunk.length
-      resetStallTimer()
-      const now = Date.now()
-      if (now - lastSent < 200 && received < total) return
-      lastSent = now
-      const elapsedSec = Math.max(0.2, (now - startedAt) / 1000)
+      if (!verifyError && actualSize !== release.size) {
+        verifyError = {
+          reason: 'size-mismatch',
+          message: '下载的安装包大小不一致，请重试',
+          extra: { actualSize },
+        }
+      }
+
+      if (!verifyError) {
+        actualSha512 = await hashFile(temp)
+        if (actualSha512 !== release.sha512) {
+          verifyError = {
+            reason: 'sha512-mismatch',
+            message: '下载的安装包校验不通过（SHA-512 不匹配），请重试',
+            extra: { actualSize, actualSha512 },
+          }
+        }
+      }
+
+      if (!verifyError) {
+        try {
+          detectedVersion = assertInstaller(temp)
+          if (detectedVersion !== release.version) {
+            verifyError = {
+              reason: 'version-mismatch',
+              message: `下载的安装包是 ${detectedVersion}，不是期望的 ${release.version}`,
+              extra: { actualSize, actualSha512, detectedVersion },
+            }
+          }
+        } catch (error) {
+          verifyError = {
+            reason: 'invalid-installer',
+            message: error instanceof Error ? error.message : '安装包格式校验失败，请重试',
+            extra: { actualSize, actualSha512 },
+          }
+        }
+      }
+
+      if (!verifyError && publicKey && !verifyReleaseSignature(publicKey, detectedVersion, actualSize, actualSha512, release.signature)) {
+        verifyError = {
+          reason: 'signature-mismatch',
+          message: '安装包数字签名校验失败，已删除文件以保护系统安全',
+          extra: { actualSize, actualSha512, detectedVersion },
+        }
+      }
+
+      if (verifyError) {
+        const willRetryFresh = attemptMeta.usedExistingPart && !retriedFreshAfterVerifyFail
+        appendUpdateLog({
+          stage: 'verify-download',
+          reason: verifyError.reason,
+          version: release.version,
+          currentVersion: app.getVersion(),
+          pid: getCurrentPid(),
+          isolatedTemp: !usingSharedTemp,
+          usedExistingPart: attemptMeta.usedExistingPart,
+          resumed: attemptMeta.resumed,
+          initialOffset: attemptMeta.initialOffset,
+          httpStatus: attemptMeta.httpStatus,
+          contentRange: attemptMeta.contentRange,
+          headerSha512: attemptMeta.headerSha512,
+          expectedSize: release.size,
+          expectedSha512: release.sha512,
+          willRetryFresh,
+          ...verifyError.extra,
+        })
+        discardCurrentTemp()
+        if (willRetryFresh) {
+          retriedFreshAfterVerifyFail = true
+          // 若坏掉的共享临时文件因杀软扫描等暂时删不掉，切换到独立临时文件完成全量重下
+          if (fs.existsSync(temp)) {
+            usingSharedTemp = false
+            temp = makeIsolatedTempPath(filePath)
+            isolatedTemps.push(temp)
+          }
+          continue
+        }
+        throw new Error(verifyError.message)
+      }
+
+      if (fs.existsSync(filePath) && await hasVerifiedLocalInstaller(serverUrl, release, publicKey)) {
+        discardCurrentTemp()
+        emitProgress(options, {
+          version: detectedVersion,
+          received: actualSize,
+          total: actualSize,
+          speedBytesPerSec: 0,
+          resumed: false,
+        })
+        return
+      }
+
+      try {
+        fs.rmSync(filePath, { force: true })
+        fs.renameSync(temp, filePath)
+      } catch (renameError) {
+        if (fs.existsSync(filePath) && await hasVerifiedLocalInstaller(serverUrl, release, publicKey)) {
+          discardCurrentTemp()
+          emitProgress(options, {
+            version: detectedVersion,
+            received: actualSize,
+            total: actualSize,
+            speedBytesPerSec: 0,
+            resumed: false,
+          })
+          return
+        }
+        throw renameError
+      }
+      if (usingSharedTemp) safeUnlink(partMetaPath)
+      cleanupOldTempInstallers(dir, fileName)
+
+      downloadedInstaller = {
+        version: detectedVersion,
+        filePath,
+        key,
+        size: actualSize,
+        sha512: actualSha512,
+        signature: release.signature,
+        forceUpdate: release.forceUpdate,
+      }
       emitProgress(options, {
-        version: release.version,
-        received,
-        total,
-        speedBytesPerSec: Math.round(bytesSinceStart / elapsedSec),
-        resumed,
+        version: detectedVersion,
+        received: actualSize,
+        total: actualSize,
+        speedBytesPerSec: 0,
+        resumed: false,
       })
-    })
-
-    try {
-      await pipeline(body, fs.createWriteStream(temp, { flags: writeFlags }))
-    } catch (error) {
-      if (controller.signal.aborted) {
-        const reason = controller.signal.reason
-        if (reason instanceof Error) throw reason
-        throw new Error('下载已取消')
-      }
-      throw error
-    } finally {
-      if (stallTimer) clearTimeout(stallTimer)
+      return
     }
-    break
+  } finally {
+    for (const isolated of isolatedTemps) {
+      safeUnlink(isolated)
+    }
+    releaseDownloadLock(lockHandle)
   }
-
-  // 下载完成后执行四重校验：字节大小 + SHA-512 + PE 版本资源 + Ed25519 签名
-  const actualSize = fs.statSync(temp).size
-  if (actualSize !== release.size) {
-    fs.rmSync(temp, { force: true })
-    fs.rmSync(partMetaPath, { force: true })
-    throw new Error('下载的安装包大小不一致，请重试')
-  }
-  const actualSha512 = await hashFile(temp)
-  if (actualSha512 !== release.sha512) {
-    fs.rmSync(temp, { force: true })
-    fs.rmSync(partMetaPath, { force: true })
-    throw new Error('下载的安装包校验不通过（SHA-512 不匹配），请重试')
-  }
-  const detectedVersion = assertInstaller(temp)
-  if (detectedVersion !== release.version) {
-    fs.rmSync(temp, { force: true })
-    fs.rmSync(partMetaPath, { force: true })
-    throw new Error(`下载的安装包是 ${detectedVersion}，不是期望的 ${release.version}`)
-  }
-  if (publicKey && !verifyReleaseSignature(publicKey, detectedVersion, actualSize, actualSha512, release.signature)) {
-    fs.rmSync(temp, { force: true })
-    fs.rmSync(partMetaPath, { force: true })
-    throw new Error('安装包数字签名校验失败，已删除文件以保护系统安全')
-  }
-
-  fs.rmSync(filePath, { force: true })
-  fs.renameSync(temp, filePath)
-  fs.rmSync(partMetaPath, { force: true })
-  cleanupOldTempInstallers(dir, fileName)
-
-  downloadedInstaller = {
-    version: detectedVersion,
-    filePath,
-    key,
-    size: actualSize,
-    sha512: actualSha512,
-    signature: release.signature,
-    forceUpdate: release.forceUpdate,
-  }
-  emitProgress(options, {
-    version: detectedVersion,
-    received: actualSize,
-    total: actualSize,
-    speedBytesPerSec: 0,
-    resumed: false,
-  })
 }
 
 export async function downloadRelease(options: ClientUpdaterOptions, release: VpsReleaseInfo): Promise<void> {
@@ -807,10 +1116,24 @@ function scheduleInstall(filePath: string, version: string, relaunch: boolean, q
   quit?.()
 }
 
-/** main.ts 在数据服务关掉并完成备份后调用：仅拉起主动触发的待安装程序；普通退出时若有未完下载则直接中止 */
+/** main.ts 在数据服务关掉并完成备份后调用：仅拉起主动触发的待安装程序；普通退出时若有未完下载则中止并短暂等待释放锁与句柄 */
 export async function launchPendingInstaller(): Promise<void> {
   if (!pendingInstaller) {
-    activeDownload?.controller.abort(new Error('应用正在退出'))
+    if (activeDownload) {
+      const running = activeDownload
+      running.controller.abort(new Error('应用正在退出'))
+      let timer: ReturnType<typeof setTimeout> | null = null
+      try {
+        await Promise.race([
+          running.promise.catch(() => {}),
+          new Promise<void>(resolve => {
+            timer = setTimeout(resolve, QUIT_ABORT_WAIT_MS)
+          }),
+        ])
+      } finally {
+        if (timer) clearTimeout(timer)
+      }
+    }
     return
   }
   const pending = pendingInstaller

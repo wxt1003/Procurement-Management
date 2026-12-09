@@ -807,6 +807,11 @@ function getMutationTopics(req: IncomingMessage) {
   if (pathname.startsWith('/api/debt/customers')) topics.add('debt-customers')
   // 一次建档同时建了地址账本，别的客户端的账本列表也要刷
   if (pathname === '/api/debt/customers/with-ledger') topics.add('debt-ledgers')
+  // 客户合并会迁移工地归属并改变每日流水里关联账本的客户展示名
+  if (pathname === '/api/debt/customers/merge') {
+    topics.add('debt-ledgers')
+    topics.add('account')
+  }
   // 忽略/关联会动 account_entries 的标记和 debt_transactions 的来源，两头都要刷
   if (pathname.startsWith('/api/debt/payment-reminders')) {
     topics.add('debt-ledgers')

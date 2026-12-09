@@ -1661,6 +1661,7 @@ onBeforeUnmount(() => {
 .md-dt-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 6px 8px;
   border-radius: var(--fui-radius-md);
@@ -1682,6 +1683,7 @@ onBeforeUnmount(() => {
   color: var(--fui-text-1);
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-xs);
+  flex-shrink: 0;
   outline: none;
 }
 
@@ -1690,7 +1692,10 @@ onBeforeUnmount(() => {
 }
 
 .md-dt-time {
-  width: 78px;
+  field-sizing: content;
+  width: auto;
+  min-inline-size: 80px;
+  max-inline-size: 160px;
 }
 
 .md-dt-preview {

@@ -5,6 +5,7 @@ import type {
   Customer, Ledger, DebtTransaction,
   CreateCustomerDto, CreateLedgerDto, CustomerProfileDto, CustomerProfileResult, CreateDebtTxDto, CreatedDebtTx, DebtSalesOrder, AccountPaymentReminder,
   AccountPaymentReminderIgnoreResult, DebtDashboardStats, MissingAccountEntries, PendingDebtReview,
+  CustomerMergeInput, CustomerMergePreview, CustomerMergeResult,
 } from '../types'
 import type { DebtStatementDoc } from '../../backend/db/money/debtStatement'
 
@@ -116,6 +117,14 @@ export async function createCustomerWithLedger(dto: CustomerProfileDto): Promise
 
 export async function updateCustomer(customerId: number, dto: CreateCustomerDto): Promise<Customer> {
   return apiPut<Customer>(`/api/debt/customers/${customerId}`, dto)
+}
+
+export async function previewCustomerMerge(sourceId: number, targetId: number): Promise<CustomerMergePreview> {
+  return apiGet<CustomerMergePreview>(`/api/debt/customers/merge-preview${toQueryString({ sourceId, targetId })}`)
+}
+
+export async function mergeCustomers(input: CustomerMergeInput): Promise<CustomerMergeResult> {
+  return apiPost<CustomerMergeResult>('/api/debt/customers/merge', input)
 }
 
 export async function setCustomerActive(customerId: number, active: boolean): Promise<Customer> {

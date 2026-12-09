@@ -2,6 +2,14 @@ export type SupplierType = string
 export type StockStatus = 0 | 1 | 2  // 未入库 | 已入库 | 已打单
 import type { DailyRepaymentReconciliation } from '../../backend/db/money/dailyRepayment'
 export type { DailyRepaymentDifference, DailyRepaymentReconciliation } from '../../backend/db/money/dailyRepayment'
+export type {
+  CustomerMergeInput,
+  CustomerMergeLedgerOverride,
+  CustomerMergeLedgerPlan,
+  CustomerMergePreview,
+  CustomerMergeResult,
+  CustomerMergeSummary,
+} from '../../backend/db/money/customerMerge'
 
 export type PayStatus = 0 | 1        // 未付款 | 已付款
 

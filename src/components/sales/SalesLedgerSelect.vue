@@ -94,16 +94,24 @@ function onSearch(next: string) {
   }
 }
 
-const options = computed(() => results.value.map(l => ({
-  label: l.address,
-  value: l.id,
-  subtext: [
-    l.status === 'ARCHIVED' ? '已归档' : '',
-    l.customer,
-    l.recipient && l.recipient !== l.customer ? l.recipient : '',
-    l.recipientPhone || l.phone,
-  ].filter(Boolean).join(' · '),
-})))
+const options = computed(() => results.value.map(l => {
+  const customer = l.customer?.trim() || ''
+  const recipient = l.recipient?.trim() || ''
+  // 已经限定在某位客户名下时，地址若有独立收货人就只显示收货人，不再重复列客户姓名；
+  // 未选客户或切换为「搜全部客户的地址」时仍保留客户姓名以便区分归属。
+  const personParts = scoped.value
+    ? [recipient || customer]
+    : [customer, recipient && recipient !== customer ? recipient : '']
+  return {
+    label: l.address,
+    value: l.id,
+    subtext: [
+      l.status === 'ARCHIVED' ? '已归档' : '',
+      ...personParts,
+      l.recipientPhone || l.phone,
+    ].filter(Boolean).join(' · '),
+  }
+}))
 
 function onPick(value: unknown) {
   const id = Number(value) || 0

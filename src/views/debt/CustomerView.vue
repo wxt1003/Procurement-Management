@@ -19,6 +19,7 @@ import {
   setCustomerActive,
 } from '../../services/debtService'
 import QuickCustomerDialog from '../../components/customer/QuickCustomerDialog.vue'
+import CustomerMergeDialog from '../../components/customer/CustomerMergeDialog.vue'
 import FilterBar from '../../components/common/FilterBar.vue'
 import SearchBox from '../../components/common/SearchBox.vue'
 import FilterMenu, { type FilterMenuField } from '../../components/common/FilterMenu.vue'
@@ -31,6 +32,7 @@ import { todayIso } from '../../utils/date'
 import { errMsg } from '../../utils/errors'
 import { moneyToCents, sumMoney } from '../../utils/money'
 import { useDataSyncRefresh } from '../../composables/useDataSyncRefresh'
+import { usePermissions } from '../../composables/usePermissions'
 import {
   AGING_BUCKETS,
   bucketOf,
@@ -48,6 +50,7 @@ import {
 import type { IconMenuItem, IconName } from '../../components/common/icons'
 import type {
   Customer,
+  CustomerMergeResult,
   CustomerType,
   Ledger,
 } from '../../types'
@@ -55,6 +58,7 @@ import type {
 const router = useRouter()
 const toast = useToast()
 const confirm = useConfirm()
+const { canReviewDebt } = usePermissions()
 
 // ── 客户列表核心状态 ─────────────────────────────────────────────────────────
 const customers = ref<Customer[]>([])
@@ -434,11 +438,33 @@ async function copyRowPhone(phone: string) {
 
 // ── 新建与行操作 ─────────────────────────────────────────────────────────────
 const quickVisible = ref(false)
+const mergeVisible = ref(false)
+const mergeSourceCustomer = ref<Customer | null>(null)
 const actionMenu = ref()
 const actionCustomer = ref<Customer | null>(null)
 
 function openQuickCreate() {
   quickVisible.value = true
+}
+
+function openMergeDialog(c: Customer) {
+  mergeSourceCustomer.value = c
+  mergeVisible.value = true
+}
+
+async function onCustomerMerged(result: CustomerMergeResult) {
+  mergeVisible.value = false
+  mergeSourceCustomer.value = null
+  const parts = [`迁入 ${result.movedLedgerCount} 个工地`]
+  if (result.updatedSalesOrderCount > 0) parts.push(`归并 ${result.updatedSalesOrderCount} 张销售单`)
+  parts.push(`合并后欠款 ${fmtAmount(result.combinedTotalDebt)}`)
+  toast.add({
+    severity: 'success',
+    summary: `已将「${result.sourceName}」合并到「${result.targetName}」`,
+    detail: parts.join('，'),
+    life: 4000,
+  })
+  await load(true)
 }
 
 async function onQuickCreated() {
@@ -490,6 +516,16 @@ function confirmSetCustomerInactive(c: Customer) {
 }
 
 const customerActionItems = computed<IconMenuItem[]>(() => [
+  ...(canReviewDebt.value
+    ? [{
+        label: '合并到其他客户…',
+        icon: 'arrow-swap' as IconName,
+        command: () => {
+          if (!actionCustomer.value) return
+          openMergeDialog(actionCustomer.value)
+        },
+      }]
+    : []),
   {
     label: actionCustomer.value?.status === 'INACTIVE' ? '恢复为活跃客户' : '设为不活跃客户',
     icon: actionCustomer.value?.status === 'INACTIVE' ? 'person-available' : 'person-delete',
@@ -543,7 +579,7 @@ function isTypingTarget(target: EventTarget | null) {
 // 快捷键支持：按下 "/" 聚焦搜索框（弹窗打开或正在输入时让位）
 function onKeyDown(e: KeyboardEvent) {
   if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
-  if (quickVisible.value || isTypingTarget(e.target)) return
+  if (quickVisible.value || mergeVisible.value || isTypingTarget(e.target)) return
   const input = searchBoxRef.value?.$el?.querySelector('input') as HTMLInputElement | null | undefined
   if (!input) return
   e.preventDefault()
@@ -1023,6 +1059,16 @@ useDataSyncRefresh(['debt-customers', 'debt-ledgers'], () => load(true))
       :visible="quickVisible"
       @created="onQuickCreated"
       @close="quickVisible = false"
+    />
+
+    <!-- 合并重复客户弹窗 -->
+    <CustomerMergeDialog
+      :visible="mergeVisible"
+      :initial-source="mergeSourceCustomer"
+      :customers="customers"
+      :ledgers="allLedgers"
+      @merged="onCustomerMerged"
+      @close="mergeVisible = false"
     />
   </div>
 </template>

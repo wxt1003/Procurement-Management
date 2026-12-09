@@ -6,3 +6,6 @@ Web 管理后台：https://evoxt.tilemaster.buzz/updater/admin
   env，后续同步写进 Electron 客户端）
   • 离线签名私钥（仅存你本机，未上传 VPS 且已被 .gitignore
   忽略）：updater-server/keys/ed25519_private.pem（请妥善备份此文件）
+
+
+服务器连接密码：mdJYqJVwp1_cBEfg7No7-b26WJB-5Uul
