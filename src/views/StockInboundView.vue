@@ -61,7 +61,7 @@ import {
   getPendingInbound,
   getPendingInboundStats,
 } from '../services/stockInboundService'
-import { setBatchDisabled } from '../services/stockService'
+import { getStockNegativePolicy, setBatchDisabled } from '../services/stockService'
 import { useCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { getStorageLocations } from '../services/settingsService'
 import { useAppToast } from '../composables/useAppToast'
@@ -83,6 +83,7 @@ import {
   isCostAdjusted,
   isCostAllocated,
   lineAmount,
+  returnBatchUnitCost,
   returnCostOf,
   syncDraftCost,
   type InboundLineDraft,
@@ -94,6 +95,7 @@ import type {
   InboundDocType,
   PendingInboundStats,
   StockInboundOrder,
+  StockNegativePolicy,
 } from '../types'
 
 const appToast = useAppToast()
@@ -108,6 +110,8 @@ const todayOrders = ref<StockInboundOrder[]>([])
 const { currentWarehouseId: warehouseId, ensureCurrentWarehouse } = useCurrentWarehouse()
 /** 库位字典（设置 → 系统字段管理） */
 const locations = ref<string[]>([])
+/** 负库存策略：退货审核按它判定批次库存不足是拦截还是提示 */
+const negativePolicy = ref<StockNegativePolicy>('WARN')
 const stats = ref<PendingInboundStats>({
   groupCount: 0, lineCount: 0, pendingQty: 0,
   awaitingPickupLines: 0, legacyLines: 0, cutoverDate: '',
@@ -332,7 +336,7 @@ const pendingQty = computed(() => allLines.value.reduce((sum, line) => sum + lin
 const pendingCost = computed(() => allLines.value.reduce((sum, line) => sum + (lineAmount(draftOf(line)) ?? 0), 0))
 const codeCount = computed(() => new Set(allLines.value.map(line => line.code)).size)
 const newBatchLines = computed(() =>
-  allLines.value.filter(line => batchStateOf(line.batches, draftOf(line).batch).kind === 'new').length,
+  allLines.value.filter(line => !line.isReturn && batchStateOf(line.batches, draftOf(line).batch).kind === 'new').length,
 )
 const todayQty = computed(() => todayOrders.value.reduce((sum, order) => sum + order.totalQty, 0))
 const allCollapsed = computed(() => visibleGroups.value.length > 0 && visibleGroups.value.every(group => collapsed.has(group.key)))
@@ -347,11 +351,12 @@ async function load(silent = false) {
   if (!silent) loading.value = true
   today.value = todayIso()
   try {
-    const [list, nextStats, orders, nextLocations] = await Promise.all([
+    const [list, nextStats, orders, nextLocations, nextPolicy] = await Promise.all([
       getPendingInbound({ search: search.value || undefined, warehouseId: warehouseId.value || undefined }),
       getPendingInboundStats(),
       getInboundOrders({ docType: 'IN', approvedDate: today.value, warehouseId: warehouseId.value || undefined }).catch(() => []),
       getStorageLocations(),
+      getStockNegativePolicy(),
     ])
     groups.value = list
     // 别人刚算了费用分摊（或分摊作废），没手改过单价的行跟着换成新的预填值
@@ -362,6 +367,7 @@ async function load(silent = false) {
     stats.value = nextStats
     todayOrders.value = orders
     locations.value = nextLocations
+    negativePolicy.value = nextPolicy
     // 设置里删掉的库位不能再提交：草稿里选过的清掉，回到沿用批次库位
     for (const draft of Object.values(drafts)) {
       if (draft.location && !nextLocations.includes(draft.location)) draft.location = ''
@@ -377,7 +383,7 @@ async function load(silent = false) {
 
 async function approve(group: PendingInboundGroup) {
   const withCost = canViewCost.value
-  const check = checkGroup(group.lines, draftOf, withCost)
+  const check = checkGroup(group.lines, draftOf, withCost, negativePolicy.value)
   if (check.blocker) {
     appToast.warn(group.isReturn ? '还不能退货' : '还不能入库', check.blocker, 3000)
     return
@@ -449,6 +455,16 @@ function confirmApprove(group: PendingInboundGroup, check: ReturnType<typeof che
         }
       }
     }
+    const batchSplits = dto.batches && dto.batches.length > 1
+      ? dto.batches.map(piece => {
+          const unitCost = showPrice ? returnBatchUnitCost(line, piece.colorCode).cost : null
+          return {
+            colorCode: piece.colorCode,
+            qty: piece.qty.toLocaleString('zh-CN', { maximumFractionDigits: 4 }),
+            price: unitCost == null || !Number.isFinite(unitCost) ? null : formatCost(unitCost),
+          }
+        })
+      : undefined
     const locationSplits = dto.locations && dto.locations.length > 1
       ? dto.locations.map(piece => ({
           location: piece.location,
@@ -459,7 +475,8 @@ function confirmApprove(group: PendingInboundGroup, check: ReturnType<typeof che
       code: line.code,
       brand: line.brand,
       spec: line.spec,
-      colorCode: dto.colorCode,
+      colorCode: batchSplits ? '' : (dto.colorCode ?? ''),
+      batchSplits,
       location: locationSplits
         ? ''
         : (dto.locations?.[0]?.location || dto.location || (line.isReturn ? '按批次扣减' : '未指定')),
@@ -577,7 +594,7 @@ watch(() => route.query, consumeQuery)
 async function focusFirstNewBatch() {
   if (tab.value !== 'pending') tab.value = 'pending'
   const hit = visibleGroups.value.find(group =>
-    group.lines.some(line => batchStateOf(line.batches, draftOf(line).batch).kind === 'new'),
+    group.lines.some(line => !line.isReturn && batchStateOf(line.batches, draftOf(line).batch).kind === 'new'),
   )
   if (hit && collapsed.has(hit.key)) collapsed.delete(hit.key)
   await nextTick()
@@ -690,7 +707,7 @@ watch(warehouseId, () => { void load(true) })
       <template #search>
         <SearchBox
           v-if="tab === 'pending'" key="pending"
-          v-model="search" placeholder="搜索编号、供应商、采购单号..." :debounce="300" @search="load()"
+          v-model="search" placeholder="搜索编号、供应商、采购单号、地址..." :debounce="300" @search="load()"
         />
         <SearchBox
           v-else key="orders"
@@ -758,6 +775,7 @@ watch(warehouseId, () => { void load(true) })
             :busy="busyKey === entry.key"
             :receipt="receipts[entry.key] ?? null"
             :locations="locations"
+            :negative-policy="negativePolicy"
             @toggle="toggle(entry.key)"
             @approve="approve(entry.group)"
             @open-order="openOrder"

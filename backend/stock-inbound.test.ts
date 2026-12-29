@@ -25,6 +25,7 @@ import {
   postStockMovement,
   isBatchDisabled,
   setBatchDisabled,
+  setStockNegativePolicy,
   moveBatchLocation,
   getStorageLocationUsageMap,
   getStorageLocations,
@@ -467,7 +468,7 @@ try {
   assert.equal(costRow(revItem.id).cost_cents, 500, '红冲按原单入库成本冲回，不按进价')
   assert.deepEqual(auditStockBalanceConsistency(database), [], '红冲后结存仍应等于流水合计')
 
-  /* ── 12a'. 红冲后进货记录回到待审核（2026-10-25）：能改、不能删，可以重新审核入库 ── */
+  /* ── 12a'. 红冲后进货记录回到待审核：解锁可修改、未付款也可删除，或重新审核入库 ── */
   const reversedRecord = recordById(database, toReverse.id)
   assert.equal(reversedRecord.receivedQty, 0, '这张单的实收减回去')
   assert.equal(reversedRecord.submitStatus, SUBMIT_STATUS.PENDING, '调货记录回到待审核')
@@ -476,7 +477,25 @@ try {
   assert.equal(getPendingInbound(database).flatMap(g => g.lines).find(l => l.recordId === toReverse.id)?.remainingQty, 20)
   updatePurchase(database, toReverse.id, { qty: 18 })
   assert.equal(recordById(database, toReverse.id).qty, 18, '记录解锁，开错的数量可以改')
-  expectError(() => deletePurchase(database, toReverse.id), '入过库', '入库单和红冲单还指着它，不能删')
+  // 录错并已红冲的调货记录：已付款时先拦截，撤销付款后允许删除，且原入库单与红冲单快照及「调货记录」来源不受影响
+  const toDeleteAfterReverse = mkRecord({ date: '2026-09-25', supplierId: 7, supplierName: '红冲后删除测试', qty: 12 })
+  const revDeleteIn = approveInbound(database, {
+    warehouseId, lines: [{ recordId: toDeleteAfterReverse.id, receivedQty: 12, colorCode: 'RD1' }],
+  }, bob.id)
+  const revDeleteRes = reverseInboundOrder(database, revDeleteIn.id, { reason: '录错整单作废' }, bob.id)
+  assert.ok(inQueue(database, toDeleteAfterReverse.id), '红冲后回到待审队列')
+  updatePurchase(database, toDeleteAfterReverse.id, { payStatus: 1, payAmount: 55.2, payDate: '2026-09-25', payMethod: '现金' })
+  expectError(() => deletePurchase(database, toDeleteAfterReverse.id), '已付款，不能删除')
+  updatePurchase(database, toDeleteAfterReverse.id, { payStatus: 0, payAmount: null, payDate: null, payMethod: null })
+  deletePurchase(database, toDeleteAfterReverse.id)
+  assert.ok(!inQueue(database, toDeleteAfterReverse.id), '删除后从待审队列消失')
+  const origAfterDel = getInboundOrder(database, revDeleteIn.id)
+  const revAfterDel = getInboundOrder(database, revDeleteRes.reversal.id)
+  assert.equal(origAfterDel.hasDirectRecords, true, '删除调货记录后，原已红冲入库单仍显示来源为调货记录')
+  assert.equal(revAfterDel.hasDirectRecords, true, '删除调货记录后，红冲单仍显示来源为调货记录')
+  assert.equal(origAfterDel.items?.[0].receivedQty, 12, '原入库单快照完整保留')
+  assert.equal(revAfterDel.items?.[0].receivedQty, 12, '红冲单快照完整保留')
+  assert.deepEqual(auditStockBalanceConsistency(database), [], '红冲后删除调货记录不影响库存一致性')
   // 重新审核，这次少收 3 片：短收记下来；再红冲一次，短收也要减回去
   const reapproved = approveInbound(database, {
     warehouseId, lines: [{ recordId: toReverse.id, receivedQty: 15, colorCode: 'R1', diffReason: '破损' }],
@@ -898,6 +917,225 @@ try {
       .some(row => row.id === retOrder.id && row.hasDirectRecords),
     '退货单出现在采购退货列表，来源是调货记录',
   )
+
+  /* ── 21. 退货审核按多个批次（色号）分摊扣减 ────────────────────── */
+  const splitRetGoods = createGoods(database, { code: 'R2020', brand: '测试', spec: '600*600', unit: '片', price: 5 })
+  const mkSplitRet = (over: Record<string, unknown>) => createPurchase(database, {
+    date: '2026-10-15', goodsId: splitRetGoods.id, code: splitRetGoods.code, spec: splitRetGoods.spec, unit: '片',
+    supplierId: 9, supplierName: '退货测试', price: 5, colorCode: '1', ...over,
+  })
+  // 入库 3 个批次：色号 1 = 2 片（成本 4 元），色号 2 = 8 片（成本 6 元），色号 3 = 5 片（成本 5 元）
+  const in1 = mkSplitRet({ qty: 2, colorCode: '1' })
+  const in2 = mkSplitRet({ qty: 8, colorCode: '2' })
+  const in3 = mkSplitRet({ qty: 5, colorCode: '3' })
+  approveInbound(database, {
+    warehouseId,
+    lines: [
+      { recordId: in1.id, receivedQty: 2, colorCode: '1', costPrice: 4 },
+      { recordId: in2.id, receivedQty: 8, colorCode: '2', costPrice: 6 },
+      { recordId: in3.id, receivedQty: 5, colorCode: '3', costPrice: 5 },
+    ],
+  }, bob.id)
+
+  setStockNegativePolicy(database, 'FORBID')
+  const ret10 = mkSplitRet({ qty: -10, colorCode: '1' })
+  // 单批从色号 1 扣 10 片会被严格禁止负库存策略拦下
+  expectError(
+    () => approveInbound(database, { warehouseId, lines: [{ recordId: ret10.id, receivedQty: 10, colorCode: '1' }] }, bob.id),
+    '库存不足',
+  )
+  // 各种非法分批入参校验
+  expectError(
+    () => approveInbound(database, {
+      warehouseId,
+      lines: [{ recordId: ret10.id, receivedQty: 10, batches: [{ colorCode: '1', qty: 2 }, { colorCode: '2', qty: 7 }] }],
+    }, bob.id),
+    '对不上',
+  )
+  expectError(
+    () => approveInbound(database, {
+      warehouseId,
+      lines: [{ recordId: ret10.id, receivedQty: 10, batches: [{ colorCode: '1', qty: 5 }, { colorCode: '1', qty: 5 }] }],
+    }, bob.id),
+    '重复了',
+  )
+  expectError(
+    () => approveInbound(database, {
+      warehouseId,
+      lines: [{ recordId: ret10.id, receivedQty: 10, batches: [{ colorCode: '1', qty: 2 }, { colorCode: 'NOPE', qty: 8 }] }],
+    }, bob.id),
+    '退货要从已有的批次里扣',
+  )
+  expectError(
+    () => approveInbound(database, {
+      warehouseId,
+      lines: [{ recordId: ret10.id, receivedQty: 10, batches: [{ colorCode: '1', qty: 2 }, { colorCode: '', qty: 8 }] }],
+    }, bob.id),
+    '有批次没选',
+  )
+  expectError(
+    () => approveInbound(database, {
+      warehouseId,
+      lines: [{ recordId: ret10.id, receivedQty: 10, batches: [{ colorCode: '1', qty: 10 }, { colorCode: '2', qty: 0 }] }],
+    }, bob.id),
+    '数量必须大于 0',
+  )
+  // 事务原子性：第一批够（1 <= 2）但第二批不够（9 > 8）时整单回滚，色号 1 结存保持 2
+  expectError(
+    () => approveInbound(database, {
+      warehouseId,
+      lines: [{ recordId: ret10.id, receivedQty: 10, batches: [{ colorCode: '1', qty: 1 }, { colorCode: '2', qty: 9 }] }],
+    }, bob.id),
+    '库存不足',
+  )
+  assert.equal(getStockBalanceQty(database, splitRetGoods.id, '1', warehouseId), 2, '分批失败后整单回滚，第一批不扣')
+  assert.equal(getStockBalanceQty(database, splitRetGoods.id, '2', warehouseId), 8)
+  assert.ok(inQueue(database, ret10.id), '回滚后仍留在待审队列')
+
+  // 正常分批退货：色号 1 扣 2 片 + 色号 2 扣 8 片 = 10 片
+  const splitRetOrder = approveInbound(database, {
+    warehouseId,
+    lines: [{ recordId: ret10.id, receivedQty: 10, batches: [{ colorCode: '1', qty: 2 }, { colorCode: '2', qty: 8 }] }],
+  }, bob.id)
+  assert.equal(splitRetOrder.docType, 'RETURN')
+  assert.equal(splitRetOrder.itemCount, 2, '拆成 2 条退货单明细，每批一行')
+  assert.equal(splitRetOrder.totalQty, 10)
+  assert.equal(splitRetOrder.diffQty, 0)
+  assert.equal(splitRetOrder.totalCost, 56, '按各批各自的加权平均成本出库：2*4 + 8*6 = 56')
+  assert.equal(splitRetOrder.items?.[0].colorCode, '1')
+  assert.equal(splitRetOrder.items?.[0].receivedQty, 2)
+  assert.equal(splitRetOrder.items?.[0].costPrice, 4)
+  assert.equal(splitRetOrder.items?.[1].colorCode, '2')
+  assert.equal(splitRetOrder.items?.[1].receivedQty, 8)
+  assert.equal(splitRetOrder.items?.[1].costPrice, 6)
+  assert.equal(getStockBalanceQty(database, splitRetGoods.id, '1', warehouseId), 0)
+  assert.equal(getStockBalanceQty(database, splitRetGoods.id, '2', warehouseId), 0)
+  assert.equal(getStockBalanceQty(database, splitRetGoods.id, '3', warehouseId), 5)
+  assert.deepEqual(auditStockBalanceConsistency(database), [], '多批次退货过账后结存等于流水合计')
+  const ret10After = recordById(database, ret10.id)
+  assert.equal(ret10After.submitStatus, SUBMIT_STATUS.RECEIVED)
+  assert.equal(ret10After.receivedQty, 10)
+  assert.equal(ret10After.stockStatus, 2)
+
+  // 分批退货 + 少退差异（应退 5，实退 4：从两个批次各扣 2，差异 -1 挂差异原因）
+  const in4 = mkSplitRet({ qty: 3, colorCode: 'B1' })
+  approveInbound(database, { warehouseId, lines: [{ recordId: in4.id, receivedQty: 3, colorCode: 'B1', costPrice: 7 }] }, bob.id)
+  const retShort = mkSplitRet({ qty: -5, colorCode: 'B1' })
+  const retShortOrder = approveInbound(database, {
+    warehouseId,
+    lines: [{
+      recordId: retShort.id,
+      receivedQty: 4,
+      diffReason: '破损',
+      batches: [{ colorCode: 'b1', qty: 2 }, { colorCode: '3', qty: 2 }],
+    }],
+  }, bob.id)
+  assert.equal(retShortOrder.totalQty, 4)
+  assert.equal(retShortOrder.diffQty, -1, '多批次少退时整单差异精确等于 -1')
+  assert.equal(retShortOrder.items?.[0].colorCode, 'B1', '分批色号同样对齐库存写法')
+  assert.equal(retShortOrder.items?.[0].orderedQty, 2)
+  assert.equal(retShortOrder.items?.[1].orderedQty, 3, '少退量挂在最后一条明细上满足表约束')
+  assert.equal(retShortOrder.items?.[1].receivedQty, 2)
+  assert.equal(retShortOrder.items?.[1].diffReason, '破损')
+  assert.equal(shortOf(retShort.id), 1, '进货记录结清短退 1 片')
+  assert.equal(getStockBalanceQty(database, splitRetGoods.id, 'B1', warehouseId), 1)
+  assert.equal(getStockBalanceQty(database, splitRetGoods.id, '3', warehouseId), 3)
+  assert.deepEqual(auditStockBalanceConsistency(database), [])
+
+  // 非退货行传多个 batches 被拒；同 recordId 重复出现被拒
+  const normalIn = mkSplitRet({ qty: 4, colorCode: '3' })
+  expectError(
+    () => approveInbound(database, {
+      warehouseId,
+      lines: [{ recordId: normalIn.id, receivedQty: 4, batches: [{ colorCode: '3', qty: 2 }, { colorCode: 'B1', qty: 2 }] }],
+    }, bob.id),
+    '只有退货行支持按多个批次扣减',
+  )
+  expectError(
+    () => approveInbound(database, {
+      warehouseId,
+      lines: [{ recordId: normalIn.id, receivedQty: 4, colorCode: '3' }, { recordId: normalIn.id, receivedQty: 4, colorCode: '3' }],
+    }, bob.id),
+    '重复出现',
+  )
+  setStockNegativePolicy(database, 'WARN')
+
+  /* ── 待审队列按地址搜索 ──────────────────────────────────── */
+  const addrInA = mkRecord({ date: '2026-10-16', supplierId: 91, supplierName: '地址测试商A', qty: 10, address: '万科金域华府8栋2-3' })
+  const addrInB = mkRecord({ date: '2026-10-16', supplierId: 91, supplierName: '地址测试商A', qty: 12, address: '龙湖春江天境3栋1-1' })
+  const addrRet = mkRecord({
+    date: '2026-10-16', supplierId: 91, supplierName: '地址测试商A', qty: -2,
+    address: '万科金域华府8栋2-3', confirmStockShortage: true,
+  })
+  const addrPo = createPurchaseOrder(database, {
+    date: '2026-10-16', supplierId: 92, supplierName: '地址测试商B',
+    items: [{ goodsId: tile.id, code: tile.code, spec: tile.spec, unit: '片', qty: 20, price: 4.6 }],
+  })
+  const addrPoItemId = getPurchaseOrder(database, addrPo.id).items[0].id
+  createPurchasePickup(database, { recordId: addrPoItemId, date: '2026-10-16', qty: 20 })
+  // 即使历史数据里采购单明细行的 address 列有残留文字，卡片地址列也不展示它，搜索地址时不该误命中
+  database.prepare('UPDATE purchase_records SET address = ? WHERE id = ?').run('万科金域华府9栋', addrPoItemId)
+
+  const hitJinyu = getPendingInbound(database, { search: '金域华府' }).flatMap(g => g.lines).map(l => l.recordId)
+  assert.ok(hitJinyu.includes(addrInA.id), '待审队列能按调货记录地址搜到待入库行')
+  assert.ok(hitJinyu.includes(addrRet.id), '待审队列能按调货记录地址搜到待退货行')
+  assert.ok(!hitJinyu.includes(addrInB.id), '地址不匹配的同行不被搜出')
+  assert.ok(!hitJinyu.includes(addrPoItemId), '采购单明细行不展示地址，不应被地址搜索误命中')
+
+  const hitChunjiang = getPendingInbound(database, { search: '  春江天境  ' }).flatMap(g => g.lines).map(l => l.recordId)
+  assert.deepEqual(hitChunjiang, [addrInB.id], '搜索词去首尾空格后精确命中对应地址行')
+
+  const blankSearch = getPendingInbound(database, { search: '   ' }).flatMap(g => g.lines).map(l => l.recordId)
+  assert.ok(
+    blankSearch.includes(addrInA.id) && blankSearch.includes(addrInB.id) && blankSearch.includes(addrPoItemId),
+    '纯空白搜索词不生效，返回全部待审记录',
+  )
+
+  /* ── 已入库 / 已付款记录仍允许修改收货地址和备注说明 ───────── */
+  const trackedRec = mkRecord({
+    date: '2026-10-17', supplierId: 93, supplierName: '地址备注测试商', qty: 8,
+    address: '原始收货地址', remark: '原始备注',
+  })
+  approveInbound(database, {
+    warehouseId,
+    lines: [{ recordId: trackedRec.id, receivedQty: 8, colorCode: 'T1', track: true }],
+  }, bob.id)
+  // 已入库：不能改日期、单价等核心字段，但允许改地址和备注，且同步追踪池地址
+  expectError(() => updatePurchase(database, trackedRec.id, { date: '2026-10-18' }), '不能再修改')
+  expectError(() => updatePurchase(database, trackedRec.id, { price: 9.9 }), '不能再修改')
+  const updatedAfterInbound = updatePurchase(database, trackedRec.id, {
+    address: '入库后更新地址', remark: '入库后更新备注',
+  })
+  assert.equal(updatedAfterInbound.address, '入库后更新地址')
+  assert.equal(updatedAfterInbound.remark, '入库后更新备注')
+  const trackRow = database.prepare('SELECT address FROM direct_track_pool WHERE record_id = ?').get(trackedRec.id) as { address?: string }
+  assert.equal(trackRow?.address, '入库后更新地址', '已入库记录改地址时同步更新调货开单追踪池地址')
+
+  // 手工已付款（未入库）：不能改数量、单价、日期等核心字段，但允许改地址和备注，且仍可撤销付款
+  const paidOnlyRec = mkRecord({
+    date: '2026-10-17', supplierId: 94, supplierName: '已付款地址测试商', qty: 6,
+    address: '付款前地址', remark: '付款前备注',
+  })
+  updatePurchase(database, paidOnlyRec.id, { payStatus: 1, payAmount: 27.6, payDate: '2026-10-17', payMethod: '现金' })
+  expectError(() => updatePurchase(database, paidOnlyRec.id, { qty: 9 }), '不能再修改')
+  expectError(() => updatePurchase(database, paidOnlyRec.id, { price: 5.5 }), '不能再修改')
+  expectError(() => updatePurchase(database, paidOnlyRec.id, { date: '2026-10-18' }), '不能再修改')
+  const updatedAfterPay = updatePurchase(database, paidOnlyRec.id, {
+    address: '已付款后更新地址', remark: '已付款后更新备注',
+  })
+  assert.equal(updatedAfterPay.address, '已付款后更新地址')
+  assert.equal(updatedAfterPay.remark, '已付款后更新备注')
+  // 手工付款撤销仍正常放行
+  const revokedPay = updatePurchase(database, paidOnlyRec.id, { payStatus: 0, payAmount: null, payDate: null, payMethod: null })
+  assert.equal(revokedPay.payStatus, 0)
+
+  // 已入库 + 已付款双重锁定：同样允许修改地址和备注
+  updatePurchase(database, trackedRec.id, { payStatus: 1, payAmount: 36.8, payDate: '2026-10-17', payMethod: '微信' })
+  const updatedBothLocked = updatePurchase(database, trackedRec.id, {
+    address: '已入库已付款最终地址', remark: '已入库已付款最终备注',
+  })
+  assert.equal(updatedBothLocked.address, '已入库已付款最终地址')
+  assert.equal(updatedBothLocked.remark, '已入库已付款最终备注')
 
   console.log('M2 采购入库审核流测试通过')
 } finally {

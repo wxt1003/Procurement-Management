@@ -16,6 +16,7 @@ import type { DepositRecord, DepositStatus } from '../../types'
 
 const {
   readOnly,
+  isPastAccountDateLocked,
   accountSubView,
   depositLoading,
   depositSearch,
@@ -48,6 +49,14 @@ watch([depositSearch, depositStatusFilter], () => {
 })
 
 const hasDepositFilters = computed(() => Boolean(depositStatusFilter.value || depositSearch.value.trim()))
+
+function isPastLinkedDeposit(record: DepositRecord) {
+  return record.origin === 'ACCOUNT_ENTRY' && isPastAccountDateLocked(record.date)
+}
+
+function canMutateDepositRecord(record: DepositRecord) {
+  return canEditDepositRecord(record) && !isPastLinkedDeposit(record)
+}
 
 function resetDepositFilters() {
   depositSearch.value = ''
@@ -159,7 +168,7 @@ async function copyText(text: string | null | undefined, label: string) {
             { 'has-open-menu': openStatusMenuId === data.id }
           ]"
           role="listitem"
-          @dblclick="canEditDepositRecord(data) && editDepositRecord(data)"
+          @dblclick="canMutateDepositRecord(data) && editDepositRecord(data)"
         >
           <!-- 卡片右上角幽灵操作按钮 (编辑 / 删除) -->
           <div v-if="!readOnly" class="deposit-card-top-actions">
@@ -167,8 +176,9 @@ async function copyText(text: string | null | undefined, label: string) {
               type="button"
               class="deposit-ghost-btn"
               aria-label="编辑定金"
-              :disabled="!canEditDepositRecord(data)"
-              title="编辑定金"
+              :disabled="!canMutateDepositRecord(data)"
+              :title="isPastLinkedDeposit(data) ? '往日流水生成的定金当前为只读，仅支持查看' : '编辑定金'"
+              :aria-description="isPastLinkedDeposit(data) ? '往日流水生成的定金当前为只读，仅支持查看' : undefined"
               @click.stop="editDepositRecord(data)"
             >
               <FluentIcon name="edit" :size="13" />
@@ -177,8 +187,9 @@ async function copyText(text: string | null | undefined, label: string) {
               type="button"
               class="deposit-ghost-btn is-delete"
               aria-label="删除定金"
-              :disabled="!canEditDepositRecord(data)"
-              title="删除定金"
+              :disabled="!canMutateDepositRecord(data)"
+              :title="isPastLinkedDeposit(data) ? '往日流水生成的定金当前为只读，暂不可删除' : '删除定金'"
+              :aria-description="isPastLinkedDeposit(data) ? '往日流水生成的定金当前为只读，暂不可删除' : undefined"
               @click.stop="removeDepositRecord(data)"
             >
               <FluentIcon name="delete" :size="13" />

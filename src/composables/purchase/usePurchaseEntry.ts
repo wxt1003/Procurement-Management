@@ -11,7 +11,6 @@ import { currentWarehouseParam } from '../useCurrentWarehouse'
 import { useConfirmDialog } from '../useConfirmDialog'
 import {
   isPurchaseRecordEditable as isRecordEditable,
-  purchaseRecordLockReason as recordLockReason,
   type PurchaseEntryForm,
 } from '../../domain/purchasePresentation'
 import type { CreatePurchaseDto, Goods, PurchaseRecord } from '../../types'
@@ -149,6 +148,10 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
   const unitErr = ref(false)
   const priceErr = ref(false)
   const editingRecord = ref<PurchaseRecord | null>(null)
+  /** 已入库或已付款记录进入编辑时，仅允许修改收货地址和备注说明 */
+  const isAddressRemarkOnly = computed(() =>
+    editingRecord.value !== null && !isRecordEditable(editingRecord.value),
+  )
   const entryPanel = ref<PurchaseEntryPanelExpose | null>(null)
   const subtotal = computed(() =>
     form.qty != null && form.price != null ? Number((form.qty * form.price).toFixed(2)) : null
@@ -159,6 +162,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
   }
 
   async function onCodeEnter() {
+    if (isAddressRemarkOnly.value) return
     const trimmed = form.code.trim()
     if (trimmed && form.goodsId && trimmed === verifiedCode.value) {
       entryPanel.value?.focusNextEntryInput('code')
@@ -257,6 +261,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
   }
 
   async function onCodeInput() {
+    if (isAddressRemarkOnly.value) return
     const code = form.code.trim()
     goodsLookupMiss.value = false
     if (!code) { clearAutoFill(); return }
@@ -322,21 +327,11 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     return Number.isNaN(date.getTime()) ? new Date() : date
   }
 
-  function openEdit(r: PurchaseRecord) {
-    if (!isRecordEditable(r)) {
-      showToast({
-        severity: 'warn',
-        summary: '该记录不可编辑',
-        detail: `状态：${recordLockReason(r)}，请先撤销入库或付款`,
-        life: 3500,
-      })
-      return
-    }
-    editingRecord.value = r
+  function applyRecordFieldsToForm(r: PurchaseRecord, keepAddressAndRemark = false) {
     form.date = isoToDate(r.date)
     // Mark the existing code as verified so editing other fields does not
     // accidentally invalidate the autofilled goods info.
-    verifiedCode.value = r.code
+    verifiedCode.value = r.code.trim()
     form.goodsId = r.goodsId
     form.code = r.code
     form.spec = r.spec
@@ -350,17 +345,39 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     form.supplierName = r.supplierName
     form.qty = r.qty
     form.price = r.price
-    form.address = r.address
-    form.remark = r.remark
+    if (!keepAddressAndRemark) {
+      form.address = r.address
+      form.remark = r.remark
+    }
     supplierErr.value = false
+    codeErr.value = false
+    specErr.value = false
+    unitErr.value = false
+    priceErr.value = false
     goodsLookupMiss.value = false
+  }
+
+  function openEdit(r: PurchaseRecord) {
+    editingRecord.value = r
+    applyRecordFieldsToForm(r, false)
     if (typeof window !== 'undefined') {
       const panelEl = document.querySelector('.pe-panel')
       panelEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
     }
     setTimeout(() => {
-      entryPanel.value?.focusNextEntryInput('code')
+      if (isRecordEditable(r)) entryPanel.value?.focusNextEntryInput('code')
+      else entryPanel.value?.focusAddressInput?.()
     }, 50)
+  }
+
+  function syncEditingRecord(fresh: PurchaseRecord) {
+    if (editingRecord.value?.id !== fresh.id) return
+    const wasEditable = isRecordEditable(editingRecord.value)
+    editingRecord.value = fresh
+    // 编辑过程中记录在外部变为已入库/已付款：将锁定字段对齐到最新数据，保留当前编辑中的地址和备注
+    if (wasEditable && !isRecordEditable(fresh)) {
+      applyRecordFieldsToForm(fresh, true)
+    }
   }
 
   async function doSave() {
@@ -371,16 +388,21 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
   }
 
   async function saveEntry() {
-    // Guard: cannot save edits to a record that has since become non-editable
-    // (e.g. another user/tab marked it stocked or paid).
-    if (editingRecord.value && !isRecordEditable(editingRecord.value)) {
-      showToast({
-        severity: 'warn',
-        summary: '该记录已不可编辑',
-        detail: `状态：${recordLockReason(editingRecord.value)}`,
-        life: 3500,
-      })
-      resetForm()
+    // 已入库或已付款记录仅提交收货地址和备注说明，避免触发商品/数量/结算等锁定字段校验
+    if (editingRecord.value && isAddressRemarkOnly.value) {
+      try {
+        await updatePurchaseRecord(editingRecord.value.id, {
+          address: form.address,
+          remark: form.remark,
+        })
+        showToast({ severity: 'success', summary: '已更新收货地址和备注', detail: editingRecord.value.code, life: 2000 })
+        resetForm()
+        await loadRecords()
+        void loadAddressSuggestions()
+        focusCodeInput()
+      } catch (error) {
+        showToast({ severity: 'error', summary: '保存失败', detail: errMsg(error), life: 4000 })
+      }
       return
     }
 
@@ -528,6 +550,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
   const quickAddPrefill = ref<Goods | null>(null)
 
   function openQuickAddGoods() {
+    if (isAddressRemarkOnly.value) return
     // Pre-fill with current code so the user doesn't have to re-type it
     const code = form.code.trim()
     if (code) {
@@ -581,6 +604,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     unitErr,
     priceErr,
     editingRecord,
+    isAddressRemarkOnly,
     entryPanel,
     subtotal,
     hasAutofill,
@@ -601,6 +625,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     doSave,
     resetForm,
     openEdit,
+    syncEditingRecord,
     loadGoodsMeta,
     loadAddressSuggestions,
     onQuickAddSave,

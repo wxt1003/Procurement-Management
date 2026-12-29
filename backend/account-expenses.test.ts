@@ -2,13 +2,19 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { openAppDatabase, getAccountEntriesSnapshot, getDatabaseGeneration, patchAccountEntry, saveAccountEntriesForDate, saveAccountPurchasePayments, getLogisticsPayments, deleteAccountEntry, updatePurchase, getPurchase, getPurchases } from './db'
+import { nowLocal } from './db/core'
 import { migrateAccountExpenses } from './db/money/expenseSchema'
 import { requestContextStore } from './requestContext'
 import { setupInitialAdmin, createUser, getPurchasePaymentCandidates } from './db'
 
 const dir = fs.mkdtempSync(path.join(process.cwd(), '.tmp', 'account-expenses-'))
 const db = openAppDatabase(path.join(dir, 'test.db'))
-const date = '2026-11-15', generation = getDatabaseGeneration(db)
+const date = nowLocal().slice(0, 10), generation = getDatabaseGeneration(db)
+const nextDate = (() => {
+  const [y, m, d] = date.split('-').map(Number)
+  const dt = new Date(y, m - 1, d + 1)
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+})()
 let command = 0
 const id = () => `expense-test-${++command}`
 function ordinary(syncKey: string, extra: Record<string, unknown> = {}) {
@@ -78,8 +84,10 @@ try {
   assert.equal((db.prepare('SELECT pay_status FROM purchase_records WHERE id=?').get(b) as any).pay_status,1)
   assert.equal(getAccountEntriesSnapshot(db,date).rows.some(row=>row.syncKey==='pay-a'),true)
   assert.equal(getAccountEntriesSnapshot(db,date).rows.some(row=>row.syncKey==='pay-b'),true)
-  // 允许在关联货款后修改非结算备注字段
-  assert.equal(updatePurchase(db, a, { remark: '仅改备注' }).remark, '仅改备注')
+  // 允许在关联货款后修改收货地址和非结算备注字段
+  const metaUpdated = updatePurchase(db, a, { address: '关联货款后改地址', remark: '仅改备注' })
+  assert.equal(metaUpdated.address, '关联货款后改地址')
+  assert.equal(metaUpdated.remark, '仅改备注')
   // 从每日流水侧删除才撤销付款并清空关联日期
   deleteAccountEntry(db,'pay-a',payA.version,id(),generation)
   deleteAccountEntry(db,'pay-b',payB.version,id(),generation)
@@ -208,7 +216,7 @@ try {
   assert.equal(getLogisticsPayments(db,'sf001-a').length,1)
   assert.equal(getLogisticsPayments(db,'SF001').length,0)
   assert.equal(getLogisticsPayments(db,'SF001-A','log').length,0)
-  assert.throws(()=>patchAccountEntry(db,'duplicate','2026-11-16',{...ordinary('duplicate'),date:'2026-11-16',expenseSubtype:'LOGISTICS',trackingNumbers:['SF001-A']},0,id(),generation),/已付款/)
+  assert.throws(()=>patchAccountEntry(db,'duplicate',nextDate,{...ordinary('duplicate'),date:nextDate,expenseSubtype:'LOGISTICS',trackingNumbers:['SF001-A']},0,id(),generation),/已付款/)
   const baseline=getAccountEntriesSnapshot(db,date)
   const replacement=ordinary('replacement',{expenseSubtype:'LOGISTICS',trackingNumbers:['SF001-A'],amount:-12})
   saveAccountEntriesForDate(db,date,[replacement],baseline.revision,id(),generation)
@@ -232,7 +240,7 @@ try {
   assert.equal((db.pragma('foreign_key_check') as unknown[]).length,0)
   setupInitialAdmin(db,{username:'admin',displayName:'Admin'},'unused-test-hash')
   const operator=createUser(db,{username:'account-only',displayName:'Account only',isSystemAdmin:false},'unused-test-hash')
-  db.prepare("INSERT INTO user_permissions(user_id,permission_key,granted_at) VALUES (?,'account.edit','2026-11-15')").run(operator.id)
+  db.prepare("INSERT INTO user_permissions(user_id,permission_key,granted_at) VALUES (?,'account.edit',?)").run(operator.id, date)
   const f=source(6)
   const context={currentUser:{id:operator.id,username:operator.username,displayName:operator.displayName}}
   assert.throws(()=>requestContextStore.run(context,()=>saveAccountPurchasePayments(db,date,[purchase('denied-payment',f,-60)],id(),generation)),/无权限/)

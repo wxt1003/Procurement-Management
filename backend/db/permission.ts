@@ -124,7 +124,7 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     // 没有这个权限 = 只读：页面照常能看，增删改的接口在后端拦
     key: PERMISSION_KEYS.ACCOUNT_EDIT,
     label: '编辑每日流水 / 定金',
-    description: '可新增、修改、删除每日流水和定金记录；不勾选只能查看',
+    description: '可新增、修改、删除当日及之后的每日流水和定金记录（往日流水仅管理员可修改）；不勾选只能查看',
     group: '财务',
   },
   {
@@ -246,6 +246,27 @@ export function assertPermission(db: AppDatabase, userId: number | undefined, ke
     const label = PERMISSION_DEFINITIONS.find(item => item.key === key)?.label ?? key
     throw createForbiddenError(`无权限执行此操作：${label}`)
   }
+}
+
+/** 判断指定用户是否为启用的系统管理员（每次回查数据库，撤权立刻生效） */
+export function isUserSystemAdmin(db: AppDatabase, userId: number): boolean {
+  const row = db.prepare('SELECT is_system_admin AS admin FROM users WHERE id = ? AND is_active = 1')
+    .get(userId) as { admin: number } | undefined
+  return row?.admin === 1
+}
+
+export const PAST_ACCOUNT_DATE_FORBIDDEN_MESSAGE = '往日流水当前为只读，暂不可修改'
+
+/**
+ * 每日流水历史日期修改保护：当日之前的流水记录仅系统管理员可新增、修改、删除或排序。
+ * 没有请求上下文（迁移脚本、进程内测试）时放行，与 assertPurchasePaymentPermission / canViewCost 保持一致。
+ */
+export function assertCanEditAccountDate(db: AppDatabase, date: string, today = nowLocal().slice(0, 10)) {
+  const userId = currentUserId()
+  if (userId === undefined) return
+  if (!date || date >= today) return
+  if (isUserSystemAdmin(db, userId)) return
+  throw createForbiddenError(PAST_ACCOUNT_DATE_FORBIDDEN_MESSAGE)
 }
 
 /** Direct purchase-payment writes require a separate grant; ledger linkage uses its own checks. */

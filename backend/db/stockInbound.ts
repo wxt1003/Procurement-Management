@@ -155,10 +155,12 @@ export function getPendingInbound(db: AppDatabase, filters: StockInboundFilters 
     where.push('r.warehouse_id = ?')
     params.push(warehouseId)
   }
-  if (filters.search) {
-    where.push('(r.code LIKE ? OR r.supplier_name LIKE ? OR po.order_no LIKE ?)')
-    const like = `%${String(filters.search).trim()}%`
-    params.push(like, like, like)
+  const search = String(filters.search ?? '').trim()
+  if (search) {
+    // 卡片的地址列只展示调货记录（order_id IS NULL）的地址，搜索口径与其一致
+    where.push('(r.code LIKE ? OR r.supplier_name LIKE ? OR po.order_no LIKE ? OR (r.order_id IS NULL AND r.address LIKE ?))')
+    const like = `%${search}%`
+    params.push(like, like, like, like)
   }
   if (filters.dateFrom) {
     where.push('r.date >= ?')
@@ -369,6 +371,8 @@ export interface StockInboundItem {
  * · location —— 放到哪个库位，选填，必须是库位字典里有的。记在明细上。
  * · locations —— 一行分放到几处（2026-10-27）：[{ location, qty }]，2 ~ 4 处，
  *   各处数量之和必须等于实收，库位不能重复。给了就不看 location。
+ * · batches —— 退货行按多个批次扣减：[{ colorCode, qty }]，各批须为库存里已有批次、
+ *   不重复、数量 > 0 且合计等于实退；按各批各自加权平均入库成本拆成多行退货明细出库。
  */
 export function approveInbound(
   db: AppDatabase,
@@ -394,6 +398,11 @@ export function approveInbound(
       ?? (Number(firstRecord?.warehouse_id ?? 0) || getDefaultWarehouseId(db))
 
     // 先全量校验再落任何一笔：一行不合格整单都不过账，避免半截入库
+    type PreparedReturnBatch = {
+      colorCode: string
+      qty: number
+      costPrice: number
+    }
     type Prepared = {
       record: Record<string, unknown>
       receivedQty: number
@@ -401,6 +410,8 @@ export function approveInbound(
       orderedQty: number
       colorCode: string
       costPrice: number
+      /** 退货行扣减的批次清单（1 批或多批）；进货行为空数组 */
+      returnBatches: PreparedReturnBatch[]
       location: string
       locationSplits: Array<{ location: string; qty: number }>
       diffReason: string
@@ -409,6 +420,7 @@ export function approveInbound(
       track: boolean
     }
     const prepared: Prepared[] = []
+    const seenRecordIds = new Set<number>()
     /** 这一批是退货（调货记录的负数行）还是入库；两种不能混在一次审核里 */
     let isReturn: boolean | null = null
     let supplierId = 0
@@ -423,6 +435,10 @@ export function approveInbound(
 
       const status = Number(record.submit_status ?? 0)
       const code = String(record.code ?? recordId)
+      if (seenRecordIds.has(recordId)) {
+        throw createValidationError(`编号 ${code} 在本次审核中重复出现`)
+      }
+      seenRecordIds.add(recordId)
       // 进货记录录入时就定了仓库，只能入到那个仓库（2026-10-05 用户定）
       const recordWarehouseId = Number(record.warehouse_id ?? 0)
       if (recordWarehouseId && recordWarehouseId !== warehouseId) {
@@ -469,24 +485,16 @@ export function approveInbound(
       }
 
       const goodsId = Number(record.goods_id ?? 0)
-      const colorCode = resolveBatchColorCode(db, goodsId, warehouseId, line?.colorCode ?? record.color_code)
 
       if (cap.isReturn) {
-        // 退货只能从库存里已有的批次扣：扣一个不存在的批次只会凭空造出一个负数格子
-        const batches = goodsId > 0 ? getBatchesByGoods(db, [goodsId], warehouseId).get(goodsId) ?? [] : []
-        if (goodsId > 0 && !batches.some(batch => batch.colorCode === colorCode)) {
-          throw createValidationError(
-            `编号 ${code} 在「${warehouseNameOf(db, warehouseId)}」没有批次「${displayColorCode(db, colorCode)}」，退货要从已有的批次里扣`,
-          )
-        }
-        // 出库按这批货的加权平均入库成本（同销售出库），没有就按进价；界面上传的单价不认
-        const average = goodsId > 0 ? getBatchAverageCostCents(db, goodsId, colorCode) : null
+        const returnBatches = resolveReturnBatches(db, line, record, goodsId, warehouseId, code, receivedQty)
         prepared.push({
           record,
           receivedQty,
           orderedQty,
-          colorCode,
-          costPrice: average == null ? roundMoney(Number(record.price ?? 0)) : roundMoney(average / 100),
+          colorCode: returnBatches[0].colorCode,
+          costPrice: returnBatches[0].costPrice,
+          returnBatches,
           location: '',
           locationSplits: [],
           diffReason,
@@ -495,6 +503,11 @@ export function approveInbound(
         })
         continue
       }
+
+      if (Array.isArray(line?.batches) && line.batches.length > 1) {
+        throw createValidationError(`编号 ${code} 只有退货行支持按多个批次扣减`)
+      }
+      const colorCode = resolveBatchColorCode(db, goodsId, warehouseId, line?.colorCode ?? record.color_code)
 
       // 入库成本：没传就按进价 + 上车费。按分取整——库存流水的成本就是整数分
       const defaultCost = Number(record.price ?? 0) + Number(record.fee_rate ?? 0)
@@ -521,6 +534,7 @@ export function approveInbound(
         orderedQty,
         colorCode,
         costPrice,
+        returnBatches: [],
         ...resolveInboundLocations(db, line, code, receivedQty),
         diffReason,
         remark: String(line?.remark ?? '').trim(),
@@ -564,74 +578,98 @@ export function approveInbound(
       const goodsId = Number(record.goods_id ?? 0)
       const price = Number(record.price ?? 0)
 
-      const itemResult = insertItem.run(
-        orderId, recordId, goodsId,
-        String(record.code ?? ''), String(record.spec ?? ''),
-        item.colorCode, String(record.unit ?? ''),
-        item.orderedQty, item.receivedQty, price, item.costPrice,
-        item.location, item.locationSplits.length ? JSON.stringify(item.locationSplits) : '',
-        item.diffReason, item.remark,
-      )
-      const itemId = Number(itemResult.lastInsertRowid)
-      // 这批货算过费用分摊的，把分摊记录标成已入库、记下实际入库单价（退货不分摊运费）
-      if (!returning) linkFreightAllocation(db, recordId, orderId, item.costPrice)
-      if (item.track) {
-        addToTrackPool(db, {
-          inboundItemId: itemId,
-          recordId,
-          goodsId,
-          code: String(record.code ?? ''),
-          spec: String(record.spec ?? ''),
-          colorCode: item.colorCode,
-          unit: String(record.unit ?? ''),
-          qty: item.receivedQty,
-          warehouseId,
-          supplierName,
-          address: String(record.address ?? ''),
-          recordDate: String(record.date ?? ''),
-        })
-      }
+      if (returning) {
+        const shortQty = roundQty(Math.max(0, item.orderedQty - item.receivedQty))
+        const deductions = item.returnBatches
+        for (let index = 0; index < deductions.length; index += 1) {
+          const batch = deductions[index]
+          const isLast = index === deductions.length - 1
+          // 多批次退货有少退差异时，把少退量挂在最后一条明细上，既满足表级 CHECK，又让整单 ordered_qty / diffQty 精确对上
+          const rowOrderedQty = isLast ? roundQty(batch.qty + shortQty) : batch.qty
+          const rowDiffReason = isLast && shortQty > 0 ? item.diffReason : ''
+          const itemResult = insertItem.run(
+            orderId, recordId, goodsId,
+            String(record.code ?? ''), String(record.spec ?? ''),
+            batch.colorCode, String(record.unit ?? ''),
+            rowOrderedQty, batch.qty, price, batch.costPrice,
+            '', '',
+            rowDiffReason, item.remark,
+          )
+          const itemId = Number(itemResult.lastInsertRowid)
+          // goods_id = 0 的历史行（手填编号没挂档案）不产生库存流水——
+          // 库存必须挂在真实商品上，否则台账里会冒出一个无主的格子
+          if (goodsId > 0) {
+            postStockMovement(db, {
+              date,
+              type: 'PURCHASE_RETURN_OUT',
+              goodsId,
+              code: record.code,
+              spec: record.spec,
+              colorCode: batch.colorCode,
+              unit: record.unit,
+              warehouseId,
+              // 退回给供应商 = 出库，为负；负库存按全局策略处理（postStockMovement 里拦）
+              qty: -batch.qty,
+              costCents: Math.round(batch.costPrice * 100),
+              sourceType: STOCK_INBOUND_SOURCE_TYPE,
+              sourceLineId: itemId,
+              operatorId: approver,
+              remark: item.diffReason || DIRECT_RETURN_REASON,
+            })
+          }
+        }
+      } else {
+        const itemResult = insertItem.run(
+          orderId, recordId, goodsId,
+          String(record.code ?? ''), String(record.spec ?? ''),
+          item.colorCode, String(record.unit ?? ''),
+          item.orderedQty, item.receivedQty, price, item.costPrice,
+          item.location, item.locationSplits.length ? JSON.stringify(item.locationSplits) : '',
+          item.diffReason, item.remark,
+        )
+        const itemId = Number(itemResult.lastInsertRowid)
+        // 这批货算过费用分摊的，把分摊记录标成已入库、记下实际入库单价（退货不分摊运费）
+        linkFreightAllocation(db, recordId, orderId, item.costPrice)
+        if (item.track) {
+          addToTrackPool(db, {
+            inboundItemId: itemId,
+            recordId,
+            goodsId,
+            code: String(record.code ?? ''),
+            spec: String(record.spec ?? ''),
+            colorCode: item.colorCode,
+            unit: String(record.unit ?? ''),
+            qty: item.receivedQty,
+            warehouseId,
+            supplierName,
+            address: String(record.address ?? ''),
+            recordDate: String(record.date ?? ''),
+          })
+        }
 
-      // goods_id = 0 的历史行（手填编号没挂档案）不产生库存流水——
-      // 库存必须挂在真实商品上，否则台账里会冒出一个无主的格子
-      if (goodsId > 0 && returning) {
-        postStockMovement(db, {
-          date,
-          type: 'PURCHASE_RETURN_OUT',
-          goodsId,
-          code: record.code,
-          spec: record.spec,
-          colorCode: item.colorCode,
-          unit: record.unit,
-          warehouseId,
-          // 退回给供应商 = 出库，为负；负库存按全局策略处理（postStockMovement 里拦）
-          qty: -item.receivedQty,
-          costCents: Math.round(item.costPrice * 100),
-          sourceType: STOCK_INBOUND_SOURCE_TYPE,
-          sourceLineId: itemId,
-          operatorId: approver,
-          remark: item.diffReason || DIRECT_RETURN_REASON,
-        })
-      } else if (goodsId > 0) {
-        postStockMovement(db, {
-          date,
-          type: 'PURCHASE_IN',
-          goodsId,
-          code: record.code,
-          spec: record.spec,
-          colorCode: item.colorCode,
-          unit: record.unit,
-          warehouseId,
-          qty: item.receivedQty,
-          // 入库成本落库（不是进价），M6 算毛利时不必回填
-          costCents: Math.round(item.costPrice * 100),
-          sourceType: STOCK_INBOUND_SOURCE_TYPE,
-          sourceLineId: itemId,
-          operatorId: approver,
-          remark: item.diffReason,
-          // 同色号放在别处的货单独记一处，不再把整批的库位改过来（2026-10-23）；分放的各处分别加
-          location: item.locationSplits.length ? item.locationSplits : item.location,
-        })
+        // goods_id = 0 的历史行（手填编号没挂档案）不产生库存流水——
+        // 库存必须挂在真实商品上，否则台账里会冒出一个无主的格子
+        if (goodsId > 0) {
+          postStockMovement(db, {
+            date,
+            type: 'PURCHASE_IN',
+            goodsId,
+            code: record.code,
+            spec: record.spec,
+            colorCode: item.colorCode,
+            unit: record.unit,
+            warehouseId,
+            qty: item.receivedQty,
+            // 入库成本落库（不是进价），M6 算毛利时不必回填
+            costCents: Math.round(item.costPrice * 100),
+            sourceType: STOCK_INBOUND_SOURCE_TYPE,
+            sourceLineId: itemId,
+            operatorId: approver,
+            remark: item.diffReason,
+            // 同色号放在别处的货单独记一处，不再把整批的库位改过来（2026-10-23）；分放的各处分别加
+            location: item.locationSplits.length ? item.locationSplits : item.location,
+          })
+        }
       }
 
       /*
@@ -689,7 +727,8 @@ const PURCHASE_SOURCE_JOIN = `
     LEFT JOIN (
       SELECT si.order_id,
              GROUP_CONCAT(DISTINCT spo.id || ':' || spo.order_no) AS purchase_order_refs,
-             MAX(CASE WHEN sr.id IS NOT NULL AND sr.order_id IS NULL THEN 1 ELSE 0 END) AS has_direct_records
+             -- 调货记录红冲后允许删除（采购单明细仍受作废保护），sr.id IS NULL 但 si.record_id > 0 的也视为调货记录来源
+             MAX(CASE WHEN si.record_id > 0 AND (sr.id IS NULL OR sr.order_id IS NULL) THEN 1 ELSE 0 END) AS has_direct_records
       FROM stock_inbound_items si
       LEFT JOIN purchase_records sr ON sr.id = si.record_id
       LEFT JOIN purchase_orders spo ON spo.id = sr.order_id
@@ -976,6 +1015,66 @@ export function rowToInboundOrder(row: Record<string, unknown>): StockInboundOrd
 
 /** 一行最多分放几处（2026-10-27 用户定） */
 export const MAX_INBOUND_LOCATION_SPLITS = 4
+
+/**
+ * 退货行从哪些批次扣：
+ * · 传了 batches（多批次分摊退货）：逐批校验为库存里已有批次、不重复、数量 > 0 且合计等于实退；
+ * · 没传 batches（老调用 / 单批次）：沿用 colorCode，单批全额扣减。
+ * 每批各自按该批次的加权平均入库成本出库，没有带成本入库的批次退回进价。
+ */
+function resolveReturnBatches(
+  db: AppDatabase,
+  line: Record<string, unknown> | undefined,
+  record: Record<string, unknown>,
+  goodsId: number,
+  warehouseId: number,
+  code: string,
+  receivedQty: number,
+): Array<{ colorCode: string; qty: number; costPrice: number }> {
+  const existing = goodsId > 0 ? getBatchesByGoods(db, [goodsId], warehouseId).get(goodsId) ?? [] : []
+  const raw = Array.isArray(line?.batches) ? line.batches as Array<Record<string, unknown>> : null
+  const costOf = (colorCode: string) => {
+    const average = goodsId > 0 ? getBatchAverageCostCents(db, goodsId, colorCode) : null
+    return average == null ? roundMoney(Number(record.price ?? 0)) : roundMoney(average / 100)
+  }
+  const assertBatchExists = (colorCode: string) => {
+    // 退货只能从库存里已有的批次扣：扣一个不存在的批次只会凭空造出一个负数格子
+    if (goodsId > 0 && !existing.some(batch => batch.colorCode === colorCode)) {
+      throw createValidationError(
+        `编号 ${code} 在「${warehouseNameOf(db, warehouseId)}」没有批次「${displayColorCode(db, colorCode)}」，退货要从已有的批次里扣`,
+      )
+    }
+  }
+
+  if (!raw || raw.length === 0) {
+    const colorCode = resolveBatchColorCode(db, goodsId, warehouseId, line?.colorCode ?? record.color_code)
+    assertBatchExists(colorCode)
+    return [{ colorCode, qty: receivedQty, costPrice: costOf(colorCode) }]
+  }
+
+  const seen = new Set<string>()
+  const resolved: Array<{ colorCode: string; qty: number; costPrice: number }> = []
+  for (const piece of raw) {
+    const rawColor = String(piece?.colorCode ?? '').trim()
+    if (!rawColor) throw createValidationError(`编号 ${code} 分批退货有批次没选`)
+    const colorCode = resolveBatchColorCode(db, goodsId, warehouseId, rawColor)
+    assertBatchExists(colorCode)
+    if (seen.has(colorCode)) {
+      throw createValidationError(`编号 ${code} 退货批次「${displayColorCode(db, colorCode)}」重复了`)
+    }
+    seen.add(colorCode)
+    const qty = roundQty(readNumber(piece?.qty))
+    if (!(qty > 0)) {
+      throw createValidationError(`编号 ${code} 批次「${displayColorCode(db, colorCode)}」的退货数量必须大于 0`)
+    }
+    resolved.push({ colorCode, qty, costPrice: costOf(colorCode) })
+  }
+  const total = roundQty(resolved.reduce((sum, piece) => sum + piece.qty, 0))
+  if (total !== receivedQty) {
+    throw createValidationError(`编号 ${code} 分批退货合计 ${total} 和实退 ${receivedQty} 对不上`)
+  }
+  return resolved
+}
 
 /**
  * 这一行放到哪：分放（locations 2 ~ 4 处）逐处校验，否则就是单个 location。

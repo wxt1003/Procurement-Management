@@ -4,12 +4,13 @@ import { expenseSubtypeOf, typeGroupName } from '../domain/accountExpense'
 import type { ExpenseSubtype } from '../types'
 import { isPurchasePaymentRow } from './account/entryRules'
 import { useWarehouseSwitchGuard } from './useCurrentWarehouse'
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, inject, nextTick, onActivated, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import type { InjectionKey } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { useAppToast } from './useAppToast'
 import { useConfirmDialog } from './useConfirmDialog'
 import { usePermissions } from './usePermissions'
+import { isSystemAdmin } from '../services/authSession'
 import { getPaymentInitialBalanceStatus, getPaymentMethods } from '../services/settingsService'
 import {
   deleteAccountEntry as deleteAccountEntryCommand,
@@ -78,8 +79,29 @@ const { confirm, askConfirm } = useConfirmDialog()
  * 权限还没取回来时也按只读，免得先让人改、取回来才发现存不进去
  */
 const { canEditAccount, canEditPurchase } = usePermissions()
+const isAdmin = ref(isSystemAdmin())
+const todayIso = ref(dateToIso(new Date()))
 const readOnly = computed(() => !canEditAccount.value)
 const selectedDate = ref(new Date())
+const activeDate = ref(dateToIso(selectedDate.value))
+/** 非管理员查看当日之前的每日流水：只允许查看，修改需管理员权限 */
+const isPastDateLocked = computed(() => !isAdmin.value && activeDate.value < todayIso.value)
+/** 当前日期的每日流水是否只读（无编辑权限，或非管理员查看当日之前的流水） */
+const ledgerReadOnly = computed(() => readOnly.value || isPastDateLocked.value)
+/** 指定日期的每日流水是否受历史日期限制（用于跨日期补记、历史流水生成的定金） */
+function isPastAccountDateLocked(date: string | null | undefined) {
+  return !isAdmin.value && Boolean(date) && String(date) < todayIso.value
+}
+function syncAdminState() {
+  isAdmin.value = isSystemAdmin()
+}
+function syncTodayIso() {
+  const next = dateToIso(new Date())
+  if (next !== todayIso.value) todayIso.value = next
+}
+function handleWindowVisibilityChange() {
+  if (!document.hidden) syncTodayIso()
+}
 const accountSubView = ref<AccountSubView>('entries')
 const reportDialogVisible = ref(false)
 const rows = ref<EntryRow[]>([])
@@ -120,7 +142,6 @@ const saving = ref(false)
 const saveError = ref('')
 const saveErrorCode = ref('')
 const lastSavedAt = ref<Date | null>(null)
-const activeDate = ref(dateToIso(selectedDate.value))
 const {
   debtOrderDialogVisible,
   debtOrderLoading,
@@ -136,7 +157,7 @@ const {
   selectDebtLedger,
   applyDebtOrderSelection,
   handleDebtOrderDialogHide,
-} = createDebtOrderPicker({ accountSync: accountSyncHandle, findRowBySyncKey, readOnly, scheduleAutoSave, toast })
+} = createDebtOrderPicker({ accountSync: accountSyncHandle, findRowBySyncKey, readOnly: ledgerReadOnly, scheduleAutoSave, toast })
 const {
   depositDialogVisible,
   depositSaving,
@@ -165,7 +186,7 @@ const {
   handleDepositStatusReasonHide,
   removeDepositRecord,
   handleDepositDialogHide,
-} = createDeposits({ accountSync: accountSyncHandle, activeDate, confirm, destructiveEditSyncKey, findRowBySyncKey, flushAutoSave, focusAndFlashRow, loadDay, paymentMethods, readOnly, rows, selectedDate, toast })
+} = createDeposits({ accountSync: accountSyncHandle, activeDate, confirm, destructiveEditSyncKey, findRowBySyncKey, flushAutoSave, focusAndFlashRow, isPastAccountDateLocked, ledgerReadOnly, loadDay, paymentMethods, readOnly, rows, selectedDate, toast })
 const savedSnapshot = ref('')
 const accountDatabaseGeneration = ref('')
 const recoveryDraft = ref<AccountRecoveryDraft | null>(null)
@@ -182,6 +203,7 @@ const flashingRowId = ref<EntryRow['id'] | null>(null)
 let tempId = 1
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null
 let flashTimer: ReturnType<typeof setTimeout> | null = null
+let todayClockTimer: ReturnType<typeof setInterval> | null = null
 const dayLoadGuard = new LatestRequestGuard()
 let suppressAutoSave = false
 const saveQueue = new KeyedSerialTaskQueue()
@@ -212,7 +234,7 @@ const filteredRows = computed(() => {
 })
 const tableRows = computed<TableRow[]>(() => [
   ...(groupMode.value === 'payment' ? buildGroupedRows() : groupMode.value === 'type' ? buildGroupedByTypeRows() : filteredRows.value),
-  ...(readOnly.value ? [] : [newAddRowEntry()]),
+  ...(ledgerReadOnly.value ? [] : [newAddRowEntry()]),
 ])
 
 const incomeTotal = computed(() =>
@@ -252,7 +274,7 @@ const incomeRowCount = computed(() => validRows.value.filter(r => Number(r.amoun
 const expenseRowCount = computed(() => validRows.value.filter(r => Number(r.amount || 0) < 0).length)
 const reconciliation = createReconciliation({
   canInteract: () => !expenses.expenseEditorVisible.value,
-  activeDate, readOnly, paymentMethods,
+  activeDate, readOnly: ledgerReadOnly, paymentMethods,
   flush: () => flushAutoSave(true),
   applySnapshot: (snapshot, opening) => {
     accountDatabaseGeneration.value = snapshot.databaseGeneration
@@ -263,7 +285,7 @@ const reconciliation = createReconciliation({
   },
   onClose: () => accountSync.refreshIfNeeded(),
 })
-const expenses = createAccountExpenses({ readOnly, canEditPurchase, rows, paymentMethods,
+const expenses = createAccountExpenses({ readOnly: ledgerReadOnly, canEditPurchase, rows, paymentMethods,
   flush: () => flushAutoSave(true), changed: () => { ensureBlankRow(); scheduleAutoSave() }, commitPayments: commitExpensePayments,
   revokePayment: revokePurchasePayment, onClose: () => accountSync.refreshIfNeeded(),
 })
@@ -274,7 +296,7 @@ async function openExpenseEditor(row: EntryRow, subtype: ExpenseSubtype, options
   catch (error) { toast.add({severity:'warn',summary:errMsg(error),life:3500}) }
 }
 function handleExpenseSubtypeChange(row: EntryRow, subtype: ExpenseSubtype) {
-  if (readOnly.value || isSalesPaymentRow(row) || isPurchasePaymentRow(row)) return
+  if (ledgerReadOnly.value || isSalesPaymentRow(row) || isPurchasePaymentRow(row)) return
   const apply = () => {
     if (subtype === 'PURCHASE' || subtype === 'LOGISTICS') { void openExpenseEditor(row, subtype); return }
     if (row.entryType !== '费用' || expenseSubtypeOf(row) !== subtype) {
@@ -332,7 +354,7 @@ async function commitExpensePayments(drafts: AccountEntryDraft[], commandId: str
   return !cancelled
 }
 async function revokePurchasePayment(target: EntryRow) {
-  if (readOnly.value) return
+  if (ledgerReadOnly.value) return
   if (!canEditPurchase.value) throw new Error('撤销货款需要编辑进货管理权限')
   const live = findRowBySyncKey(target.syncKey ?? null)
   if (!live) throw new Error('目标流水已不存在，请刷新后重试')
@@ -365,7 +387,7 @@ const {
   handleSubjectCellDblClick,
   focusRowRemark,
   focusEntryCell,
-} = createEntryCells({ openExpenseEditor, addRow, hasPendingChanges, openDebtOrderDialog, openDepositDialog, readOnly, rows, scheduleAutoSave })
+} = createEntryCells({ openExpenseEditor, addRow, hasPendingChanges, openDebtOrderDialog, openDepositDialog, readOnly: ledgerReadOnly, rows, scheduleAutoSave })
 const hasSaveConflict = computed(() => [
   'ENTRY_EDIT_CONFLICT',
   'ENTRY_DATE_CONFLICT',
@@ -472,7 +494,7 @@ function commitBillSubject(row: EntryRow) {
 }
 
 async function updateEntryPaymentMethod(row: EntryRow, paymentMethod: string) {
-  if (readOnly.value || row.paymentMethod === paymentMethod || isSalesPaymentRow(row) || isPurchasePaymentRow(row)) return
+  if (ledgerReadOnly.value || row.paymentMethod === paymentMethod || isSalesPaymentRow(row) || isPurchasePaymentRow(row)) return
   if (row.entryType === '定金') {
     void openDepositDialog(row)
     return
@@ -482,7 +504,7 @@ async function updateEntryPaymentMethod(row: EntryRow, paymentMethod: string) {
 }
 
 async function handleEntryTypeChange(row: EntryRow, entryType: AccountEntryType) {
-  if (readOnly.value || isSalesPaymentRow(row) || isPurchasePaymentRow(row)) return
+  if (ledgerReadOnly.value || isSalesPaymentRow(row) || isPurchasePaymentRow(row)) return
   const changed = row.entryType !== entryType
   const previousType = row.entryType
   if (changed && entryType === '定金') {
@@ -648,7 +670,7 @@ function cancelAutoSave() {
 
 function scheduleAutoSave() {
   // 不再因为“有单元格正在编辑”整表停摆：编辑中的那一行会在 persistDay 里单独顺延
-  if (suppressAutoSave || loading.value || readOnly.value) return
+  if (suppressAutoSave || loading.value || ledgerReadOnly.value) return
   saveError.value = ''
   saveErrorCode.value = ''
   retryLineRequests.delete(activeDate.value)
@@ -692,6 +714,7 @@ function discardAccountRecoveryDraft() {
 }
 
 function restoreAccountRecoveryDraft() {
+  if (ledgerReadOnly.value) return
   const draft = recoveryDraft.value
   if (!draft || draft.date !== activeDate.value) return
   const restored = draft.entries.map((entry, index): EntryRow => ({
@@ -726,7 +749,7 @@ async function retryAccountSave() {
 }
 
 async function confirmAndSavePausedNegativeRows() {
-  if (readOnly.value || saving.value || negativeBalanceConfirming.value) return
+  if (ledgerReadOnly.value || saving.value || negativeBalanceConfirming.value) return
   try {
     await flushAutoSave(true)
   } catch (error) {
@@ -1098,7 +1121,7 @@ async function persistDay(date: string, includeEditingRow = false): Promise<void
 
 async function flushAutoSave(force = false) {
   cancelAutoSave()
-  if (loading.value || readOnly.value || !hasPendingChanges.value) return
+  if (loading.value || ledgerReadOnly.value || !hasPendingChanges.value) return
   const date = activeDate.value
   await persistDay(date, force)
   // 强制刷盘时可能搭上了一轮已在跑的、会顺延编辑行的保存循环，补一轮把编辑行写进去
@@ -1144,7 +1167,7 @@ function newAddRowEntry(): AddRowEntry {
 }
 
 function handleEntryRowReorder(event: { value?: TableRow[] }) {
-  if (readOnly.value || groupMode.value !== 'none') return
+  if (ledgerReadOnly.value || groupMode.value !== 'none') return
   const nextRows = (event.value ?? [])
     .filter((row): row is EntryRow => !isAddRowEntry(row) && !isPaymentGroupEntry(row))
   if (nextRows.length !== rows.value.length) return
@@ -1155,7 +1178,7 @@ function handleEntryRowReorder(event: { value?: TableRow[] }) {
 
 function ensureBlankRow() {
   // 只读时不补空白行：补了也填不了，只会多出一行空的
-  if (readOnly.value) return
+  if (ledgerReadOnly.value) return
   if (rows.value.length === 0 || validRows.value.length === rows.value.length) rows.value.push(newRow())
 }
 
@@ -1163,6 +1186,7 @@ let rowRevision = 0
 let restoredDate: Date | null = null
 
 async function loadDay(silent = false, background = false) {
+  syncTodayIso()
   const requestId = dayLoadGuard.begin()
   const date = dateToIso(selectedDate.value)
   const isCurrent = () => dayLoadGuard.isCurrent(requestId) && dateToIso(selectedDate.value) === date
@@ -1208,7 +1232,7 @@ async function loadDay(silent = false, background = false) {
 }
 
 function addRow() {
-  if (readOnly.value) return
+  if (ledgerReadOnly.value) return
   const blankRow = rows.value.find(isBlankRow)
   if (blankRow) {
     focusAndFlashRow(blankRow)
@@ -1345,6 +1369,15 @@ async function fillMissingAccountEntry(item: MissingAccountEntry, match?: DebtRe
     return false
   }
   const account = item.account ?? match
+  if (!account && isPastAccountDateLocked(item.date)) {
+    toast.add({
+      severity: 'info',
+      summary: '当前为只读状态',
+      detail: '往日流水当前为只读，暂不可补记。',
+      life: 3200,
+    })
+    return false
+  }
   const ledgerDescription = `「${item.ledgerAddress}」${item.date} ¥${item.amount.toLocaleString()}（${item.method || '方式未填'}）`
   const accountDescription = account
     ? `「${account.ledgerAddress}」${account.date} ¥${account.amount.toLocaleString()}（${account.method || '方式未填'}）`
@@ -1425,7 +1458,7 @@ function removeEntryRowOnly(row: EntryRow) {
 }
 
 async function removeRow(row: EntryRow) {
-  if (readOnly.value) return
+  if (ledgerReadOnly.value) return
   if (isSalesPaymentRow(row)) {
     removeSalesPaymentRow(row)
     return
@@ -1569,12 +1602,23 @@ async function retryAccountSettings() {
 
 onMounted(async () => {
   window.addEventListener('beforeunload', handleBeforeUnload)
+  window.addEventListener('auth:user-updated', syncAdminState)
+  window.addEventListener('focus', syncTodayIso)
+  document.addEventListener('visibilitychange', handleWindowVisibilityChange)
   document.addEventListener('pointerdown', handleSalesSettlementOutsidePointerDown, true)
+  todayClockTimer = setInterval(syncTodayIso, 30_000)
+  syncAdminState()
+  syncTodayIso()
   void loadDeposits()
   void retryAccountSettings()
   await loadDay()
   accountMounted = true
   followLinkedReceipt(linkedReceiptTarget.value)
+})
+
+onActivated(() => {
+  syncAdminState()
+  syncTodayIso()
 })
 
 async function refreshAccountData() {
@@ -1703,8 +1747,12 @@ onBeforeUnmount(() => {
   cancelAutoSave()
   if (flashTimer) clearTimeout(flashTimer)
   if (missingRefreshTimer) clearTimeout(missingRefreshTimer)
+  if (todayClockTimer) clearInterval(todayClockTimer)
   clearSalesSettlementAttention()
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  window.removeEventListener('auth:user-updated', syncAdminState)
+  window.removeEventListener('focus', syncTodayIso)
+  document.removeEventListener('visibilitychange', handleWindowVisibilityChange)
   document.removeEventListener('pointerdown', handleSalesSettlementOutsidePointerDown, true)
 })
 
@@ -1751,6 +1799,26 @@ watch(selectedDate, date => {
   void loadDay()
 })
 
+watch(ledgerReadOnly, (locked) => {
+  if (locked) {
+    cancelAutoSave()
+    if (activeEntryCell.value?.editing) {
+      activeEntryCell.value = { ...activeEntryCell.value, editing: false }
+    }
+    if (rows.value.some(isBlankRow)) {
+      suppressAutoSave = true
+      rows.value = rows.value.filter(row => !isBlankRow(row))
+      suppressAutoSave = false
+    }
+    return
+  }
+  if (!loading.value) {
+    suppressAutoSave = true
+    ensureBlankRow()
+    suppressAutoSave = false
+  }
+})
+
 watch(accountSubView, (view) => {
   if (view === 'deposits' && !depositsLoaded.value) void loadDeposits()
 })
@@ -1765,6 +1833,9 @@ watch(accountSubView, (view) => {
     selectedDate,
     accountSubView,
     readOnly,
+    isPastDateLocked,
+    ledgerReadOnly,
+    isPastAccountDateLocked,
     rows,
     paymentMethods,
     balanceDraft,

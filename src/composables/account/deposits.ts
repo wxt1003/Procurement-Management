@@ -29,6 +29,10 @@ export interface DepositsDeps {
   paymentMethods: Ref<string[], string[]>
   /** 只读（没有「编辑每日流水 / 定金」权限）：新增、编辑、改状态、删除都不做 */
   readOnly: Readonly<Ref<boolean>>
+  /** 当前日期的每日流水是否只读（用于流水行上打开 / 保存定金弹窗） */
+  ledgerReadOnly?: Readonly<Ref<boolean>>
+  /** 指定日期的每日流水是否因历史日期被锁定（非管理员不能改删历史流水生成的定金） */
+  isPastAccountDateLocked?: (date: string | null | undefined) => boolean
   rows: Ref<EntryRow[]>
   selectedDate: Ref<Date, Date>
   toast: ToastServiceMethods
@@ -36,6 +40,8 @@ export interface DepositsDeps {
 
 export function createDeposits(deps: DepositsDeps) {
   const { accountSync, activeDate, confirm, destructiveEditSyncKey, findRowBySyncKey, flushAutoSave, focusAndFlashRow, loadDay, paymentMethods, readOnly, rows, selectedDate, toast } = deps
+  const ledgerReadOnly = deps.ledgerReadOnly ?? readOnly
+  const isPastAccountDateLocked = deps.isPastAccountDateLocked ?? (() => false)
   const depositDialogVisible = ref(false)
   const depositSaving = ref(false)
   const depositLoading = ref(false)
@@ -75,7 +81,7 @@ export function createDeposits(deps: DepositsDeps) {
   )
   const depositDialogTitle = computed(() => depositEditingId.value ? '编辑定金信息' : '新增定金')
   async function openDepositDialog(row: EntryRow, options?: EntryDialogDraftOptions) {
-    if (readOnly.value || depositSaving.value) return
+    if (ledgerReadOnly.value || depositSaving.value) return
     const requestId = depositEditorGuard.begin()
     draftOptions = options ?? null
     draftTarget.value = options ? cloneValue(row) : null
@@ -143,8 +149,8 @@ export function createDeposits(deps: DepositsDeps) {
     depositDialogVisible.value = true
   }
   async function saveDepositDialog() {
-    if (readOnly.value || depositSaving.value || !depositDialogVisible.value) return
     const row = depositTargetRow.value
+    if ((row ? ledgerReadOnly.value : readOnly.value) || depositSaving.value || !depositDialogVisible.value) return
     const options = draftOptions
     const form = depositForm.value
     const orderNo = String(form.orderNo ?? '').trim()
@@ -286,6 +292,15 @@ export function createDeposits(deps: DepositsDeps) {
   }
   function editDepositRecord(record: DepositRecord) {
     if (readOnly.value) return
+    if (record.origin === 'ACCOUNT_ENTRY' && isPastAccountDateLocked(record.date)) {
+      toast.add({
+        severity: 'info',
+        summary: '当前为只读状态',
+        detail: '往日流水生成的定金当前仅支持查看。',
+        life: 3200,
+      })
+      return
+    }
     draftTarget.value = null
     draftOptions = null
     const status = normalizeDepositStatus(record.status)
@@ -387,6 +402,15 @@ export function createDeposits(deps: DepositsDeps) {
   }
   function removeDepositRecord(record: DepositRecord) {
     if (readOnly.value) return
+    if (record.origin === 'ACCOUNT_ENTRY' && isPastAccountDateLocked(record.date)) {
+      toast.add({
+        severity: 'info',
+        summary: '当前为只读状态',
+        detail: '往日流水生成的定金当前为只读，暂不可删除。',
+        life: 3200,
+      })
+      return
+    }
     const status = normalizeDepositStatus(record.status)
     if (status !== 'PENDING_DEDUCTION') {
       toast.add({

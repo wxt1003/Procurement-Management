@@ -5,7 +5,14 @@
  * 界面只负责显示。后端（stockInbound.ts approveInbound）会把同样的规则再校一遍，
  * 这里的校验只是让人在点之前就知道缺什么，不是安全边界。
  */
-import type { PendingInboundLine, StockBatch, StockInboundItem, StockInboundLineDto, StockInboundOrder } from '../types'
+import type {
+  PendingInboundLine,
+  StockBatch,
+  StockInboundItem,
+  StockInboundLineDto,
+  StockInboundOrder,
+  StockNegativePolicy,
+} from '../types'
 
 export const DIFF_REASONS = ['破损', '少发', '规格不符', '色号不符', '其他'] as const
 
@@ -25,6 +32,8 @@ export interface InboundLineDraft {
   location: string
   /** 分放到几处（2 ~ 4 处）；null = 只放一处，就是 location */
   splits: InboundSplitDraft[] | null
+  /** 退货从多个批次扣（≥ 2 批）；null = 只从一个批次扣，就是 batch */
+  batchSplits: InboundBatchSplitDraft[] | null
   diffReason: string
   /**
    * 追踪开单（2026-10-29）：调货是给某个客户定制的，默认开；采购单备货默认关。
@@ -41,6 +50,14 @@ export interface InboundLineDraft {
 /** 分放的一处。最后一处默认是「余下」（auto）：实收减去前面几处，用户一改就不再自动算 */
 export interface InboundSplitDraft {
   location: string
+  qty: string
+  auto: boolean
+}
+
+/** 退货分批扣减的一批。最后一批默认是「余下」（auto）：实退减去前面几批，用户一改就不再自动算 */
+export interface InboundBatchSplitDraft {
+  /** 批次色号；空串 = 还没选（不像主行那样把空串视作 DF） */
+  batch: string
   qty: string
   auto: boolean
 }
@@ -84,6 +101,7 @@ export function createDraft(line: PendingInboundLine): InboundLineDraft {
     costPrice,
     location: '',
     splits: null,
+    batchSplits: null,
     diffReason: '',
     track: !line.orderId && !line.isReturn,
     autoCost: costPrice,
@@ -278,6 +296,204 @@ export function removeSplit(line: PendingInboundLine, draft: InboundLineDraft, i
   if (splits.length <= 1) endSplit(line, draft, 0)
 }
 
+/* ── 退货从多个批次扣（同一退货行按多色号分摊扣减库存） ── */
+
+/** 退货可选的批次（不含已禁用，与批次弹层一致） */
+export function selectableReturnBatches(line: Pick<PendingInboundLine, 'batches'>): StockBatch[] {
+  return line.batches.filter(batch => !batch.disabled)
+}
+
+/** 这一退货行是否具备从多个批次扣的条件（至少有 2 个可选批次） */
+export function canSplitReturnBatch(line: Pick<PendingInboundLine, 'isReturn' | 'batches'>): boolean {
+  return line.isReturn && selectableReturnBatches(line).length > 1
+}
+
+/** 退货分批第 index 批扣多少。「余下」那一批 = 实退 − 其他各批 */
+export function batchSplitQtyOf(draft: InboundLineDraft, index: number): number {
+  const splits = draft.batchSplits ?? []
+  const piece = splits[index]
+  if (!piece) return NaN
+  const text = piece.qty.trim()
+  if (!piece.auto) return text === '' ? NaN : Number(text)
+  const others = splits.reduce((sum, item, i) => (i === index ? sum : sum + (Number(item.qty) || 0)), 0)
+  return round4(Number(draft.receivedQty) - others)
+}
+
+type ResolvedReturnBatch =
+  | { kind: 'empty' }
+  | { kind: 'ok'; colorCode: string; qty: number; disabled: boolean }
+  | { kind: 'missing'; colorCode: string }
+
+function resolveReturnBatch(batches: StockBatch[], rawBatch: string): ResolvedReturnBatch {
+  const trimmed = rawBatch.trim()
+  if (!trimmed) return { kind: 'empty' }
+  const state = batchStateOf(batches, trimmed)
+  if (state.kind === 'merge') return { kind: 'ok', colorCode: state.colorCode, qty: state.qty, disabled: false }
+  if (state.kind === 'disabled') {
+    const qty = batches.find(item => item.colorCode === state.colorCode)?.qty ?? 0
+    return { kind: 'ok', colorCode: state.colorCode, qty, disabled: true }
+  }
+  return { kind: 'missing', colorCode: trimmed }
+}
+
+export interface BatchSplitCheck {
+  /** 各批扣减数量（余下那一批是算出来的） */
+  qtys: number[]
+  /** 各批对齐后的色号，未选或库存里没有时为空串 */
+  colorCodes: string[]
+  /** 各批当前结存，未选或库存里没有时为 null */
+  stockQtys: Array<number | null>
+  total: number
+  /** 每一批的问题，空串 = 没问题 */
+  pieceErrors: string[]
+  /** 非拦截提示（警告/关闭策略下超过当前结存） */
+  pieceWarns: string[]
+  /** 这一行分批扣减的问题，空串 = 能退货 */
+  error: string
+}
+
+/** 不分批时返回 null */
+export function checkBatchSplit(
+  line: PendingInboundLine,
+  draft: InboundLineDraft,
+  negativePolicy: StockNegativePolicy = 'WARN',
+): BatchSplitCheck | null {
+  const splits = draft.batchSplits
+  if (!splits) return null
+  const resolved = splits.map(piece => resolveReturnBatch(line.batches, piece.batch))
+  const qtys = splits.map((_, index) => batchSplitQtyOf(draft, index))
+  const colorCodes = resolved.map(item => (item.kind === 'ok' ? item.colorCode : ''))
+  const stockQtys = resolved.map(item => (item.kind === 'ok' ? item.qty : null))
+  const total = round4(qtys.reduce((sum, qty) => sum + (Number.isFinite(qty) ? qty : 0), 0))
+  const dupes = new Set(colorCodes.filter((code, index) => code && colorCodes.indexOf(code) !== index))
+  const shortageFlags = splits.map((_, index) =>
+    resolved[index].kind === 'ok'
+    && qtys[index] > 0
+    && stockQtys[index] != null
+    && qtys[index] > stockQtys[index]!,
+  )
+  const pieceErrors = splits.map((_, index) => {
+    const item = resolved[index]
+    if (item.kind === 'empty') return '没选批次'
+    if (item.kind === 'missing') return '库存里没有这个批次'
+    if (dupes.has(item.colorCode)) return '批次重复'
+    if (!(qtys[index] > 0)) return '数量要大于 0'
+    if (negativePolicy === 'FORBID' && shortageFlags[index]) {
+      return stockQtys[index]! <= 0 ? '该批次无库存' : `超过结存 ${stockQtys[index]}`
+    }
+    return ''
+  })
+  const pieceWarns = splits.map((_, index) =>
+    negativePolicy !== 'FORBID' && !pieceErrors[index] && shortageFlags[index]
+      ? `现有 ${stockQtys[index]}，扣后将转负`
+      : '',
+  )
+  let error = ''
+  if (pieceErrors.includes('没选批次')) error = '有批次没选'
+  else if (pieceErrors.includes('库存里没有这个批次')) error = '有批次库存里没有'
+  else if (dupes.size) error = '批次重复'
+  else if (pieceErrors.includes('数量要大于 0')) error = '有数量不大于 0'
+  else if (negativePolicy === 'FORBID' && shortageFlags.some(Boolean)) error = '有批次库存不足'
+  else if (total !== round4(Number(draft.receivedQty))) error = '数量和实退对不上'
+  return { qtys, colorCodes, stockQtys, total, pieceErrors, pieceWarns, error }
+}
+
+/** 单批次退货时是否超过该批次当前结存；未超或未匹配已有批次返回 null */
+export function singleReturnBatchShortage(
+  line: PendingInboundLine,
+  draft: InboundLineDraft,
+): { colorCode: string; stock: number; qty: number } | null {
+  if (!line.isReturn || draft.batchSplits) return null
+  const qty = Number(draft.receivedQty)
+  if (!(qty > 0)) return null
+  const state = batchStateOf(line.batches, draft.batch)
+  if (state.kind === 'new') return null
+  const stock = state.kind === 'merge' ? state.qty : (line.batches.find(b => b.colorCode === state.colorCode)?.qty ?? 0)
+  return qty > stock ? { colorCode: state.colorCode, stock, qty } : null
+}
+
+/**
+ * 开始按多个批次扣减：
+ * · 当前批次在库存里且结存 > 0 且不够本次实退：第一批自动按结存填满，第二批留空算余数，焦点跳到第二批选色号；
+ * · 当前批次在库存里且够退（或结存 ≤ 0）：第一批填当前批次与实退量，焦点跳到第一批数量；
+ * · 当前批次库存里没有：两批都留空，焦点跳到第一批选色号。
+ */
+export function startBatchSplit(
+  line: PendingInboundLine,
+  draft: InboundLineDraft,
+): { focusIndex: number; focusPart: 'batch' | 'qty' } {
+  const received = Number(draft.receivedQty)
+  const state = batchStateOf(line.batches, draft.batch)
+  if (state.kind !== 'new') {
+    const stock = state.kind === 'merge' ? state.qty : (line.batches.find(b => b.colorCode === state.colorCode)?.qty ?? 0)
+    if (received > 0 && stock > 0 && stock < received) {
+      draft.batchSplits = [
+        { batch: state.colorCode, qty: String(stock), auto: false },
+        { batch: '', qty: '', auto: true },
+      ]
+      return { focusIndex: 1, focusPart: 'batch' }
+    }
+    draft.batchSplits = [
+      { batch: state.colorCode, qty: received > 0 ? draft.receivedQty : '', auto: false },
+      { batch: '', qty: '', auto: true },
+    ]
+    return { focusIndex: 0, focusPart: 'qty' }
+  }
+  draft.batchSplits = [
+    { batch: '', qty: '', auto: false },
+    { batch: '', qty: '', auto: true },
+  ]
+  return { focusIndex: 0, focusPart: 'batch' }
+}
+
+/** 在分批通栏里选中某个批次：非余下格且数量还空着时，按「未分配量与该批结存的较小值」预填 */
+export function applyBatchSplitPick(
+  line: PendingInboundLine,
+  draft: InboundLineDraft,
+  index: number,
+  colorCode: string,
+) {
+  const splits = draft.batchSplits
+  const piece = splits?.[index]
+  if (!splits || !piece) return
+  piece.batch = colorCode
+  if (piece.auto || piece.qty.trim() !== '') return
+  const batch = line.batches.find(item => item.colorCode === colorCode)
+  if (!batch || !(batch.qty > 0)) return
+  const used = splits.reduce((sum, item, i) => (i === index || item.auto ? sum : sum + (Number(item.qty) || 0)), 0)
+  const need = round4(Number(draft.receivedQty) - used)
+  if (need > 0) piece.qty = String(round4(Math.min(need, batch.qty)))
+}
+
+/** 不分批了：整行退回单个批次（保留留下的那一批；它为空时保留原来的 draft.batch） */
+export function endBatchSplit(line: PendingInboundLine, draft: InboundLineDraft, keep = 0) {
+  const chosen = draft.batchSplits?.[keep]?.batch.trim() ?? ''
+  draft.batchSplits = null
+  if (chosen) draft.batch = alignBatch(line.batches, chosen)
+}
+
+/** 再加一批：新的一批接着当余下，原来的余下保留当前正数、变成实的 */
+export function addBatchSplit(line: PendingInboundLine, draft: InboundLineDraft) {
+  const splits = draft.batchSplits
+  const max = Math.max(2, selectableReturnBatches(line).length)
+  if (!splits || splits.length >= max) return
+  const last = splits.length - 1
+  if (splits[last].auto) {
+    const qty = batchSplitQtyOf(draft, last)
+    splits[last] = { ...splits[last], qty: Number.isFinite(qty) && qty > 0 ? String(qty) : '', auto: false }
+  }
+  splits.push({ batch: '', qty: '', auto: true })
+}
+
+/** 去掉一批；删的是余下，让新的最后一批接着算。只剩一批时收起分批 */
+export function removeBatchSplit(line: PendingInboundLine, draft: InboundLineDraft, index: number) {
+  const splits = draft.batchSplits
+  if (!splits) return
+  const [removed] = splits.splice(index, 1)
+  if (removed?.auto && splits.length) splits[splits.length - 1].auto = true
+  if (splits.length <= 1) endBatchSplit(line, draft, 0)
+}
+
 /* ── 校验 ─────────────────────────────────────────────────── */
 
 export interface LineCheck {
@@ -314,14 +530,34 @@ export function checkLine(line: PendingInboundLine, draft: InboundLineDraft, wit
   return { error: '', hint: '', diff, needReason: diff !== 0 && !draft.diffReason, costError }
 }
 
-/**
- * 退货行的出库成本单价：所选批次的加权平均入库成本；这批没有带成本的入库时按进价（fallback），
- * 口径同后端 approveInbound。不能看成本时 cost 为 null
- */
-export function returnCostOf(line: PendingInboundLine, draft: InboundLineDraft): { cost: number | null; fallback: boolean } {
-  const batchCost = line.batchCosts?.[alignBatch(line.batches, draft.batch)]
+/** 退货行单个指定批次的出库成本单价：该批加权平均入库成本，没有则按进价（fallback） */
+export function returnBatchUnitCost(line: PendingInboundLine, colorCode: string): { cost: number | null; fallback: boolean } {
+  const batchCost = line.batchCosts?.[colorCode]
   if (batchCost != null) return { cost: batchCost, fallback: false }
   return { cost: line.price, fallback: true }
+}
+
+/**
+ * 退货行的出库成本单价：所选批次的加权平均入库成本；分批退货时按各批扣减量加权平均；
+ * 没有带成本的入库时按进价（fallback），口径同后端 approveInbound。不能看成本时 cost 为 null
+ */
+export function returnCostOf(line: PendingInboundLine, draft: InboundLineDraft): { cost: number | null; fallback: boolean } {
+  if (!draft.batchSplits) {
+    return returnBatchUnitCost(line, alignBatch(line.batches, draft.batch))
+  }
+  const split = checkBatchSplit(line, draft, 'OFF')
+  if (!split || split.error || !(split.total > 0)) {
+    return { cost: null, fallback: false }
+  }
+  let totalCost = 0
+  let anyFallback = false
+  for (let index = 0; index < split.colorCodes.length; index += 1) {
+    const unit = returnBatchUnitCost(line, split.colorCodes[index])
+    if (unit.cost == null) return { cost: null, fallback: true }
+    if (unit.fallback) anyFallback = true
+    totalCost += split.qtys[index] * unit.cost
+  }
+  return { cost: round2(totalCost / split.total), fallback: anyFallback }
 }
 
 export function isCostAdjusted(line: PendingInboundLine, draft: InboundLineDraft): boolean {
@@ -352,6 +588,7 @@ export function checkGroup(
   lines: PendingInboundLine[],
   draftOf: (line: PendingInboundLine) => InboundLineDraft,
   withCost: boolean,
+  negativePolicy: StockNegativePolicy = 'WARN',
 ): GroupCheck {
   const selected = lines.filter(line => draftOf(line).on)
   let badQty = 0
@@ -359,9 +596,17 @@ export function checkGroup(
   let noReason = 0
   let disabledBatch = 0
   let noBatch = 0
+  /** 单批退货库存不足（严格禁止策略下） */
+  let insufficientBatch = 0
+  let insufficientCanSplit = false
+  /** 退货分批的问题：第一种问题和它的行数 */
+  let batchSplitError = ''
+  let batchSplitErrorCount = 0
   /** 分放的问题：第一种问题和它的行数 */
   let splitError = ''
   let splitErrorCount = 0
+  /** 同卡片多行退同一个批次时的合计扣减量（严格禁止策略下防跨行超扣） */
+  const batchDeductions = new Map<string, { qty: number; stock: number; count: number }>()
   let qty = 0
   let diff = 0
   let cost: number | null = withCost ? 0 : null
@@ -371,18 +616,61 @@ export function checkGroup(
     if (check.costError) badCost += 1
     if (check.error) { badQty += 1; continue }
     if (check.needReason) noReason += 1
-    const split = line.isReturn ? null : checkSplit(draft)
-    if (split?.error) {
-      if (!splitError) splitError = split.error
-      if (split.error === splitError) splitErrorCount += 1
+    const lineQty = Number(draft.receivedQty)
+    if (line.isReturn) {
+      if (draft.batchSplits) {
+        const bSplit = checkBatchSplit(line, draft, negativePolicy)
+        if (bSplit?.error) {
+          if (!batchSplitError) batchSplitError = bSplit.error
+          if (bSplit.error === batchSplitError) batchSplitErrorCount += 1
+        } else if (bSplit && negativePolicy === 'FORBID' && line.goodsId > 0) {
+          for (let i = 0; i < bSplit.colorCodes.length; i += 1) {
+            const code = bSplit.colorCodes[i]
+            const stock = bSplit.stockQtys[i]
+            if (!code || stock == null) continue
+            const key = `${line.goodsId}|${code}`
+            const entry = batchDeductions.get(key)
+            if (entry) {
+              entry.qty = round4(entry.qty + bSplit.qtys[i])
+              entry.count += 1
+            } else {
+              batchDeductions.set(key, { qty: bSplit.qtys[i], stock, count: 1 })
+            }
+          }
+        }
+      } else {
+        const state = batchStateOf(line.batches, draft.batch)
+        // 退货只能从库存里已有的批次扣（禁用的批次也能退）
+        if (state.kind === 'new') {
+          noBatch += 1
+        } else if (negativePolicy === 'FORBID' && line.goodsId > 0) {
+          const stock = state.kind === 'merge' ? state.qty : (line.batches.find(b => b.colorCode === state.colorCode)?.qty ?? 0)
+          if (lineQty > stock) {
+            insufficientBatch += 1
+            if (canSplitReturnBatch(line)) insufficientCanSplit = true
+          } else {
+            const key = `${line.goodsId}|${state.colorCode}`
+            const entry = batchDeductions.get(key)
+            if (entry) {
+              entry.qty = round4(entry.qty + lineQty)
+              entry.count += 1
+            } else {
+              batchDeductions.set(key, { qty: lineQty, stock, count: 1 })
+            }
+          }
+        }
+      }
+    } else {
+      const split = checkSplit(draft)
+      if (split?.error) {
+        if (!splitError) splitError = split.error
+        if (split.error === splitError) splitErrorCount += 1
+      }
+      const batchKind = batchStateOf(line.batches, draft.batch).kind
+      // 进货不能并进禁用的批次
+      if (batchKind === 'disabled') disabledBatch += 1
     }
-    const batchKind = batchStateOf(line.batches, draft.batch).kind
-    // 退货只能从库存里已有的批次扣（禁用的批次也能退）；进货不能并进禁用的批次
-    if (line.isReturn ? batchKind === 'new' : batchKind === 'disabled') {
-      if (line.isReturn) noBatch += 1
-      else disabledBatch += 1
-    }
-    qty = round4(qty + Number(draft.receivedQty))
+    qty = round4(qty + lineQty)
     diff = round4(diff + check.diff)
     // 退货行没有入库成本，合计不算它
     if (cost != null && !line.isReturn) {
@@ -390,11 +678,18 @@ export function checkGroup(
       cost = amount == null ? null : round2(cost + amount)
     }
   }
+  const combinedShortage = [...batchDeductions.values()].some(entry => entry.count > 1 && entry.qty > entry.stock)
   const isReturn = lines.some(line => line.isReturn)
   let blocker = ''
   if (selected.length === 0) blocker = isReturn ? '没有勾选要退的行' : '没有勾选要入库的行'
   else if (badQty) blocker = `${badQty} 行${isReturn ? '实退' : '实收'}数量有误`
   else if (noBatch) blocker = `${noBatch} 行的批次库存里没有，退货要从已有批次里扣`
+  else if (batchSplitError) blocker = `${batchSplitErrorCount} 行分批退货${batchSplitError}`
+  else if (insufficientBatch) {
+    blocker = insufficientCanSplit
+      ? `${insufficientBatch} 行批次库存不足，可从多个批次扣`
+      : `${insufficientBatch} 行批次库存不足`
+  } else if (combinedShortage) blocker = '同批次合计退货量超过库存结存，请调整分批数量'
   else if (splitError) blocker = `${splitErrorCount} 行分放${splitError}`
   else if (disabledBatch) blocker = `${disabledBatch} 行的批次已禁用，改成别的批次或先启用`
   else if (badCost) blocker = `${badCost} 行入库单价有误`
@@ -411,14 +706,33 @@ export function buildApproveLines(
   return lines.map(line => {
     const draft = draftOf(line)
     const qty = Number(draft.receivedQty)
+    const diffReason = qty !== line.remainingQty ? draft.diffReason : ''
+    // 退货行不传库位、单价：货是往外退的，出库成本后端按批次加权平均算
+    if (line.isReturn) {
+      if (draft.batchSplits) {
+        return {
+          recordId: line.recordId,
+          receivedQty: qty,
+          batches: draft.batchSplits.map((piece, index) => ({
+            colorCode: alignBatch(line.batches, piece.batch),
+            qty: round4(batchSplitQtyOf(draft, index)),
+          })),
+          diffReason,
+        }
+      }
+      return {
+        recordId: line.recordId,
+        receivedQty: qty,
+        colorCode: alignBatch(line.batches, draft.batch),
+        diffReason,
+      }
+    }
     const dto: StockInboundLineDto = {
       recordId: line.recordId,
       receivedQty: qty,
       colorCode: alignBatch(line.batches, draft.batch),
-      diffReason: qty !== line.remainingQty ? draft.diffReason : '',
+      diffReason,
     }
-    // 退货行不传库位、单价：货是往外退的，出库成本后端按批次加权平均算
-    if (line.isReturn) return dto
     if (draft.track) dto.track = true
     if (draft.splits) {
       dto.locations = draft.splits.map((piece, index) => ({ location: piece.location, qty: round4(splitQtyOf(draft, index)) }))

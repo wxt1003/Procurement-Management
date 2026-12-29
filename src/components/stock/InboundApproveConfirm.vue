@@ -11,6 +11,8 @@ export interface InboundApproveConfirmRow {
   brand: string
   spec: string
   colorCode: string
+  /** 退货分批扣减明细（≥ 2 批时）：主行色号列显示「分 N 批」，下方通栏子行横向平铺 */
+  batchSplits?: Array<{ colorCode: string; qty: string; price?: string | null }>
   /** 本次实际采用的库位（单库位时展示） */
   location: string
   /** 分放多库位明细（≥ 2 处时）：主行库位列显示「分放 N 处」，下方通栏子行横向平铺 */
@@ -60,6 +62,9 @@ export type InboundApproveConfirmation = ConfirmationOptions & { inbound: Inboun
  */
 import ConfirmDialog from 'primevue/confirmdialog'
 import Button from 'primevue/button'
+import { useColorLabel } from '../../composables/useColorLabel'
+
+const { colorLabel } = useColorLabel()
 
 function payloadOf(message: unknown): InboundApproveConfirmPayload | undefined {
   return (message as InboundApproveConfirmation | undefined)?.inbound
@@ -86,8 +91,16 @@ function specTextOf(row: InboundApproveConfirmRow): string {
   return [row.brand, row.spec].filter(Boolean).join(' · ')
 }
 
-function hasSplits(row: InboundApproveConfirmRow): boolean {
+function hasBatchSplits(row: InboundApproveConfirmRow): boolean {
+  return (row.batchSplits?.length ?? 0) > 1
+}
+
+function hasLocationSplits(row: InboundApproveConfirmRow): boolean {
   return (row.locationSplits?.length ?? 0) > 1
+}
+
+function hasSplits(row: InboundApproveConfirmRow): boolean {
+  return hasBatchSplits(row) || hasLocationSplits(row)
 }
 </script>
 
@@ -195,11 +208,14 @@ function hasSplits(row: InboundApproveConfirmRow): boolean {
                         </div>
                       </td>
                       <td class="ic-color" data-label="色号">
-                        <span v-if="row.colorCode" class="ic-color-tag tnum">{{ row.colorCode }}</span>
+                        <span v-if="hasBatchSplits(row)" class="ic-loc-multi">
+                          分 {{ row.batchSplits!.length }} 批
+                        </span>
+                        <span v-else-if="row.colorCode" class="ic-color-tag tnum">{{ colorLabel(row.colorCode) }}</span>
                         <span v-else class="ic-empty">—</span>
                       </td>
                       <td class="ic-location" data-label="库位">
-                        <span v-if="hasSplits(row)" class="ic-loc-multi">
+                        <span v-if="hasLocationSplits(row)" class="ic-loc-multi">
                           分放 {{ row.locationSplits!.length }} 处
                         </span>
                         <span v-else class="ic-loc-line">{{ row.location || '—' }}</span>
@@ -239,7 +255,22 @@ function hasSplits(row: InboundApproveConfirmRow): boolean {
                     >
                       <td class="is-no ic-split-no" aria-hidden="true" />
                       <td :colspan="payloadOf(message)!.showPrice ? 5 : 4" class="ic-split-cell">
-                        <div class="ic-split-bar">
+                        <div v-if="hasBatchSplits(row)" class="ic-split-bar">
+                          <span class="ic-split-label">扣减批次</span>
+                          <div class="ic-split-items">
+                            <span
+                              v-for="(piece, pi) in row.batchSplits"
+                              :key="pi"
+                              class="ic-split-item"
+                            >
+                              <span v-if="pi > 0" class="ic-split-sep" aria-hidden="true">·</span>
+                              <span class="ic-split-loc tnum">{{ colorLabel(piece.colorCode) }}</span>
+                              <span class="ic-split-qty tnum">{{ piece.qty }}<small>{{ row.unit }}</small></span>
+                              <span v-if="payloadOf(message)!.showPrice && piece.price" class="ic-split-price tnum">¥{{ piece.price }}</span>
+                            </span>
+                          </div>
+                        </div>
+                        <div v-else class="ic-split-bar">
                           <span class="ic-split-label">分放明细</span>
                           <div class="ic-split-items">
                             <span
@@ -695,6 +726,11 @@ function hasSplits(row: InboundApproveConfirmRow): boolean {
 .inbound-confirm .ic-split-qty {
   font-weight: 600;
   color: var(--fui-text-2);
+}
+
+.inbound-confirm .ic-split-price {
+  font-size: var(--fui-fs-xs);
+  color: var(--fui-text-3);
 }
 
 /* 数量与单价 */

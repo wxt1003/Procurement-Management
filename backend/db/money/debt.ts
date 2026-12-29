@@ -33,7 +33,7 @@ import {
 import {
   writeLog,
 } from '../log'
-import { PERMISSION_KEYS, createForbiddenError, userHasPermission } from '../permission'
+import { PERMISSION_KEYS, assertCanEditAccountDate, createForbiddenError, userHasPermission } from '../permission'
 import { recordSalesDebtEvent } from '../salesEvents'
 import type { NormalizedAccountEntry } from './accountEntry'
 
@@ -2067,6 +2067,7 @@ export function recordAccountForDebtReceipt(db: AppDatabase, id: number, expecte
     const tx = getCashDebtReceipt(db, id)
     if (!tx) throw createValidationError('该账本流水不能补记资金流水')
     if (tx.link_valid === 1) return rowToDebtTx(getDebtTransactionRow(db, id))
+    assertCanEditAccountDate(db, String(tx.date ?? ''))
     assertDebtVersion(tx, expectedVersion)
     const previousKey = String(tx.account_key ?? '')
     if (previousKey && getReceiptAccount(db, previousKey)) {

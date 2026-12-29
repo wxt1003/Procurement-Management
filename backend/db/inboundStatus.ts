@@ -138,10 +138,9 @@ export function hasReceivedStock(row: { received_qty?: unknown; submit_status?: 
 }
 
 /**
- * 进货记录有没有被入库单（含已红冲的、红冲单本身）引用过。**引用过就不能删**（2026-10-25 用户定）：
- * 红冲入库单后记录会解锁、回到待审核，可以改数量、编号再审，但删掉的话那几张入库单 / 红冲单的明细
- * 就指向一条不存在的记录（record_id 没有外键），来源再也追不到。
- * 传 orderId 时查这张采购单下的所有记录（作废采购单会整批删）。返回引用过的编号，没有为空。
+ * 进货记录有没有被入库单（含已红冲的、红冲单本身）引用过。
+ * 供备货型采购单作废时校验：作废会删掉整张采购单下的明细记录，导致历史入库单追不到采购单号。
+ * 调货记录没有采购单号且入库单已存快照，红冲后允许删除，不再受此限制。
  */
 export function inboundReferencedCodes(db: AppDatabase, target: { recordId: number } | { orderId: number }): string[] {
   const rows = db.prepare(`

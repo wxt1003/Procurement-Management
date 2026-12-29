@@ -25,6 +25,7 @@ const props = withDefaults(defineProps<{
   options: FbComboboxOptionItem[]
   id?: string
   ariaLabel?: string
+  ariaDescribedby?: string
   placeholder?: string
   disabled?: boolean
   readonly?: boolean
@@ -32,6 +33,7 @@ const props = withDefaults(defineProps<{
   modelValue: '',
   id: undefined,
   ariaLabel: undefined,
+  ariaDescribedby: undefined,
   placeholder: '输入或下拉选择...',
   disabled: false,
   readonly: false,
@@ -158,7 +160,7 @@ function selectOption(opt: string) {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (props.disabled || props.readonly) return
+  if (props.disabled || props.readonly || e.isComposing) return
   if (!isOpen.value) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -253,6 +255,7 @@ onBeforeUnmount(() => {
         class="fb-input fb-combobox-input"
         :placeholder="placeholder"
         :aria-label="ariaLabel || placeholder"
+        :aria-describedby="ariaDescribedby"
         :disabled="disabled"
         :readonly="readonly"
         @input="onInput"

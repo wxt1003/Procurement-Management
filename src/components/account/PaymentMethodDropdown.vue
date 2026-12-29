@@ -39,6 +39,7 @@ function toggleMenu(event: MouseEvent) {
 }
 
 function handleKeydown(event: KeyboardEvent) {
+  if (props.disabled) return
   if (event.key === 'ArrowDown' && (event.altKey || event.metaKey)) {
     event.preventDefault()
     emit('select')

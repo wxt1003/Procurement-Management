@@ -19,13 +19,16 @@ async function setup(options?: {
   deposits?: (search?: string, status?: string) => Promise<any[]>
 }) {
   const requests: any[] = []
+  const updates: Array<{ id: number; data: any }> = []
   const prompts: any[] = []
   const messages: any[] = []
   const depositQueries: Array<{ search?: string; status?: string }> = []
   const scheduledTimers: Array<() => void> = []
   let reloads = 0
   let focused = ''
+  let addressFocused = 0
   let save: (data: any) => Promise<any> = async () => ({ id: 1 })
+  let update: (id: number, data: any) => Promise<any> = async () => ({})
   let answer: () => Promise<boolean> = async () => true
   const module = { exports: {} as any }
   const scope = vue.effectScope()
@@ -37,7 +40,7 @@ async function setup(options?: {
       if (name === 'vue') return { ...vue, onBeforeUnmount() {} }
       if (name === '../../services/purchaseService') return {
         createPurchaseRecord: async (input: any) => { requests.push({ ...input }); return save(input) },
-        updatePurchaseRecord: async () => ({}),
+        updatePurchaseRecord: async (id: number, input: any) => { updates.push({ id, data: { ...input } }); return update(id, input) },
         getPurchaseAddresses: async (query?: string) => options?.purchaseAddresses ? options.purchaseAddresses(query) : [],
       }
       if (name === '../../services/depositService') return {
@@ -51,20 +54,29 @@ async function setup(options?: {
       if (name === '../useConfirmDialog') return { useConfirmDialog: () => ({ askConfirm: async (options: any) => { prompts.push(options); return answer() } }) }
       if (name === '../../services/goodsService') return {}
       if (name === '../../utils/errors') return { errMsg: (error: Error) => error.message }
-      if (name === '../../domain/purchasePresentation') return { isPurchaseRecordEditable: () => true, purchaseRecordLockReason: () => '' }
+      if (name === '../../domain/purchasePresentation') return {
+        isPurchaseRecordEditable: (record: { submitStatus?: number; payStatus?: number }) =>
+          record.submitStatus !== 2 && record.submitStatus !== 9 && record.payStatus === 0,
+        purchaseRecordLockReason: () => '',
+      }
       throw new Error('Unexpected import: ' + name)
     },
   })
   const entry = scope.run(() => module.exports.usePurchaseEntry({
     loadRecords: async () => { reloads++ }, showToast: (message: any) => messages.push(message),
   }))
-  entry.entryPanel.value = { focusNextEntryInput: (value: string) => { focused = value }, focusCodeInput() {} }
+  entry.entryPanel.value = {
+    focusNextEntryInput: (value: string) => { focused = value },
+    focusAddressInput: () => { addressFocused++ },
+    focusCodeInput() {},
+  }
   entry.onPickerSelect({ id: 11, code: 'TEST', spec: '600*600', specUnit: 'mm', specId: 1, unit: '片', supplierId: 2, supplierName: '供货商', price: 10 })
   entry.form.qty = -5
   await vue.nextTick()
-  return { entry, requests, prompts, messages, depositQueries, scheduledTimers, scope,
-    setSave: (fn: typeof save) => { save = fn }, setAnswer: (fn: typeof answer) => { answer = fn },
-    get reloads() { return reloads }, get focused() { return focused },
+  return { entry, requests, updates, prompts, messages, depositQueries, scheduledTimers, scope,
+    setSave: (fn: typeof save) => { save = fn }, setUpdate: (fn: typeof update) => { update = fn },
+    setAnswer: (fn: typeof answer) => { answer = fn },
+    get reloads() { return reloads }, get focused() { return focused }, get addressFocused() { return addressFocused },
   }
 }
 
@@ -191,6 +203,49 @@ async function main() {
   assert.equal(depositErrCtx.entry.addressSuggestions.value[0].value, '恒大绿洲 1栋201', '定金接口失败时仍保留历史进货地址')
   assert.equal(depositErrCtx.entry.addressSuggestions.value[0].badge, undefined)
   depositErrCtx.scope.stop()
-  console.log('✅ 调货录入：严格拦截、警告确认/取消、重复保存、规则变化、表单快照保护及待抵扣定金地址合并通过')
+
+  // 已入库 / 已付款记录进入仅改地址与备注模式：允许打开、聚焦地址框，且保存只提交 address 和 remark
+  const lockedCtx = await setup()
+  const baseRecord = {
+    id: 88, date: '2026-10-16', goodsId: 0, code: 'OLD-CODE', spec: '600*600', specUnit: 'mm', goodsSpecId: 0,
+    colorCode: 'A1', unit: '片', qty: 10, supplierId: 2, supplierName: '供货商', price: 0, subtotal: 0,
+    stockStatus: 1, submitStatus: 2, payStatus: 1, address: '旧地址', remark: '旧备注',
+  }
+  lockedCtx.scheduledTimers.length = 0
+  lockedCtx.entry.openEdit(baseRecord)
+  assert.equal(lockedCtx.entry.editingRecord.value?.id, 88)
+  assert.equal(lockedCtx.entry.isAddressRemarkOnly.value, true)
+  lockedCtx.scheduledTimers.forEach(fn => fn())
+  assert.equal(lockedCtx.addressFocused, 1, '锁定记录打开编辑时应直接聚焦收货地址')
+  lockedCtx.entry.openQuickAddGoods()
+  assert.equal(lockedCtx.entry.quickAddVisible.value, false, '锁定编辑态不允许触发快速新增商品')
+  lockedCtx.entry.form.address = '融创棠屿 9栋1-2'
+  lockedCtx.entry.form.remark = '补录收货备注'
+  await lockedCtx.entry.doSave()
+  assert.deepEqual(lockedCtx.updates, [
+    { id: 88, data: { address: '融创棠屿 9栋1-2', remark: '补录收货备注' } },
+  ], '已入库/已付款记录保存时仅提交收货地址与备注说明')
+  assert.equal(lockedCtx.entry.editingRecord.value, null)
+  assert.equal(lockedCtx.reloads, 1)
+
+  // 编辑未锁定记录期间若外部变为已付款，syncEditingRecord 应回正锁定字段并保留编辑中的地址和备注
+  const editableRec = { ...baseRecord, id: 89, submitStatus: 1, payStatus: 0, price: 10, qty: 12, address: '原地址', remark: '原备注' }
+  lockedCtx.entry.openEdit(editableRec)
+  assert.equal(lockedCtx.entry.isAddressRemarkOnly.value, false)
+  lockedCtx.entry.form.qty = 99
+  lockedCtx.entry.form.address = '改了一半的新地址'
+  lockedCtx.entry.form.remark = '改了一半的新备注'
+  lockedCtx.entry.syncEditingRecord({ ...editableRec, payStatus: 1 })
+  assert.equal(lockedCtx.entry.isAddressRemarkOnly.value, true)
+  assert.equal(lockedCtx.entry.form.qty, 12, '转为锁定态后核心字段应回正为最新库值')
+  assert.equal(lockedCtx.entry.form.address, '改了一半的新地址', '转为锁定态后应保留用户输入中的地址')
+  assert.equal(lockedCtx.entry.form.remark, '改了一半的新备注', '转为锁定态后应保留用户输入中的备注')
+  await lockedCtx.entry.doSave()
+  assert.deepEqual(lockedCtx.updates.at(-1), {
+    id: 89, data: { address: '改了一半的新地址', remark: '改了一半的新备注' },
+  })
+  lockedCtx.scope.stop()
+
+  console.log('✅ 调货录入：严格拦截、警告确认/取消、重复保存、规则变化、表单快照保护、已入库/已付款仅改地址备注及待抵扣定金地址合并通过')
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

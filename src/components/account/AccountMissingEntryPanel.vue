@@ -13,6 +13,7 @@ import type { DebtReceiptAccountMatch, MissingAccountEntry } from '../../types'
 
 const {
   readOnly,
+  isPastAccountDateLocked,
   missingEntries,
   ignoredMissingEntries,
   missingEntriesLoading,
@@ -144,7 +145,9 @@ onBeforeUnmount(closePopover)
                 <button
                   type="button"
                   class="ame-act"
-                  :disabled="Boolean(missingEntryBusyId)"
+                  :disabled="Boolean(missingEntryBusyId) || (!item.account && isPastAccountDateLocked(item.date))"
+                  :title="!item.account && isPastAccountDateLocked(item.date) ? '往日流水当前为只读，暂不可补记' : undefined"
+                  :aria-description="!item.account && isPastAccountDateLocked(item.date) ? '往日流水当前为只读，暂不可补记' : undefined"
                   @click="handleRecord(item)"
                 >{{ item.account ? '去核对' : '去补记' }}</button>
                 <RouterLink

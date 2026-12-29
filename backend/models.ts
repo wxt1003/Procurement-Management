@@ -159,11 +159,19 @@ export interface StockInboundLineInput {
   receivedQty?: unknown
   /** 入到哪个批次；大小写不同会对齐到库存里已有的写法 */
   colorCode?: unknown
+  /** 退货行分批扣减：[{ colorCode, qty }]，合计必须等于实退；给了就不看 colorCode */
+  batches?: unknown
   /** 入库成本单价，不传 = 进价 + 上车费 */
   costPrice?: unknown
+  /** 放到哪个库位（库位字典里的名字），不传 / 空串 = 不指定 */
+  location?: unknown
+  /** 分放到 2 ~ 4 处时各放多少，合计等于实收；给了就不看 location */
+  locations?: unknown
   /** 实收 ≠ 应收时必填 */
   diffReason?: unknown
   remark?: unknown
+  /** 进调货开单追踪池 */
+  track?: unknown
 }
 
 export interface StockInboundApproveInput {

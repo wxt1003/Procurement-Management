@@ -147,18 +147,21 @@ export function formatPurchasePayStatus(status: 0 | 1, qty = 0): string {
   return status === 1 ? '已付款' : '未付款'
 }
 
-/** 还在待审核、也没付（退）款的才能编辑；已入库的数量、编号这些都锁了，后端也会拦 */
+/**
+ * 还在待审核、也没付（退）款的才能编辑全部字段；
+ * 已入库或已付（退）款的记录仅允许修改收货地址和备注说明（其余字段锁定，后端同样校验）。
+ */
 export function isPurchaseRecordEditable(record: PurchaseRecord) {
   return !isPurchaseRecordReceived(record) && record.payStatus === 0
 }
 
 /**
- * 能否删除。**已经有货入了库的不能删**——库存流水已经按它记过账了，
- * 删掉单据，库存里那批货就没了来源。要更正走采购退货或红冲。
+ * 能否删除。当前已入库或已付（退）款的记录不能删；
+ * 入库单红冲后记录恢复未入库（receivedQty = 0, submitStatus != 2），未付款时允许删除。
  * 后端 deletePurchase 同样会拦，这里只是别让人点了才被拒。
  */
 export function isPurchaseRecordDeletable(record: PurchaseRecord) {
-  return !((record.receivedQty ?? 0) > 0 || record.submitStatus === 2)
+  return !((record.receivedQty ?? 0) > 0 || record.submitStatus === 2) && record.payStatus === 0
 }
 
 export function purchaseRecordLockReason(record: PurchaseRecord) {

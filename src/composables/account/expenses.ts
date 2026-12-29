@@ -537,6 +537,7 @@ export function createAccountExpenses(deps: Deps) {
   }
   async function saveExpenseEditor() {
     if(expenseBusy.value||!expenseTarget.value)return
+    if(deps.readOnly.value){expenseError.value='往日流水当前为只读，暂不可修改';return}
     expenseBusy.value=true;expenseError.value=''
     try {
       const target=expenseTarget.value
@@ -670,6 +671,7 @@ export function createAccountExpenses(deps: Deps) {
     } finally {expenseBusy.value=false}
   }
   async function revokeExpensePayment() {
+    if (deps.readOnly.value) { expenseError.value = '往日流水当前为只读，暂不可修改'; return }
     if (!deps.canEditPurchase.value) { expenseError.value = '撤销货款需要编辑进货管理权限'; return }
     if(expenseBusy.value||!expenseTarget.value)return
     const target = expenseTarget.value

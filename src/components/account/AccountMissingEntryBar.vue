@@ -10,6 +10,7 @@ import { useAccountWorkspace } from '../../composables/useAccountWorkspace'
 
 const {
   readOnly,
+  isPastAccountDateLocked,
   missingEntries,
   missingEntriesTotal,
   missingEntryBusyId,
@@ -46,7 +47,9 @@ const summary = computed(() => {
       <button
         type="button"
         class="amb-act"
-        :disabled="Boolean(missingEntryBusyId)"
+        :disabled="Boolean(missingEntryBusyId) || (!single.account && isPastAccountDateLocked(single.date))"
+        :title="!single.account && isPastAccountDateLocked(single.date) ? '往日流水当前为只读，暂不可补记' : undefined"
+        :aria-description="!single.account && isPastAccountDateLocked(single.date) ? '往日流水当前为只读，暂不可补记' : undefined"
         @click="recordMissingEntry(single)"
       >{{ single.account ? '去核对' : '去补记' }}</button>
     </template>

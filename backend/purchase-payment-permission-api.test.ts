@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import packageJson from '../package.json'
+import { nowLocal } from './db/core'
 import { startApiServer, type ApiServerHandle } from './server'
 
 async function main() {
@@ -44,7 +45,7 @@ async function main() {
     assert.ok((await request('/api/auth/me/permissions', adminToken)).includes('purchase.payment'))
     assert.ok(!(await request('/api/auth/me/permissions', staffToken)).includes('purchase.payment'))
 
-    const date = '2026-11-17'
+    const date = nowLocal().slice(0, 10)
     const createSource = (extra: Record<string, unknown> = {}) => request('/api/purchases', adminToken, 'POST', {
       date, code: `PERMISSION-${++sequence}`, spec: '600×600', unit: '片', qty: 10, price: 10, supplierName: '权限验收供货商', ...extra,
     })

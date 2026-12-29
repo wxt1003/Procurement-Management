@@ -22,7 +22,7 @@ import { cloneValue, createAccountEntrySyncKey, salesPaymentOrderId, isPurchaseP
 import { errMsg } from '../../utils/errors'
 
 const { canEditPurchase } = usePermissions()
-const { expenseEditorVisible, openExpenseEditor, reconciliation, readOnly, openDepositDialog, openDebtOrderDialog, depositDialogVisible, debtOrderDialogVisible } = useAccountWorkspace()
+const { expenseEditorVisible, openExpenseEditor, reconciliation, ledgerReadOnly, isPastDateLocked, openDepositDialog, openDebtOrderDialog, depositDialogVisible, debtOrderDialogVisible } = useAccountWorkspace()
 const { visible, opening, syncing, error, notice, rows, baseline, method, methods, actual, metrics,
   changes, incompleteRows, blockedAccounts, locked, outdated, refreshRequired, date, completedAt, canFinish, request } = reconciliation
 const { askConfirm } = useConfirmDialog()
@@ -58,7 +58,8 @@ const finishHint = computed(() => {
   if (refreshRequired.value) return '最新流水或余额尚未刷新，请重试刷新后再平账。'
   if (request.value) return '请先重试同步，确认上次请求结果。'
   if (!method.value) return '暂无可用账户，请先配置收付款方式。'
-  if (readOnly.value) return '当前为只读权限，可核对并暂存本机进度。'
+  if (isPastDateLocked.value) return '往日流水当前为只读模式，可核对并暂存本机进度。'
+  if (ledgerReadOnly.value) return '当前为只读模式，可核对并暂存本机进度。'
   if (blockedAccounts.value.length) return '草稿涉及未启用账户，请重新启用后检查，或重新载入以放弃草稿。'
   if (incompleteRows.value.length) return `还有 ${incompleteRows.value.length} 笔补录流水未填完整，请补全或删除后再同步。`
   if (changes.value.total) return '请先将助手改动同步到每日流水。'
@@ -70,7 +71,7 @@ const finishHint = computed(() => {
 watch(visible, value => { if (value) { filter.value = 'all'; search.value = ''; focusedKey.value = '' } })
 
 async function addEntry() {
-  if (locked.value || readOnly.value || !method.value) return
+  if (locked.value || ledgerReadOnly.value || !method.value) return
   filter.value = 'all'
   search.value = ''
   const empty = scoped.value.find(row => !row.deleted && reconciliationChange(row, baseline.value) === 'new' && isBlankReconciliationEntry(row.entry))
@@ -101,7 +102,7 @@ async function resetChecks() {
   scoped.value.forEach(row => { row.checked = false })
 }
 async function openEditor(row?: ReconciliationRow) {
-  if (locked.value || readOnly.value || !method.value) return
+  if (locked.value || ledgerReadOnly.value || !method.value) return
   if (row?.deleted) return
   if (row && (row.entry.entryType === '定金' || row.entry.entryType === '欠款入账')) {
     await openSpecialEditor(row.entry, row.entry.entryType)
@@ -113,7 +114,7 @@ async function openEditor(row?: ReconciliationRow) {
   editorVisible.value = true
 }
 async function openSpecialEditor(entry: ReconciliationRow['entry'], type: AccountEntryType) {
-  if (locked.value || readOnly.value || depositDialogVisible.value || debtOrderDialogVisible.value) return
+  if (locked.value || ledgerReadOnly.value || depositDialogVisible.value || debtOrderDialogVisible.value) return
   if (entry.entryType === '定金' && type !== '定金'
     && !await askConfirm({ header: '更改定金类型', message: '同步时将删除这条流水对应的待抵扣定金，确认更改？', acceptLabel: '确认更改', danger: true })) return
   const draft = cloneValue(entry)
@@ -136,7 +137,7 @@ async function openSpecialEditor(entry: ReconciliationRow['entry'], type: Accoun
   else if (type === '欠款入账') await openDebtOrderDialog(draft, options)
 }
 async function openReconciliationExpense(entry: ReconciliationRow['entry'], subtype: ExpenseSubtype) {
-  if (locked.value || readOnly.value || expenseEditorVisible.value || depositDialogVisible.value || debtOrderDialogVisible.value) return
+  if (locked.value || ledgerReadOnly.value || expenseEditorVisible.value || depositDialogVisible.value || debtOrderDialogVisible.value) return
   if (entry.entryType === '定金' && !await askConfirm({header:'更改定金类型',message:'同步时将删除对应的待抵扣定金，确认更改？',acceptLabel:'确认更改',danger:true})) return
   editorVisible.value = false
   await openExpenseEditor(entry, subtype, {
@@ -158,7 +159,7 @@ function saveEntry(entry: ReconciliationRow['entry']) {
   editorVisible.value = false
 }
 async function deleteEntry(row: ReconciliationRow) {
-  if (locked.value || readOnly.value) return
+  if (locked.value || ledgerReadOnly.value) return
   let message = `将「${row.entry.subject}」标记为待删除？点击一键同步后才会从每日流水删除。`
   let targets = [String(row.entry.syncKey)]
   const orderId = salesPaymentOrderId(row.entry)
@@ -183,7 +184,7 @@ async function deleteEntry(row: ReconciliationRow) {
   if (await askConfirm({ header: '标记删除流水', message, acceptLabel: '标记删除', danger: true })) reconciliation.markDeleted(targets)
 }
 function restoreEntry(row: ReconciliationRow) {
-  if (locked.value || readOnly.value) return
+  if (locked.value || ledgerReadOnly.value) return
   const orderId = salesPaymentOrderId(row.entry)
   rows.value.filter(item => orderId ? salesPaymentOrderId(item.entry) === orderId : item === row)
     .forEach(item => { item.deleted = false })
@@ -248,10 +249,10 @@ function typePillClass(type: string) {
         <div>
           <div class="reconciliation-title-row">
             <h2 id="reconciliation-title">对账助手</h2>
-            <span class="reconciliation-feature-badge">{{ readOnly ? '只读核对模式' : '支持修改/新增/删除/一键同步' }}</span>
+            <span class="reconciliation-feature-badge">{{ ledgerReadOnly ? '只读核对模式' : '支持修改/新增/删除/一键同步' }}</span>
             <span v-if="completedAt" class="reconciliation-complete"><FluentIcon name="checkmark-circle" :size="14" /> 已平账 · 本机记录</span>
           </div>
-          <p>{{ date }} · {{ readOnly ? '只读核对，勾选进度自动暂存至本机' : '核对发现错账漏账可直接在助手内改动，一键无缝同步生效至每日流水明细' }}</p>
+          <p>{{ date }} · {{ isPastDateLocked ? '往日流水只读核对，勾选进度自动暂存至本机' : ledgerReadOnly ? '只读核对，勾选进度自动暂存至本机' : '核对发现错账漏账可直接在助手内改动，一键无缝同步生效至每日流水明细' }}</p>
         </div>
       </div>
       <div class="reconciliation-header-actions">
@@ -323,7 +324,7 @@ function typePillClass(type: string) {
           <span>待同步变更：新增 {{ changes.new }} 笔 · 修改 {{ changes.modified }} 笔 · 删除 {{ changes.deleted }} 笔</span>
           <span class="reconciliation-changes-hint">（核对完成后，点击「一键同步」即可一次性写入每日流水明细）</span>
         </div>
-        <button v-if="!readOnly" type="button" class="reconciliation-sync-inline" :disabled="opening || syncing || outdated" @click="reconciliation.sync()">
+        <button v-if="!ledgerReadOnly" type="button" class="reconciliation-sync-inline" :disabled="opening || syncing || outdated" @click="reconciliation.sync()">
           <FluentIcon name="flash" :size="13" />
           <span>{{ syncing ? '同步中…' : '立即同步' }}</span>
         </button>
@@ -347,7 +348,7 @@ function typePillClass(type: string) {
             <span class="reconciliation-search-icon" aria-hidden="true"><FluentIcon name="search" :size="13" /></span>
             <InputText v-model="search" aria-label="搜索对账流水" placeholder="搜索单号、科目、金额..." />
           </div>
-          <button v-if="!readOnly" type="button" class="reconciliation-button reconciliation-primary reconciliation-btn-add" :disabled="locked || !method" @click="addEntry"><FluentIcon name="add" :size="14" /> 补录流水</button>
+          <button v-if="!ledgerReadOnly" type="button" class="reconciliation-button reconciliation-primary reconciliation-btn-add" :disabled="locked || !method" @click="addEntry"><FluentIcon name="add" :size="14" /> 补录流水</button>
           <button type="button" class="reconciliation-button" :disabled="locked || !selectable.length" @click="toggleAll"><FluentIcon name="checkbox-checked" :size="14" /> 全选/全消</button>
           <button type="button" class="reconciliation-button" :disabled="locked || !scoped.length" @click="resetChecks"><FluentIcon name="arrow-undo" :size="14" /> 重置核对</button>
           <button type="button" class="reconciliation-button reconciliation-icon-only" title="重新载入流水" aria-label="重新载入流水" :disabled="opening || syncing || Boolean(request && !outdated)" @click="reload"><FluentIcon name="arrow-clockwise" :size="14" /></button>
@@ -363,7 +364,7 @@ function typePillClass(type: string) {
           </tr></thead>
           <tbody>
             <template v-for="(row, index) in filtered" :key="row.entry.syncKey">
-            <AccountReconciliationEntryRow v-if="!readOnly && !row.deleted && reconciliationChange(row, baseline) === 'new'"
+            <AccountReconciliationEntryRow v-if="!ledgerReadOnly && !row.deleted && reconciliationChange(row, baseline) === 'new'"
               :ref="value => { if (value) inlineRows.set(String(row.entry.syncKey), value as InstanceType<typeof AccountReconciliationEntryRow>); else inlineRows.delete(String(row.entry.syncKey)) }"
               :row="row" :index="index" :methods="methods" :disabled="locked" :focused="focusedKey === row.entry.syncKey"
               @save="reconciliation.stage($event)" @toggle="reconciliation.toggle(row)" @remove="deleteEntry(row)" @next="nextEntry(index)" @focus="focusedKey = String(row.entry.syncKey)" @special="openSpecialEditor(row.entry, $event)" @expense-special="openReconciliationExpense(row.entry, $event)" />
@@ -384,14 +385,14 @@ function typePillClass(type: string) {
               <td class="reconciliation-muted">{{ row.entry.createdAt ? row.entry.createdAt.slice(11, 16) : `#${index + 1}` }}</td>
               <td><span class="reconciliation-type-pill" :class="typePillClass(row.entry.entryType)"><FluentIcon :name="entryTypeIcon(row.entry.entryType)" :size="12" />{{ accountTypeLabel(row.entry) }}</span></td>
               <td class="reconciliation-subject" :title="row.entry.subject">
-                <button v-if="expenseSubtypeOf(row.entry) === 'LOGISTICS' || expenseSubtypeOf(row.entry) === 'PURCHASE'" type="button" class="reconciliation-cell-view logistics-ledger-subject" :disabled="readOnly || locked || row.deleted" @click.stop="openReconciliationExpense(row.entry, expenseSubtypeOf(row.entry) as 'LOGISTICS' | 'PURCHASE')"><span class="logistics-ledger-label">{{ row.entry.subject }}</span><span class="logistics-ledger-count">{{ expenseSubtypeOf(row.entry) === 'LOGISTICS' ? `${row.entry.trackingNumbers?.length || 0}个单号` : `${row.entry.purchaseItems?.length || (row.entry.purchaseRecordId ? 1 : 0)}笔调货` }}</span></button>
+                <button v-if="expenseSubtypeOf(row.entry) === 'LOGISTICS' || expenseSubtypeOf(row.entry) === 'PURCHASE'" type="button" class="reconciliation-cell-view logistics-ledger-subject" :disabled="ledgerReadOnly || locked || row.deleted" @click.stop="openReconciliationExpense(row.entry, expenseSubtypeOf(row.entry) as 'LOGISTICS' | 'PURCHASE')"><span class="logistics-ledger-label">{{ row.entry.subject }}</span><span class="logistics-ledger-count">{{ expenseSubtypeOf(row.entry) === 'LOGISTICS' ? `${row.entry.trackingNumbers?.length || 0}个单号` : `${row.entry.purchaseItems?.length || (row.entry.purchaseRecordId ? 1 : 0)}笔调货` }}</span></button>
                 <span v-else>{{ row.entry.subject || '待补科目' }}</span>
               </td>
               <td><span class="reconciliation-method-pill"><FluentIcon :name="paymentMethodIcon(row.entry.paymentMethod)" :size="12" />{{ row.entry.paymentMethod || '未选择' }}</span></td>
               <td class="reconciliation-money" :class="row.entry.amount >= 0 ? 'is-income' : 'is-expense'">{{ formatSignedMoney(row.entry.amount) }}</td>
               <td class="reconciliation-remark" :title="row.entry.remark">{{ row.entry.remark || '—' }}</td>
               <td class="reconciliation-row-actions" @click.stop>
-                <template v-if="!readOnly">
+                <template v-if="!ledgerReadOnly">
                   <button v-if="!row.deleted" type="button" class="reconciliation-row-btn" title="编辑这笔流水" :aria-label="`修改 ${row.entry.subject}`" :disabled="locked" @click="openEditor(row)"><FluentIcon name="edit" :size="14" /></button>
                   <button v-if="!row.deleted" type="button" class="reconciliation-row-btn reconciliation-row-btn--delete" title="删除这笔流水" :aria-label="`删除 ${row.entry.subject}`" :disabled="locked" @click="deleteEntry(row)"><FluentIcon name="delete" :size="14" /></button>
                   <button v-else type="button" class="reconciliation-row-btn reconciliation-row-btn--restore" title="恢复这笔流水" :disabled="locked" @click="restoreEntry(row)"><FluentIcon name="arrow-undo" :size="14" /> 恢复</button>
@@ -405,7 +406,7 @@ function typePillClass(type: string) {
                 <div>{{ !method ? '暂无可用账户，请先配置收付款方式后再对账' : search || filter !== 'all' ? '当前筛选条件下暂无流水记录' : '当前账户当天暂无流水记录' }}</div>
               </td>
             </tr>
-            <tr v-if="!readOnly && method" class="reconciliation-add-row">
+            <tr v-if="!ledgerReadOnly && method" class="reconciliation-add-row">
               <td colspan="9"><button type="button" class="reconciliation-add-strip" :disabled="locked" @click="addEntry"><FluentIcon name="add" :size="12" /><span>点击继续添加</span></button></td>
             </tr>
           </tbody>
@@ -429,7 +430,7 @@ function typePillClass(type: string) {
         </div>
         <div class="reconciliation-footer-actions">
           <button type="button" class="reconciliation-button" :disabled="opening || syncing" @click="saveDraft"><FluentIcon name="save" :size="14" /> 暂存核对草稿</button>
-          <button v-if="!readOnly" type="button" class="reconciliation-btn-sync-main" :class="{ 'has-changes': changes.total > 0 || Boolean(request) || refreshRequired }" :disabled="opening || syncing || outdated || (!changes.total && !request && !refreshRequired)" @click="reconciliation.sync()">
+          <button v-if="!ledgerReadOnly" type="button" class="reconciliation-btn-sync-main" :class="{ 'has-changes': changes.total > 0 || Boolean(request) || refreshRequired }" :disabled="opening || syncing || outdated || (!changes.total && !request && !refreshRequired)" @click="reconciliation.sync()">
             <FluentIcon name="flash" :size="15" />
             <span>{{ syncing ? '正在同步…' : request ? '重试同步' : refreshRequired ? '重试刷新' : changes.total ? `一键同步到每日流水 (${changes.total}处改动)` : '一键同步到每日流水' }}</span>
           </button>

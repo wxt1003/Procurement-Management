@@ -94,3 +94,71 @@ test('父页面欠款弹窗确认只回填草稿，取消不改原行，普通�
   assert.equal(rows.value[0].debtLedgerId, ledger.id)
   assert.equal(calls.schedule, 1)
 })
+
+test('非管理员查看历史日期时：流水行定金弹窗与历史流水生成的定金均禁止编辑和删除，但定金状态流转不受影响', async () => {
+  const { ref: vueRef } = await import('vue')
+  const values = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value) },
+    removeItem: (key: string) => { values.delete(key) },
+  }
+  Object.assign(globalThis, {
+    localStorage: storage,
+    sessionStorage: storage,
+    window: { localStorage: storage, location: { search: '', hash: '#/account' }, dispatchEvent() {} },
+  })
+  const toasts: Array<{ summary?: string; detail?: string }> = []
+  let confirmCalls = 0
+  const rows = vueRef([entry()])
+  const { createDeposits } = await import('./deposits')
+  const deposits = createDeposits({
+    rows,
+    readOnly: vueRef(false),
+    ledgerReadOnly: vueRef(true),
+    isPastAccountDateLocked: targetDate => Boolean(targetDate) && String(targetDate) < '2026-11-14',
+    accountSync: { refreshing: vueRef(false), markSynced() {}, refreshIfNeeded() {} },
+    findRowBySyncKey: key => rows.value.find(row => row.syncKey === key) ?? null,
+    toast: { add: msg => { toasts.push(msg as { summary?: string; detail?: string }) }, remove() {}, removeGroup() {}, removeAllGroups() {} },
+    activeDate: vueRef('2026-11-13'),
+    selectedDate: vueRef(new Date(2026, 10, 13)),
+    paymentMethods: vueRef(['现金']),
+    destructiveEditSyncKey: vueRef(null),
+    confirm: { require() { confirmCalls++ }, close() {} },
+    flushAutoSave: async () => {},
+    focusAndFlashRow() {},
+    loadDay: async () => {},
+  })
+
+  await deposits.openDepositDialog({ ...entry(), entryType: '定金' })
+  assert.equal(deposits.depositDialogVisible.value, false, '历史日期流水行不允许打开定金编辑弹窗')
+
+  const pastLinkedDeposit = {
+    id: 101,
+    date: '2026-11-13',
+    orderNo: 'DJ-OLD',
+    depositAmount: 500,
+    paymentMethod: '现金',
+    address: '历史地址',
+    contact: '',
+    contactPhone: '',
+    remark: '',
+    status: 'PENDING_DEDUCTION' as const,
+    origin: 'ACCOUNT_ENTRY' as const,
+    version: 1,
+    createdAt: '',
+    updatedAt: '',
+  }
+  deposits.editDepositRecord(pastLinkedDeposit)
+  assert.equal(deposits.depositDialogVisible.value, false, '历史流水生成的定金禁止编辑')
+  deposits.removeDepositRecord(pastLinkedDeposit)
+  assert.equal(confirmCalls, 0, '历史流水生成的定金禁止删除')
+  assert.equal(toasts.length, 2)
+
+  deposits.updateDepositStatus(pastLinkedDeposit, 'DEDUCTED')
+  assert.equal(deposits.depositStatusReasonVisible.value, true, '历史流水生成的定金仍允许变更状态')
+
+  const manualPastDeposit = { ...pastLinkedDeposit, id: 102, origin: 'MANUAL' as const }
+  deposits.editDepositRecord(manualPastDeposit)
+  assert.equal(deposits.depositDialogVisible.value, true, '手工录入的历史定金不关联每日流水，仍可编辑')
+})

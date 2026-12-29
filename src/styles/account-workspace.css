@@ -145,6 +145,16 @@
   color: var(--fui-danger-fg) !important;
 }
 
+.save-status-chip--readonly {
+  background: var(--fui-neutral-bg-2);
+  color: var(--fui-text-2);
+}
+.save-status-chip--readonly i,
+.save-status-chip--readonly svg,
+.save-status-chip--readonly .fui-icon {
+  color: var(--fui-text-3);
+}
+
 .account-state-notice {
   display: flex;
   align-items: center;

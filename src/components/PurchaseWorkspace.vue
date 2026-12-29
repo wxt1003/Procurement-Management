@@ -102,6 +102,7 @@ const {
   doSave,
   resetForm,
   openEdit,
+  syncEditingRecord,
   loadGoodsMeta,
   loadAddressSuggestions,
   onQuickAddSave,
@@ -581,9 +582,14 @@ watch(currentWarehouseId, (_id, oldId) => {
 })
 
 watch(records, rows => {
-  if (!selected.value.length) return
   const byId = new Map(rows.map(row => [row.id, row]))
-  selected.value = selected.value.map(row => byId.get(row.id) ?? row)
+  if (selected.value.length) {
+    selected.value = selected.value.map(row => byId.get(row.id) ?? row)
+  }
+  if (editingRecord.value) {
+    const fresh = byId.get(editingRecord.value.id)
+    if (fresh) syncEditingRecord(fresh)
+  }
 })
 
 function leaveWorkspace() {

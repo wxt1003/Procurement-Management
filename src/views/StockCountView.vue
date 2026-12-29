@@ -920,27 +920,27 @@ watch(() => route.params.id, (id) => {
           <label class="sk-check"><input v-model="onlyDiff" type="checkbox" />只看有差异项</label>
         </div>
 
-        <div ref="linesRef" class="sk-lines-scroll">
+        <div ref="linesRef" class="sk-lines-scroll" tabindex="0" role="region" aria-label="盘点明细">
           <div v-if="items.length === 0" class="sk-empty sk-empty--sm">
             <span>{{ editable ? '还没有明细。用上面的「添加商品」「从仓库带出在库」或「导入 CSV」加进来。' : '没有明细。' }}</span>
           </div>
           <div v-else-if="visibleLines.length === 0" class="sk-empty sk-empty--sm">
             <span>没有有差异的明细</span>
           </div>
-          <table v-else class="sk-table">
+          <table v-else class="sk-table sc-lines-table">
             <thead>
               <tr>
                 <th class="ctr" style="width: 44px">#</th>
-                <th style="width: 110px">编号</th>
-                <th style="width: 130px">供货商</th>
-                <th style="width: 100px">规格</th>
+                <th class="sc-code-col">编号</th>
+                <th class="sc-supplier-col">供货商</th>
+                <th class="sc-spec-col">规格</th>
                 <th class="ctr" style="width: 86px">色号</th>
                 <th style="width: 56px">单位</th>
                 <th class="num" style="width: 96px">账面</th>
                 <th class="num" style="width: 120px">实盘</th>
                 <th class="num" style="width: 96px">差异</th>
-                <th v-if="isOpening" class="num" style="width: 110px" title="单位进价（元），算进批次加权平均成本">成本</th>
-                <th>备注</th>
+                <th v-if="isOpening" class="num" style="width: 120px" title="单位进价（元），算进批次加权平均成本">成本</th>
+                <th class="sc-remark-col">备注</th>
                 <th v-if="editable" class="ctr" style="width: 44px"></th>
               </tr>
             </thead>
@@ -950,9 +950,9 @@ watch(() => route.params.id, (id) => {
                 :key="`${item.goodsId}-${item.colorCode}`"
               >
                 <td class="ctr muted">{{ index + 1 }}</td>
-                <td class="strong">{{ item.code }}</td>
-                <td class="sc-supplier" :class="{ muted: !item.supplierName }" :title="item.supplierName">{{ item.supplierName || '—' }}</td>
-                <td class="muted">{{ item.spec }}</td>
+                <td class="sc-code-col strong">{{ item.code }}</td>
+                <td class="sc-supplier-col sc-supplier" :class="{ muted: !item.supplierName }" :title="item.supplierName || undefined">{{ item.supplierName || '—' }}</td>
+                <td class="sc-spec-col sc-spec muted" :title="item.spec || undefined">{{ item.spec }}</td>
                 <td class="ctr">
                   <span class="batch" :class="{ 'batch--df': item.colorCode === 'DF' }">{{ colorLabel(item.colorCode) }}</span>
                 </td>
@@ -987,7 +987,7 @@ watch(() => route.params.id, (id) => {
                   />
                   <span v-else :class="{ muted: item.costPrice === '' }">{{ costText(item.costPrice) }}</span>
                 </td>
-                <td>
+                <td class="sc-remark-col">
                   <input v-if="editable" v-model="item.remark" class="sk-cell-input sk-cell-text" placeholder="" />
                   <span v-else class="muted">{{ item.remark || '—' }}</span>
                 </td>
@@ -1023,8 +1023,16 @@ watch(() => route.params.id, (id) => {
  */
 .sk-doc, .sk-doc-inner { width: 100%; max-width: 1200px; margin: 0 auto; }
 .sk-doc { display: flex; flex-direction: column; gap: 12px; }
-/* 供货商名可能很长，截断后悬停看全称 */
-.sc-supplier { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 供货商 / 规格名可能很长，截断后悬停看全称 */
+.sc-supplier,
+.sc-spec { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-lines-table tbody td { white-space: nowrap; }
+/* 编号按最长内容单行撑开不换行，超宽由明细容器横向滚动，不挤压其他列 */
+.sc-lines-table .sc-code-col { width: 140px; min-width: 140px; white-space: nowrap; }
+.sc-lines-table .sc-supplier-col { width: 130px; min-width: 110px; max-width: 130px; }
+.sc-lines-table .sc-spec-col { width: 100px; min-width: 90px; max-width: 120px; }
+.sc-lines-table .sc-remark-col { min-width: 144px; }
+.sc-lines-table tbody td.sc-remark-col { white-space: normal; }
 .sk-doc-inner { display: flex; align-items: center; gap: 16px; }
 .sk-title .pill { border: none; }
 .sk-card-title .sk-tag { border: none; }
@@ -1100,7 +1108,7 @@ watch(() => route.params.id, (id) => {
 .sk-line-sum { font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .sk-line-sum b { font-family: var(--fui-font-number); color: var(--fui-text-1); }
 .sk-line-sum b.is-in { color: var(--fui-success-fg); }
-.sk-lines-scroll { max-height: 520px; overflow: auto; }
+.sk-lines-scroll { max-height: 520px; overflow: auto; overscroll-behavior: contain; }
 .sk-empty--sm { min-height: 120px; }
 
 .sk-cell-input {

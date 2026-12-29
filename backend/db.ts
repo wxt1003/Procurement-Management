@@ -127,7 +127,7 @@ export { legacyReconcileSettlementDeposits, reconcileAccountDebtPayments } from 
 export { appendDataChangeEvent, getApiObservabilitySummary, getDataChangeEventsAfter, getLatestDataChangeSequence, pruneApiObservability, recordApiClientObservation, recordApiRequestEvent } from './db/observability'
 export type { ApiRequestEventInput, ApiRequestOutcome, PersistedDataChangeEvent } from './db/observability'
 export { openAppDatabase } from './db/open'
-export { PERMISSION_DEFINITIONS, PERMISSION_KEYS, assertPermission, canViewCost, countUsersWithPermission, createForbiddenError, currentUserId, getUserPermissions, isValidPermissionKey, maskCostFields, maskCostFieldsAll, setUserPermissions, userHasPermission } from './db/permission'
+export { PAST_ACCOUNT_DATE_FORBIDDEN_MESSAGE, PERMISSION_DEFINITIONS, PERMISSION_KEYS, assertCanEditAccountDate, assertPermission, canViewCost, countUsersWithPermission, createForbiddenError, currentUserId, getUserPermissions, isUserSystemAdmin, isValidPermissionKey, maskCostFields, maskCostFieldsAll, setUserPermissions, userHasPermission } from './db/permission'
 export type { PermissionDefinition, PermissionKey } from './db/permission'
 export { createPriceTier, deletePriceTier, getGoodsPrices, getPriceTiers, resolvePrice, setGoodsPrices, updatePriceTier } from './db/pricing'
 export type { GoodsPrice, PriceSource, PriceTier, ResolvedPrice } from './db/pricing'

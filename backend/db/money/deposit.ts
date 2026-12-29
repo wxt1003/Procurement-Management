@@ -22,6 +22,7 @@ import {
   requireIsoDate,
   requirePositiveVersion,
 } from '../core'
+import { assertCanEditAccountDate } from '../permission'
 
 export function getDepositRecord(db: AppDatabase, id: number) {
   const row = db.prepare(`
@@ -115,11 +116,24 @@ export function updateDepositRecord(db: AppDatabase, id: number, data: DepositRe
     }
 
     const sourceEntry = db.prepare(`
-      SELECT sync_key, date
+      SELECT sync_key, date, subject, payment_method, amount_cents
       FROM account_entries
       WHERE deposit_id = ?
       LIMIT 1
-    `).get(id) as { sync_key?: string, date?: string } | undefined
+    `).get(id) as { sync_key?: string, date?: string, subject?: string, payment_method?: string, amount_cents?: number } | undefined
+    const nextSubject = buildDepositEntrySubject(clean.orderNo, clean.address)
+    const modifiesAccountEntry = Boolean(
+      sourceEntry && (
+        String(sourceEntry.date ?? '') !== clean.date
+        || String(sourceEntry.subject ?? '') !== nextSubject
+        || String(sourceEntry.payment_method ?? '') !== clean.paymentMethod
+        || Number(sourceEntry.amount_cents ?? 0) !== clean.depositAmountCents
+      ),
+    )
+    if (sourceEntry && modifiesAccountEntry) {
+      assertCanEditAccountDate(db, String(sourceEntry.date ?? ''))
+      assertCanEditAccountDate(db, clean.date)
+    }
     const settlementOwner = db.prepare('SELECT sync_key FROM account_entries WHERE settlement_deposit_id = ? LIMIT 1')
       .get(id)
     const debtOwner = db.prepare(`
@@ -152,12 +166,12 @@ export function updateDepositRecord(db: AppDatabase, id: number, data: DepositRe
     )
     if (result.changes !== 1) throw createConflictError('定金已被其他客户端修改，请刷新后重试', 'DEPOSIT_EDIT_CONFLICT')
 
-    if (sourceEntry) {
+    if (sourceEntry && modifiesAccountEntry) {
       db.prepare(`
         UPDATE account_entries
         SET date = ?, subject = ?, payment_method = ?, amount_cents = ?, direction = 'INCOME', updated_at = ?
         WHERE deposit_id = ?
-      `).run(clean.date, buildDepositEntrySubject(clean.orderNo, clean.address), clean.paymentMethod, clean.depositAmountCents, now, id)
+      `).run(clean.date, nextSubject, clean.paymentMethod, clean.depositAmountCents, now, id)
       const affectedDates = new Set([String(sourceEntry.date ?? ''), clean.date])
       for (const affectedDate of affectedDates) {
         if (affectedDate) incrementAccountDayRevision(db, affectedDate)
@@ -194,6 +208,9 @@ export function deleteDepositRecord(db: AppDatabase, id: number, expectedVersion
 
     const sourceEntry = db.prepare('SELECT sync_key, date FROM account_entries WHERE deposit_id = ? LIMIT 1')
       .get(id) as { sync_key?: string, date?: string } | undefined
+    if (sourceEntry?.date) {
+      assertCanEditAccountDate(db, sourceEntry.date)
+    }
     if (sourceEntry) db.prepare('DELETE FROM account_entries WHERE deposit_id = ?').run(id)
 
     const now = nowLocal()

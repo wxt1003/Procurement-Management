@@ -80,6 +80,10 @@ export function createEntryCells(deps: EntryCellsDeps) {
     }
   }
   function handleSubjectCellDblClick(row: EntryRow, event: MouseEvent) {
+    if (readOnly.value) {
+      selectEntryCell(row, 'subject')
+      return
+    }
     const subtype = expenseSubtypeOf(row)
     if (subtype === 'LOGISTICS' || subtype === 'PURCHASE') { void deps.openExpenseEditor(row, subtype); return }
     if (row.entryType === '欠款入账') {

@@ -1572,6 +1572,8 @@ export interface StockInboundLineDto {
   receivedQty: number
   /** 入到哪个批次；大小写不同时后端会对齐到库存里已有的写法 */
   colorCode?: string
+  /** 退货行按多个批次扣减：各批数量之和等于实退；给了就不看 colorCode */
+  batches?: Array<{ colorCode: string; qty: number }>
   /** 入库成本单价，不传 = 进价 + 上车费 */
   costPrice?: number
   /** 放到哪个库位（库位字典里的名字），不传 / 空串 = 不指定 */

@@ -235,7 +235,7 @@ function onUpdateVisible(value: boolean) {
         <FluentIcon v-if="loading" name="sync" :size="13" class="spin gp-search-icon" />
       </div>
 
-      <div class="gp-scroll">
+      <div class="gp-scroll" tabindex="0" role="region" aria-label="可选盘点商品">
         <div class="gp-group">
           本仓库的格子
           <span class="gp-group-sub">
@@ -245,7 +245,7 @@ function onUpdateVisible(value: boolean) {
         <table v-if="cells.length" class="gp-table">
           <thead>
             <tr>
-              <th style="width: 160px">编号</th>
+              <th class="gp-code-col">编号</th>
               <th style="width: 130px">供货商</th>
               <th>规格 · 品牌</th>
               <th class="ctr" style="width: 86px">色号</th>
@@ -256,7 +256,7 @@ function onUpdateVisible(value: boolean) {
           </thead>
           <tbody>
             <tr v-for="cell in cells" :key="keyOf(cell.goodsId, cell.colorCode)">
-              <td class="strong">{{ cell.code }}</td>
+              <td class="gp-code-col strong">{{ cell.code }}</td>
               <td class="gp-supplier" :class="{ muted: !cell.supplierName }" :title="cell.supplierName">{{ cell.supplierName || '—' }}</td>
               <td class="muted nowrap">{{ [cell.spec, cell.brand].filter(Boolean).join(' · ') || '—' }}</td>
               <td class="ctr">
@@ -296,7 +296,7 @@ function onUpdateVisible(value: boolean) {
         <table v-if="(keyword.trim() || browseGoods) && goodsHits.length" class="gp-table">
           <thead>
             <tr>
-              <th style="width: 160px">编号</th>
+              <th class="gp-code-col">编号</th>
               <th style="width: 130px">供货商</th>
               <th>规格 · 品牌</th>
               <th style="width: 56px">单位</th>
@@ -306,7 +306,7 @@ function onUpdateVisible(value: boolean) {
           </thead>
           <tbody>
             <tr v-for="goods in goodsHits" :key="goods.id">
-              <td class="strong">{{ goods.code }}</td>
+              <td class="gp-code-col strong">{{ goods.code }}</td>
               <td class="gp-supplier" :class="{ muted: !goods.supplierName }" :title="goods.supplierName">{{ goods.supplierName || '—' }}</td>
               <td class="muted nowrap">{{ [goods.spec, goods.brand].filter(Boolean).join(' · ') || '—' }}</td>
               <td class="muted">{{ goods.unit }}</td>
@@ -357,9 +357,9 @@ function onUpdateVisible(value: boolean) {
 .gp-search-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-base); }
 
 /* 固定高度：搜索结果多少不一，弹窗不能跟着忽高忽低；矮屏上让出标题、搜索框和底栏 */
-.gp-scroll { height: min(440px, calc(100vh - 260px)); overflow: auto; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); }
+.gp-scroll { height: min(440px, calc(100vh - 260px)); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); }
 .gp-group {
-  position: sticky; top: 0; z-index: 2;
+  position: sticky; top: 0; left: 0; z-index: 2;
   display: flex; align-items: baseline; gap: 8px;
   padding: 6px 12px; background: var(--fui-neutral-bg-2); border-bottom: 1px solid var(--fui-stroke-2);
   font-size: var(--fui-fs-sm); font-weight: 600; color: var(--fui-text-2);
@@ -371,7 +371,9 @@ function onUpdateVisible(value: boolean) {
   padding: 6px 10px; text-align: left; font-size: var(--fui-fs-xs); font-weight: 600; color: var(--fui-text-3);
   border-bottom: 1px solid var(--fui-stroke-subtle); white-space: nowrap;
 }
-.gp-table tbody td { padding: 6px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: middle; }
+.gp-table tbody td { padding: 6px 10px; border-bottom: 1px solid var(--fui-stroke-subtle); vertical-align: middle; white-space: nowrap; }
+/* 编号按最长内容单行撑开，不换行；超宽由列表容器横向滚动 */
+.gp-table .gp-code-col { width: 160px; min-width: 160px; white-space: nowrap; }
 .gp-table tbody tr:hover { background: var(--fui-neutral-hover); }
 .gp-table .num, .gp-table th.num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gp-table .ctr, .gp-table th.ctr { text-align: center; }
@@ -388,14 +390,14 @@ function onUpdateVisible(value: boolean) {
 .gp-hint { padding: 6px 12px; font-size: var(--fui-fs-xs); color: var(--fui-text-3); border-bottom: 1px solid var(--fui-stroke-subtle); }
 .gp-empty { padding: 16px 12px; text-align: center; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .gp-color-input {
-  width: 100%; height: 26px; padding: 0 8px;
+  width: 100%; min-width: 96px; height: 26px; padding: 0 8px;
   border: 1px solid var(--fui-stroke-1); border-radius: var(--fui-radius-md);
   background: var(--fui-neutral-bg-1); color: var(--fui-text-1); font: inherit; font-size: var(--fui-fs-sm); outline: none;
 }
 .gp-color-input:focus { border-color: var(--fui-stroke-focus-1); }
 
 .batch {
-  display: inline-flex; align-items: center; height: 19px; padding: 0 8px;
+  display: inline-flex; align-items: center; height: 19px; padding: 0 8px; white-space: nowrap;
   border-radius: var(--fui-radius-md); font-family: var(--fui-font-number); font-size: var(--fui-fs-xs); font-weight: 600;
   border: 1px solid var(--fui-brand-border); background-color: var(--fui-brand-subtle); color: var(--fui-brand);
 }

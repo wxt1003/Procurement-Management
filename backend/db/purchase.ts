@@ -23,7 +23,6 @@ import {
 } from './goods'
 import {
   hasReceivedStock,
-  inboundReferencedCodes,
   syncInboundStatus,
 } from './inboundStatus'
 import {
@@ -37,13 +36,14 @@ import { storedColorCode } from './stockAlertRules'
 import { getStockNegativePolicy, resolveWarehouseId } from './stock'
 
 /**
- * 已入库后**不能再改**的字段：编号（商品身份）、色号、数量、供应商。
- * 库存流水已经按这些值记过账了，改了就和库存对不上。要更正走采购退货或红冲。
+ * 已入库或已付款后**不能再改**的业务字段：日期、商品、编号、规格、单位、色号、数量、供应商、单价、小计。
+ * · 已入库：库存流水已经按原值记过账，改了会与库存对不上（要更正走采购退货或红冲）。
+ * · 已付款：结算金额与凭证已锁定（要改核心字段需先撤销付款）。
  *
- * 付款、备注、地址、单价不在其列——付款状态是入库之后才发生的事，
- * 单价修正不影响库存数量（M6 算成本时以流水上记下的进价为准）。
+ * 收货地址、备注说明始终允许修改；付款字段仍由付款权限与每日流水关联守卫单独控制。
  */
 const LOCKED_AFTER_RECEIPT: Array<{ column: string; label: string; kind: 'text' | 'number' | 'color' }> = [
+  { column: 'date', label: '进货日期', kind: 'text' },
   { column: 'goods_id', label: '商品', kind: 'number' },
   { column: 'code', label: '编号', kind: 'text' },
   { column: 'spec', label: '规格', kind: 'text' },
@@ -52,17 +52,15 @@ const LOCKED_AFTER_RECEIPT: Array<{ column: string; label: string; kind: 'text' 
   { column: 'qty', label: '数量', kind: 'number' },
   { column: 'supplier_id', label: '供应商', kind: 'number' },
   { column: 'supplier_name', label: '供应商', kind: 'text' },
+  { column: 'price', label: '单价', kind: 'number' },
+  { column: 'subtotal', label: '小计', kind: 'number' },
 ]
 
 /**
  * 被驳回的记录，改了这些字段才算「修正过」，才回到待审核。
- * 只改付款状态、备注不算——否则标一下「已付款」就会让它原样回到队列。
+ * 只改付款状态、备注、地址不算——否则标一下「已付款」或改个备注就会让它原样回到队列。
  */
-const CORRECTION_COLUMNS = new Set([
-  ...LOCKED_AFTER_RECEIPT.map(item => item.column),
-  'date',
-  'price',
-])
+const CORRECTION_COLUMNS = new Set(LOCKED_AFTER_RECEIPT.map(item => item.column))
 
 /** 前端提交整行时会把没改的字段也带上，所以按值比较，而不是看字段有没有出现 */
 function sameValue(kind: 'text' | 'number' | 'color', before: unknown, after: unknown) {
@@ -522,17 +520,28 @@ export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput)
       }
     }
 
-    /* 已入库的记录锁住关键字段。前端的编辑入口已经屏蔽了，但后端必须再挡一次——
-       否则任何绕过界面的调用（或界面以后改出的漏洞）都能让进货记录和库存对不上。 */
+    /* 已入库或已付款的记录锁住核心业务字段，仅允许修改收货地址和备注说明（付款字段另受权限/流水守卫控制）。
+       前端编辑区已锁定这些控件，后端必须再挡一次，防止绕过界面篡改数据。 */
+    const lockedViolations = () => LOCKED_AFTER_RECEIPT.filter(item =>
+      changed.has(item.column) && !sameValue(item.kind, before[item.column], changed.get(item.column)),
+    )
     if (hasReceivedStock(before)) {
-      const violated = LOCKED_AFTER_RECEIPT.filter(item =>
-        changed.has(item.column) && !sameValue(item.kind, before[item.column], changed.get(item.column)),
-      )
+      const violated = lockedViolations()
       if (violated.length > 0) {
         const labels = [...new Set(violated.map(item => item.label))].join('、')
         throw createValidationError(
-          `编号 ${String(before.code ?? '')} 已入库，${labels}不能再修改——库存已经按原值记过账了。`
+          `编号 ${String(before.code ?? '')} 已入库，${labels}不能再修改——库存已经按原值记过账了，仅允许修改收货地址和备注说明。`
           + '如需更正请走采购退货或红冲。',
+        )
+      }
+    }
+    if (Number(before.pay_status ?? 0) === 1) {
+      const violated = lockedViolations()
+      if (violated.length > 0) {
+        const labels = [...new Set(violated.map(item => item.label))].join('、')
+        const payLabel = Number(before.qty ?? 0) < 0 ? '已退款' : '已付款'
+        throw createValidationError(
+          `编号 ${String(before.code ?? '')} ${payLabel}，${labels}不能再修改，仅允许修改收货地址和备注说明。如需修改请先撤销${Number(before.qty ?? 0) < 0 ? '退款' : '付款'}。`,
         )
       }
     }
@@ -562,6 +571,10 @@ export function updatePurchase(db: AppDatabase, id: number, data: PurchaseInput)
 
     params.push(purchaseId)
     db.prepare(`UPDATE purchase_records SET ${fields.join(', ')} WHERE id = ?`).run(...params)
+    // 已入库并进入调货开单追踪池的记录，修改收货地址时同步更新追踪池展示地址
+    if (changed.has('address') && !sameValue('text', before.address, changed.get('address'))) {
+      db.prepare('UPDATE direct_track_pool SET address = ? WHERE record_id = ?').run(changed.get('address'), purchaseId)
+    }
     // 数量变了可入库量就变了；被驳回的记录修正后回到待审核
     syncInboundStatus(db, purchaseId, corrected)
     const after = getPurchaseRow(db, purchaseId)
@@ -579,11 +592,11 @@ export function deletePurchase(db: AppDatabase, id: number) {
       throw createValidationError(`此调货已关联${ledgerRef}「货款」流水，请先在每日流水中撤销付款`)
     }
     const row = db.prepare(`
-      SELECT date, supplier_name, code, spec, received_qty, submit_status, order_id
+      SELECT date, supplier_name, code, spec, qty, received_qty, submit_status, pay_status, order_id
       FROM purchase_records WHERE id = ?
     `).get(purchaseId) as {
       date: string; supplier_name: string; code: string; spec?: string
-      received_qty?: number; submit_status?: number; order_id?: number | null
+      qty?: number; received_qty?: number; submit_status?: number; pay_status?: number; order_id?: number | null
     } | undefined
     if (!row) throw createValidationError(`进货记录不存在（ID:${purchaseId}）`)
     assertNotOrderLine(row)
@@ -593,12 +606,13 @@ export function deletePurchase(db: AppDatabase, id: number) {
         `编号 ${row.code} 已入库，不能删除——库存已经按它记过账了。如需更正请走采购退货或红冲。`,
       )
     }
-    // 入过库又被红冲的：记录已解锁、可以改，但不能删——红冲单和原入库单还指着它
-    if (inboundReferencedCodes(db, { recordId: purchaseId }).length > 0) {
+    if (Number(row.pay_status ?? 0) === 1) {
+      const isReturn = Number(row.qty ?? 0) < 0
       throw createValidationError(
-        `编号 ${row.code} 入过库（入库单已红冲），不能删除——入库单和红冲单还要靠它追溯来源。录错了请直接修改后重新审核入库。`,
+        `编号 ${row.code} ${isReturn ? '已退款' : '已付款'}，不能删除。请先撤销${isReturn ? '退款' : '付款'}。`,
       )
     }
+    // 入过库但已红冲的调货记录：原入库单与红冲单已保存完整快照，恢复未入库且未付款后允许删除
     db.prepare('DELETE FROM purchase_records WHERE id = ?').run(purchaseId)
     writeLog(
       db,

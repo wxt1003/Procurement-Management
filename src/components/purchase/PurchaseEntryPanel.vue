@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import Button from 'primevue/button'
 import DatePicker from 'primevue/datepicker'
 import FbComboboxInput, { type FbComboboxOptionItem } from '../frappe/FbComboboxInput.vue'
 import type { PurchaseRecord } from '../../types'
-import type { PurchaseEntryForm } from '../../domain/purchasePresentation'
+import {
+  isPurchaseRecordEditable,
+  purchaseRecordLockReason,
+  type PurchaseEntryForm,
+} from '../../domain/purchasePresentation'
 import type { ConversionDisplay, ConvertibleRow } from '../../domain/specConversion'
 
 export type PurchaseEntryPanelExpose = {
   focusCodeInput: () => void
+  focusAddressInput?: () => void
   focusNextEntryInput: (current: 'code' | 'qty' | 'price' | 'address' | 'remark') => void
   expand?: () => void
   isCollapsed?: () => boolean
@@ -32,6 +37,14 @@ const props = defineProps<{
   describeConversion: (row: ConvertibleRow) => ConversionDisplay | null
 }>()
 
+const lockHintId = useId()
+const isLimitedEdit = computed(() =>
+  props.editingRecord !== null && !isPurchaseRecordEditable(props.editingRecord),
+)
+const lockReason = computed(() =>
+  props.editingRecord ? purchaseRecordLockReason(props.editingRecord) : '',
+)
+
 // 默认展开，展开与收起由用户手动点击控制；进入编辑态时自动展开
 const expanded = ref(true)
 
@@ -41,7 +54,10 @@ watch(() => props.editingRecord, (next) => {
 
 function toggleExpand() {
   expanded.value = !expanded.value
-  if (expanded.value) focusCodeInput()
+  if (expanded.value) {
+    if (isLimitedEdit.value) focusAddressInput()
+    else focusCodeInput()
+  }
 }
 
 /**
@@ -114,6 +130,26 @@ function focusCodeInput() {
   })
 }
 
+function focusAddressInput() {
+  nextTick(() => {
+    if (!expanded.value) return
+    addressInputRef.value?.focus()
+    addressInputRef.value?.select()
+  })
+}
+
+function onCodeKeydownEnter(event: KeyboardEvent) {
+  if (event.isComposing || isLimitedEdit.value) return
+  event.preventDefault()
+  emit('codeEnter')
+}
+
+function onRemarkEnter(event: KeyboardEvent) {
+  if (event.isComposing) return
+  event.preventDefault()
+  focusNextEntryInput('remark')
+}
+
 function focusNextEntryInput(current: 'code' | 'qty' | 'price' | 'address' | 'remark') {
   if (current === 'code') {
     qtyInputRef.value?.focus()
@@ -128,12 +164,14 @@ function focusNextEntryInput(current: 'code' | 'qty' | 'price' | 'address' | 're
     remarkInputRef.value?.focus()
     remarkInputRef.value?.select()
   } else if (current === 'remark') {
-    focusCodeInput()
+    if (isLimitedEdit.value) focusAddressInput()
+    else focusCodeInput()
   }
 }
 
 defineExpose<PurchaseEntryPanelExpose>({
   focusCodeInput,
+  focusAddressInput,
   focusNextEntryInput,
   expand,
   isCollapsed,
@@ -158,8 +196,12 @@ defineExpose<PurchaseEntryPanelExpose>({
         </h2>
 
         <template v-if="editingRecord">
-          <span class="pe-edit-ind">编辑模式</span>
+          <span class="pe-edit-ind">{{ isLimitedEdit ? '仅改地址/备注' : '编辑模式' }}</span>
           <span class="pe-edit-origin">{{ editingRecord.date }} · {{ editingRecord.code }}</span>
+          <span v-if="isLimitedEdit" :id="lockHintId" class="pe-edit-lock">
+            <FluentIcon name="lock" :size="12" aria-hidden="true" />
+            <span>{{ lockReason }}，仅可修改收货地址和备注说明</span>
+          </span>
           <button
             type="button"
             class="pe-link-btn"
@@ -173,9 +215,16 @@ defineExpose<PurchaseEntryPanelExpose>({
 
       <div class="pe-head-r">
         <span v-if="expanded" class="pe-kbd-hint">
-          <kbd>Enter</kbd><span>匹配并跳格</span>
-          <kbd>F1</kbd><span>保存</span>
-          <kbd>F2</kbd><span>清空</span>
+          <template v-if="isLimitedEdit">
+            <kbd>Enter</kbd><span>切格</span>
+            <kbd>F1</kbd><span>保存</span>
+            <kbd>Esc</kbd><span>取消</span>
+          </template>
+          <template v-else>
+            <kbd>Enter</kbd><span>匹配并跳格</span>
+            <kbd>F1</kbd><span>保存</span>
+            <kbd>F2</kbd><span>清空</span>
+          </template>
         </span>
         <button
           type="button"
@@ -208,6 +257,7 @@ defineExpose<PurchaseEntryPanelExpose>({
                 show-icon
                 icon-display="input"
                 fluid
+                :disabled="isLimitedEdit"
                 class="pe-datepicker"
                 aria-label="进货时间"
               />
@@ -217,21 +267,23 @@ defineExpose<PurchaseEntryPanelExpose>({
           <label class="pe-label" for="purchase-entry-code">
             <span>商品编号<span class="pe-req">*</span></span>
           </label>
-          <div class="pe-code" :class="{ 'is-invalid': codeError }">
+          <div class="pe-code" :class="{ 'is-invalid': codeError, 'is-locked': isLimitedEdit }">
             <input
               id="purchase-entry-code"
               ref="codeInputRef"
               v-model="form.code"
               type="text"
               class="tnum"
+              :disabled="isLimitedEdit"
               :aria-invalid="codeError"
               autocomplete="off"
               placeholder="输入商品编号后按 Enter"
-              @keydown.enter.prevent="emit('codeEnter')"
+              @keydown.enter="onCodeKeydownEnter"
             />
             <button
               type="button"
               class="pe-code-btn"
+              :disabled="isLimitedEdit"
               title="从商品资料库查找匹配"
               aria-label="查找已有商品档案"
               @click="emit('lookupCode')"
@@ -241,6 +293,7 @@ defineExpose<PurchaseEntryPanelExpose>({
             <button
               type="button"
               class="pe-code-btn is-add"
+              :disabled="isLimitedEdit"
               title="快速新增商品资料"
               aria-label="快速新增商品档案"
               @click="emit('quickAddGoods')"
@@ -259,6 +312,7 @@ defineExpose<PurchaseEntryPanelExpose>({
             v-model="form.colorCode"
             type="text"
             class="pe-ctl"
+            :disabled="isLimitedEdit"
             title="同一编号色号不同会有色差，用来分辨批次"
             placeholder="默认dft"
             autocomplete="off"
@@ -277,6 +331,7 @@ defineExpose<PurchaseEntryPanelExpose>({
             type="number"
             step="1"
             placeholder="0"
+            :disabled="isLimitedEdit"
             class="pe-ctl is-num tnum"
             @keydown.enter.prevent="focusNextEntryInput('qty')"
           />
@@ -293,6 +348,7 @@ defineExpose<PurchaseEntryPanelExpose>({
             type="number"
             step="0.01"
             placeholder="0.00"
+            :disabled="isLimitedEdit"
             class="pe-ctl is-num tnum"
             :class="{ 'is-invalid': priceError }"
             :aria-invalid="priceError"
@@ -313,6 +369,7 @@ defineExpose<PurchaseEntryPanelExpose>({
             v-model="form.address"
             class="pe-address"
             aria-label="收货地址"
+            :aria-describedby="isLimitedEdit ? lockHintId : undefined"
             :options="addressSuggestions"
             placeholder="输入或选择收货地址"
             @change="emit('searchAddresses', { query: $event })"
@@ -328,9 +385,10 @@ defineExpose<PurchaseEntryPanelExpose>({
             v-model="form.remark"
             type="text"
             class="pe-ctl"
+            :aria-describedby="isLimitedEdit ? lockHintId : undefined"
             placeholder="选填"
             autocomplete="off"
-            @keydown.enter.prevent="focusNextEntryInput('remark')"
+            @keydown.enter="onRemarkEnter"
           />
         </div>
       </div>
@@ -389,11 +447,11 @@ defineExpose<PurchaseEntryPanelExpose>({
             size="small"
             :loading="saving"
             :disabled="saving"
-            :title="editingRecord ? '保存修改 (快捷键 F1)' : '保存进货记录 (快捷键 F1)'"
+            :title="editingRecord ? (isLimitedEdit ? '保存收货地址和备注修改 (快捷键 F1)' : '保存修改 (快捷键 F1)') : '保存进货记录 (快捷键 F1)'"
             @click="emit('save')"
           >
             <FluentIcon name="checkmark" :size="14" />
-            <span>{{ editingRecord ? '保存修改 (F1)' : '保存进货记录 (F1)' }}</span>
+            <span>{{ editingRecord ? (isLimitedEdit ? '保存地址/备注 (F1)' : '保存修改 (F1)') : '保存进货记录 (F1)' }}</span>
           </Button>
         </div>
       </div>
@@ -509,6 +567,20 @@ defineExpose<PurchaseEntryPanelExpose>({
   font-family: var(--fui-font-number);
   font-size: var(--fui-fs-sm);
   color: var(--fui-text-2);
+}
+
+.pe-edit-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--fui-radius-full);
+  background-color: var(--fui-warning-bg);
+  color: var(--fui-warning-fg);
+  font-size: var(--fui-fs-xs);
+  font-weight: 500;
+  line-height: 1;
 }
 
 .pe-link-btn {
@@ -682,6 +754,17 @@ defineExpose<PurchaseEntryPanelExpose>({
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--fui-brand) 16%, transparent);
 }
 
+.pe-ctl:disabled {
+  background-color: var(--fui-neutral-bg-2);
+  border-color: var(--fui-stroke-2);
+  color: var(--fui-text-3);
+  cursor: not-allowed;
+}
+
+.pe-ctl:disabled:hover {
+  border-color: var(--fui-stroke-2);
+}
+
 .pe-ctl.is-num {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -762,6 +845,17 @@ defineExpose<PurchaseEntryPanelExpose>({
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--fui-brand) 16%, transparent);
 }
 
+.pe-code.is-locked,
+.pe-code.is-locked:hover {
+  background-color: var(--fui-neutral-bg-2);
+  border-color: var(--fui-stroke-2);
+}
+
+.pe-code.is-locked input:disabled {
+  color: var(--fui-text-3);
+  cursor: not-allowed;
+}
+
 .pe-code input {
   flex: 1;
   min-width: 0;
@@ -811,6 +905,13 @@ defineExpose<PurchaseEntryPanelExpose>({
 .pe-code-btn.is-add:focus-visible {
   background-color: var(--fui-brand-subtle);
   color: var(--fui-brand-hover);
+}
+
+.pe-code-btn:disabled,
+.pe-code-btn:disabled:hover {
+  background-color: var(--fui-neutral-bg-2);
+  color: var(--fui-text-disabled);
+  cursor: not-allowed;
 }
 
 .pe-subtotal {

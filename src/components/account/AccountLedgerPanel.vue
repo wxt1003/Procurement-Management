@@ -20,6 +20,8 @@ const {
   reconciliation,
   expenseEditorVisible, openExpenseEditor, handleExpenseSubtypeChange,
   readOnly,
+  isPastDateLocked,
+  ledgerReadOnly,
   selectedDate,
   accountSubView,
   openReportDialog,
@@ -229,9 +231,26 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <!-- 没有「编辑每日流水 / 定金」权限：只能看，不显示保存状态 -->
-        <div v-if="readOnly" class="save-status-chip" title="没有「编辑每日流水 / 定金」权限，只能查看；需要修改请找管理员授权">
-          <FluentIcon name="eye" :size="14" />
+        <div
+          v-if="readOnly"
+          role="status"
+          class="save-status-chip save-status-chip--readonly"
+          title="当前为只读模式，仅支持查看"
+          aria-description="当前为只读模式，仅支持查看"
+        >
+          <FluentIcon name="eye" :size="14" aria-hidden="true" />
           <span>只读</span>
+        </div>
+        <!-- 非管理员查看当日之前的流水：仅展示友好只读提示 -->
+        <div
+          v-else-if="isPastDateLocked"
+          role="status"
+          class="save-status-chip save-status-chip--readonly"
+          title="往日流水当前为只读模式，仅支持查看"
+          aria-description="往日流水当前为只读模式，仅支持查看"
+        >
+          <FluentIcon name="eye" :size="14" aria-hidden="true" />
+          <span>历史只读</span>
         </div>
         <div v-else role="status" class="save-status-chip" :class="{ 'save-status-chip--error': saveError, 'save-status-chip--saving': saving && !saveError, 'save-status-chip--pending': hasPendingChanges && !saving && !saveError }">
           <FluentIcon :name="saveError ? 'warning' : saving ? 'sync' : hasPendingChanges ? 'clock' : 'checkmark-circle'" :size="14" :class="{ spin: saving }" />
@@ -321,7 +340,7 @@ onBeforeUnmount(() => {
 
     <AccountMissingEntryBar />
 
-    <div v-if="pausedNegativeBalanceCount > 0 && !saveError && !readOnly" class="account-state-notice account-state-notice--conflict" role="status">
+    <div v-if="pausedNegativeBalanceCount > 0 && !saveError && !ledgerReadOnly" class="account-state-notice account-state-notice--conflict" role="status">
       <FluentIcon name="warning" :size="16" />
       <div>
         <strong>有 {{ pausedNegativeBalanceCount }} 笔支出将使账户余额为负，已暂缓保存</strong>
@@ -366,7 +385,7 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div v-if="recoveryDraftAvailable && !readOnly" class="account-state-notice account-state-notice--recovery" role="status">
+    <div v-if="recoveryDraftAvailable && !ledgerReadOnly" class="account-state-notice account-state-notice--recovery" role="status">
       <FluentIcon name="history" :size="16" />
       <div>
         <strong>发现本机恢复副本</strong>
@@ -386,7 +405,7 @@ onBeforeUnmount(() => {
       data-key="id"
       scrollable
       scroll-height="flex"
-      :reorderable-rows="groupMode === 'none' && !readOnly"
+      :reorderable-rows="groupMode === 'none' && !ledgerReadOnly"
       @row-reorder="handleEntryRowReorder"
       :row-class="(data: TableRow) => {
         if (isAddRowEntry(data)) return 'row-add-entry'
@@ -405,12 +424,12 @@ onBeforeUnmount(() => {
         <div class="empty-state">
           <FluentIcon name="box" :size="32" class="empty-state-icon" />
           <p>暂无流水记录</p>
-          <span v-if="readOnly">当天没有记账</span>
+          <span v-if="ledgerReadOnly">当天没有记账</span>
           <span v-else>点击下方「+ 点击继续添加」开始记录</span>
         </div>
       </template>
 
-      <Column v-if="groupMode === 'none' && !readOnly" row-reorder style="width:22px" body-style="text-align:center; padding:0 2px;" />
+      <Column v-if="groupMode === 'none' && !ledgerReadOnly" row-reorder style="width:22px" body-style="text-align:center; padding:0 2px;" />
       <Column header="ID" style="width:68px">
         <template #body="{ data }">
           <button
@@ -469,7 +488,7 @@ onBeforeUnmount(() => {
             :flow-icon="expenseFlowIcon(data)"
             :flow-class="expenseFlowClass(data)"
             :selected="isEntryCellSelected(data, 'entryType')"
-            :disabled="readOnly || isSalesPaymentRow(data)"
+            :disabled="ledgerReadOnly || isSalesPaymentRow(data)"
             @select="selectEntryCell(data, 'entryType')"
             @click-main="handleTypeMainClick(data)"
             @dblclick-main="handleTypeMainDblClick(data, $event)"
@@ -480,7 +499,7 @@ onBeforeUnmount(() => {
       <Column header="科目" style="width:600px">
         <template #body="{ data }">
           <button v-if="!isAddRowEntry(data) && !isPaymentGroupEntry(data) && ['LOGISTICS','PURCHASE'].includes(expenseSubtypeOf(data) || '')" type="button"
-            class="ledger-cell-view ledger-cell-view--subject" :title="expenseSubtypeOf(data)==='PURCHASE' ? purchaseRowTitle(data) : data.subject" @click="!readOnly && openExpenseEditor(data, expenseSubtypeOf(data) as 'LOGISTICS' | 'PURCHASE')">
+            class="ledger-cell-view ledger-cell-view--subject" :title="expenseSubtypeOf(data)==='PURCHASE' ? purchaseRowTitle(data) : data.subject" @click="!ledgerReadOnly && openExpenseEditor(data, expenseSubtypeOf(data) as 'LOGISTICS' | 'PURCHASE')">
             <span class="logistics-ledger-subject"><FluentIcon :name="expenseSubtypeOf(data)==='LOGISTICS'?'vehicle-truck':'link'" :size="13"/>
               <span class="logistics-ledger-label">{{data.subject || (expenseSubtypeOf(data)==='LOGISTICS'?'点击登记物流单号':'点击登记')}}</span><span v-if="expenseSubtypeOf(data)==='LOGISTICS'" class="logistics-ledger-count">{{data.trackingNumbers?.length || 0}} 个单号</span><span v-else-if="purchaseItemCount(data)" class="logistics-ledger-count">{{purchaseItemCount(data)}} 笔调货</span>
             </span>
@@ -620,7 +639,7 @@ onBeforeUnmount(() => {
             :method="data.paymentMethod"
             :options="paymentOptions"
             :selected="isEntryCellSelected(data, 'paymentMethod')"
-            :disabled="readOnly || isSalesPaymentRow(data) || isPurchasePaymentRow(data)"
+            :disabled="ledgerReadOnly || isSalesPaymentRow(data) || isPurchasePaymentRow(data)"
             @select="selectEntryCell(data, 'paymentMethod')"
             @change="updateEntryPaymentMethod(data, $event)"
           />
@@ -689,7 +708,7 @@ onBeforeUnmount(() => {
           </button>
         </template>
       </Column>
-      <Column v-if="!readOnly" style="width:52px" body-style="text-align:center">
+      <Column v-if="!ledgerReadOnly" style="width:52px" body-style="text-align:center">
         <template #header>
           <span class="col-header-center">操作</span>
         </template>

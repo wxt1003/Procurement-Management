@@ -22,8 +22,6 @@ import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
 import {
   assertInstaller,
   compareVersions,
@@ -892,27 +890,33 @@ async function performDownload(
 
         emitProgress(options, { version: release.version, received, total, speedBytesPerSec: 0, resumed })
         resetStallTimer()
-        const body = Readable.fromWeb(response.body as any)
-        body.on('data', (chunk: Buffer) => {
-          received += chunk.length
-          bytesSinceStart += chunk.length
-          resetStallTimer()
-          const now = Date.now()
-          if (now - lastSent < 200 && received < total) return
-          lastSent = now
-          const elapsedSec = Math.max(0.2, (now - startedAt) / 1000)
-          emitProgress(options, {
-            version: release.version,
-            received,
-            total,
-            speedBytesPerSec: Math.round(bytesSinceStart / elapsedSec),
-            resumed,
-          })
-        })
-
+        // 不用 Readable.fromWeb + pipeline：Electron 30（Node 20.16）下实测偶发把相邻两个 80KB 数据块顺序写反，
+        // 文件大小不变但 SHA-512 不匹配。直接逐块读 Web 流、按顺序 await 写入文件，保证字节顺序。
+        const reader = response.body.getReader()
+        const fileHandle = await fs.promises.open(temp, writeFlags)
         try {
-          await pipeline(body, fs.createWriteStream(temp, { flags: writeFlags }))
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            if (!value || value.byteLength === 0) continue
+            await fileHandle.write(value)
+            received += value.byteLength
+            bytesSinceStart += value.byteLength
+            resetStallTimer()
+            const now = Date.now()
+            if (now - lastSent < 200 && received < total) continue
+            lastSent = now
+            const elapsedSec = Math.max(0.2, (now - startedAt) / 1000)
+            emitProgress(options, {
+              version: release.version,
+              received,
+              total,
+              speedBytesPerSec: Math.round(bytesSinceStart / elapsedSec),
+              resumed,
+            })
+          }
         } catch (error) {
+          void reader.cancel().catch(() => {})
           if (controller.signal.aborted) {
             const reason = controller.signal.reason
             if (reason instanceof Error) throw reason
@@ -921,6 +925,7 @@ async function performDownload(
           throw error
         } finally {
           if (stallTimer) clearTimeout(stallTimer)
+          await fileHandle.close().catch(() => {})
         }
 
         attemptMeta = {

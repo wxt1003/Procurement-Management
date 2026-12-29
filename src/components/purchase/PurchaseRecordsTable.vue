@@ -172,11 +172,11 @@ const tableMinWidth = computed(() =>
 )
 
 function inboundHint(r: PurchaseRecord) {
-  if (r.submitStatus === 9) return '进销存上线前的历史记录'
+  if (r.submitStatus === 9) return '进销存上线前的历史记录，仅可修改收货地址和备注说明'
   if (isPurchaseRecordReceived(r)) {
     return r.qty < 0
-      ? '已过账，库存已扣减。数量、编号、色号、供应商不能再改，也不能删除'
-      : '已过账，库存已增加。数量、编号、色号、供应商不能再改，也不能删除'
+      ? '已过账，库存已扣减。仅允许修改收货地址和备注说明，其余字段不可修改，也不能删除'
+      : '已过账，库存已增加。仅允许修改收货地址和备注说明，其余字段不可修改，也不能删除'
   }
   return r.qty < 0
     ? '在「采购入库 › 待审核」里，审核后从库存扣减、生成采购退货单。不审核的话货退了库存却没减'
@@ -346,6 +346,18 @@ function getCodeTooltipConfig(r: PurchaseRecord) {
     `<div class="tt-hint">点击复制按钮可复制商品编号</div>`,
   ].join('')
   return richTooltip(body)
+}
+
+function deleteHint(r: PurchaseRecord) {
+  if (isRecordDeletable(r)) return '删除记录'
+  if ((r.receivedQty ?? 0) > 0 || r.submitStatus === 2) {
+    return '已入库的记录不能删除，库存已经按它记过账了。如需更正请到「采购入库 › 入库单历史」走采购退货或红冲'
+  }
+  const payAction = r.qty < 0 ? '退款' : '付款'
+  if (r.payLinkedAccountDate) {
+    return `已通过每日流水（${r.payLinkedAccountDate}）「货款」登记${payAction}，请先在每日流水中撤销后再删除`
+  }
+  return `已${payAction}的记录不能删除，请先撤销${payAction}后再删除`
 }
 
 function getAddressTooltipConfig(r: PurchaseRecord) {
@@ -712,9 +724,8 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                 <button
                   type="button"
                   class="pr-icon-btn"
-                  :disabled="!isRecordEditable(r)"
-                  :title="isRecordEditable(r) ? '编辑记录' : `${recordLockReason(r)}状态下不可直接编辑`"
-                  :aria-label="`编辑 ${r.code} 的调货记录`"
+                  :title="isRecordEditable(r) ? '编辑记录' : `${recordLockReason(r)}状态下仅可修改收货地址和备注说明`"
+                  :aria-label="isRecordEditable(r) ? `编辑 ${r.code} 的调货记录` : `修改 ${r.code} 的收货地址和备注说明（${recordLockReason(r)}）`"
                   @click.stop="emit('edit', r)"
                 >
                   <FluentIcon name="edit" :size="14" />
@@ -723,7 +734,7 @@ function getRemarkTooltipConfig(r: PurchaseRecord) {
                   type="button"
                   class="pr-icon-btn is-danger"
                   :disabled="!isRecordDeletable(r)"
-                  :title="isRecordDeletable(r) ? '删除记录' : '已入库的记录不能删除，库存已经按它记过账了。如需更正请到「采购入库 › 已入库」走采购退货或红冲'"
+                  :title="deleteHint(r)"
                   :aria-label="`删除 ${r.code} 的调货记录`"
                   @click.stop="emit('remove', r)"
                 >

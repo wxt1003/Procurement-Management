@@ -33,16 +33,26 @@ import { formatMoney } from '../../utils/money'
 import {
   DIFF_REASONS,
   MAX_LOCATION_SPLITS,
+  addBatchSplit,
   addSplit,
   alignBatch,
+  applyBatchSplitPick,
   batchKey,
   batchStateOf,
+  canSplitReturnBatch,
+  checkBatchSplit,
   checkGroup,
   checkLine,
   checkSplit,
   defaultCostPrice,
+  endBatchSplit,
   endSplit,
+  removeBatchSplit,
   removeSplit,
+  returnBatchUnitCost,
+  selectableReturnBatches,
+  singleReturnBatchShortage,
+  startBatchSplit,
   startSplit,
   isCostAllocated,
   effectiveLocation,
@@ -56,7 +66,7 @@ import {
   type InboundLineDraft,
   type InboundReceipt,
 } from '../../domain/inboundReview'
-import type { PendingInboundGroup, PendingInboundLine, StockBatch } from '../../types'
+import type { PendingInboundGroup, PendingInboundLine, StockBatch, StockNegativePolicy } from '../../types'
 import { DF_CODE, useColorLabel } from '../../composables/useColorLabel'
 import { useSpecProfiles } from '../../composables/useSpecProfiles'
 import type { LocationHint } from '../../domain/locationPicker'
@@ -74,6 +84,8 @@ const props = defineProps<{
   receipt: InboundReceipt | null
   /** 库位字典，设置里维护 */
   locations: string[]
+  /** 负库存策略：退货审核时用于判定批次库存不足是拦截还是提示 */
+  negativePolicy?: StockNegativePolicy
 }>()
 
 const emit = defineEmits<{
@@ -102,7 +114,8 @@ function boxTextOf(line: PendingInboundLine, qty: unknown): string {
   return describeRow({ spec: line.spec, unit: line.unit, qty: amount, specId: line.goodsSpecId })?.boxText ?? ''
 }
 const isReturn = computed(() => props.group.isReturn)
-const check = computed(() => checkGroup(lines.value, props.draftOf, props.canViewCost))
+const negativePolicy = computed<StockNegativePolicy>(() => props.negativePolicy ?? 'WARN')
+const check = computed(() => checkGroup(lines.value, props.draftOf, props.canViewCost, negativePolicy.value))
 const totalQty = computed(() => lines.value.reduce((sum, line) => sum + line.remainingQty, 0))
 const buyAmount = computed(() => lines.value.reduce((sum, line) => sum + line.remainingQty * (line.price ?? 0), 0))
 const unit = computed(() => {
@@ -134,9 +147,26 @@ const badges = computed(() => {
   const kinds = lines.value.map(line => batchStateOf(line.batches, props.draftOf(line).batch).kind)
   const newCount = kinds.filter(kind => kind === 'new').length
   if (isReturn.value) {
-    // 退货：只提示差异和库存里没有的批次；禁用的批次照样能退，没有单价可调
+    // 退货：提示差异、库存里没有的批次、分批状态，以及严格禁止策略下的单批库存不足
+    let noBatchCount = 0
+    let splitErrCount = 0
+    let splitOkCount = 0
+    let shortCount = 0
+    for (const line of lines.value) {
+      const draft = props.draftOf(line)
+      if (draft.batchSplits) {
+        if (checkBatchSplit(line, draft, negativePolicy.value)?.error) splitErrCount += 1
+        else splitOkCount += 1
+      } else {
+        if (batchStateOf(line.batches, draft.batch).kind === 'new') noBatchCount += 1
+        else if (negativePolicy.value === 'FORBID' && singleReturnBatchShortage(line, draft)) shortCount += 1
+      }
+    }
     if (diffCount) list.push({ text: `${diffCount} 行有差异`, tone: 'warn' })
-    if (newCount) list.push({ text: `${newCount} 行批次库存里没有`, tone: 'warn' })
+    if (noBatchCount) list.push({ text: `${noBatchCount} 行批次库存里没有`, tone: 'warn' })
+    if (splitErrCount) list.push({ text: `${splitErrCount} 行分批待完善`, tone: 'warn' })
+    if (shortCount) list.push({ text: `${shortCount} 行批次库存不足`, tone: 'warn' })
+    if (splitOkCount) list.push({ text: `${splitOkCount} 行分批扣减`, tone: 'brand' })
     return list
   }
   const offCount = kinds.filter(kind => kind === 'disabled').length
@@ -218,8 +248,14 @@ function batchSubTitle(line: PendingInboundLine): string {
   const parts: string[] = []
   if (info.changedFrom) parts.push(`录入时填的是 ${colorLabel(info.changedFrom)}`)
   if (line.isReturn) {
-    if (info.merge) parts.push(`从 ${colorLabel(info.merge.colorCode)} 扣 · 现有 ${info.merge.qty}`)
-    else if (info.disabled) parts.push(`从 ${colorLabel(info.disabled)} 扣（已禁用的批次）`)
+    const shortage = singleShortage(line)
+    if (info.merge) {
+      parts.push(
+        shortage
+          ? `从 ${colorLabel(info.merge.colorCode)} 扣 · 现有 ${info.merge.qty}（不够本次实退 ${shortage.qty}）`
+          : `从 ${colorLabel(info.merge.colorCode)} 扣 · 现有 ${info.merge.qty}`,
+      )
+    } else if (info.disabled) parts.push(`从 ${colorLabel(info.disabled)} 扣（已禁用的批次）`)
     else parts.push(info.activeCount ? `库存里没有这个批次 · 点开选已有的 ${info.activeCount} 个批次` : '库存里没有这个批次 · 这个编号没有库存')
   } else if (info.merge) {
     parts.push(`并入 ${colorLabel(info.merge.colorCode)} · 现有 ${info.merge.qty}`)
@@ -254,7 +290,19 @@ function costSubTitle(line: PendingInboundLine): string {
 }
 
 function returnCostSubTitle(line: PendingInboundLine): string {
-  const fallback = returnCostOf(line, props.draftOf(line)).fallback
+  const draft = props.draftOf(line)
+  if (draft.batchSplits) {
+    const split = checkBatchSplit(line, draft, 'OFF')
+    if (split && !split.error) {
+      const details = split.colorCodes.map((code, index) => {
+        const unit = returnBatchUnitCost(line, code)
+        const priceText = unit.cost == null ? '—' : `¥${formatCost(unit.cost)}`
+        return `${colorLabel(code)} ${priceText}${unit.fallback ? '(进价)' : ''} × ${split.qtys[index]}`
+      }).join('；')
+      return `退货金额 ${returnAmountText(line)}（按进价）· 按各批加权平均出库：${details}`
+    }
+  }
+  const fallback = returnCostOf(line, draft).fallback
   const note = fallback
     ? '这批货没有带成本的入库记录，审核时按进价出库'
     : '这批货历次入库成本的加权平均，审核时按它出库'
@@ -407,6 +455,98 @@ function cancelSplit(line: PendingInboundLine) {
   endSplit(line, props.draftOf(line))
 }
 
+/* ── 退货从多个批次扣 ── */
+function canSplitBatches(line: PendingInboundLine) {
+  return canSplitReturnBatch(line)
+}
+
+function maxReturnBatchSplits(line: PendingInboundLine) {
+  return Math.max(2, selectableReturnBatches(line).length)
+}
+
+function batchSplitCheck(line: PendingInboundLine) {
+  return checkBatchSplit(line, props.draftOf(line), negativePolicy.value)
+}
+
+function singleShortage(line: PendingInboundLine) {
+  return singleReturnBatchShortage(line, props.draftOf(line))
+}
+
+function isSingleReturnBatchError(line: PendingInboundLine) {
+  const draft = props.draftOf(line)
+  if (!line.isReturn || draft.batchSplits) return false
+  const state = batchStateOf(line.batches, draft.batch)
+  if (state.kind === 'new') return true
+  return negativePolicy.value === 'FORBID' && !!singleShortage(line)
+}
+
+function splitReturnBatches(line: PendingInboundLine) {
+  const { focusIndex, focusPart } = startBatchSplit(line, props.draftOf(line))
+  focusBatchSplit(line.recordId, focusIndex, focusPart)
+}
+
+function focusBatchSplit(recordId: number, index: number, part: 'batch' | 'qty') {
+  void nextTick(() => {
+    const el = document.querySelector<HTMLInputElement>(
+      `.truck [data-bsplit="${recordId}"][data-index="${index}"][data-part="${part}"]`,
+    )
+    el?.focus()
+    if (el && part === 'qty') el.select()
+  })
+}
+
+/** 分批后批次格里的摘要：「1 2 · 2 8」 */
+function batchSplitSummary(line: PendingInboundLine) {
+  const draft = props.draftOf(line)
+  const state = batchSplitCheck(line)
+  if (!draft.batchSplits || !state) return ''
+  return draft.batchSplits
+    .map((piece, index) => {
+      const label = state.colorCodes[index]
+        ? colorLabel(state.colorCodes[index])
+        : (piece.batch.trim() ? colorLabel(piece.batch.trim()) : '?')
+      return `${label} ${Number.isFinite(state.qtys[index]) ? state.qtys[index] : '?'}`
+    })
+    .join(' · ')
+}
+
+function batchSplitInputValue(line: PendingInboundLine, index: number) {
+  const draft = props.draftOf(line)
+  const piece = draft.batchSplits![index]
+  if (!piece.auto) return piece.qty
+  const qty = batchSplitCheck(line)!.qtys[index]
+  return Number.isFinite(qty) ? String(qty) : ''
+}
+
+function batchPieceTitle(line: PendingInboundLine, index: number) {
+  const state = batchSplitCheck(line)
+  if (!state) return ''
+  if (state.pieceErrors[index]) return state.pieceErrors[index]
+  if (state.pieceWarns[index]) return state.pieceWarns[index]
+  const stock = state.stockQtys[index]
+  return stock != null ? `当前结存 ${stock}${line.unit}` : ''
+}
+
+function onBatchSplitQty(line: PendingInboundLine, index: number, event: Event) {
+  const piece = props.draftOf(line).batchSplits![index]
+  piece.qty = (event.target as HTMLInputElement).value
+  piece.auto = false
+}
+
+function addBatchSplitPiece(line: PendingInboundLine) {
+  const draft = props.draftOf(line)
+  addBatchSplit(line, draft)
+  focusBatchSplit(line.recordId, draft.batchSplits!.length - 1, 'batch')
+}
+
+function removeBatchSplitPiece(line: PendingInboundLine, index: number) {
+  removeBatchSplit(line, props.draftOf(line), index)
+}
+
+function cancelBatchSplit(line: PendingInboundLine) {
+  endBatchSplit(line, props.draftOf(line))
+}
+
 function diffLabel(value: number) {
   return `${value > 0 ? '+' : ''}${value}`
 }
@@ -446,6 +586,8 @@ const pop = reactive({
   /** 列表区最高多少 px：按弹层这一侧剩下的空间算，往上翻时也不会顶出窗口 */
   listMax: 360,
   line: null as PendingInboundLine | null,
+  /** null = 主行单个批次格；数字 = 退货分批通栏里的第几批 */
+  splitIndex: null as number | null,
   /** 用户打过字才筛选 */
   dirty: false,
   /** 键盘高亮的是 popModel.flat 里的第几项 */
@@ -461,7 +603,7 @@ const POP_CHROME = 80
 const POP_MIN_LIST = 160
 
 type PopItem =
-  | { type: 'batch'; batch: StockBatch; current: boolean; similar: boolean; exact: boolean }
+  | { type: 'batch'; batch: StockBatch; current: boolean; similar: boolean; exact: boolean; used: boolean }
   | { type: 'new'; code: string }
   | { type: 'enable'; code: string }
   | { type: 'restore'; code: string }
@@ -478,14 +620,29 @@ const popModel = computed(() => {
   const line = pop.line
   if (!line) return { top: [] as PopItem[], groups: [] as PopGroup[], bottom: [] as PopItem[], flat: [] as PopItem[], total: 0, filter: '' }
   const draft = props.draftOf(line)
-  const state = batchStateOf(line.batches, draft.batch)
-  const current = state.kind === 'merge' ? state.colorCode : ''
+  const splitIndex = pop.splitIndex
+  const rawBatch = splitIndex == null ? draft.batch : (draft.batchSplits?.[splitIndex]?.batch ?? '')
+  const typed = rawBatch.trim()
+  const state = splitIndex != null && !typed ? null : batchStateOf(line.batches, rawBatch)
+  const current = state?.kind === 'merge' ? state.colorCode : ''
+  const usedBatches = new Set<string>()
+  if (splitIndex != null && draft.batchSplits) {
+    draft.batchSplits.forEach((piece, index) => {
+      if (index === splitIndex || !piece.batch.trim()) return
+      const pieceState = batchStateOf(line.batches, piece.batch)
+      if (pieceState.kind !== 'new') usedBatches.add(pieceState.colorCode)
+    })
+  }
   // 已禁用的不列出；撞上了由顶上的「启用」一项说明
   const visible = line.batches.filter(batch => !batch.disabled)
-  const typed = draft.batch.trim()
   const filter = pop.dirty && typed ? typed : ''
   const toItem = (batch: StockBatch, flags: { similar?: boolean; exact?: boolean } = {}): PopItem => ({
-    type: 'batch', batch, current: batch.colorCode === current, similar: Boolean(flags.similar), exact: Boolean(flags.exact),
+    type: 'batch',
+    batch,
+    current: batch.colorCode === current,
+    similar: Boolean(flags.similar),
+    exact: Boolean(flags.exact),
+    used: usedBatches.has(batch.colorCode),
   })
   const groups: PopGroup[] = []
 
@@ -510,8 +667,8 @@ const popModel = computed(() => {
     })
   } else {
     // 录入的是新色号、库存里有写法相似的：单独一组放最上面，回答「是不是同一批」
-    const similar = state.kind === 'new'
-      ? visible.filter(batch => isSimilarBatch(batch.colorCode, draft.batch)).sort(byRecent)
+    const similar = state?.kind === 'new'
+      ? visible.filter(batch => isSimilarBatch(batch.colorCode, rawBatch)).sort(byRecent)
       : []
     if (similar.length) {
       groups.push({ title: '写法相似，可能是同一批', count: similar.length, items: similar.map(batch => toItem(batch, { similar: true })) })
@@ -532,10 +689,10 @@ const popModel = computed(() => {
 
   const top: PopItem[] = []
   // 退货只能从已有批次扣：不给「新建批次」；禁用的批次也能退，不用先启用
-  if (!line.isReturn && state.kind === 'disabled') top.push({ type: 'enable', code: state.colorCode })
-  else if (!line.isReturn && state.kind === 'new') top.push({ type: 'new', code: typed || DF_CODE })
+  if (!line.isReturn && state?.kind === 'disabled') top.push({ type: 'enable', code: state.colorCode })
+  else if (!line.isReturn && state?.kind === 'new') top.push({ type: 'new', code: typed || DF_CODE })
   const entered = toColorCode(line.colorCode) || DF_CODE
-  const bottom: PopItem[] = alignBatch(line.batches, entered) !== alignBatch(line.batches, draft.batch)
+  const bottom: PopItem[] = splitIndex == null && alignBatch(line.batches, entered) !== alignBatch(line.batches, draft.batch)
     ? [{ type: 'restore', code: entered }]
     : []
   return {
@@ -548,25 +705,29 @@ const popModel = computed(() => {
   }
 })
 
-/** 默认高亮：写法相同的批次；没有就是顶上的「新建 / 启用」——所以 Enter 永远是「就按我打的」，↓ 才进列表改选 */
+/** 默认高亮：写法相同的批次；分批留空时优先高亮第一个未被其他格占用的有库存批次 */
 function defaultHighlight() {
   const flat = popModel.value.flat
   const hit = flat.findIndex(item => item.type === 'batch' && (item.exact || (!pop.dirty && item.current)))
   if (hit >= 0) return hit
+  if (pop.splitIndex != null && !pop.dirty) {
+    const unused = flat.findIndex(item => item.type === 'batch' && !item.used)
+    if (unused >= 0) return unused
+  }
   return Math.max(0, flat.findIndex(item => item.type === 'new' || item.type === 'enable'))
 }
 
-function openBatchPop(event: FocusEvent, line: PendingInboundLine) {
+function openBatchPop(event: FocusEvent, line: PendingInboundLine, splitIndex: number | null = null) {
   clearTimeout(hideTimer)
   const input = event.target as HTMLInputElement
   input.select()
   pop.dirty = false
-  placePop(input, line)
+  placePop(input, line, splitIndex)
   pop.hl = defaultHighlight()
   scrollHighlightIntoView()
 }
 
-function placePop(input: HTMLElement, line: PendingInboundLine) {
+function placePop(input: HTMLElement, line: PendingInboundLine, splitIndex: number | null = null) {
   const rect = input.getBoundingClientRect()
   const below = window.innerHeight - rect.bottom
   // 下面放不下、而上面更宽裕时才往上翻
@@ -583,6 +744,7 @@ function placePop(input: HTMLElement, line: PendingInboundLine) {
   }
   pop.left = Math.max(8, Math.min(rect.left, window.innerWidth - POP_WIDTH - 12))
   pop.line = line
+  pop.splitIndex = splitIndex
   pop.visible = true
 }
 
@@ -592,7 +754,18 @@ function onBatchInput(el: HTMLInputElement, line: PendingInboundLine) {
   const raw = el.value
   props.draftOf(line).batch = raw.trim() && toColorCode(raw) === DF_CODE ? DF_CODE : raw
   pop.dirty = true
-  placePop(el, line)
+  placePop(el, line, null)
+  pop.hl = defaultHighlight()
+  scrollHighlightIntoView()
+}
+
+function onBatchSplitInput(el: HTMLInputElement, line: PendingInboundLine, index: number) {
+  const piece = props.draftOf(line).batchSplits?.[index]
+  if (!piece) return
+  const raw = el.value
+  piece.batch = raw.trim() && toColorCode(raw) === DF_CODE ? DF_CODE : raw
+  pop.dirty = true
+  placePop(el, line, index)
   pop.hl = defaultHighlight()
   scrollHighlightIntoView()
 }
@@ -601,7 +774,15 @@ function closeBatchPop(line: PendingInboundLine) {
   // 离开时把写法上是同一批的对齐成库存里的写法（a2 → A2）
   const draft = props.draftOf(line)
   draft.batch = alignBatch(line.batches, draft.batch)
-  hideTimer = setTimeout(() => { pop.visible = false }, 120)
+  hideTimer = setTimeout(() => { pop.visible = false; pop.splitIndex = null }, 120)
+}
+
+function closeBatchSplitPop(line: PendingInboundLine, index: number) {
+  const piece = props.draftOf(line).batchSplits?.[index]
+  if (piece) {
+    piece.batch = piece.batch.trim() ? alignBatch(line.batches, piece.batch) : ''
+  }
+  hideTimer = setTimeout(() => { pop.visible = false; pop.splitIndex = null }, 120)
 }
 
 /** 选中一项 */
@@ -609,6 +790,13 @@ function chooseItem(index: number): boolean {
   const line = pop.line
   const item = popModel.value.flat[index]
   if (!line || !item) return false
+  if (pop.splitIndex != null) {
+    if (item.type !== 'batch') return false
+    applyBatchSplitPick(line, props.draftOf(line), pop.splitIndex, item.batch.colorCode)
+    pop.visible = false
+    pop.splitIndex = null
+    return true
+  }
   if (item.type === 'enable') emit('enableBatch', line, item.code)
   else props.draftOf(line).batch = item.type === 'batch' ? item.batch.colorCode : item.code
   pop.visible = false
@@ -650,9 +838,10 @@ const shortDate = (date: string) => (date ? date.slice(5) : '—')
 /* ── 键盘 ───────────────────────────────────────────────────
    Enter 跳到下一行同一列，Ctrl+Enter 入库这一车 */
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') { pop.visible = false; return }
+  if (event.isComposing) return
+  if (event.key === 'Escape') { pop.visible = false; pop.splitIndex = null; return }
   const target = event.target as HTMLElement
-  const inBatch = target.dataset.field === 'batch' && pop.visible
+  const inBatch = (target.dataset.field === 'batch' || (target.dataset.bsplit != null && target.dataset.part === 'batch')) && pop.visible
   if (inBatch && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
     event.preventDefault()
     moveHighlight(event.key === 'ArrowDown' ? 1 : -1)
@@ -662,6 +851,20 @@ function onKeydown(event: KeyboardEvent) {
   if (event.ctrlKey || event.metaKey) {
     event.preventDefault()
     if (props.canApprove && !check.value.blocker && !props.busy) emit('approve')
+    return
+  }
+  // 退货分批通栏里：Enter 先确认批次下拉（如展开），再跳到下一格（批次 → 数量 → 下一批…）
+  if (target.dataset.bsplit) {
+    event.preventDefault()
+    if (inBatch) chooseItem(pop.hl)
+    const all = [...document.querySelectorAll<HTMLElement>(`.truck [data-bsplit="${target.dataset.bsplit}"]`)]
+    const next = all[all.indexOf(target) + 1]
+    if (next) {
+      void nextTick(() => {
+        next.focus()
+        if (next instanceof HTMLInputElement && next.dataset.part === 'qty') next.select()
+      })
+    } else target.blur()
     return
   }
   // 分放通栏里：Enter 跳到这一行的下一格（库位 → 数量 → 下一处的库位…）
@@ -820,7 +1023,7 @@ function onKeydown(event: KeyboardEvent) {
           :class="{
             'is-off': !draftOf(line).on,
             'has-reason': canApprove && !lineCheck(line).error && lineCheck(line).diff !== 0,
-            'has-split': canApprove && !line.isReturn && !!draftOf(line).splits,
+            'has-split': canApprove && ((!line.isReturn && !!draftOf(line).splits) || (line.isReturn && !!draftOf(line).batchSplits)),
           }"
         >
           <div class="line">
@@ -847,29 +1050,81 @@ function onKeydown(event: KeyboardEvent) {
               <span class="sub sub--flush" :title="codeNote(line) || undefined">{{ codeNote(line) }}</span>
             </div>
 
-            <!-- 色号 = 入库批次 -->
-            <div class="stack">
-              <input
+            <!-- 色号 = 入库批次；退货行支持从多个批次扣 -->
+            <div v-if="line.isReturn && draftOf(line).batchSplits" class="stack">
+              <button
                 v-if="canApprove"
-                :value="colorLabel(draftOf(line).batch)"
-                class="fld fld--batch" data-field="batch" :placeholder="dfLabel" autocomplete="off"
-                :data-new-batch="batchInfo(line).merge ? undefined : ''"
-                @focus="openBatchPop($event, line)"
-                @input="onBatchInput($event.target as HTMLInputElement, line)"
-                @blur="closeBatchPop(line)"
-              >
+                type="button"
+                class="loc-sum"
+                :class="{ 'is-err': !!batchSplitCheck(line)?.error }"
+                :title="batchSplitSummary(line)"
+                @click="focusBatchSplit(line.recordId, 0, 'batch')"
+              >{{ draftOf(line).batchSplits!.length }} 个批次</button>
+              <span v-else class="ro">{{ draftOf(line).batchSplits!.length }} 个批次</span>
+              <span class="sub" :title="batchSplitSummary(line)">
+                <span v-if="batchSplitCheck(line)?.error" class="off">{{ batchSplitCheck(line)!.error }}</span>
+                <template v-else>{{ batchSplitSummary(line) }}</template>
+              </span>
+            </div>
+            <div v-else class="stack">
+              <div v-if="canApprove" class="batch-row">
+                <input
+                  :value="colorLabel(draftOf(line).batch)"
+                  class="fld fld--batch batch-row__input"
+                  :class="{ 'is-err': isSingleReturnBatchError(line) }"
+                  data-field="batch"
+                  :placeholder="dfLabel"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  :aria-invalid="isSingleReturnBatchError(line) ? 'true' : undefined"
+                  :data-new-batch="!line.isReturn && !batchInfo(line).merge ? '' : undefined"
+                  @focus="openBatchPop($event, line)"
+                  @input="onBatchInput($event.target as HTMLInputElement, line)"
+                  @blur="closeBatchPop(line)"
+                >
+                <button
+                  v-if="line.isReturn && canSplitBatches(line)"
+                  type="button"
+                  class="loc-add"
+                  title="从多个批次扣减"
+                  aria-label="从多个批次扣减"
+                  @click="splitReturnBatches(line)"
+                >
+                  <FluentIcon name="add" :size="12" />
+                </button>
+              </div>
               <span v-else class="ro tnum">{{ colorLabel(draftOf(line).batch) }}</span>
               <span class="sub" :title="batchSubTitle(line)">
               <template v-if="batchInfo(line).changedFrom"><s>{{ colorLabel(batchInfo(line).changedFrom) }}</s> →</template>
-              <!-- 退货：从已有批次扣，库存里没有这个批次就拦下 -->
+              <!-- 退货：从已有批次扣，单批不够时可直接点「分批扣」 -->
               <template v-if="line.isReturn">
                 <template v-if="batchInfo(line).merge">
-                  从 {{ colorLabel(batchInfo(line).merge!.colorCode) }} 扣 · 现有 {{ batchInfo(line).merge!.qty }}
+                  <template v-if="singleShortage(line)">
+                    <span :class="negativePolicy === 'FORBID' ? 'off' : 'new'">现有 {{ batchInfo(line).merge!.qty }}（不够）</span>
+                    <template v-if="canApprove && canSplitBatches(line)">
+                      · <button type="button" class="linkbtn" @click="splitReturnBatches(line)">分批扣</button>
+                    </template>
+                  </template>
+                  <template v-else>
+                    从 {{ colorLabel(batchInfo(line).merge!.colorCode) }} 扣 · 现有 {{ batchInfo(line).merge!.qty }}
+                  </template>
                 </template>
-                <template v-else-if="batchInfo(line).disabled">从 {{ colorLabel(batchInfo(line).disabled) }} 扣（已禁用的批次）</template>
+                <template v-else-if="batchInfo(line).disabled">
+                  从 {{ colorLabel(batchInfo(line).disabled) }} 扣（已禁用的批次）
+                  <template v-if="canApprove && canSplitBatches(line)">
+                    · <button type="button" class="linkbtn" @click="splitReturnBatches(line)">分批扣</button>
+                  </template>
+                </template>
                 <template v-else>
                   <span class="off">库存里没有这个批次</span>
-                  · {{ batchInfo(line).activeCount ? `点开选已有的 ${batchInfo(line).activeCount} 个批次` : '这个编号没有库存' }}
+                  <template v-if="canApprove && canSplitBatches(line)">
+                    · <button type="button" class="linkbtn" @click="splitReturnBatches(line)">分批扣</button>
+                  </template>
+                  <template v-else>
+                    · {{ batchInfo(line).activeCount ? `点开选已有的 ${batchInfo(line).activeCount} 个批次` : '这个编号没有库存' }}
+                  </template>
                 </template>
               </template>
               <template v-else-if="batchInfo(line).merge">
@@ -962,14 +1217,14 @@ function onKeydown(event: KeyboardEvent) {
 
           <!-- 退货不填单价：出库成本 = 所选批次的加权平均入库成本（没有就按进价），只读；退货金额作为副标题显示在下方 -->
           <div v-if="canViewCost && line.isReturn" class="stack">
-            <template v-if="batchStateOf(line.batches, draftOf(line).batch).kind === 'new' || returnCostOf(line, draftOf(line)).cost == null">
+            <template v-if="draftOf(line).batchSplits ? (!!batchSplitCheck(line)?.error || returnCostOf(line, draftOf(line)).cost == null) : (batchStateOf(line.batches, draftOf(line).batch).kind === 'new' || returnCostOf(line, draftOf(line)).cost == null)">
               <span class="ro num muted">—</span>
-              <span class="sub sub--r">先选库存里的批次</span>
+              <span class="sub sub--r">{{ draftOf(line).batchSplits ? '先完善扣减批次' : '先选库存里的批次' }}</span>
             </template>
             <template v-else>
               <span class="ro num">{{ formatCost(returnCostOf(line, draftOf(line)).cost!) }}</span>
               <span class="sub sub--r tnum" :title="returnCostSubTitle(line)">
-                退货 {{ returnAmountText(line) }} · {{ returnCostOf(line, draftOf(line)).fallback ? '按进价' : '均价' }}
+                退货 {{ returnAmountText(line) }} · {{ draftOf(line).batchSplits ? '各批均价' : (returnCostOf(line, draftOf(line)).fallback ? '按进价' : '均价') }}
               </span>
             </template>
           </div>
@@ -1020,6 +1275,83 @@ function onKeydown(event: KeyboardEvent) {
             <FluentIcon name="edit" :size="14" />
           </button>
 
+        </div>
+
+        <!-- 退货分批通栏：点「从多个批次扣减」后展开，在差异原因上面 -->
+        <div
+          v-if="canApprove && line.isReturn && draftOf(line).batchSplits"
+          class="split"
+          :class="{ 'is-err': !!batchSplitCheck(line)?.error }"
+        >
+          <span class="split-label">从 {{ draftOf(line).batchSplits!.length }} 个批次扣：</span>
+          <span
+            v-for="(piece, index) in draftOf(line).batchSplits!" :key="index"
+            class="piece piece--batch"
+            :class="{
+              'is-err': !!batchSplitCheck(line)!.pieceErrors[index],
+              'is-warn': !batchSplitCheck(line)!.pieceErrors[index] && !!batchSplitCheck(line)!.pieceWarns[index],
+            }"
+            :title="batchPieceTitle(line, index)"
+          >
+            <input
+              :value="piece.batch ? colorLabel(piece.batch) : ''"
+              class="piece-batch"
+              :class="{ 'is-empty': !piece.batch.trim() }"
+              placeholder="选批次"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              :aria-label="`${line.code} 第 ${index + 1} 个退货批次`"
+              :aria-invalid="!!batchSplitCheck(line)!.pieceErrors[index] ? 'true' : undefined"
+              :data-bsplit="line.recordId"
+              :data-index="index"
+              data-part="batch"
+              @focus="openBatchPop($event, line, index)"
+              @input="onBatchSplitInput($event.target as HTMLInputElement, line, index)"
+              @blur="closeBatchSplitPop(line, index)"
+            >
+            <span
+              v-if="batchSplitCheck(line)!.stockQtys[index] != null"
+              class="piece-stock tnum"
+              :class="{
+                'is-short': batchSplitCheck(line)!.qtys[index] > batchSplitCheck(line)!.stockQtys[index]! && negativePolicy === 'FORBID',
+                'is-warn': batchSplitCheck(line)!.qtys[index] > batchSplitCheck(line)!.stockQtys[index]! && negativePolicy !== 'FORBID',
+              }"
+              :title="`当前结存 ${batchSplitCheck(line)!.stockQtys[index]}${line.unit}`"
+            >余{{ batchSplitCheck(line)!.stockQtys[index] }}</span>
+            <input
+              :value="batchSplitInputValue(line, index)"
+              class="piece-qty"
+              :class="{ 'is-auto': piece.auto }"
+              inputmode="decimal"
+              :aria-label="`${line.code} 第 ${index + 1} 个批次扣减数量`"
+              :aria-invalid="!!batchSplitCheck(line)!.pieceErrors[index] ? 'true' : undefined"
+              :data-bsplit="line.recordId"
+              :data-index="index"
+              data-part="qty"
+              :title="piece.auto ? '余下：实退减去前面几批，自动算；改了就不再自动算' : ''"
+              @focus="($event.target as HTMLInputElement).select()"
+              @input="onBatchSplitQty(line, index, $event)"
+            >
+            <span v-if="line.unit" class="unit">{{ line.unit }}</span>
+            <button type="button" class="piece-x" title="去掉这一批" aria-label="去掉这一批" @click="removeBatchSplitPiece(line, index)">
+              <FluentIcon name="dismiss" :size="12" />
+            </button>
+          </span>
+          <button
+            v-if="draftOf(line).batchSplits!.length < maxReturnBatchSplits(line)"
+            type="button" class="linkbtn" @click="addBatchSplitPiece(line)"
+          >＋ 再加一批</button>
+          <span class="split-sum tnum">
+            <span>
+              合计 <b :class="{ off: batchSplitCheck(line)!.total !== Number(draftOf(line).receivedQty) }">{{ batchSplitCheck(line)!.total }}</b>
+              / 实退 {{ draftOf(line).receivedQty || '—' }}
+              <span v-if="!batchSplitCheck(line)!.error" class="ok">✓</span>
+              <span v-else class="off">· {{ batchSplitCheck(line)!.error }}</span>
+            </span>
+            <button type="button" class="linkbtn is-quiet" title="保留第一批，整行从一个批次扣" @click="cancelBatchSplit(line)">取消分批</button>
+          </span>
         </div>
 
         <!-- 分放通栏：选了「分放到多个库位…」才展开，在差异原因上面 -->
@@ -1120,7 +1452,9 @@ function onKeydown(event: KeyboardEvent) {
           </template>
           <div v-if="popModel.top.length" class="ir-batch-pop__sep" />
 
-          <div v-if="popModel.total === 0" class="ir-batch-pop__empty">这个编号在库存里还没有任何批次，入库后会新建</div>
+          <div v-if="popModel.total === 0" class="ir-batch-pop__empty">
+            {{ pop.line.isReturn ? '这个编号在库存里还没有任何批次' : '这个编号在库存里还没有任何批次，入库后会新建' }}
+          </div>
           <template v-else>
             <div class="ir-batch-pop__cols">
               <span>色号</span><span class="r">结存</span><span>库位</span><span class="r">最近入库</span>
@@ -1135,12 +1469,14 @@ function onKeydown(event: KeyboardEvent) {
                     'is-hl': popModel.flat.indexOf(item) === pop.hl,
                     'is-sel': item.current,
                     'is-zero': item.batch.qty === 0,
+                    'is-used': item.used,
                   }"
                   @click="pickBatch(popModel.flat.indexOf(item))"
                 >
                   <span class="c">
                     <span>{{ highlightParts(item.batch.colorCode).before }}<mark>{{ highlightParts(item.batch.colorCode).hit }}</mark>{{ highlightParts(item.batch.colorCode).after }}</span>
                     <span v-if="item.current" class="badge is-cur">当前</span>
+                    <span v-else-if="item.used" class="badge is-used">已选</span>
                     <span v-else-if="item.similar" class="badge is-sim">相似</span>
                   </span>
                   <span class="q">{{ item.batch.qty }}</span>
@@ -1164,7 +1500,7 @@ function onKeydown(event: KeyboardEvent) {
         </div>
 
         <div class="ir-batch-pop__foot">
-          <span>↑↓ 选择</span><span>Enter 确定并跳下一行</span><span>Esc 关闭</span><span class="sp">打字筛选</span>
+          <span>↑↓ 选择</span><span>{{ pop.splitIndex != null ? 'Enter 确定' : 'Enter 确定并跳下一行' }}</span><span>Esc 关闭</span><span class="sp">打字筛选</span>
         </div>
       </div>
     </Teleport>
@@ -1370,6 +1706,9 @@ function onKeydown(event: KeyboardEvent) {
 .fld--num { text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 600; }
 .fld--batch { font-family: var(--fui-font-number); font-weight: 600; }
 .fld--batch::placeholder { color: var(--fui-text-3); font-weight: 400; }
+/* 批次输入框 + 退货多批次「+」按钮（同库位行 .loc-row） */
+.batch-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.batch-row__input { flex: 1; min-width: 0; }
 /* 库位选择器 + 后面的「分放」按钮 */
 .loc-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .loc-row__picker { flex: 1; min-width: 0; }
@@ -1445,11 +1784,20 @@ function onKeydown(event: KeyboardEvent) {
   border: 1px solid var(--fui-stroke-2); border-radius: var(--fui-radius-md); background: var(--fui-neutral-bg-1);
 }
 .piece.is-err { border-color: var(--fui-danger-stroke); }
+.piece.is-warn { border-color: var(--fui-warning-stroke); }
 .piece > input {
   width: 56px; height: 22px; border: 1px solid transparent; border-radius: var(--fui-radius-sm);
   background: transparent; color: var(--fui-text-1); font-size: var(--fui-fs-sm); outline: none;
   text-align: right; font-family: var(--fui-font-number); font-variant-numeric: tabular-nums; font-weight: 600;
 }
+.piece > input.piece-batch { width: 84px; padding: 0 4px; text-align: left; }
+.piece > input.piece-batch.is-empty::placeholder { color: var(--fui-danger-fg); font-weight: 400; }
+.piece-stock {
+  flex-shrink: 0; padding: 0 4px;
+  font-size: var(--fui-fs-xs); color: var(--fui-text-3); white-space: nowrap;
+}
+.piece-stock.is-short { color: var(--fui-danger-fg); font-weight: 600; }
+.piece-stock.is-warn { color: var(--fui-warning-fg); font-weight: 600; }
 .piece > input:hover { border-color: var(--fui-stroke-1); }
 .piece > input:focus { border-color: var(--fui-stroke-focus-1); background: var(--fui-neutral-bg-1); }
 /* 自动算的余数：灰色常规字重，用户一改就变成加粗主色 */
@@ -1523,13 +1871,15 @@ function onKeydown(event: KeyboardEvent) {
 .ir-batch-pop__opt .d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fui-fs-sm); color: var(--fui-text-3); }
 .ir-batch-pop__opt .d { text-align: right; font-family: var(--fui-font-number); }
 .ir-batch-pop__opt.is-zero .c,
-.ir-batch-pop__opt.is-zero .q { color: var(--fui-text-3); }
+.ir-batch-pop__opt.is-zero .q,
+.ir-batch-pop__opt.is-used .c { color: var(--fui-text-3); }
 .ir-batch-pop__opt.is-sel .c { color: var(--fui-brand); }
 .ir-batch-pop__opt .badge {
   display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--fui-radius-sm);
   font-family: var(--fui-font-base); font-size: var(--fui-fs-xs); font-weight: 500; white-space: nowrap;
 }
 .ir-batch-pop__opt .badge.is-cur { background: var(--fui-brand-subtle); color: var(--fui-brand); }
+.ir-batch-pop__opt .badge.is-used { background: var(--fui-neutral-bg-3); color: var(--fui-text-3); }
 .ir-batch-pop__opt .badge.is-sim { background: var(--fui-warning-bg); color: var(--fui-warning-fg); }
 
 /* 动作行：新建 / 启用（顶上）、改回录入时的（底下） */

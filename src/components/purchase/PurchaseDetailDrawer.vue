@@ -50,7 +50,7 @@ const isReturn = computed(() => (props.record?.qty ?? 0) < 0)
 const payDiffReasonText = computed(() => formatPurchaseDiffReason(props.record?.payDiffReason, props.record?.payDiffNote))
 const isEditable = computed(() => (props.record ? isPurchaseRecordEditable(props.record) : false))
 const lockReason = computed(() => (props.record ? purchaseRecordLockReason(props.record) : ''))
-const canLoadIntoEntry = computed(() => !props.readonly && isEditable.value && props.record !== null)
+const canLoadIntoEntry = computed(() => !props.readonly && props.record !== null)
 
 const conversion = computed(() => {
   const record = props.record
@@ -317,7 +317,7 @@ onBeforeUnmount(() => {
           <dt class="pd-k">编辑状态</dt>
           <dd class="pd-v pd-locked">
             <FluentIcon name="lock" :size="13" />
-            <span>已锁定（{{ lockReason }}）</span>
+            <span>部分锁定（{{ lockReason }}，仅可修改收货地址和备注说明）</span>
           </dd>
         </template>
       </dl>
@@ -341,7 +341,7 @@ onBeforeUnmount(() => {
         </Button>
         <Button v-if="canLoadIntoEntry" size="small" @click="onEditClick">
           <FluentIcon name="edit" :size="14" />
-          <span>载入录入区编辑</span>
+          <span>{{ isEditable ? '载入录入区编辑' : '修改地址/备注' }}</span>
         </Button>
       </div>
     </footer>

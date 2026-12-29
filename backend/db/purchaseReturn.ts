@@ -390,7 +390,7 @@ export function reverseInboundOrder(
  * · 只减**这张单**的量：备货型一条记录会分几次提货、几次入库，不能整条清零。
  *   实收减回去；这次审核当场结清的短收（应收 − 实收，见 approveInbound）也减回去。
  * · stock_status 回到 0（未入库），入库状态按数量重新判定——还有可入库量就回到待审核，
- *   卡片重新出现在队列里，记录解锁可以改（但不能删，见 inboundReferencedCodes）。
+ *   卡片重新出现在队列里，记录解锁可修改；调货记录未付款时也允许删除（入库单与红冲单已存快照）。
  * · 直发型 syncInboundStatus 对「已入库」直接返回，所以先把状态放回 0 再判定。
  */
 function restoreInboundRecords(db: AppDatabase, items: StockInboundItem[]) {

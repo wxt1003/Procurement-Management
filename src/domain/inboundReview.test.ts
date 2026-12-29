@@ -1,29 +1,39 @@
 import assert from 'node:assert/strict'
 import {
+  addBatchSplit,
+  addSplit,
   alignBatch,
+  applyBatchSplitPick,
+  batchSplitQtyOf,
   batchStateOf,
   buildApproveLines,
+  canSplitReturnBatch,
+  checkBatchSplit,
   checkGroup,
   checkLine,
+  checkSplit,
   createDraft,
   defaultCostPrice,
   describeQueueDay,
   effectiveLocation,
+  endBatchSplit,
+  endSplit,
   inboundGridColumns,
   inboundGridMinWidth,
   inboundItemSummaryView,
-  addSplit,
-  checkSplit,
-  endSplit,
   inheritedLocation,
-  MAX_LOCATION_SPLITS,
-  removeSplit,
-  splitQtyOf,
-  startSplit,
   isCostAdjusted,
   isCostAllocated,
   lineAmount,
+  MAX_LOCATION_SPLITS,
+  removeBatchSplit,
+  removeSplit,
+  returnBatchUnitCost,
   returnCostOf,
+  singleReturnBatchShortage,
+  splitQtyOf,
+  startBatchSplit,
+  startSplit,
   syncDraftCost,
   type InboundLineDraft,
 } from './inboundReview'
@@ -53,7 +63,7 @@ assert.equal(defaultCostPrice(line({ feeRate: 0.13 })), 4.73, '默认入库单�
 assert.equal(defaultCostPrice(line({ price: null, feeRate: null })), null, '不能看成本时没有默认单价')
 
 const draft = createDraft(line({ feeRate: 0.13 }))
-assert.deepEqual(draft, { on: true, receivedQty: '160', batch: 'A2', costPrice: '4.73', location: '', splits: null, diffReason: '', track: true, autoCost: '4.73' })
+assert.deepEqual(draft, { on: true, receivedQty: '160', batch: 'A2', costPrice: '4.73', location: '', splits: null, batchSplits: null, diffReason: '', track: true, autoCost: '4.73' })
 assert.equal(createDraft(line({ orderId: 5, purchaseOrderNo: 'CG-1' })).track, false, '采购单备货默认不追踪开单')
 assert.equal(createDraft(line({ isReturn: true })).track, false, '退货行不追踪')
 assert.equal(createDraft(line({ colorCode: '' })).batch, 'DF', '没填色号就是 DF 批次')
@@ -191,6 +201,111 @@ assert.equal(opened.costPrice, '4.73')
   const costed = line({ isReturn: true, batchCosts: { A2: 5.12 } })
   assert.deepEqual(returnCostOf(costed, createDraft(costed)), { cost: 5.12, fallback: false })
   assert.deepEqual(returnCostOf(costed, { ...createDraft(costed), batch: '1' }), { cost: 4.6, fallback: true })
+}
+
+/* ── 退货从多个批次扣（多色号分摊退货） ── */
+{
+  const multiRet = line({
+    recordId: 99,
+    isReturn: true,
+    colorCode: '1',
+    orderedQty: 10,
+    remainingQty: 10,
+    price: 5,
+    batches: [bt('1', 2), bt('2', 8), bt('3', 5), bt('OLD', 0, '', { disabled: true })],
+    batchCosts: { '1': 4, '2': 6 },
+  })
+  assert.equal(canSplitReturnBatch(multiRet), true, '有 2 个以上可选批次时允许分批退货')
+  assert.equal(canSplitReturnBatch(line({ isReturn: false, batches: multiRet.batches })), false, '进货行不分批')
+  assert.equal(canSplitReturnBatch(line({ isReturn: true, batches: [bt('1', 2), bt('OLD', 0, '', { disabled: true })] })), false, '只有 1 个未禁用批次时不提供分批')
+
+  // 严格禁止负库存策略下：单批不够退时拦截并提示可从多个批次扣
+  const dSingle = createDraft(multiRet)
+  assert.deepEqual(singleReturnBatchShortage(multiRet, dSingle), { colorCode: '1', stock: 2, qty: 10 })
+  assert.match(checkGroup([multiRet], () => dSingle, true, 'FORBID').blocker, /库存不足，可从多个批次扣/)
+  assert.equal(checkGroup([multiRet], () => dSingle, true, 'WARN').blocker, '', '警告放行策略下不拦单批超扣')
+
+  // 只有一个批次且不够退时：拦截但不提示分批
+  const oneBatchRet = line({ recordId: 98, isReturn: true, colorCode: '1', orderedQty: 10, remainingQty: 10, batches: [bt('1', 2)] })
+  assert.equal(checkGroup([oneBatchRet], () => createDraft(oneBatchRet), true, 'FORBID').blocker, '1 行批次库存不足')
+
+  // 点「分批扣」：当前批 1 结存 2 < 实退 10，第一批自动填 2，第二批留空算余下 8，焦点落第二批选批次
+  const dSplit = createDraft(multiRet)
+  assert.deepEqual(startBatchSplit(multiRet, dSplit), { focusIndex: 1, focusPart: 'batch' })
+  assert.deepEqual(dSplit.batchSplits, [
+    { batch: '1', qty: '2', auto: false },
+    { batch: '', qty: '', auto: true },
+  ])
+  assert.equal(batchSplitQtyOf(dSplit, 1), 8)
+  assert.equal(checkBatchSplit(multiRet, dSplit, 'FORBID')!.error, '有批次没选', '第二批空串不视作 DF')
+  assert.match(checkGroup([multiRet], () => dSplit, true, 'FORBID').blocker, /有批次没选/)
+
+  // 选第二批「2」：2 + 8 = 10，各批都在结存内，可以审核
+  applyBatchSplitPick(multiRet, dSplit, 1, '2')
+  assert.equal(checkBatchSplit(multiRet, dSplit, 'FORBID')!.error, '')
+  assert.equal(checkGroup([multiRet], () => dSplit, true, 'FORBID').blocker, '')
+  // 加权平均出库成本：(2 * 4 + 8 * 6) / 10 = 5.60
+  assert.deepEqual(returnBatchUnitCost(multiRet, '1'), { cost: 4, fallback: false })
+  assert.deepEqual(returnBatchUnitCost(multiRet, '3'), { cost: 5, fallback: true })
+  assert.deepEqual(returnCostOf(multiRet, dSplit), { cost: 5.6, fallback: false })
+  // 过账 DTO：传 batches，不传 colorCode / location / costPrice
+  assert.deepEqual(
+    buildApproveLines([multiRet], () => dSplit, true),
+    [{ recordId: 99, receivedQty: 10, batches: [{ colorCode: '1', qty: 2 }, { colorCode: '2', qty: 8 }], diffReason: '' }],
+  )
+
+  // 严格禁止下某批超结存被拦；警告策略下不拦但给 pieceWarn
+  dSplit.batchSplits![0].qty = '3'
+  const forbidShort = checkBatchSplit(multiRet, dSplit, 'FORBID')!
+  assert.equal(forbidShort.error, '有批次库存不足')
+  assert.equal(forbidShort.pieceErrors[0], '超过结存 2')
+  const warnShort = checkBatchSplit(multiRet, dSplit, 'WARN')!
+  assert.equal(warnShort.error, '')
+  assert.match(warnShort.pieceWarns[0], /将转负/)
+
+  // 批次重复、库存不存在、合计对不上校验
+  dSplit.batchSplits![0].qty = '2'
+  dSplit.batchSplits![1].batch = '1'
+  assert.equal(checkBatchSplit(multiRet, dSplit, 'FORBID')!.error, '批次重复')
+  dSplit.batchSplits![1].batch = 'Z9'
+  assert.equal(checkBatchSplit(multiRet, dSplit, 'FORBID')!.error, '有批次库存里没有')
+  dSplit.batchSplits![1] = { batch: '2', qty: '7', auto: false }
+  assert.equal(checkBatchSplit(multiRet, dSplit, 'FORBID')!.error, '数量和实退对不上')
+
+  // 加第三批、改实退、删批收起
+  dSplit.batchSplits![1] = { batch: '2', qty: '', auto: true }
+  dSplit.batchSplits![0].qty = '2'
+  addBatchSplit(multiRet, dSplit)
+  assert.equal(dSplit.batchSplits!.length, 3)
+  assert.deepEqual(dSplit.batchSplits![1], { batch: '2', qty: '8', auto: false })
+  assert.equal(dSplit.batchSplits![2].auto, true)
+  dSplit.batchSplits![1].qty = '5'
+  applyBatchSplitPick(multiRet, dSplit, 2, '3')
+  assert.equal(batchSplitQtyOf(dSplit, 2), 3)
+  assert.equal(checkBatchSplit(multiRet, dSplit, 'FORBID')!.error, '')
+  // 去掉第三批、再去掉第一批 → 只剩一批时收起回单批「2」
+  removeBatchSplit(multiRet, dSplit, 2)
+  assert.equal(dSplit.batchSplits![1].auto, true)
+  removeBatchSplit(multiRet, dSplit, 0)
+  assert.equal(dSplit.batchSplits, null)
+  assert.equal(dSplit.batch, '2')
+
+  // 录入的色号在库存里不存在时进入分批：两批都空，选第一批按结存预填数量
+  const missingRet = line({ ...multiRet, colorCode: 'NOPE' })
+  const dMissing = createDraft(missingRet)
+  assert.deepEqual(startBatchSplit(missingRet, dMissing), { focusIndex: 0, focusPart: 'batch' })
+  applyBatchSplitPick(missingRet, dMissing, 0, '1')
+  assert.equal(dMissing.batchSplits![0].qty, '2', '选第一批时自动按结存与未分配量的较小值预填')
+  assert.equal(batchSplitQtyOf(dMissing, 1), 8)
+  endBatchSplit(missingRet, dMissing)
+  assert.equal(dMissing.batchSplits, null)
+  assert.equal(dMissing.batch, '1')
+
+  // 同卡片两行退同一批次，各自不超但合计超过结存：严格禁止下拦截
+  const r1 = line({ recordId: 201, isReturn: true, goodsId: 50, colorCode: '2', orderedQty: 5, remainingQty: 5, batches: [bt('2', 8)] })
+  const r2 = line({ recordId: 202, isReturn: true, goodsId: 50, colorCode: '2', orderedQty: 5, remainingQty: 5, batches: [bt('2', 8)] })
+  const rMap = new Map([[201, createDraft(r1)], [202, createDraft(r2)]])
+  assert.match(checkGroup([r1, r2], item => rMap.get(item.recordId)!, false, 'FORBID').blocker, /同批次合计退货量超过库存结存/)
 }
 
 /* ── 分放到多个库位 ── */

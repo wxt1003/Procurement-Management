@@ -36,6 +36,7 @@ import {
 import {
   writeLog,
 } from '../log'
+import { assertCanEditAccountDate } from '../permission'
 import {
   ACCOUNT_LOG_CATEGORY,
   formatYuan,
@@ -309,6 +310,7 @@ export interface AccountSaveTestHooks {
 /** Batch insert/update with one receipt; unrelated day rows are read inside the transaction. */
 export function saveAccountPurchasePayments(db: AppDatabase, date: unknown, entries: unknown, commandId: unknown, generation: unknown, hooks?: AccountSaveTestHooks) {
   const cleanDate = requireIsoDate(date, '记账日期'), command = requireCommandId(commandId)
+  assertCanEditAccountDate(db, cleanDate)
   const expectedGeneration = requireDatabaseGeneration(generation)
   if (!Array.isArray(entries) || !entries.length || entries.length > 100) throw createValidationError('请选择1至100条调货记录')
   const hash = accountCommandHash({ commandType: 'PURCHASE_PAYMENTS', date: cleanDate, entries, generation: expectedGeneration })
@@ -347,6 +349,7 @@ export function saveAccountEntriesForDate(
   testHooks?: AccountSaveTestHooks,
 ) {
   const cleanDate = requireIsoDate(date, '流水日期')
+  assertCanEditAccountDate(db, cleanDate)
   const expected = requireRevision(expectedRevision)
   const cleanCommandId = requireCommandId(commandId)
   const expectedGeneration = requireDatabaseGeneration(expectedDatabaseGeneration)
@@ -430,6 +433,7 @@ export function patchAccountEntry(
 ) {
   const cleanSyncKey = requireAccountSyncKey(syncKey)
   const cleanDate = requireIsoDate(date, '流水日期')
+  assertCanEditAccountDate(db, cleanDate)
   const expected = requireAccountEntryVersion(expectedVersion)
   const cleanCommandId = requireCommandId(commandId)
   const expectedGeneration = requireDatabaseGeneration(expectedDatabaseGeneration)
@@ -456,6 +460,7 @@ export function patchAccountEntry(
     const existing = db.prepare('SELECT * FROM account_entries WHERE sync_key = ?')
       .get(cleanSyncKey) as Record<string, unknown> | undefined
     if (existing) {
+      assertCanEditAccountDate(db, String(existing.date ?? ''))
       if (String(existing.date ?? '') !== cleanDate) {
         throw createConflictError('该流水已属于其他日期，请刷新后重试', 'ENTRY_DATE_CONFLICT')
       }
@@ -549,6 +554,9 @@ export function deleteAccountEntry(
     assertDatabaseGeneration(db, expectedGeneration)
     const existing = db.prepare('SELECT * FROM account_entries WHERE sync_key = ?')
       .get(cleanSyncKey) as Record<string, unknown> | undefined
+    if (existing) {
+      assertCanEditAccountDate(db, String(existing.date ?? ''))
+    }
     if (!existing || Number(existing.version ?? 1) !== expected) {
       throw createConflictError('该流水已被其他客户端修改或删除，请刷新后重试', 'ENTRY_EDIT_CONFLICT')
     }
@@ -608,6 +616,7 @@ export function reorderAccountEntries(
   expectedDatabaseGeneration: unknown,
 ) {
   const cleanDate = requireIsoDate(date, '流水日期')
+  assertCanEditAccountDate(db, cleanDate)
   const cleanCommandId = requireCommandId(commandId)
   const expectedGeneration = requireDatabaseGeneration(expectedDatabaseGeneration)
   if (!Array.isArray(items)) throw createValidationError('流水排序数据必须为数组')
