@@ -19,7 +19,7 @@ import { prefetchRouteComponents } from './router'
 import { isPrintOnlyMode, setPrintOnlyMode } from './services/printOnlyMode'
 import { clearAuthSession, isSystemAdmin } from './services/authSession'
 import { stopDataSync } from './services/dataSync'
-import { closeLegacyWindow } from './services/legacyWindow'
+import { closeLegacyWindow, onLegacyOpenSalesOrder } from './services/legacyWindow'
 import { acknowledgeUpgradeReport, getUpgradeReconcileOverview } from './services/settingsService'
 import {
   isScreenLocked,
@@ -138,6 +138,7 @@ const FOCUS_GUARD_CSS = [
 ].join('\n')
 let focusGuardStyle: HTMLStyleElement | null = null
 let lastPointerPatchEls: HTMLElement[] = []
+let stopLegacyOpenSalesOrder: (() => void) | null = null
 
 function clearPointerPatch() {
   for (const el of lastPointerPatchEls) {
@@ -236,9 +237,16 @@ onMounted(() => {
   document.head.appendChild(focusGuardStyle)
   window.addEventListener('keydown', handleGlobalKeydown, true)
   window.addEventListener('pointerdown', handleGlobalPointerDown, true)
+  stopLegacyOpenSalesOrder = onLegacyOpenSalesOrder((orderId) => {
+    if (isPrintOnlyMode.value || isAuthView.value || isBareView.value || isScreenLocked.value) return
+    isPaletteOpen.value = false
+    void router.push(`/sales-orders/${orderId}`)
+  })
 })
 
 onBeforeUnmount(() => {
+  stopLegacyOpenSalesOrder?.()
+  stopLegacyOpenSalesOrder = null
   stopMemoMonitor()
   stopAutoLockMonitor()
   stopSecondaryActivityReporter()

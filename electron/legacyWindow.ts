@@ -221,6 +221,26 @@ export function registerLegacyWindowIpc(options: LegacyWindowOptions) {
     options.getMainWindow()?.focus()
   })
 
+  ipcMain.handle(LEGACY_WINDOW_CHANNELS.openSalesOrder, (event, rawOrderId: unknown, rawLabel: unknown) => {
+    if (!isLegacy(event.sender) || screenLocked) return false
+    const orderId = Number(rawOrderId)
+    if (!Number.isInteger(orderId) || orderId <= 0) return false
+    const main = options.getMainWindow()
+    if (!main || main.isDestroyed()) return false
+    if (rawLabel) lastLabel = String(rawLabel).slice(0, 60)
+    if (legacy && !legacy.isDestroyed() && legacy.isVisible()) {
+      saveBounds()
+      hiddenByLock = false
+      legacy.hide()
+      notifyMain('hidden')
+    }
+    if (main.isMinimized()) main.restore()
+    if (!main.isVisible()) main.show()
+    main.focus()
+    main.webContents.send(LEGACY_WINDOW_CHANNELS.onOpenSalesOrder, orderId)
+    return true
+  })
+
   return {
     isLegacySender: isLegacy,
     setLocked(nextLocked: boolean) {

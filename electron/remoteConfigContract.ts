@@ -107,10 +107,14 @@ export const LEGACY_WINDOW_CHANNELS = {
   /** 浮窗：自己的标题栏上的最大化 / 还原、关闭（浮窗不带系统标题栏） */
   toggleMaximize: 'legacy-window:toggle-maximize',
   selfClose: 'legacy-window:self-close',
+  /** 浮窗：在主窗口内跳转到本系统销售原单 */
+  openSalesOrder: 'legacy-window:open-sales-order',
   /** 主进程 → 浮窗：换匹配条件 */
   onContext: 'legacy-window:on-context',
   /** 主进程 → 主窗口：浮窗显示 / 收起 / 关闭 */
   onVisibility: 'legacy-window:on-visibility',
+  /** 主进程 → 主窗口：跳转到指定销售原单 */
+  onOpenSalesOrder: 'legacy-window:on-open-sales-order',
 } as const
 
 /**
@@ -330,11 +334,13 @@ export interface DesktopBridge {
   showLegacyWindow?(): Promise<void>
   closeLegacyWindow?(): Promise<void>
   onLegacyWindowVisibility?(callback: (state: LegacyWindowVisibility, label: string) => void): () => void
+  onLegacyOpenSalesOrder?(callback: (orderId: number) => void): () => void
   /** 老系统单据浮窗（浮窗自己用） */
   getLegacyBootstrap?(): Promise<LegacyWindowAuth | null>
   hideLegacyWindow?(label: string): Promise<void>
   toggleLegacyMaximize?(): Promise<boolean>
   closeLegacySelf?(): Promise<void>
+  openSalesOrderFromLegacy?(orderId: number, label?: string): Promise<boolean>
   onLegacyContext?(callback: (context: LegacyWindowContext) => void): () => void
   /** 在线自动升级（VPS 更新后台） */
   getUpdaterStatus?(): Promise<UpdaterRuntimeStatus>

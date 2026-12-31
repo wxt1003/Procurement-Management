@@ -69,10 +69,17 @@ const bridge: DesktopBridge = {
     ipcRenderer.on(LEGACY_WINDOW_CHANNELS.onVisibility, listener)
     return () => { ipcRenderer.removeListener(LEGACY_WINDOW_CHANNELS.onVisibility, listener) }
   },
+  onLegacyOpenSalesOrder: (callback: (orderId: number) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, orderId: number) => callback(orderId)
+    ipcRenderer.on(LEGACY_WINDOW_CHANNELS.onOpenSalesOrder, listener)
+    return () => { ipcRenderer.removeListener(LEGACY_WINDOW_CHANNELS.onOpenSalesOrder, listener) }
+  },
   getLegacyBootstrap: () => ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.bootstrap) as Promise<LegacyWindowAuth | null>,
   hideLegacyWindow: (label: string) => ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.hide, label) as Promise<void>,
   toggleLegacyMaximize: () => ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.toggleMaximize) as Promise<boolean>,
   closeLegacySelf: () => ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.selfClose) as Promise<void>,
+  openSalesOrderFromLegacy: (orderId: number, label?: string) =>
+    ipcRenderer.invoke(LEGACY_WINDOW_CHANNELS.openSalesOrder, orderId, label) as Promise<boolean>,
   onLegacyContext: (callback: (context: LegacyWindowContext) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, context: LegacyWindowContext) => callback(context)
     ipcRenderer.on(LEGACY_WINDOW_CHANNELS.onContext, listener)

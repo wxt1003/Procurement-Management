@@ -21,8 +21,14 @@ export function legacyContextIdentityKey(context: LegacyWindowContext) {
 }
 
 const CHANNEL = 'lk361-legacy-window'
+const OPEN_SALES_ORDER_MESSAGE = 'lk361-legacy:open-sales-order'
 const WINDOW_NAME = 'lk361-legacy'
 let seq = 0
+
+function parseSalesOrderId(value: unknown): number | null {
+  const id = Number(value)
+  return Number.isInteger(id) && id > 0 ? id : null
+}
 
 function browserChannel() {
   return typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(CHANNEL)
@@ -117,9 +123,53 @@ export function closeLegacySelf() {
   return window.desktop?.closeLegacySelf?.()
 }
 
+/** 浮窗里：让主窗口直接跳转到对应本系统销售原单（不新开完整网页窗口） */
+export async function openLegacySalesOrder(orderId: number, label = ''): Promise<boolean> {
+  const id = parseSalesOrderId(orderId)
+  if (!id) return false
+  const desktop = window.desktop
+  if (desktop?.openSalesOrderFromLegacy) {
+    return desktop.openSalesOrderFromLegacy(id, label)
+  }
+  const opener = window.opener as Window | null
+  const origin = window.location?.origin
+  if (opener && !opener.closed && origin && origin !== 'null') {
+    try {
+      opener.postMessage({ type: OPEN_SALES_ORDER_MESSAGE, orderId: id }, origin)
+      opener.focus()
+      return true
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
 /** 主窗口：浮窗显示 / 收起 / 关闭 */
 export function onLegacyWindowVisibility(callback: (state: LegacyWindowVisibility, label: string) => void): () => void {
   return window.desktop?.onLegacyWindowVisibility?.(callback) ?? (() => {})
+}
+
+/** 主窗口：收到浮窗「打开原单」请求，在程序内跳转到对应销售单 */
+export function onLegacyOpenSalesOrder(callback: (orderId: number) => void): () => void {
+  const desktop = window.desktop
+  if (desktop?.onLegacyOpenSalesOrder) {
+    return desktop.onLegacyOpenSalesOrder((rawId) => {
+      const id = parseSalesOrderId(rawId)
+      if (id) callback(id)
+    })
+  }
+  if (typeof window === 'undefined') return () => {}
+  const listener = (event: MessageEvent) => {
+    const origin = window.location?.origin
+    if (!origin || origin === 'null' || event.origin !== origin) return
+    const data = event.data as { type?: unknown; orderId?: unknown } | null
+    if (data?.type !== OPEN_SALES_ORDER_MESSAGE) return
+    const id = parseSalesOrderId(data.orderId)
+    if (id) callback(id)
+  }
+  window.addEventListener('message', listener)
+  return () => window.removeEventListener('message', listener)
 }
 
 export function showLegacyWindow() {

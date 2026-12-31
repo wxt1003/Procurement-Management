@@ -562,9 +562,14 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--fui-brand);
+  font: inherit;
   font-weight: 500;
   text-decoration: none;
+  cursor: pointer;
 }
 .rb-orig-link:hover { text-decoration: underline; }
 

@@ -8,7 +8,7 @@ import RelatedSalesDetail from '../components/legacy/RelatedSalesDetail.vue'
 import DateRangeFilter from '../components/common/DateRangeFilter.vue'
 import Pagination from '../components/layout/Pagination.vue'
 import { listRelatedBills, type RelatedBillPage, type RelatedBillQuery, type RelatedBillRow, type RelatedHit } from '../services/relatedBillsService'
-import { contextFromQuery, legacyContextIdentityKey, onLegacyContext, canHideLegacyWindow, hasLegacyWindowControls, hideLegacyWindow, toggleLegacyMaximize, closeLegacySelf, type LegacyWindowContext } from '../services/legacyWindow'
+import { contextFromQuery, legacyContextIdentityKey, onLegacyContext, canHideLegacyWindow, hasLegacyWindowControls, hideLegacyWindow, openLegacySalesOrder, toggleLegacyMaximize, closeLegacySelf, type LegacyWindowContext } from '../services/legacyWindow'
 import { ensureCurrentWarehouse } from '../composables/useCurrentWarehouse'
 import { errMsg } from '../utils/errors'
 import { formatMoney } from '../utils/money'
@@ -123,8 +123,12 @@ async function closeDetail() {
 }
 async function searchManually() { manual.value = true; selected.value = null; await nextTick(); searchRef.value?.focus() }
 function restoreMatch() { manual.value = false; filters.search = '' }
-function hide() { void hideLegacyWindow(`${who.value}${result.value ? ` · ${result.value.total} 张` : ''}`) }
-function originalHref(id: number) { return `${window.location.pathname}${window.location.search}${router.resolve(`/sales-orders/${id}`).href}` }
+function pillLabel() { return `${who.value}${result.value ? ` · ${result.value.total} 张` : ''}` }
+function hide() { void hideLegacyWindow(pillLabel()) }
+async function openOriginal(id: number) {
+  const handled = await openLegacySalesOrder(id, pillLabel())
+  if (!handled && !hasControls) await router.push(`/sales-orders/${id}`)
+}
 function dateChange(range: { from?: string; to?: string }) { filters.from = range.from || ''; filters.to = range.to || '' }
 function changePage(value: number) { page.value = value; savedScroll.value = 0; if (timer) clearTimeout(timer); timer = undefined; void load() }
 onMounted(async () => {
@@ -199,11 +203,16 @@ watch(() => route.fullPath, () => applyContext(contextFromQuery(route.query)))
         <span class="source" :class="selected.source">{{ selected.source === 'current' ? '本系统' : '老系统' }}</span>
         <span class="rb-detail-ro">只读查看</span>
         <span class="sp" />
-        <!-- 同源原单需要继承 sessionStorage 登录会话，因此显式保留 opener。 -->
-        <a v-if="selected.source === 'current'" class="rb-orig-link" :href="originalHref(selected.id)" target="_blank" rel="opener">
+        <button
+          v-if="selected.source === 'current'"
+          type="button"
+          class="rb-orig-link"
+          title="在主窗口跳转到这张销售单"
+          @click="openOriginal(selected.id)"
+        >
           <span>打开原单</span>
           <FluentIcon name="arrow-up-right" :size="12" />
-        </a>
+        </button>
       </div>
       <div ref="detailRef" class="rb-detail"><RelatedSalesDetail v-if="selected.source === 'current'" :order-id="selected.id" @close="closeDetail" /><LegacyBillDetail v-else :bill-id="selected.id" compact @close="closeDetail" /></div>
     </template>
