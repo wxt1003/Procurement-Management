@@ -547,7 +547,7 @@ span.reconciliation-metric-label {
 }
 
 .reconciliation-entry-row td {
-  padding: 7px 8px;
+  padding: 6px 8px;
 }
 
 .reconciliation-entry-row [data-field="entryType"] { min-width: 120px; }
@@ -577,7 +577,7 @@ span.reconciliation-metric-label {
 .reconciliation-cell-view {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   width: 100%;
   min-height: 30px;
   max-width: 320px;

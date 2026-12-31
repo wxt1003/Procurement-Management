@@ -657,7 +657,7 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 <template>
   <div class="sk-page">
     <!-- ── 1. 指标、动作，下面是页签 ── -->
-    <PageStatBar aria-label="库存管理">
+    <PageStatBar class="sv-stat-bar" aria-label="库存管理">
       <template v-if="tab === 'counts'">
         <StatBarItem label="草稿" :value="draftCount" unit="张" />
         <StatBarItem label="本页盘亏" :value="countLoss" :tone="countLoss < 0 ? 'danger' : 'default'" />
@@ -694,23 +694,34 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
         />
       </template>
 
-      <template v-else-if="tab === 'report' && reportTotals">
+      <template v-else-if="tab === 'report'">
         <StatBarItem
           label="期初"
-          :value="formatQty(reportTotals.openingQty)"
+          :value="reportTotals ? formatQty(reportTotals.openingQty) : '—'"
         />
-        <StatBarItem label="入" :value="`+${formatQty(reportInQty)}`" tone="success" />
-        <StatBarItem label="出" :value="`−${formatQty(reportOutQty)}`" tone="danger" />
-        <StatBarItem label="期末" :value="formatQty(reportTotals.closingQty)" />
+        <StatBarItem
+          label="入"
+          :value="reportTotals ? `+${formatQty(reportInQty)}` : '—'"
+          :tone="reportTotals ? 'success' : 'default'"
+        />
+        <StatBarItem
+          label="出"
+          :value="reportTotals ? `−${formatQty(reportOutQty)}` : '—'"
+          :tone="reportTotals ? 'danger' : 'default'"
+        />
+        <StatBarItem
+          label="期末"
+          :value="reportTotals ? formatQty(reportTotals.closingQty) : '—'"
+        />
         <StatBarItem
           label="销售额"
-          :value="formatYuan(reportTotals.salesCents)"
+          :value="reportTotals ? formatYuan(reportTotals.salesCents) : '—'"
         />
         <StatBarItem
-          v-if="reportTotals.grossProfitCents != null"
+          v-if="canViewCost && (!reportTotals || reportTotals.grossProfitCents != null)"
           label="毛利（含盘盈亏）"
-          :value="formatYuan(netProfitCents)"
-          :tone="netProfitCents < 0 ? 'danger' : 'default'"
+          :value="reportTotals?.grossProfitCents != null ? formatYuan(netProfitCents) : '—'"
+          :tone="reportTotals?.grossProfitCents != null && netProfitCents < 0 ? 'danger' : 'default'"
         />
       </template>
 
@@ -1164,6 +1175,19 @@ useDataSyncRefresh(['stock', 'goods'], async () => {
 
 <style scoped src="../components/stock/stock-page.css"></style>
 <style scoped>
+/* 各页签顶部指标栏保持单行等高，避免「库存台账」与「进销存汇总」切换时因折行或按钮数量不同引起高度跳动 */
+.sv-stat-bar :deep(.psb-items) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+  margin-left: -6px;
+}
+.sv-stat-bar :deep(.psb-items::-webkit-scrollbar) { display: none; }
+.sv-stat-bar :deep(.psb-item) { flex-shrink: 0; padding: 4px 6px; }
+.sv-stat-bar :deep(.psb-item + .psb-item) { margin-left: 16px; }
+.sv-stat-bar :deep(.psb-item + .psb-item::before) { left: -8px; }
+
 .sv-chip-icon { align-self: center; color: var(--fui-warning-fg); }
 .sv-in { color: var(--fui-success-fg); }
 .sv-dot { color: var(--fui-text-3); font-size: var(--fui-fs-sm); font-weight: 400; }

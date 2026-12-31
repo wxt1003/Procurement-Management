@@ -66,7 +66,7 @@ withDefaults(defineProps<{
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 32px;
+  min-height: 36px;
 }
 
 .psb-items {

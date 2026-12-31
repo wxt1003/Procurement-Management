@@ -61,11 +61,11 @@
   border-left: 1px solid var(--fui-stroke-2);
 }
 .sk-chip { position: relative; display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
-.sk-chip + .sk-chip { margin-left: 13px; }
+.sk-chip + .sk-chip { margin-left: 12px; }
 .sk-chip + .sk-chip::before {
   content: '';
   position: absolute;
-  left: -13px;
+  left: -12px;
   top: 50%;
   transform: translateY(-50%);
   width: 1px;

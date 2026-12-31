@@ -98,6 +98,7 @@ function onClick(event: MouseEvent) {
   position: relative;
   display: inline-flex;
   align-items: baseline;
+  height: 32px;
   gap: 6px;
   padding: 4px 8px;
   border: 1px solid transparent;
@@ -110,6 +111,7 @@ function onClick(event: MouseEvent) {
 
 .psb-label {
   font-size: var(--fui-fs-sm);
+  line-height: 16px;
   color: var(--fui-text-3);
 }
 
@@ -161,6 +163,7 @@ function onClick(event: MouseEvent) {
   margin-left: 2px;
   font-family: var(--fui-font-base);
   font-size: var(--fui-fs-xs);
+  line-height: 14px;
   font-weight: 500;
   letter-spacing: 0;
   color: var(--fui-text-3);
@@ -173,6 +176,7 @@ function onClick(event: MouseEvent) {
   font-family: var(--fui-font-number);
   font-variant-numeric: tabular-nums;
   font-size: var(--fui-fs-xs);
+  line-height: 16px;
   color: var(--fui-text-3);
 }
 

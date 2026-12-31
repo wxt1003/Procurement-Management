@@ -227,7 +227,7 @@ defineExpose({ reload })
 .sk-supplier { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gm-target { display: flex; align-items: flex-start; min-width: 0; }
 .gm-target > .sk-caret,
-.gm-target > .sk-caret-gap { flex-shrink: 0; margin-top: 1px; }
+.gm-target > .sk-caret-gap { flex-shrink: 0; margin-top: 2px; }
 .gm-target-body {
   flex: 1; min-width: 0;
   display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 2px;

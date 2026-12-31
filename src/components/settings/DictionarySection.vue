@@ -76,7 +76,7 @@ const items = ref<string[]>([])
 const usage = ref<Record<string, DictionaryUsage> | null>(null)
 const adding = ref(false)
 const addPopover = ref<InstanceType<typeof Popover>>()
-const addPopoverLeft = ref('0px')
+const addAnchor = ref<HTMLElement | null>(null)
 const addSaving = ref(false)
 const newName = ref('')
 const error = ref('')
@@ -155,12 +155,10 @@ async function applyAutoSort() {
 }
 
 function openAdd(event: MouseEvent) {
-  const button = event.currentTarget as HTMLElement
-  // 浮层右边缘对齐按钮，向左展开；挂到 body 避免被设置卡片的 overflow 裁切。
-  addPopoverLeft.value = `${Math.max(8, button.getBoundingClientRect().right - 280) + window.scrollX}px`
   newName.value = ''
   error.value = ''
-  addPopover.value?.toggle(event)
+  // 以右对齐按钮的隐形锚点定位，使浮层向左展开且在内容高度变化时保持右对齐。
+  addPopover.value?.toggle(event, addAnchor.value ?? undefined)
 }
 
 function resetAdd() {
@@ -354,6 +352,7 @@ onMounted(load)
 
     <!-- 按钮始终固定占位，浮层不参与当前行布局 -->
     <div class="dict-unified-actions">
+      <span ref="addAnchor" class="dict-add-anchor" aria-hidden="true" />
       <Button
         class="dict-add-trigger"
         size="small"
@@ -370,7 +369,6 @@ onMounted(load)
       <Popover
         ref="addPopover"
         class="dict-add-popover"
-        :style="{ '--dict-add-left': addPopoverLeft }"
         :aria-label="`添加${noun}`"
         @show="adding = true"
         @hide="resetAdd"
@@ -517,11 +515,21 @@ onMounted(load)
 }
 
 .dict-unified-actions {
+  position: relative;
   width: 68px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
+}
+
+.dict-add-anchor {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(280px, calc(100vw - 16px));
+  pointer-events: none;
 }
 
 .dict-add-trigger {
@@ -530,7 +538,6 @@ onMounted(load)
 
 /* Popover 通过 Teleport 挂到 body，使用专属全局类限定浮层样式。 */
 :global(.p-popover.dict-add-popover) {
-  left: var(--dict-add-left) !important;
   width: 280px;
   max-width: calc(100vw - 16px);
   margin: 6px 0 0;
