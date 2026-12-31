@@ -2,7 +2,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import type { ToastMessageOptions } from 'primevue/toast'
 import type { PurchaseEntryPanelExpose } from '../../components/purchase/PurchaseEntryPanel.vue'
 import type { FbComboboxOption } from '../../components/frappe/FbComboboxInput.vue'
-import { createPurchaseRecord, getPurchaseAddresses, updatePurchaseRecord } from '../../services/purchaseService'
+import { createPurchaseRecord, getLastPurchasePrice, getPurchaseAddresses, updatePurchaseRecord } from '../../services/purchaseService'
 import { getDeposits } from '../../services/depositService'
 import { createGoods, getGoodsSpecs, getGoodsUnits, searchByCode } from '../../services/goodsService'
 import { errMsg } from '../../utils/errors'
@@ -45,6 +45,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
   onBeforeUnmount(() => {
     clearAddressSearchTimer()
     addressRequestId++
+    resetPriceAutofillState()
   })
 
   async function fetchPendingDepositAddresses(query = ''): Promise<string[]> {
@@ -193,6 +194,20 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
   // Used to detect when the user types a code that hasn't been verified yet.
   const verifiedCode = ref('')
   const goodsLookupMiss = ref(false)
+  // Tracks whether form.price currently holds an auto-filled default price and invalidates stale async lookups.
+  let priceLookupSeq = 0
+  let priceAutofilled = false
+  let autofilledPrice: number | null = null
+
+  function isPriceEmpty(value: unknown): boolean {
+    return value == null || value === ''
+  }
+
+  function resetPriceAutofillState(invalidatePending = true) {
+    if (invalidatePending) priceLookupSeq++
+    priceAutofilled = false
+    autofilledPrice = null
+  }
 
   // Auto-clear field errors when user (or autofill) updates the value
   watch(() => form.code, (newCode) => {
@@ -201,12 +216,18 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     if (newCode.trim() !== verifiedCode.value) {
       // User is editing the code away from the last verified value —
       // drop the autofilled goods info so a fresh lookup is required before save.
+      const hadVerified = verifiedCode.value !== ''
+      const shouldClearAutofilledPrice = hadVerified && priceAutofilled && form.price === autofilledPrice
+      resetPriceAutofillState()
       form.goodsId = null
       form.spec = ''
       form.specUnit = ''
       form.unit = ''
       form.supplierId = null
       form.supplierName = ''
+      if (shouldClearAutofilledPrice) {
+        form.price = null
+      }
       verifiedCode.value = ''
     }
   })
@@ -225,16 +246,17 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
    */
   const lastFilledGoodsId = ref(0)
 
-  function fillGoods(g: Goods) {
+  async function fillGoods(g: Goods, options?: { preservePrice?: boolean }) {
+    const isSameGoods = lastFilledGoodsId.value > 0 && lastFilledGoodsId.value === g.id
     // 识别到的是**另一个**商品 = 换货了，色号属于上一个编号的批次，留着会安静地记错批次。
     // 只在换商品时清：首次识别不清（用户可能先填了色号），同一个商品重复识别也不清
     // （doSave 保存前还会静默补一次识别，那时清就把刚填的色号抹了）。
-    if (lastFilledGoodsId.value && lastFilledGoodsId.value !== g.id) {
+    if (lastFilledGoodsId.value && !isSameGoods) {
       form.colorCode = ''
     }
     lastFilledGoodsId.value = g.id
     // Set verifiedCode first so the form.code watcher does not wipe the autofill
-    verifiedCode.value = g.code
+    verifiedCode.value = g.code.trim()
     form.goodsId = g.id
     form.code = g.code
     form.spec = g.spec
@@ -243,12 +265,33 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     form.unit = g.unit
     form.supplierId = g.supplierId
     form.supplierName = g.supplierName
-    form.price = g.price
     goodsLookupMiss.value = false
     supplierErr.value = false
+
+    if (options?.preservePrice) {
+      resetPriceAutofillState()
+      return
+    }
+
+    // 新增调货记录时不再带入商品资料单价，改为取该型号上一次实际录入的调货单价；无历史记录则留空手填
+    resetPriceAutofillState()
+    form.price = null
+    const seq = ++priceLookupSeq
+    const last = await getLastPurchasePrice({
+      goodsId: g.id,
+      code: g.code,
+      excludeId: editingRecord.value?.id,
+    })
+    if (seq !== priceLookupSeq || form.goodsId !== g.id || !isPriceEmpty(form.price)) return
+    if (last.price != null && last.price > 0) {
+      form.price = last.price
+      priceAutofilled = true
+      autofilledPrice = last.price
+    }
   }
 
   function clearAutoFill() {
+    resetPriceAutofillState()
     form.goodsId = null
     form.spec = ''
     form.specUnit = ''
@@ -266,8 +309,10 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     goodsLookupMiss.value = false
     if (!code) { clearAutoFill(); return }
     const results = await searchByCode(code)
+    if (form.code.trim() !== code) return
     if (results.length === 1) {
-      fillGoods(results[0])
+      const preserveEditPrice = editingRecord.value !== null && results[0].id === lastFilledGoodsId.value
+      await fillGoods(results[0], { preservePrice: preserveEditPrice })
     } else if (results.length > 1) {
       goodsLookupMiss.value = false
       pickerGoods.value = results
@@ -278,16 +323,19 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
     }
   }
 
-  function onPickerSelect(g: Goods) {
-    fillGoods(g)
+  async function onPickerSelect(g: Goods) {
     pickerVisible.value = false
+    const preserveEditPrice = editingRecord.value !== null && g.id === lastFilledGoodsId.value
+    await fillGoods(g, { preservePrice: preserveEditPrice })
+    if (form.goodsId !== g.id) return
     setTimeout(() => {
-      entryPanel.value?.focusNextEntryInput('code')
+      if (form.goodsId === g.id) entryPanel.value?.focusNextEntryInput('code')
     }, 50)
   }
 
   // ─── Reset / Save form ─────────────────────────────────────────────────────
   function resetForm() {
+    resetPriceAutofillState()
     editingRecord.value = null
     form.date = new Date()
     form.supplierName = ''
@@ -328,6 +376,7 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
   }
 
   function applyRecordFieldsToForm(r: PurchaseRecord, keepAddressAndRemark = false) {
+    resetPriceAutofillState()
     form.date = isoToDate(r.date)
     // Mark the existing code as verified so editing other fields does not
     // accidentally invalidate the autofilled goods info.
@@ -419,7 +468,8 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
       // Try a final silent lookup so users do not have to press Enter explicitly.
       const results = await searchByCode(trimmedCode)
       if (results.length === 1) {
-        fillGoods(results[0])
+        const hasEnteredPrice = !isPriceEmpty(form.price) && Number(form.price) > 0
+        await fillGoods(results[0], { preservePrice: hasEnteredPrice })
       } else if (results.length > 1) {
         pickerGoods.value = results
         pickerVisible.value = true
@@ -583,10 +633,10 @@ export function usePurchaseEntry({ loadRecords, showToast }: Options) {
       })
       quickAddVisible.value = false
       // Auto-fill the purchase form with the newly created goods
-      fillGoods(created)
+      await fillGoods(created)
       showToast({ severity: 'success', summary: '商品已创建', detail: `${created.code} ${created.spec}`, life: 2500 })
       setTimeout(() => {
-        entryPanel.value?.focusNextEntryInput('code')
+        if (form.goodsId === created.id) entryPanel.value?.focusNextEntryInput('code')
       }, 50)
     } catch (error) {
       showToast({ severity: 'error', summary: '创建商品失败', detail: errMsg(error), life: 4000 })

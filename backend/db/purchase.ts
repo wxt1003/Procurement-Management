@@ -265,6 +265,101 @@ export function getPurchasePaymentCandidates(db: AppDatabase, filters: PurchaseF
   return { rows, total, page, pageSize, suppliers: supplierSummaries.map(s => s.name), supplierSummaries }
 }
 
+export interface LastPurchasePrice {
+  price: number | null
+  date: string | null
+  recordId: number | null
+}
+
+/**
+ * 查询该型号上一次实际录入的调货单价（供新增调货记录自动带出默认单价，不再使用商品资料单价）。
+ *
+ * · 只取直发调货记录（`order_id IS NULL`）且正向进货（`qty > 0`、`price > 0`），按 `date DESC, id DESC` 取最近一条；
+ * · 不按色号、仓库过滤：同型号进价不随色号批次或存放仓库变化；
+ * · 优先按 `goods_id` 精确匹配；若未命中，仅在历史未挂档案或原档案已删/合并的行中按编号（及兼容供货商）回退查找，
+ *   避免同编号不同供货商的在用商品互相串价；
+ * · 查不到返回 `price: null`，由前端留空手填，不回退到商品资料单价。
+ */
+export function getLastPurchasePrice(
+  db: AppDatabase,
+  params: { goodsId?: unknown; code?: unknown; excludeId?: unknown } = {},
+): LastPurchasePrice {
+  const goodsId = readPositiveNumber(params.goodsId) ?? 0
+  const excludeId = readPositiveNumber(params.excludeId) ?? 0
+  let code = String(params.code ?? '').trim()
+  let supplierId = 0
+
+  if (goodsId > 0) {
+    const goods = db.prepare('SELECT code, supplier_id FROM goods WHERE id = ?')
+      .get(goodsId) as { code?: string; supplier_id?: number } | undefined
+    if (goods) {
+      if (!code) code = String(goods.code ?? '').trim()
+      supplierId = readPositiveNumber(goods.supplier_id) ?? 0
+    }
+
+    const row = db.prepare(`
+      SELECT id, date, price
+      FROM purchase_records
+      WHERE order_id IS NULL
+        AND qty > 0
+        AND price > 0
+        AND goods_id = ?
+        ${excludeId > 0 ? 'AND id <> ?' : ''}
+      ORDER BY date DESC, id DESC
+      LIMIT 1
+    `).get(...(excludeId > 0 ? [goodsId, excludeId] : [goodsId])) as { id: number; date: string; price: number } | undefined
+
+    if (row) {
+      return {
+        price: Number(row.price),
+        date: String(row.date ?? ''),
+        recordId: Number(row.id),
+      }
+    }
+  }
+
+  if (code) {
+    const queryParams: unknown[] = [code]
+    let supplierClause = ''
+    if (supplierId > 0) {
+      supplierClause = 'AND (pr.supplier_id = ? OR pr.supplier_id = 0)'
+      queryParams.push(supplierId)
+    }
+    let excludeClause = ''
+    if (excludeId > 0) {
+      excludeClause = 'AND pr.id <> ?'
+      queryParams.push(excludeId)
+    }
+    const orphanClause = goodsId > 0
+      ? 'AND (pr.goods_id = 0 OR NOT EXISTS (SELECT 1 FROM goods g WHERE g.id = pr.goods_id))'
+      : ''
+
+    const fallbackRow = db.prepare(`
+      SELECT pr.id, pr.date, pr.price
+      FROM purchase_records pr
+      WHERE pr.order_id IS NULL
+        AND pr.qty > 0
+        AND pr.price > 0
+        AND LOWER(TRIM(pr.code)) = LOWER(?)
+        ${orphanClause}
+        ${supplierClause}
+        ${excludeClause}
+      ORDER BY pr.date DESC, pr.id DESC
+      LIMIT 1
+    `).get(...queryParams) as { id: number; date: string; price: number } | undefined
+
+    if (fallbackRow) {
+      return {
+        price: Number(fallbackRow.price),
+        date: String(fallbackRow.date ?? ''),
+        recordId: Number(fallbackRow.id),
+      }
+    }
+  }
+
+  return { price: null, date: null, recordId: null }
+}
+
 export function getPurchaseAddresses(db: AppDatabase, query?: unknown) {
   const q = String(query ?? '').trim()
   if (q) {

@@ -138,17 +138,43 @@ export function hasReceivedStock(row: { received_qty?: unknown; submit_status?: 
 }
 
 /**
- * 进货记录有没有被入库单（含已红冲的、红冲单本身）引用过。
- * 供备货型采购单作废时校验：作废会删掉整张采购单下的明细记录，导致历史入库单追不到采购单号。
- * 调货记录没有采购单号且入库单已存快照，红冲后允许删除，不再受此限制。
+ * 采购单下仍存在的有效入库单（未红冲）或采购退货单。
+ *
+ * · 仍有未红冲入库单或采购退货单时禁止作废采购单；
+ * · 若全部入库单均已红冲（且无采购退货单），返回空数组，允许作废采购单——
+ *   作废会保留 purchase_orders 单头与 void_snapshot，历史入库单与红冲单靠
+ *   stock_inbound_items.purchase_order_id 仍能直接追溯到该采购单。
  */
-export function inboundReferencedCodes(db: AppDatabase, target: { recordId: number } | { orderId: number }): string[] {
+export function activeInboundOrdersForPurchaseOrder(
+  db: AppDatabase,
+  orderId: number,
+): Array<{ orderNo: string; docType: string }> {
   const rows = db.prepare(`
-    SELECT DISTINCT r.code FROM purchase_records r
-    WHERE ${'recordId' in target ? 'r.id = ?' : 'r.order_id = ?'}
-      AND EXISTS (SELECT 1 FROM stock_inbound_items i WHERE i.record_id = r.id)
-  `).all('recordId' in target ? target.recordId : target.orderId) as Array<{ code?: string }>
-  return rows.map(row => String(row.code ?? ''))
+    SELECT DISTINCT o.order_no, o.doc_type
+    FROM stock_inbound_items i
+    JOIN stock_inbound_orders o ON o.id = i.order_id
+    LEFT JOIN purchase_records r ON r.id = i.record_id
+    WHERE (i.purchase_order_id = ? OR r.order_id = ?)
+      AND ((o.doc_type = 'IN' AND o.reversed_by_id = 0) OR o.doc_type = 'RETURN')
+    ORDER BY o.id
+  `).all(orderId, orderId) as Array<{ order_no?: string; doc_type?: string }>
+  return rows.map(row => ({
+    orderNo: String(row.order_no ?? ''),
+    docType: String(row.doc_type ?? ''),
+  }))
+}
+
+/** 采购单关联的已红冲入库单张数（供作废提示与审计日志使用） */
+export function countReversedInboundOrdersForPurchaseOrder(db: AppDatabase, orderId: number): number {
+  const row = db.prepare(`
+    SELECT COUNT(DISTINCT o.id) AS c
+    FROM stock_inbound_items i
+    JOIN stock_inbound_orders o ON o.id = i.order_id
+    LEFT JOIN purchase_records r ON r.id = i.record_id
+    WHERE (i.purchase_order_id = ? OR r.order_id = ?)
+      AND o.doc_type = 'IN' AND o.reversed_by_id > 0
+  `).get(orderId, orderId) as { c?: number } | undefined
+  return Number(row?.c ?? 0)
 }
 
 function roundQty(value: number): number {

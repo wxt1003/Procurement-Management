@@ -626,6 +626,8 @@ export interface PurchaseOrderFee {
 }
 
 export interface PurchaseOrderDetail extends PurchaseOrder {
+  /** 关联的已红冲入库单张数（全部入库单红冲且未付款时允许作废） */
+  reversedInboundCount?: number
   items: PurchaseOrderItem[]
   fees: PurchaseOrderFee[]
   pickups: PurchasePickup[]
@@ -1479,6 +1481,8 @@ export interface FreightAllocationDto {
 export interface StockInboundItem {
   id: number
   recordId: number
+  /** 来源采购单 id（0 = 调货记录），用于采购单作废后追溯来源 */
+  purchaseOrderId?: number
   /** 退货行引用的原入库明细行 id，0 = 不是退货行 */
   sourceItemId: number
   goodsId: number

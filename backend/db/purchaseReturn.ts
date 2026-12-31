@@ -177,9 +177,9 @@ export function createPurchaseReturn(
 
     const insert = db.prepare(`
       INSERT INTO stock_inbound_items
-        (order_id, record_id, source_item_id, goods_id, code, spec, color_code, unit,
+        (order_id, record_id, purchase_order_id, source_item_id, goods_id, code, spec, color_code, unit,
          ordered_qty, received_qty, price, cost_price, diff_reason, remark)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
     `)
     const warehouseId = readPositiveNumber(data.warehouseId) || source.warehouseId
     const negativeLines: PurchaseReturnResult['negativeLines'] = []
@@ -189,7 +189,7 @@ export function createPurchaseReturn(
       // CHECK (received_qty = ordered_qty OR diff_reason <> '') 是给入库差异用的，
       // 退货没有「开单量 vs 实收量」之分，填成相等让它自然满足
       const itemId = Number(insert.run(
-        orderId, line.recordId, line.id, line.goodsId, line.code, line.spec,
+        orderId, line.recordId, line.purchaseOrderId, line.id, line.goodsId, line.code, line.spec,
         line.colorCode, line.unit, qty, qty, line.price, line.costPrice, '',
       ).lastInsertRowid)
 
@@ -315,15 +315,15 @@ export function reverseInboundOrder(
 
     const insert = db.prepare(`
       INSERT INTO stock_inbound_items
-        (order_id, record_id, source_item_id, goods_id, code, spec, color_code, unit,
+        (order_id, record_id, purchase_order_id, source_item_id, goods_id, code, spec, color_code, unit,
          ordered_qty, received_qty, price, cost_price, diff_reason, remark)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
     `)
     const negativeLines: PurchaseReturnResult['negativeLines'] = []
 
     for (const item of items) {
       const itemId = Number(insert.run(
-        reversalId, item.recordId, item.id, item.goodsId, item.code, item.spec,
+        reversalId, item.recordId, item.purchaseOrderId, item.id, item.goodsId, item.code, item.spec,
         item.colorCode, item.unit, item.receivedQty, item.receivedQty, item.price, item.costPrice, item.remark,
       ).lastInsertRowid)
 

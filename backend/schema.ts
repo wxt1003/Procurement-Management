@@ -595,6 +595,9 @@ export const CREATE_BUSINESS_TABLES_SQL = `
       order_id     INTEGER NOT NULL,
       -- 来源进货记录。一条进货记录可分多次入库，所以这里不是唯一的
       record_id    INTEGER NOT NULL,
+      -- 来源采购单 id（0 = 调货记录）。采购单全量红冲后允许作废并清理 purchase_records，
+      -- 入库单和红冲单靠这列直接追回 purchase_orders（单头永不删除）
+      purchase_order_id INTEGER NOT NULL DEFAULT 0,
       goods_id     INTEGER NOT NULL,
       code         TEXT    NOT NULL DEFAULT '',
       spec         TEXT    NOT NULL DEFAULT '',
@@ -1397,6 +1400,8 @@ export const BUSINESS_COLUMN_MIGRATIONS: ColumnMigration[] = [
   { table: 'stock_inbound_orders', column: 'reversed_by_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'stock_inbound_orders', column: 'reason', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'stock_inbound_items', column: 'source_item_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  // 来源采购单 id（0 = 调货记录）：采购单全量红冲后作废会清理 purchase_records，靠这列直接追回采购单头
+  { table: 'stock_inbound_items', column: 'purchase_order_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   // 入库成本与进价分开存。NULL = 与进价相同，老单据不回填
   { table: 'stock_inbound_items', column: 'cost_price', definition: 'REAL' },
   // 入库时放到哪个库位（库位字典里的名字），空串 = 没指定
@@ -1459,6 +1464,7 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
     CREATE UNIQUE INDEX IF NOT EXISTS idx_spec_profile_default_unit
       ON goods_spec_profiles(size_text, sub_unit) WHERE is_default = 1;
     CREATE INDEX IF NOT EXISTS idx_purchase_date_id ON purchase_records(date DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_purchase_goods_date_id ON purchase_records(goods_id, date DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_purchase_supplier ON purchase_records(supplier_id);
     CREATE INDEX IF NOT EXISTS idx_purchase_stock ON purchase_records(stock_status);
     CREATE INDEX IF NOT EXISTS idx_purchase_pay ON purchase_records(pay_status);
@@ -1535,6 +1541,7 @@ export const CREATE_BUSINESS_INDEXES_SQL = `    CREATE INDEX IF NOT EXISTS idx_l
     CREATE INDEX IF NOT EXISTS idx_stock_inbound_orders_supplier ON stock_inbound_orders(supplier_id);
     CREATE INDEX IF NOT EXISTS idx_stock_inbound_items_order ON stock_inbound_items(order_id, id);
     CREATE INDEX IF NOT EXISTS idx_stock_inbound_items_record ON stock_inbound_items(record_id);
+    CREATE INDEX IF NOT EXISTS idx_stock_inbound_items_po ON stock_inbound_items(purchase_order_id) WHERE purchase_order_id > 0;
     CREATE INDEX IF NOT EXISTS idx_freight_alloc_wh ON freight_allocations(warehouse_id, id DESC);
     CREATE INDEX IF NOT EXISTS idx_freight_lines_alloc ON freight_allocation_lines(allocation_id, id);
     -- 审核入库时按进货记录找还没挂单的分摊行

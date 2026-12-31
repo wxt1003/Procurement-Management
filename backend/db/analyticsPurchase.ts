@@ -242,8 +242,8 @@ function buildPeriodSummary(db: AppDatabase, range: DateRange, warehouseId: numb
   const inboundRet = db.prepare(`
     SELECT
       COUNT(DISTINCT io.id) AS ret_count,
-      COALESCE(SUM(CASE WHEN pr.order_id IS NULL THEN ROUND(i.received_qty * i.price * 100) ELSE 0 END), 0) AS direct_ret_cents,
-      COALESCE(SUM(CASE WHEN pr.order_id IS NOT NULL THEN ROUND(i.received_qty * i.price * 100) ELSE 0 END), 0) AS order_ret_cents
+      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(i.purchase_order_id, 0), pr.order_id, 0) = 0 THEN ROUND(i.received_qty * i.price * 100) ELSE 0 END), 0) AS direct_ret_cents,
+      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(i.purchase_order_id, 0), pr.order_id, 0) > 0 THEN ROUND(i.received_qty * i.price * 100) ELSE 0 END), 0) AS order_ret_cents
     FROM stock_inbound_orders io
     JOIN stock_inbound_items i ON i.order_id = io.id
     LEFT JOIN purchase_records pr ON pr.id = i.record_id
@@ -351,8 +351,8 @@ function buildDailySeries(db: AppDatabase, range: DateRange, warehouseId: number
   const whIo = whSql(warehouseId, 'io.warehouse_id')
   for (const row of db.prepare(`
     SELECT io.date,
-      COALESCE(SUM(CASE WHEN pr.order_id IS NULL THEN ROUND(i.received_qty * i.price * 100) ELSE 0 END), 0) AS direct_ret,
-      COALESCE(SUM(CASE WHEN pr.order_id IS NOT NULL THEN ROUND(i.received_qty * i.price * 100) ELSE 0 END), 0) AS order_ret
+      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(i.purchase_order_id, 0), pr.order_id, 0) = 0 THEN ROUND(i.received_qty * i.price * 100) ELSE 0 END), 0) AS direct_ret,
+      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(i.purchase_order_id, 0), pr.order_id, 0) > 0 THEN ROUND(i.received_qty * i.price * 100) ELSE 0 END), 0) AS order_ret
     FROM stock_inbound_orders io
     JOIN stock_inbound_items i ON i.order_id = io.id
     LEFT JOIN purchase_records pr ON pr.id = i.record_id
@@ -698,8 +698,8 @@ function buildSupplierStats(
       COALESCE(io.supplier_id, pr.supplier_id, 0) AS supplier_id,
       COALESCE(NULLIF(TRIM(s.name), ''), NULLIF(TRIM(io.supplier_name), ''), NULLIF(TRIM(pr.supplier_name), ''), '未填供货商') AS supplier_name,
       COALESCE(NULLIF(TRIM(s.type), ''), '未分类') AS supplier_type,
-      COALESCE(SUM(CASE WHEN pr.order_id IS NULL THEN ROUND(i.received_qty * i.price * 100) ELSE 0 END), 0) AS direct_ret_cents,
-      COALESCE(SUM(CASE WHEN pr.order_id IS NOT NULL THEN ROUND(i.received_qty * i.price * 100) ELSE 0 END), 0) AS order_ret_cents
+      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(i.purchase_order_id, 0), pr.order_id, 0) = 0 THEN ROUND(i.received_qty * i.price * 100) ELSE 0 END), 0) AS direct_ret_cents,
+      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(i.purchase_order_id, 0), pr.order_id, 0) > 0 THEN ROUND(i.received_qty * i.price * 100) ELSE 0 END), 0) AS order_ret_cents
     FROM stock_inbound_orders io
     JOIN stock_inbound_items i ON i.order_id = io.id
     LEFT JOIN purchase_records pr ON pr.id = i.record_id

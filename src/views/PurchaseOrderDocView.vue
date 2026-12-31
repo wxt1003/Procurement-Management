@@ -350,12 +350,16 @@ function confirmVoid() {
     appToast.warn('不能作废', `这张单已付 ${yuan(target.payAmount)}。请先点左侧「撤销付款」再作废`, 5000)
     return
   }
+  const hasReversedInbound = (target.reversedInboundCount ?? 0) > 0
+  const traceHint = hasReversedInbound
+    ? '作废后单号与明细快照保留，已红冲的入库单和红冲单仍可追溯到本采购单，不再计入待提货和统计，不能恢复。'
+    : '作废后单号保留、单据只读，不再计入待提货和统计，不能恢复。'
   ask({
     header: `作废采购单 ${target.orderNo}？`,
     tone: 'danger',
     body: target.pickedQty > 0
-      ? `该单已提货 ${target.pickedQty}，这些提货会一并撤下，也从待入库审核里撤下。作废后单号保留、单据只读，不再计入待提货和统计，不能恢复。`
-      : '作废后单号保留、单据只读，不再计入待提货和统计，不能恢复。',
+      ? `该单已提货 ${target.pickedQty}，这些提货会一并撤下，也从待入库审核里撤下。${traceHint}`
+      : traceHint,
     acceptLabel: '作废',
     onAccept: async () => {
       busy.value = true

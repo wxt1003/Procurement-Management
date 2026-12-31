@@ -33,8 +33,9 @@ import {
   lookupGoodsSpecUnit,
 } from './goods'
 import {
+  activeInboundOrdersForPurchaseOrder,
+  countReversedInboundOrdersForPurchaseOrder,
   inboundCapOf,
-  inboundReferencedCodes,
   syncInboundStatus,
 } from './inboundStatus'
 import {
@@ -228,16 +229,18 @@ ${PURCHASE_ORDER_JOIN_SQL}
       .all(id) as Record<string, unknown>[]
     return {
       ...rowToPurchaseOrder(row),
+      reversedInboundCount: 0,
       fees: fees.map(rowToPurchaseOrderFee),
       items: readDraftItems(row.draft_items).map(draftItemToOrderItem),
       pickups: [],
     }
   }
+  const reversedInboundCount = countReversedInboundOrdersForPurchaseOrder(db, id)
   if (row.status === 'VOID') {
     const fees = db.prepare('SELECT * FROM purchase_order_fees WHERE order_id = ? ORDER BY id')
       .all(id) as Record<string, unknown>[]
     const snapshot = readVoidSnapshot(row.void_snapshot)
-    return { ...rowToPurchaseOrder(row), fees: fees.map(rowToPurchaseOrderFee), items: snapshot.items, pickups: snapshot.pickups }
+    return { ...rowToPurchaseOrder(row), reversedInboundCount, fees: fees.map(rowToPurchaseOrderFee), items: snapshot.items, pickups: snapshot.pickups }
   }
 
   const items = db.prepare(`
@@ -259,6 +262,7 @@ ${PURCHASE_ORDER_JOIN_SQL}
 
   return {
     ...rowToPurchaseOrder(row),
+    reversedInboundCount,
     fees: fees.map(rowToPurchaseOrderFee),
     items: items.map(item => {
       const purchase = rowToPurchase(item)
@@ -628,7 +632,9 @@ export function deletePurchaseOrder(db: AppDatabase, id: number) {
  * 作废已开单的采购单。单头、单号、整单费用留着，单据还能打开查看（只读）；
  * 明细和提货流水搬进 void_snapshot 后从 purchase_records / purchase_pickups 删掉，
  * 这样待提货、待入库审核、进货明细、最近进价、指标都自动不再算它。
- * · 有编号已经入库的不能作废：库存已经按它记过账了，走采购退货或红冲；
+ * · 有编号仍在库（未红冲入库单）或已做过采购退货的不能作废：库存已经按它记过账了；
+ * · 若相关入库单已全部红冲且未付款，允许作废——原入库单与红冲单依靠
+ *   stock_inbound_items.purchase_order_id 直接追溯到这张已作废的采购单（单头和快照永不删）；
  * · 已付过款的不能作废：付款只记在单头上，作废后这笔钱就对不上了，先撤销付款。
  */
 export function voidPurchaseOrder(db: AppDatabase, id: number) {
@@ -647,18 +653,25 @@ export function voidPurchaseOrder(db: AppDatabase, id: number) {
         `采购单 ${orderNo} 已有 ${received.c} 个编号入库，不能作废——库存已经按它记过账了。如需更正请走采购退货或红冲。`,
       )
     }
-    // 入过库又被红冲的：作废会把进货记录整批删掉，红冲单和原入库单就追不到来源了
-    const referenced = inboundReferencedCodes(db, { orderId })
-    if (referenced.length > 0) {
+    const activeInbounds = activeInboundOrdersForPurchaseOrder(db, orderId)
+    if (activeInbounds.length > 0) {
+      const nos = activeInbounds.map(item => item.orderNo).filter(Boolean).join('、')
       throw createValidationError(
-        `采购单 ${orderNo} 的编号 ${referenced.join('、')} 入过库（入库单已红冲），不能作废——`
-        + '入库单和红冲单还要靠这些进货记录追溯来源。',
+        `采购单 ${orderNo} 仍关联有效入库/退货单（${nos}），不能作废——请先红冲未红冲的入库单。`,
       )
     }
     const paid = roundMoney(Number(row.pay_amount ?? 0))
     if (paid > 0) {
       throw createValidationError(`采购单 ${orderNo} 已付 ¥${paid.toFixed(2)}，不能作废。请先撤销付款。`)
     }
+
+    // 兜底同步一次来源采购单快照，保证清理 purchase_records 后历史入库单与红冲单仍能直接追溯到本单
+    db.prepare(`
+      UPDATE stock_inbound_items
+      SET purchase_order_id = ?
+      WHERE purchase_order_id = 0
+        AND record_id IN (SELECT id FROM purchase_records WHERE order_id = ?)
+    `).run(orderId, orderId)
 
     const detail = getPurchaseOrder(db, orderId)
     const snapshot = JSON.stringify({ items: detail.items, pickups: detail.pickups })
@@ -671,7 +684,8 @@ export function voidPurchaseOrder(db: AppDatabase, id: number) {
     writeLog(
       db,
       `作废采购单：<strong>${escapeHtml(orderNo)}</strong>，供货商 ${escapeHtml(String(row.supplier_name ?? ''))}`
-        + (detail.pickedQty > 0 ? `，已提货 ${detail.pickedQty} 一并撤下` : ''),
+        + (detail.pickedQty > 0 ? `，已提货 ${detail.pickedQty} 一并撤下` : '')
+        + (detail.reversedInboundCount > 0 ? `（含 ${detail.reversedInboundCount} 张已红冲入库单，保留单号与快照供追溯）` : ''),
       'purchase',
     )
     return getPurchaseOrder(db, orderId)

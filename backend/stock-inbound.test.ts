@@ -536,7 +536,7 @@ try {
   approveInbound(database, { warehouseId, lines: [{ recordId: partItem, receivedQty: 40, colorCode: 'P1' }] }, bob.id)
   assert.equal(recordById(database, partItem).submitStatus, SUBMIT_STATUS.RECEIVED)
 
-  // 全部入库都红冲掉了（已入库量回到 0）：作废采购单会把记录整批删掉，照样拦
+  // 全部入库都红冲掉了（已入库量回到 0）：允许作废采购单，且原入库单与红冲单仍通过 purchase_order_id 追溯到本采购单
   const allBackOrder = createPurchaseOrder(database, {
     date: '2026-09-26', supplierId: 8, supplierName: '分批红冲',
     items: [{ goodsId: tileB.id, code: tileB.code, spec: tileB.spec, unit: '片', qty: 10, price: 4.6 }],
@@ -544,10 +544,21 @@ try {
   const allBackItem = getPurchaseOrder(database, allBackOrder.id).items[0].id
   createPurchasePickup(database, { recordId: allBackItem, date: '2026-09-26', qty: 10 })
   const allBackIn = approveInbound(database, { warehouseId, lines: [{ recordId: allBackItem, receivedQty: 10, colorCode: 'P1' }] }, bob.id)
-  reverseInboundOrder(database, allBackIn.id, { reason: '测试红冲' }, bob.id)
+  const allBackRev = reverseInboundOrder(database, allBackIn.id, { reason: '测试红冲' }, bob.id)
   assert.equal(recordById(database, allBackItem).receivedQty, 0)
-  expectError(() => voidPurchaseOrder(database, allBackOrder.id), '入过库', '红冲过的采购单不能作废，红冲单还指着这些记录')
-  approveInbound(database, { warehouseId, lines: [{ recordId: allBackItem, receivedQty: 10, colorCode: 'P1' }] }, bob.id)
+  const allBackVoided = voidPurchaseOrder(database, allBackOrder.id)
+  assert.equal(allBackVoided.status, 'VOID', '全部入库单红冲且未付款的采购单应允许作废')
+  assert.equal(allBackVoided.reversedInboundCount, 1)
+  assert.ok(!inQueue(database, allBackItem), '作废后不再停留在待入库审核队列')
+  const origAfterVoid = getInboundOrder(database, allBackIn.id)
+  const revAfterVoid = getInboundOrder(database, allBackRev.reversal.id)
+  assert.deepEqual(origAfterVoid.purchaseOrders, [{ id: allBackOrder.id, orderNo: allBackOrder.orderNo }], '作废后原已红冲入库单仍可追溯到原采购单')
+  assert.equal(origAfterVoid.hasDirectRecords, false, '作废后的采购单入库单不应误判为调货记录')
+  assert.deepEqual(revAfterVoid.purchaseOrders, [{ id: allBackOrder.id, orderNo: allBackOrder.orderNo }], '作废后红冲单仍可追溯到原采购单')
+  assert.equal(revAfterVoid.hasDirectRecords, false, '作废后的采购单红冲单不应误判为调货记录')
+  const searchedByPo = getInboundOrders(database, { search: allBackOrder.orderNo, docType: 'ALL' }) as Array<{ id: number }>
+  assert.deepEqual(searchedByPo.map(o => o.id).sort((a, b) => a - b), [allBackIn.id, allBackRev.reversal.id].sort((a, b) => a - b), '按已作废采购单号仍可搜到原入库单和红冲单')
+  assert.deepEqual(auditStockBalanceConsistency(database), [], '红冲后作废采购单不影响库存一致性')
 
   /* ── 12b. 短收当场结清，不挂在「已提 − 已入」里 ───────────────
      用户实测发现：提 140 收 138（破损）后，这一行永远停在「等下批提货」，

@@ -428,7 +428,7 @@ defineExpose<PurchaseEntryPanelExpose>({
           </span>
 
           <span v-else class="pe-meta-chip pe-meta-hint">
-            输入商品编号后按 Enter，自动带出供货商、规格型号、单位与默认进价
+            输入商品编号后按 Enter，自动带出供货商、规格型号、单位与上次录入单价
           </span>
         </div>
 

@@ -334,6 +334,8 @@ export interface StockInboundOrder {
 export interface StockInboundItem {
   id: number
   recordId: number
+  /** 来源采购单 id（0 = 调货记录），用于采购单全量红冲后作废仍可追溯采购单 */
+  purchaseOrderId: number
   /** 退货行引用的原入库明细行 id，0 = 不是退货行 */
   sourceItemId: number
   goodsId: number
@@ -562,9 +564,9 @@ export function approveInbound(
 
     const insertItem = db.prepare(`
       INSERT INTO stock_inbound_items
-        (order_id, record_id, goods_id, code, spec, color_code, unit,
+        (order_id, record_id, purchase_order_id, goods_id, code, spec, color_code, unit,
          ordered_qty, received_qty, price, cost_price, location, location_splits, diff_reason, remark)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     const updateRecord = db.prepare(`
       UPDATE purchase_records
@@ -575,6 +577,7 @@ export function approveInbound(
     for (const item of prepared) {
       const record = item.record
       const recordId = Number(record.id)
+      const purchaseOrderId = record.order_id == null ? 0 : Number(record.order_id)
       const goodsId = Number(record.goods_id ?? 0)
       const price = Number(record.price ?? 0)
 
@@ -588,7 +591,7 @@ export function approveInbound(
           const rowOrderedQty = isLast ? roundQty(batch.qty + shortQty) : batch.qty
           const rowDiffReason = isLast && shortQty > 0 ? item.diffReason : ''
           const itemResult = insertItem.run(
-            orderId, recordId, goodsId,
+            orderId, recordId, purchaseOrderId, goodsId,
             String(record.code ?? ''), String(record.spec ?? ''),
             batch.colorCode, String(record.unit ?? ''),
             rowOrderedQty, batch.qty, price, batch.costPrice,
@@ -620,7 +623,7 @@ export function approveInbound(
         }
       } else {
         const itemResult = insertItem.run(
-          orderId, recordId, goodsId,
+          orderId, recordId, purchaseOrderId, goodsId,
           String(record.code ?? ''), String(record.spec ?? ''),
           item.colorCode, String(record.unit ?? ''),
           item.orderedQty, item.receivedQty, price, item.costPrice,
@@ -727,11 +730,13 @@ const PURCHASE_SOURCE_JOIN = `
     LEFT JOIN (
       SELECT si.order_id,
              GROUP_CONCAT(DISTINCT spo.id || ':' || spo.order_no) AS purchase_order_refs,
-             -- 调货记录红冲后允许删除（采购单明细仍受作废保护），sr.id IS NULL 但 si.record_id > 0 的也视为调货记录来源
-             MAX(CASE WHEN si.record_id > 0 AND (sr.id IS NULL OR sr.order_id IS NULL) THEN 1 ELSE 0 END) AS has_direct_records
+             -- 调货记录红冲后允许删除、采购单全量红冲后允许作废（会清理 purchase_records）：
+             -- 采购单来源优先读 si.purchase_order_id 快照直接指向永不删除的 purchase_orders，
+             -- 只有快照与关联记录均无采购单 id 时才视为调货记录来源
+             MAX(CASE WHEN si.record_id > 0 AND COALESCE(NULLIF(si.purchase_order_id, 0), sr.order_id, 0) = 0 THEN 1 ELSE 0 END) AS has_direct_records
       FROM stock_inbound_items si
       LEFT JOIN purchase_records sr ON sr.id = si.record_id
-      LEFT JOIN purchase_orders spo ON spo.id = sr.order_id
+      LEFT JOIN purchase_orders spo ON spo.id = COALESCE(NULLIF(si.purchase_order_id, 0), sr.order_id)
       GROUP BY si.order_id
     ) psrc ON psrc.order_id = o.id`
 const PURCHASE_SOURCE_COLUMNS = `COALESCE(psrc.purchase_order_refs, '') AS purchase_order_refs,
@@ -750,11 +755,11 @@ export function getInboundOrders(db: AppDatabase, filters: StockInboundFilters =
   const params: unknown[] = []
 
   if (filters.search) {
-    // 也能按来源采购单号搜
+    // 也能按来源采购单号搜（优先走 purchase_order_id 快照，采购单作废后仍能按原单号搜到）
     where.push(`(o.order_no LIKE ? OR o.supplier_name LIKE ? OR EXISTS (
       SELECT 1 FROM stock_inbound_items si
-      JOIN purchase_records sr ON sr.id = si.record_id
-      JOIN purchase_orders spo ON spo.id = sr.order_id
+      LEFT JOIN purchase_records sr ON sr.id = si.record_id
+      JOIN purchase_orders spo ON spo.id = COALESCE(NULLIF(si.purchase_order_id, 0), sr.order_id)
       WHERE si.order_id = o.id AND spo.order_no LIKE ?))`)
     const like = `%${String(filters.search).trim()}%`
     params.push(like, like, like)
@@ -1128,6 +1133,7 @@ export function rowToInboundItem(row: Record<string, unknown>): StockInboundItem
   return {
     id: Number(row.id),
     recordId: Number(row.record_id ?? 0),
+    purchaseOrderId: Number(row.purchase_order_id ?? 0),
     sourceItemId: Number(row.source_item_id ?? 0),
     goodsId: Number(row.goods_id ?? 0),
     code: String(row.code ?? ''),

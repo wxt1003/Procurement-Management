@@ -43,6 +43,7 @@ import {
   backfillPurchaseWarehouse,
   freezeLegacyPurchaseRecords,
   backfillPurchaseShortQty,
+  backfillInboundPurchaseOrderIds,
   backfillSupersededFreightAllocations,
   autoQueuePurchaseDrafts,
   backfillSalesReturnAllocations,
@@ -265,6 +266,7 @@ export function runApiMigrations(
   dropOrganizationWarehouses(db)
   freezeLegacyPurchaseRecords(db)
   backfillPurchaseShortQty(db)
+  backfillInboundPurchaseOrderIds(db)
   backfillSupersededFreightAllocations(db)
   autoQueuePurchaseDrafts(db)
   backfillSalesReturnAllocations(db)

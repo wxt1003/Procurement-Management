@@ -34,6 +34,7 @@ import {
   getGoodsSpecs,
   getGoodsStats,
   getGoodsUnits,
+  getLastPurchasePrice,
   getNextPurchaseOrderNo,
   getNextQuoteNo,
   getPurchase,
@@ -93,6 +94,14 @@ export const catalogRoutes: RouteDef[] = [
   {
     method: 'GET', path: '/api/purchases/dashboard-stats', auth: PURCHASE_VIEW,
     handler: ({ db, url }) => getDashboardStats(db, readPurchaseFilters(url)),
+  },
+  {
+    method: 'GET', path: '/api/purchases/last-price', auth: PURCHASE_VIEW,
+    handler: ({ db, query }) => getLastPurchasePrice(db, {
+      goodsId: query('goodsId'),
+      code: query('code'),
+      excludeId: query('excludeId'),
+    }),
   },
   { method: 'GET', path: '/api/purchases/:id', auth: PURCHASE_VIEW, handler: ({ db, id }) => getPurchase(db, id()) },
   { method: 'POST', path: '/api/purchases', auth: PURCHASE_EDIT, handler: async ({ body, db }) => createPurchase(db, await body()) },

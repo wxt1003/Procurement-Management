@@ -40,6 +40,25 @@ export async function getPurchaseAddresses(query?: string): Promise<string[]> {
   catch { return [] }
 }
 
+export interface LastPurchasePrice {
+  price: number | null
+  date: string | null
+  recordId: number | null
+}
+
+/** 查询该型号上一次实际录入的调货单价；查不到或失败时返回 null，由界面留空手填 */
+export async function getLastPurchasePrice(params: {
+  goodsId?: number
+  code?: string
+  excludeId?: number
+}): Promise<LastPurchasePrice> {
+  try {
+    return await apiGet<LastPurchasePrice>(`/api/purchases/last-price${toQueryString(params)}`)
+  } catch {
+    return { price: null, date: null, recordId: null }
+  }
+}
+
 
 /** Settlement candidates must surface errors rather than treating a failed query as an empty list. */
 export async function getPurchasePaymentCandidates(filters: PurchaseFilters) {

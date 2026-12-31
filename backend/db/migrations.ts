@@ -1223,3 +1223,39 @@ export function backfillSupersededFreightAllocations(db: AppDatabase) {
       )
   `).run()
 }
+
+/**
+ * 回填 stock_inbound_items.purchase_order_id（来源采购单快照）。
+ *
+ * 采购单全部入库单红冲后允许作废，作废会清理 purchase_records；
+ * 入库单与红冲单靠这列直接指向永不删除的 purchase_orders，不再依赖 purchase_records 中转。
+ * 幂等：只补 purchase_order_id = 0 且能通过 record_id 或 source_item_id 追到采购单的行。
+ */
+export function backfillInboundPurchaseOrderIds(db: AppDatabase) {
+  if (!tableExists(db, 'stock_inbound_items') || !tableExists(db, 'purchase_records')) return
+  if (!tableColumns(db, 'stock_inbound_items').has('purchase_order_id')) return
+  db.prepare(`
+    UPDATE stock_inbound_items
+    SET purchase_order_id = COALESCE(
+      (SELECT pr.order_id FROM purchase_records pr WHERE pr.id = stock_inbound_items.record_id AND pr.order_id IS NOT NULL),
+      0
+    )
+    WHERE purchase_order_id = 0 AND record_id > 0
+      AND EXISTS (
+        SELECT 1 FROM purchase_records pr
+        WHERE pr.id = stock_inbound_items.record_id AND pr.order_id IS NOT NULL
+      )
+  `).run()
+  db.prepare(`
+    UPDATE stock_inbound_items
+    SET purchase_order_id = COALESCE(
+      (SELECT src.purchase_order_id FROM stock_inbound_items src WHERE src.id = stock_inbound_items.source_item_id),
+      0
+    )
+    WHERE purchase_order_id = 0 AND source_item_id > 0
+      AND EXISTS (
+        SELECT 1 FROM stock_inbound_items src
+        WHERE src.id = stock_inbound_items.source_item_id AND src.purchase_order_id > 0
+      )
+  `).run()
+}
